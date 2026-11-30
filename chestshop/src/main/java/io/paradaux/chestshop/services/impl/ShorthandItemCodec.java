@@ -162,6 +162,11 @@ public class ShorthandItemCodec {
         return materials.equals(item, plainItems.get(name.toLowerCase(Locale.ROOT))) ? name : null;
     }
 
+    /** Whether items of {@code material} can have a shorthand at all (potions, tipped arrows, books). */
+    public static boolean names(Material material) {
+        return material == Material.ENCHANTED_BOOK || POTION_FORMS.containsKey(material);
+    }
+
     /** The plain item a shorthand stands for (matched case-insensitively), or {@code null}. */
     public ItemStack decode(String name) {
         if (name == null) {

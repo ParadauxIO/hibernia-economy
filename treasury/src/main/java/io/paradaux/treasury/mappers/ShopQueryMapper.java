@@ -52,17 +52,26 @@ public interface ShopQueryMapper {
             LEFT JOIN accounts a ON a.account_id = s.shop_account_id
             """;
 
-    /** Active, owner-visible shops for an item — exact or fuzzy (substring) match. */
+    /**
+     * Active, owner-visible shops for an item — exact or fuzzy (substring) match on
+     * {@code itemKey}, plus exact matches on any {@code equivalentKeys}.
+     */
     @Select("""
             <script>
             SELECT\s""" + SHOP_COLUMNS + """
             FROM chestshop_shop s
             """ + OWNER_JOINS + """
             WHERE s.active = 1 AND s.visible = 1
+              AND (
               <choose>
-                <when test="fuzzy">AND s.item_key LIKE CONCAT('%', #{itemKey}, '%')</when>
-                <otherwise>AND s.item_key = #{itemKey}</otherwise>
+                <when test="fuzzy">s.item_key LIKE CONCAT('%', #{itemKey}, '%')</when>
+                <otherwise>s.item_key = #{itemKey}</otherwise>
               </choose>
+              <if test="equivalentKeys != null and !equivalentKeys.isEmpty()">
+                OR s.item_key IN
+                <foreach item="key" collection="equivalentKeys" open="(" separator="," close=")">#{key}</foreach>
+              </if>
+              )
               <if test="world != null">AND s.world = #{world}</if>
             ORDER BY s.last_seen DESC
             <if test="limit != null">LIMIT #{limit}</if>
@@ -70,6 +79,7 @@ public interface ShopQueryMapper {
             """)
     List<ShopResult> searchShops(
             @Param("itemKey") String itemKey,
+            @Param("equivalentKeys") java.util.Collection<String> equivalentKeys,
             @Param("fuzzy") boolean fuzzy,
             @Param("world") String world,
             @Param("limit") Integer limit);

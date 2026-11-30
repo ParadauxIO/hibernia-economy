@@ -308,6 +308,22 @@ class ShopFinderServiceImplTest extends ServerTest {
     }
 
     @Test
+    void query_searchesTheItemsOtherStoredCodesToo() {
+        ShopQueryApi api = mock(ShopQueryApi.class);
+        when(market.shopQuery()).thenReturn(api);
+        when(api.searchShops(any(ShopSearchQuery.class))).thenReturn(List.of());
+        FindState search = state("world");
+        search.setEquivalentKeys(java.util.Set.of("Diamond", "Diamond#2"));
+
+        finder.query(search);
+
+        var sent = org.mockito.ArgumentCaptor.forClass(ShopSearchQuery.class);
+        org.mockito.Mockito.verify(api).searchShops(sent.capture());
+        assertThat(sent.getValue().getItemKey()).isEqualTo("Diamond");
+        assertThat(sent.getValue().getEquivalentItemKeys()).containsExactly("Diamond#2");
+    }
+
+    @Test
     void ranksTheBestShopEvenWhenItFallsBeyondTheFirst500Matches() {
         ShopQueryApi api = mock(ShopQueryApi.class);
         when(market.shopQuery()).thenReturn(api);

@@ -1,5 +1,6 @@
 package io.paradaux.treasury.api.market;
 
+import java.util.Set;
 import lombok.Builder;
 import lombok.Getter;
 import lombok.ToString;
@@ -12,7 +13,9 @@ import lombok.ToString;
  *
  * <p>{@link #itemKey} is required. With {@link #fuzzy} off it matches exactly;
  * with it on it matches {@code item_key LIKE %itemKey%} (the legacy "include
- * similar items" behaviour — a substring match on the code, not semantic). Only
+ * similar items" behaviour — a substring match on the code, not semantic).
+ * {@link #equivalentItemKeys} are further codes for the same item, always matched
+ * exactly, in either mode. Only
  * {@code active = 1 AND visible = 1} rows are returned. Build with
  * {@code ShopSearchQuery.builder()}.
  */
@@ -23,6 +26,15 @@ public class ShopSearchQuery {
 
     /** The item code to search for (required). */
     private final String itemKey;
+
+    /**
+     * Other stored codes that stand for the same item, matched exactly alongside
+     * {@link #itemKey}. One item can be stored under several codes, for example an
+     * enchanted book with and without an anvil repair cost when the server treats
+     * the two as the same item. Empty by default.
+     */
+    @Builder.Default
+    private final Set<String> equivalentItemKeys = Set.of();
 
     /** Substring (LIKE) match instead of exact — "include similar items". */
     @Builder.Default

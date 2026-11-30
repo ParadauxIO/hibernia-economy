@@ -36,7 +36,8 @@ public class ShopQueryApiImpl implements ShopQueryApi {
             throw new IllegalArgumentException("ShopSearchQuery requires an itemKey");
         }
         Integer limit = query.isAllMatches() ? null : Math.max(1, query.getLimit());
-        List<ShopResult> results = mapper.searchShops(query.getItemKey(), query.isFuzzy(), query.getWorld(), limit);
+        List<ShopResult> results = mapper.searchShops(
+                query.getItemKey(), query.getEquivalentItemKeys(), query.isFuzzy(), query.getWorld(), limit);
         if (limit != null && results.size() >= limit) {
             // Don't silently truncate — a popular item hitting the cap is worth a line.
             log.warn(

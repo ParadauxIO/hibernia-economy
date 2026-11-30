@@ -1,10 +1,12 @@
 package io.paradaux.chestshop.commands;
 
 import com.google.inject.Inject;
+import io.paradaux.chestshop.commands.resolvers.FindItemResolver;
 import io.paradaux.chestshop.dialogs.FindDialog;
 import io.paradaux.chestshop.dialogs.FindState;
 import io.paradaux.chestshop.services.ItemCodeService;
 import io.paradaux.chestshop.services.ItemService;
+import io.paradaux.chestshop.services.impl.ShorthandItemCodec;
 import io.paradaux.chestshop.utils.MaterialUtil;
 import io.paradaux.hibernia.framework.commander.annotations.Command;
 import io.paradaux.hibernia.framework.commander.annotations.GreedyArg;
@@ -22,7 +24,9 @@ import org.bukkit.inventory.ItemStack;
 /**
  * {@code /find} — search the live shop registry for shops trading an item and
  * open the Usher find dialog. With no argument it uses the item in the player's
- * main hand; {@code /find <itemCode>} resolves a typed code (custom-aware).
+ * main hand; {@code /find <itemCode>} resolves a typed code (custom-aware) or a
+ * readable name such as {@code Bk Mending}. A plain potion or single-enchant book
+ * finds the shops under every stored code that goes by the same name.
  *
  * <p>Item search only. The former {@code /find toggle …} display controls and
  * {@code /find resync} admin rebuild moved onto {@code /chestshop} — see
@@ -38,6 +42,8 @@ public final class FindCommand implements CommandHandler {
     private final Message message;
     private final ShopToggleCommand toggles;
     private final io.paradaux.chestshop.services.FindAliases aliases;
+    private final FindItemResolver itemIndex;
+    private final ShorthandItemCodec shorthands;
 
     @Inject
     public FindCommand(
@@ -46,7 +52,11 @@ public final class FindCommand implements CommandHandler {
             ItemCodeService itemCodes,
             Message message,
             ShopToggleCommand toggles,
-            io.paradaux.chestshop.services.FindAliases aliases) {
+            io.paradaux.chestshop.services.FindAliases aliases,
+            FindItemResolver itemIndex,
+            ShorthandItemCodec shorthands) {
+        this.itemIndex = itemIndex;
+        this.shorthands = shorthands;
         this.aliases = aliases;
         this.toggles = toggles;
         this.dialogs = dialogs;
@@ -117,6 +127,8 @@ public final class FindCommand implements CommandHandler {
                 loc.getBlockY(),
                 loc.getBlockZ(),
                 true);
+        // A plain potion or single-enchant book can be stored under several codes; search them all.
+        state.setEquivalentKeys(itemIndex.keysNamed(shorthands.encode(item)));
         dialogs.open(player, FindDialog.class, state);
     }
 

@@ -136,22 +136,4 @@ class FoundShopTest {
                 .isEqualTo(-1);
         assertThat(shop(BigDecimal.ONE, null, 1, 1, 1, 50).distanceBlocks()).isEqualTo(7); // floor(sqrt(50))
     }
-
-    // ── isSimilarTo ──────────────────────────────────────────────────────────────
-
-    @Test
-    void isSimilarTo_nullQuery_isFalse() {
-        assertThat(shop(BigDecimal.ONE, null, 1, 1, 1, 0).isSimilarTo(null)).isFalse();
-    }
-
-    @Test
-    void isSimilarTo_sameKey_isFalse() {
-        assertThat(shop(BigDecimal.ONE, null, 1, 1, 1, 0).isSimilarTo("stone")).isFalse();
-    }
-
-    @Test
-    void isSimilarTo_differentKey_isTrue() {
-        assertThat(shop(BigDecimal.ONE, null, 1, 1, 1, 0).isSimilarTo("diamond"))
-                .isTrue();
-    }
 }

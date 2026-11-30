@@ -92,7 +92,7 @@ public final class FindResultsMenu implements MenuHandler {
             meta.lore(presentation.lore(shop, displays).stream()
                     .map(line -> line.decoration(TextDecoration.ITALIC, false))
                     .toList());
-            if (query.fuzzy() && shop.isSimilarTo(query.itemKey())) meta.setEnchantmentGlintOverride(true);
+            if (query.fuzzy() && !query.isSearchedItem(shop.itemKey())) meta.setEnchantmentGlintOverride(true);
         });
         return icon;
     }
