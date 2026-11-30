@@ -266,7 +266,7 @@ jobs:
 
       - name: Fail on breaking API changes
         if: steps.base.outputs.present == 'true' && !contains(github.event.pull_request.labels.*.name, 'api-breaking-change')
-        uses: oasdiff/oasdiff-action/breaking@9e56cf8b3aff7edb326d5767d3d23f96127e20c3 # v0.1.21
+        uses: oasdiff/oasdiff-action/breaking@533dbf3adf9462a3f4fe58bd61231c977d837342 # v0.2.3
         with:
           base: build/oasdiff/base.json
           revision: treasury-rest-api/openapi/openapi.json
