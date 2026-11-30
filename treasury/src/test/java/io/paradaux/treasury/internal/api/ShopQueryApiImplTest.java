@@ -75,10 +75,12 @@ class ShopQueryApiImplTest {
     void searchShops_delegatesWithQueryFields() {
         ShopQueryApiImpl api = new ShopQueryApiImpl(mapper);
         List<ShopResult> expected = List.of(row());
-        when(mapper.searchShops(eq("DIAMOND"), eq(true), eq("world"), eq(50))).thenReturn(expected);
+        when(mapper.searchShops(eq("DIAMOND"), eq(java.util.Set.of("DIAMOND#2")), eq(true), eq("world"), eq(50)))
+                .thenReturn(expected);
 
         List<ShopResult> result = api.searchShops(ShopSearchQuery.builder()
                 .itemKey("DIAMOND")
+                .equivalentItemKeys(java.util.Set.of("DIAMOND#2"))
                 .fuzzy(true)
                 .world("world")
                 .limit(50)
@@ -92,7 +94,7 @@ class ShopQueryApiImplTest {
         ShopQueryApiImpl api = new ShopQueryApiImpl(mapper);
         // Return exactly `limit` rows → the cap-hit warning branch.
         List<ShopResult> full = IntStream.range(0, 3).mapToObj(i -> row()).toList();
-        when(mapper.searchShops(any(), any(Boolean.class), any(), eq(3))).thenReturn(full);
+        when(mapper.searchShops(any(), any(), any(Boolean.class), any(), eq(3))).thenReturn(full);
 
         List<ShopResult> result = api.searchShops(
                 ShopSearchQuery.builder().itemKey("DIAMOND").limit(3).build());
@@ -103,7 +105,8 @@ class ShopQueryApiImplTest {
     @Test
     void allMatchesDisablesTheSqlLimitForGlobalRanking() {
         ShopQueryApiImpl api = new ShopQueryApiImpl(mapper);
-        when(mapper.searchShops("DIAMOND", true, "world", null)).thenReturn(List.of(row()));
+        when(mapper.searchShops("DIAMOND", java.util.Set.of(), true, "world", null))
+                .thenReturn(List.of(row()));
         assertEquals(
                 1,
                 api.searchShops(ShopSearchQuery.builder()
@@ -114,7 +117,7 @@ class ShopQueryApiImplTest {
                                 .limit(1)
                                 .build())
                         .size());
-        verify(mapper).searchShops("DIAMOND", true, "world", null);
+        verify(mapper).searchShops("DIAMOND", java.util.Set.of(), true, "world", null);
     }
 
     @Test

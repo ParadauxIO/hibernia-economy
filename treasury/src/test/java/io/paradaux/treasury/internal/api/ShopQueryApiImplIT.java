@@ -60,6 +60,32 @@ class ShopQueryApiImplIT extends IntegrationTestBase {
     }
 
     @Test
+    void searchShops_equivalentKeysMatchExactlyAlongsideTheItemKey() {
+        insertShop("world", 20, 64, 10, "Enchanted Book#9fD", "Bk Mending", bd("5.00"), null, 4, 0, 1, 1);
+        insertShop("world", 21, 64, 10, "Enchanted Book#ahr", "Bk Mending", bd("6.00"), null, 4, 0, 1, 1);
+        insertShop("world", 22, 64, 10, "Enchanted Book#ahrX", "Enchanted Book", bd("7.00"), null, 4, 0, 1, 1);
+        insertShop("world", 23, 64, 10, "Enchanted Book#ahs", "Bk Mending", bd("8.00"), null, 4, 0, 0, 1); // inactive
+
+        List<ShopResult> exact = shopQuery.searchShops(ShopSearchQuery.builder()
+                .itemKey("Enchanted Book#9fD")
+                .equivalentItemKeys(java.util.Set.of("Enchanted Book#ahr", "Enchanted Book#ahs"))
+                .build());
+        assertEquals(
+                java.util.Set.of("Enchanted Book#9fD", "Enchanted Book#ahr"),
+                exact.stream().map(ShopResult::itemKey).collect(java.util.stream.Collectors.toSet()),
+                "equivalent keys match exactly, never as substrings, and stay active+visible only");
+
+        List<ShopResult> fuzzy = shopQuery.searchShops(ShopSearchQuery.builder()
+                .itemKey("Book#9fD")
+                .fuzzy(true)
+                .equivalentItemKeys(java.util.Set.of("Enchanted Book#ahr"))
+                .build());
+        assertEquals(
+                java.util.Set.of("Enchanted Book#9fD", "Enchanted Book#ahr"),
+                fuzzy.stream().map(ShopResult::itemKey).collect(java.util.stream.Collectors.toSet()));
+    }
+
+    @Test
     void completeSearchIncludesMatchesBeyondTheDefault500RowCap() throws Exception {
         for (int i = 0; i < 501; i++) {
             insertShop("world", i, 64, 0, "DIAMOND", "Diamond", bd("5.00"), null, 1, 1, 1, 1);

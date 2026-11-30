@@ -36,6 +36,20 @@ class FindStateTest {
     // ── shop-type filter ────────────────────────────────────────────────────────
 
     @Test
+    void equivalentKeysAreTheSearchedItemAndExcludeTheItemKeyItself() {
+        FindState state = stateAt(0, 64, 0);
+        assertThat(state.equivalentKeys()).isEmpty();
+        assertThat(state.isSearchedItem("DIAMOND")).isTrue();
+        assertThat(state.isSearchedItem("DIAMOND#2")).isFalse();
+
+        state.setEquivalentKeys(java.util.List.of("DIAMOND", "DIAMOND#2"));
+
+        assertThat(state.equivalentKeys()).containsExactly("DIAMOND#2");
+        assertThat(state.isSearchedItem("DIAMOND#2")).isTrue();
+        assertThat(state.isSearchedItem("DIAMOND_BLOCK")).isFalse();
+    }
+
+    @Test
     void shopTypeFilter_keepsOnlySelectedTypes() {
         FindState state = stateAt(0, 0, 0);
         FoundShop buyOnly = shop(money("5.00"), null, 10, 10, 1, 0, 0);

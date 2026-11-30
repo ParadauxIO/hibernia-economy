@@ -75,6 +75,7 @@ public class ShopFinderServiceImpl implements ShopFinderService {
         marketService.awaitWrites();
         List<ShopResult> rows = api.searchShops(ShopSearchQuery.builder()
                 .itemKey(state.itemKey())
+                .equivalentItemKeys(state.equivalentKeys())
                 .allMatches(true)
                 .fuzzy(state.fuzzy())
                 .world(state.queryWorld()) // /find is scoped to the player's world (legacy behaviour)

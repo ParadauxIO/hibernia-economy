@@ -61,6 +61,8 @@ public final class FindState {
     private final String queryWorld; // player's world name, or null
     private final int qx, qy, qz;
     private final boolean hasPosition;
+    // Other stored codes for the same item (one readable name, several codes); matched exactly.
+    private Set<String> equivalentKeys = Set.of();
 
     private boolean fuzzy = false;
     private final EnumSet<ShopType> shopTypes = EnumSet.allOf(ShopType.class);
@@ -124,6 +126,22 @@ public final class FindState {
 
     public String itemKey() {
         return itemKey;
+    }
+
+    /** Other stored codes that stand for the same item, searched exactly alongside {@link #itemKey}. */
+    public Set<String> equivalentKeys() {
+        return equivalentKeys;
+    }
+
+    public void setEquivalentKeys(Collection<String> keys) {
+        Set<String> others = new java.util.HashSet<>(keys);
+        others.remove(itemKey);
+        this.equivalentKeys = Set.copyOf(others);
+    }
+
+    /** Whether a shop's stored code is the searched item itself rather than a fuzzy neighbour. */
+    public boolean isSearchedItem(String shopItemKey) {
+        return java.util.Objects.equals(itemKey, shopItemKey) || equivalentKeys.contains(shopItemKey);
     }
 
     public String itemDisplayName() {

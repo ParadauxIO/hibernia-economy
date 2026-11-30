@@ -120,6 +120,11 @@ Trade messages, shop info, the `/find` dialog and the shop registry show the sam
 name as the sign. `/iteminfo`'s Full Name and wildcard signs (such as `Potion*`) still use
 the full `Name#code` form, because that is the item's stored identity.
 
+`/find` takes the short name too: `/find Bk Mending` (any letter case), and tab completion
+offers these names rather than codes. A search for one of these items, whether by name, by
+code or by holding it, finds every shop selling it, including older shops whose signs
+still show a `Name#code`.
+
 > [!TIP]
 > Not sure what an item is called? Hold it and run `/iteminfo`. You can also look one up
 > by name — e.g. `/iteminfo log`.

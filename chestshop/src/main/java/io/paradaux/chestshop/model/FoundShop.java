@@ -3,7 +3,6 @@ package io.paradaux.chestshop.model;
 import io.paradaux.treasury.api.market.ShopResult;
 import java.math.BigDecimal;
 import java.math.BigInteger;
-import java.util.Objects;
 
 /**
  * A shop in {@code /find} results: the registry row plus the squared distance to
@@ -131,10 +130,5 @@ public record FoundShop(
     public int distanceBlocks() {
         if (distanceSquared == Long.MAX_VALUE) return -1;
         return (int) Math.floor(Math.sqrt((double) distanceSquared));
-    }
-
-    /** True if this shop's item code isn't the exact code queried (a fuzzy "similar" hit). */
-    public boolean isSimilarTo(String queriedItemKey) {
-        return queriedItemKey != null && !Objects.equals(queriedItemKey, itemKey);
     }
 }
