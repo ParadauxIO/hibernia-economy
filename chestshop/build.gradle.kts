@@ -93,7 +93,7 @@ dependencies {
     // Keep compile/test APIs aligned with the 26.3-compatible harness releases.
     compileOnly("com.sk89q.worldedit:worldedit-core:7.4.6") { isTransitive = false }
     compileOnly("com.sk89q.worldedit:worldedit-bukkit:7.4.6") { isTransitive = false }
-    compileOnly("com.fastasyncworldedit:FastAsyncWorldEdit-Core:2.16.2") { isTransitive = false }
+    compileOnly("com.fastasyncworldedit:FastAsyncWorldEdit-Core:2.16.3") { isTransitive = false }
     // WorldGuard soft-depend: pull only its own API jars, non-transitively, so
     // none of its server-provided transitives (bukkit/gson/fastutil/guava) fight
     // paper-api. They carry the classes we touch (WorldGuard, StateFlag, Flags,
@@ -153,7 +153,7 @@ dependencies {
     testImplementation(libs.assertj.core)
     // MockBukkit — a real in-memory server so Bukkit-coupled services are exercised for
     // real (ItemStacks, inventories, signs) rather than mock-verified.
-    testImplementation("org.mockbukkit.mockbukkit:mockbukkit-v26.3:4.119.0")
+    testImplementation("org.mockbukkit.mockbukkit:mockbukkit-v26.3:4.126.1")
 
     // Shared startup + message-key test-kit (the startup + messages.properties audit).
     // Brings JUnit, Guice, the framework and MockBukkit transitively (declared `api`
@@ -359,8 +359,8 @@ tasks.shadowJar { finalizedBy(copyPlugin) }
 // Exercise each optional editing API on its own runtime: FAWE replaces WorldEdit.
 val faweTestLibraries = configurations.create("faweTestLibraries")
 dependencies {
-    faweTestLibraries("com.fastasyncworldedit:FastAsyncWorldEdit-Core:2.16.2") { isTransitive = false }
-    faweTestLibraries("com.fastasyncworldedit:FastAsyncWorldEdit-Libs-Core:2.16.2") { isTransitive = false }
+    faweTestLibraries("com.fastasyncworldedit:FastAsyncWorldEdit-Core:2.16.3") { isTransitive = false }
+    faweTestLibraries("com.fastasyncworldedit:FastAsyncWorldEdit-Libs-Core:2.16.3") { isTransitive = false }
 }
 tasks.test { exclude("**/FaweShopCleanupTest*") }
 val faweTest = tasks.register<Test>("faweTest") {
