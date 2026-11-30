@@ -13,12 +13,15 @@ import io.paradaux.chestshop.services.ItemCodeService;
 import io.paradaux.chestshop.services.ItemService;
 import io.paradaux.chestshop.services.MaterialService;
 import io.paradaux.chestshop.utils.MaterialUtil;
+import io.paradaux.chestshop.utils.SimpleCache;
 import java.io.File;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.atomic.AtomicLong;
 import lombok.extern.slf4j.Slf4j;
 import org.bukkit.Material;
 import org.bukkit.configuration.file.YamlConfiguration;
@@ -56,6 +59,21 @@ public class ItemServiceImpl implements ItemService {
     private volatile CustomItemResolver customItems;
     private final java.io.File dataFolder;
 
+    /** Distinct items whose names are kept; one entry per item variant and width requested. */
+    static final int NAME_CACHE_SIZE = 4096;
+
+    // Excluded attributes decide which items share a shorthand, and can change at runtime.
+    private record NameKey(ItemStack item, int maxWidth, java.util.Set<String> excludedAttributes) {}
+
+    /** {@link NameKey#maxWidth} for {@link #wildcardName}, which no real width can collide with. */
+    private static final int WILDCARD_NAME = Integer.MIN_VALUE;
+
+    // An item's name only changes with aliases or the custom-item resolver, which clear
+    // this, or with the excluded attributes, which are part of the key. Stored codes are
+    // find-or-create, so a code never changes for an item.
+    private final SimpleCache<NameKey, String> names = new SimpleCache<>(NAME_CACHE_SIZE);
+    private final AtomicLong namesComputed = new AtomicLong();
+
     // Configurable item-code ↔ alias mapping (itemAliases.yml), absorbed from the former
     // ItemAliasModule (PAR-316) — it was ItemService's own config with no other consumer.
     private BiMap<String, String> aliases;
@@ -79,6 +97,7 @@ public class ItemServiceImpl implements ItemService {
     @Override
     public void registerCustomItemResolver(CustomItemResolver resolver) {
         this.customItems = resolver;
+        names.clear();
     }
 
     /** Reload the configurable item aliases (and the custom-item resolver's config, if any). */
@@ -89,6 +108,7 @@ public class ItemServiceImpl implements ItemService {
         if (resolver != null) {
             resolver.reload();
         }
+        names.clear();
     }
 
     /** Parse a sign item string into an {@link ItemStack} (custom / alias / vanilla material), or {@code null}. */
@@ -158,8 +178,12 @@ public class ItemServiceImpl implements ItemService {
 
     @Override
     public String wildcardName(ItemStack item) {
-        String id = customItemId(item);
-        return id != null ? id : getName(item);
+        // Also cached: wildcard stock counts ask this for every slot, and the custom-item
+        // lookup costs about as much as the code itself.
+        return cachedName(item, WILDCARD_NAME, single -> {
+            String id = customItemId(single);
+            return id != null ? id : getName(single);
+        });
     }
 
     @Override
@@ -195,8 +219,36 @@ public class ItemServiceImpl implements ItemService {
         return getName(itemStack, 0);
     }
 
+    /**
+     * Cached per distinct item and width. Computing a name encodes the item's stored code
+     * (YAML and an item-database lookup) and decodes it again to check it; the stock counter
+     * does this for every slot of a wildcard shop's chest after each trade.
+     */
     @Override
     public String getName(ItemStack itemStack, int maxWidth) {
+        return cachedName(itemStack, maxWidth, single -> computeName(single, maxWidth));
+    }
+
+    private String cachedName(ItemStack itemStack, int kind, java.util.function.Function<ItemStack, String> compute) {
+        ItemStack single = itemStack.clone();
+        single.setAmount(1);
+        try {
+            return names.get(new NameKey(single, kind, materialService.excludedAttributes()), () -> {
+                namesComputed.incrementAndGet();
+                return compute.apply(single);
+            });
+        } catch (ExecutionException e) {
+            // The computations throw no checked exceptions; failures are not cached.
+            throw (RuntimeException) e.getCause();
+        }
+    }
+
+    /** How many names {@link #getName(ItemStack, int)} has actually computed, cache hits excluded. */
+    long namesComputed() {
+        return namesComputed.get();
+    }
+
+    private String computeName(ItemStack itemStack, int maxWidth) {
         String code = queryString(itemStack, maxWidth);
         if (code != null) {
             if (maxWidth > 0) {

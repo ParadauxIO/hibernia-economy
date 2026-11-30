@@ -174,7 +174,88 @@ class ItemServiceImplTest extends ServerTest {
         assertThat(service.wildcardName(diamond)).isEqualTo("carlton_dry_bottle");
         when(resolver.itemId(diamond)).thenReturn(null);
         when(resolver.queryString(diamond, 0)).thenReturn(null);
+        // Names are kept until a reload, which is how a changed custom-item config arrives.
+        assertThat(service.wildcardName(diamond)).isEqualTo("carlton_dry_bottle");
+        service.reloadAliases();
         assertThat(service.wildcardName(diamond)).startsWith("Diamond");
+    }
+
+    @Test
+    void namesAreComputedOncePerDistinctItemAndWidth() {
+        var service = newService();
+        var named = item(Material.DIAMOND, 1);
+        named.editMeta(meta -> meta.setDisplayName("Gem"));
+        var stack = named.clone();
+        stack.setAmount(37);
+
+        String full = service.getName(named);
+        String sign = service.getSignName(named);
+        for (int i = 0; i < 5; i++) {
+            assertThat(service.getName(stack)).isEqualTo(full);
+            assertThat(service.getSignName(stack)).isEqualTo(sign);
+            assertThat(service.wildcardName(stack)).isEqualTo(full);
+        }
+
+        // Full name, sign name and wildcard name once each, whatever the stack size.
+        assertThat(service.namesComputed()).isEqualTo(3);
+        service.getName(item(Material.STONE, 1));
+        assertThat(service.namesComputed()).isEqualTo(4);
+    }
+
+    @Test
+    void reloadingAliasesOrTheResolverRecomputesNames() {
+        var service = newService();
+        var diamond = item(Material.DIAMOND, 1);
+        String before = service.getName(diamond);
+        writeAliases(before + ": Gem\n");
+        assertThat(service.getName(diamond)).isEqualTo(before);
+
+        service.reloadAliases();
+        assertThat(service.getName(diamond)).isEqualTo("Gem");
+
+        var resolver = mock(CustomItemResolver.class);
+        when(resolver.itemId(any())).thenReturn("ruby");
+        service.registerCustomItemResolver(resolver);
+        assertThat(service.wildcardName(diamond)).isEqualTo("ruby");
+    }
+
+    @Test
+    void changingTheExcludedAttributesRecomputesNames() {
+        var service = newService();
+        var merged = new ItemStack(Material.ENCHANTED_BOOK);
+        merged.editMeta(meta -> {
+            ((org.bukkit.inventory.meta.EnchantmentStorageMeta) meta)
+                    .addStoredEnchant(org.bukkit.enchantments.Enchantment.SHARPNESS, 5, true);
+            ((org.bukkit.inventory.meta.Repairable) meta).setRepairCost(1);
+        });
+        assertThat(service.getSignName(merged)).contains("#");
+
+        TestConfigs.with(config, "excludedItemAttributesRaw", java.util.List.of("repair-cost"));
+
+        assertThat(service.getSignName(merged)).isEqualTo("Bk Sharpness V");
+    }
+
+    @Test
+    void aNameThatCannotBeGeneratedIsNotCached() {
+        var codes = mock(io.paradaux.chestshop.services.ItemCodeService.class);
+        when(codes.encode(any(), anyInt())).thenReturn("Stone");
+        when(codes.decode(any())).thenReturn(new ItemStack(Material.STONE));
+        var material = new MaterialServiceImpl(config);
+        var service = new ItemServiceImpl(
+                codes,
+                material,
+                new InventoryServiceImpl(config, material),
+                new ShorthandItemCodec(material),
+                dataFolder);
+        var diamond = new ItemStack(Material.DIAMOND);
+
+        for (int i = 0; i < 2; i++) {
+            org.assertj.core.api.Assertions.assertThatThrownBy(() -> service.getName(diamond))
+                    .isInstanceOf(IllegalArgumentException.class);
+        }
+        assertThat(service.namesComputed()).isEqualTo(2);
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> service.wildcardName(diamond))
+                .isInstanceOf(IllegalArgumentException.class);
     }
 
     // ---- loadAliases (constructor) ---------------------------------------------

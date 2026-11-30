@@ -48,6 +48,10 @@ public class SimpleCache<K, V> {
         }
     }
 
+    public void clear() {
+        map.clear();
+    }
+
     public boolean contains(K key) {
         return map.containsKey(key);
     }

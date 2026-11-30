@@ -468,11 +468,11 @@ class ItemCodeServiceImplTest extends ServerTest {
 
     // ---- version advance and failure paths (stubbed YAML / item construction) ----
 
-    /** Replace the service's private {@code yaml} so we can force a StackOverflowError / non-round-trip. */
+    /** Replace the service's per-thread {@code yamls} so we can force a StackOverflowError / non-round-trip. */
     private static void setYaml(ItemCodeServiceImpl svc, org.yaml.snakeyaml.Yaml y) throws Exception {
-        java.lang.reflect.Field f = ItemCodeServiceImpl.class.getDeclaredField("yaml");
+        java.lang.reflect.Field f = ItemCodeServiceImpl.class.getDeclaredField("yamls");
         f.setAccessible(true);
-        f.set(svc, y);
+        f.set(svc, ThreadLocal.withInitial(() -> y));
     }
 
     @Test
