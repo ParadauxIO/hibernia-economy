@@ -167,6 +167,59 @@ class MaterialServiceImplTest extends ServerTest {
         assertThat(material(TestConfigs.defaults()).equals(a, b)).isTrue();
     }
 
+    @Test
+    void equals_propagatesAFailedYamlRoundTripAndDoesNotCacheIt() {
+        ItemMeta ma = mock(ItemMeta.class);
+        ItemMeta mb = mock(ItemMeta.class);
+        when(ma.serialize()).thenReturn(Map.of("display-name", "A"));
+        when(mb.serialize()).thenReturn(Map.of("display-name", "B"));
+        ItemStack unserializable = mock(ItemStack.class);
+        when(unserializable.serialize()).thenThrow(new IllegalStateException("cannot serialize"));
+        ItemStack a = stack(Material.DIAMOND, ma, unserializable);
+        ItemStack b = stack(Material.DIAMOND, mb, new ItemStack(Material.DIAMOND));
+        when(a.isSimilar(b)).thenReturn(false);
+        MaterialServiceImpl m = material(TestConfigs.defaults());
+
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> m.equals(a, b)).isInstanceOf(RuntimeException.class);
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> m.equals(a, b)).isInstanceOf(RuntimeException.class);
+        assertThat(m.roundTripsComputed()).isEqualTo(2);
+    }
+
+    @Test
+    void equals_reusesEachItemsYamlRoundTripAcrossComparisons() {
+        MaterialServiceImpl m = material(TestConfigs.defaults());
+        ItemStack wanted = named(Material.DIAMOND, "Wanted");
+        java.util.List<ItemStack> chest = java.util.stream.IntStream.range(0, 9)
+                .mapToObj(i -> named(Material.DIAMOND, "Other " + i))
+                .toList();
+
+        for (int count = 0; count < 5; count++) {
+            for (ItemStack slot : chest) assertThat(m.equals(slot, wanted)).isFalse();
+        }
+
+        // One round trip per distinct item, however many stock counts compare them.
+        assertThat(m.roundTripsComputed()).isEqualTo(chest.size() + 1);
+        assertThat(m.equals(named(Material.DIAMOND, "Wanted"), wanted)).isTrue();
+    }
+
+    @Test
+    void equals_givesTheSameAnswersFromConcurrentThreads() throws Exception {
+        MaterialServiceImpl m = material(TestConfigs.defaults());
+        ItemStack wanted = named(Material.DIAMOND, "Wanted");
+        var pool = java.util.concurrent.Executors.newFixedThreadPool(4);
+        try {
+            var results = pool.invokeAll(java.util.stream.IntStream.range(0, 200)
+                    .<java.util.concurrent.Callable<Boolean>>mapToObj(i ->
+                            () -> m.equals(named(Material.DIAMOND, "Other " + (i % 20)), wanted))
+                    .toList());
+            for (var result : results) assertThat(result.get()).isFalse();
+        } finally {
+            pool.shutdownNow();
+        }
+        assertThat(m.equals(named(Material.DIAMOND, "Other 3"), named(Material.DIAMOND, "Other 3")))
+                .isTrue();
+    }
+
     private ItemStack damaged(Material type, int damage) {
         ItemStack stack = new ItemStack(type);
         ItemMeta meta = stack.getItemMeta();

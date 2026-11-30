@@ -1,11 +1,16 @@
 package io.paradaux.chestshop.services.impl;
 
-import io.paradaux.chestshop.services.MaterialService;
 import com.google.inject.Inject;
 import com.google.inject.Singleton;
 import io.paradaux.chestshop.model.config.ChestShopConfiguration;
+import io.paradaux.chestshop.services.MaterialService;
 import io.paradaux.chestshop.utils.MaterialUtil;
 import io.paradaux.chestshop.utils.SimpleCache;
+import java.util.HashMap;
+import java.util.Locale;
+import java.util.Map;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.atomic.AtomicLong;
 import org.bukkit.Material;
 import org.bukkit.configuration.file.YamlConstructor;
 import org.bukkit.configuration.file.YamlRepresenter;
@@ -14,10 +19,6 @@ import org.bukkit.inventory.meta.ItemMeta;
 import org.yaml.snakeyaml.DumperOptions;
 import org.yaml.snakeyaml.Yaml;
 import org.yaml.snakeyaml.nodes.Tag;
-
-import java.util.HashMap;
-import java.util.Locale;
-import java.util.Map;
 
 /**
  * The config/state-backed material logic split out of {@code MaterialUtil} (PAR-282): item
@@ -30,20 +31,29 @@ import java.util.Map;
 @Singleton
 public class MaterialServiceImpl implements MaterialService {
 
-    private static final Yaml YAML = new Yaml(new YamlBukkitConstructor(), new YamlRepresenter(), new DumperOptions());
+    // SnakeYAML instances are not thread-safe, and equals also runs off the main thread
+    // (the /find suggestion refresh), so each thread gets its own.
+    private static final ThreadLocal<Yaml> YAML = ThreadLocal.withInitial(
+            () -> new Yaml(new YamlBukkitConstructor(), new YamlRepresenter(), new DumperOptions()));
 
     private final ChestShopConfiguration config;
     private final SimpleCache<String, Material> materialCache;
+    /** Single-item stack to its YAML round trip; the same input always gives the same result. */
+    private final SimpleCache<ItemStack, ItemStack> roundTrips;
+
+    private final AtomicLong roundTripsComputed = new AtomicLong();
 
     @Inject
     public MaterialServiceImpl(ChestShopConfiguration config) {
         this.config = config;
         this.materialCache = new SimpleCache<>(config.getCacheSize());
+        this.roundTrips = new SimpleCache<>(config.getCacheSize());
     }
 
     private static class YamlBukkitConstructor extends YamlConstructor {
         public YamlBukkitConstructor() {
-            this.yamlConstructors.put(new Tag(Tag.PREFIX + "org.bukkit.inventory.ItemStack"), yamlConstructors.get(Tag.MAP));
+            this.yamlConstructors.put(
+                    new Tag(Tag.PREFIX + "org.bukkit.inventory.ItemStack"), yamlConstructors.get(Tag.MAP));
         }
     }
 
@@ -63,7 +73,9 @@ public class MaterialServiceImpl implements MaterialService {
         // Special check for legacy spawn eggs (See ChestShop#264)
         if (one.getType() != two.getType()
                 || durability(one) != durability(two)
-                || (one.hasItemMeta() && two.hasItemMeta() && one.getItemMeta().getClass() != two.getItemMeta().getClass())) {
+                || (one.hasItemMeta()
+                        && two.hasItemMeta()
+                        && one.getItemMeta().getClass() != two.getItemMeta().getClass())) {
             return false;
         }
         if (!one.hasItemMeta() && !two.hasItemMeta()) {
@@ -93,7 +105,7 @@ public class MaterialServiceImpl implements MaterialService {
         ItemStack twoCloned = two.clone();
         twoCloned.setAmount(1);
 
-        ItemStack oneDumped = YAML.loadAs(YAML.dump(oneCloned), ItemStack.class);
+        ItemStack oneDumped = roundTrip(oneCloned);
         if (oneDumped.isSimilar(twoCloned)) {
             return true;
         }
@@ -103,7 +115,7 @@ public class MaterialServiceImpl implements MaterialService {
             return true;
         }
 
-        ItemStack twoDumped = YAML.loadAs(YAML.dump(twoCloned), ItemStack.class);
+        ItemStack twoDumped = roundTrip(twoCloned);
         if (oneDumped.isSimilar(twoDumped)) {
             return true;
         }
@@ -126,6 +138,30 @@ public class MaterialServiceImpl implements MaterialService {
     }
 
     /**
+     * {@code single} dumped to YAML and loaded back, as the item-code store does. This is the
+     * slow last resort of {@link #equals}, reached whenever two same-material items differ, so a
+     * chest of mixed books would otherwise re-parse every slot on each stock count. Callers pass
+     * a fresh single-item clone and only read the result, so both can be shared from the cache.
+     */
+    private ItemStack roundTrip(ItemStack single) {
+        try {
+            return roundTrips.get(single, () -> {
+                roundTripsComputed.incrementAndGet();
+                Yaml yaml = YAML.get();
+                return yaml.loadAs(yaml.dump(single), ItemStack.class);
+            });
+        } catch (ExecutionException e) {
+            // The loader throws no checked exceptions, so this is the YAML failure itself.
+            throw (RuntimeException) e.getCause();
+        }
+    }
+
+    /** How many YAML round trips {@link #equals} has actually computed, cache hits excluded. */
+    long roundTripsComputed() {
+        return roundTripsComputed.get();
+    }
+
+    /**
      * Remove all keys included in the {@code EXCLUDED_ITEM_ATTRIBUTES} config option from a serialized
      * meta map
      * @param map The serialized item data to modify
@@ -136,7 +172,9 @@ public class MaterialServiceImpl implements MaterialService {
 
     @Override
     public Material getMaterial(String name) {
-        String formatted = name.replaceAll("(?<!^)(?>\\s?)([A-Z1-9])", "_$1").replace(' ', '_').toUpperCase(Locale.ROOT);
+        String formatted = name.replaceAll("(?<!^)(?>\\s?)([A-Z1-9])", "_$1")
+                .replace(' ', '_')
+                .toUpperCase(Locale.ROOT);
 
         Material cached = materialCache.get(formatted);
         if (cached != null) {
@@ -152,6 +190,8 @@ public class MaterialServiceImpl implements MaterialService {
 
     /** The item's damage (was the deprecated {@code ItemStack.getDurability()}); 0 for non-damageable items. */
     private static int durability(ItemStack item) {
-        return item.getItemMeta() instanceof org.bukkit.inventory.meta.Damageable damageable ? damageable.getDamage() : 0;
+        return item.getItemMeta() instanceof org.bukkit.inventory.meta.Damageable damageable
+                ? damageable.getDamage()
+                : 0;
     }
 }
