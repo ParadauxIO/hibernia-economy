@@ -171,6 +171,11 @@ public class MaterialServiceImpl implements MaterialService {
     }
 
     @Override
+    public java.util.Set<String> excludedAttributes() {
+        return config.getExcludedItemAttributes();
+    }
+
+    @Override
     public Material getMaterial(String name) {
         String formatted = name.replaceAll("(?<!^)(?>\\s?)([A-Z1-9])", "_$1")
                 .replace(' ', '_')

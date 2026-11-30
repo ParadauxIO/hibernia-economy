@@ -47,7 +47,10 @@ public class ItemCodeServiceImpl implements ItemCodeService {
     private final ItemCodeMapper items;
     private final MaterialService materialService;
     private final java.io.File dataFolder;
-    private final Yaml yaml = new Yaml(new YamlBukkitConstructor(), new YamlRepresenter(), new DumperOptions());
+    // SnakeYAML instances are not thread-safe, and codes are also decoded off the main
+    // thread (the /find suggestion refresh), so each thread gets its own.
+    private final ThreadLocal<Yaml> yamls = ThreadLocal.withInitial(
+            () -> new Yaml(new YamlBukkitConstructor(), new YamlRepresenter(), new DumperOptions()));
 
     @Inject
     public ItemCodeServiceImpl(
@@ -111,10 +114,10 @@ public class ItemCodeServiceImpl implements ItemCodeService {
                 damageable.setDamage(0);
             }
 
-            String dumped = yaml.dump(clone);
-            ItemStack loadedItem = yaml.loadAs(dumped, ItemStack.class);
+            String dumped = yamls.get().dump(clone);
+            ItemStack loadedItem = yamls.get().loadAs(dumped, ItemStack.class);
             if (!loadedItem.isSimilar(item)) {
-                dumped = yaml.dump(loadedItem);
+                dumped = yamls.get().dump(loadedItem);
             }
             String blob = encodeBlob(dumped);
 
@@ -143,7 +146,7 @@ public class ItemCodeServiceImpl implements ItemCodeService {
             return null;
         }
         try {
-            return yaml.loadAs(decodeBlob(blob), ItemStack.class);
+            return yamls.get().loadAs(decodeBlob(blob), ItemStack.class);
         } catch (YAMLException e) {
             log.error("YAML of the item with ID " + code + " (" + id + ") is corrupted: \n" + blob);
         } catch (IOException | ClassNotFoundException e) {
@@ -272,8 +275,8 @@ public class ItemCodeServiceImpl implements ItemCodeService {
                     // Cheap version sniff: re-serialise only items not already at newVersion.
                     if (previousVersion < 0 || !serialized.contains("\nv: " + newVersion + "\n")) {
                         try {
-                            ItemStack itemStack = yaml.loadAs(serialized, ItemStack.class);
-                            items.updateBlob(id, encodeBlob(yaml.dump(itemStack)));
+                            ItemStack itemStack = yamls.get().loadAs(serialized, ItemStack.class);
+                            items.updateBlob(id, encodeBlob(yamls.get().dump(itemStack)));
                             updated++;
                         } catch (RuntimeException e) {
                             log.error("YAML of the item with ID "

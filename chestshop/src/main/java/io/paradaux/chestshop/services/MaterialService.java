@@ -25,6 +25,12 @@ public interface MaterialService {
     boolean equals(ItemStack one, ItemStack two);
 
     /**
+     * The {@code EXCLUDED_ITEM_ATTRIBUTES} {@link #equals} currently ignores. Anything cached
+     * from item comparisons must be keyed on this, because the setting can change at runtime.
+     */
+    java.util.Set<String> excludedAttributes();
+
+    /**
      * Gives you a Material from a String (doesn't have to be fully typed in), backed by a
      * config-sized cache over {@link MaterialUtil#resolveMaterial(String)}.
      *
