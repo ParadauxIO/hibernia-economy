@@ -1,5 +1,11 @@
-import { beforeAll, afterAll, beforeEach, describe, expect, it } from 'vitest';
+import { beforeAll, afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import mysql from 'mysql2/promise';
+
+// Owns its database (DB_NAME + '_recovery'): sql.test.ts resets the shared one, and the two
+// files run in parallel, so sharing it dropped sql.test.ts's tables mid-run.
+vi.hoisted(() => {
+  process.env.DB_NAME = `${process.env.DB_NAME ?? 'economy_test'}_recovery`;
+});
 import { sql } from 'kysely';
 import { createHash } from 'node:crypto';
 import { HAS_DB, resetDb, testDbOptions, BEDROCK } from './db';
