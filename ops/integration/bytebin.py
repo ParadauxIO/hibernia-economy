@@ -24,6 +24,10 @@ class Handler(BaseHTTPRequestHandler):
         self.send_response(status)
         self.send_header('Content-Type', content_type)
         self.send_header('Content-Length', str(len(data)))
+        # The handler speaks HTTP/1.0 and closes the socket after each reply. Say so, or a
+        # pooling client (java.net.http) may reuse the closed connection and fail with
+        # "header parser received no bytes".
+        self.send_header('Connection', 'close')
         self.end_headers()
         self.wfile.write(data)
 
