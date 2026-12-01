@@ -1,4 +1,4 @@
-import { defineConfig } from 'vitest/config';
+import { configDefaults, defineConfig } from 'vitest/config';
 import tsconfigPaths from 'vite-tsconfig-paths';
 import { fileURLToPath } from 'node:url';
 
@@ -12,9 +12,10 @@ export default defineConfig({
     },
   },
   test: {
-    // Two projects share the root plugins/aliases (`extends: true`): pure-logic and
-    // DB tests stay on node; React component tests get a DOM. Coverage is configured
-    // once here, so a `--coverage` run merges both projects into one report.
+    // The projects share the root plugins/aliases (`extends: true`): pure-logic tests
+    // and DB-backed integration tests run on node; React component tests get a DOM.
+    // Coverage is configured once here, so a `--coverage` run merges every project
+    // into one report.
     projects: [
       {
         extends: true,
@@ -22,6 +23,20 @@ export default defineConfig({
           name: 'node',
           environment: 'node',
           include: ['test/**/*.test.ts'],
+          exclude: [...configDefaults.exclude, 'test/integration/**'],
+        },
+      },
+      {
+        extends: true,
+        test: {
+          // Real MariaDB work (migrations, rollup recomputes) takes seconds, close to
+          // vitest's 5 s default on a slow CI runner. A timed-out test's queries keep
+          // running and corrupt the next test's data, so give them real headroom.
+          name: 'integration',
+          environment: 'node',
+          include: ['test/integration/**/*.test.ts'],
+          testTimeout: 30_000,
+          hookTimeout: 60_000,
         },
       },
       {
