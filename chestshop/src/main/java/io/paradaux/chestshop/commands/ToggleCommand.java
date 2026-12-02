@@ -1,18 +1,17 @@
 package io.paradaux.chestshop.commands;
-import lombok.extern.slf4j.Slf4j;
 
 import com.google.inject.Inject;
-import io.paradaux.chestshop.ChestShop;
 import io.paradaux.chestshop.model.Account;
 import io.paradaux.chestshop.services.AccountService;
+import io.paradaux.hibernia.framework.commander.annotations.Async;
 import io.paradaux.hibernia.framework.commander.annotations.Command;
 import io.paradaux.hibernia.framework.commander.annotations.Description;
 import io.paradaux.hibernia.framework.commander.annotations.Route;
 import io.paradaux.hibernia.framework.commander.annotations.Sender;
 import io.paradaux.hibernia.framework.commander.spi.CommandHandler;
 import io.paradaux.hibernia.framework.i18n.Message;
+import lombok.extern.slf4j.Slf4j;
 import org.bukkit.entity.Player;
-
 
 /**
  * {@code /chestshop notify} — toggle the player's shop sale/stock notifications. The
@@ -36,13 +35,14 @@ public class ToggleCommand implements CommandHandler {
     }
 
     @Route("notify")
+    @Async
     @Description("Toggle shop sale notifications on/off")
     public void toggle(@Sender Player player) {
         Account account = accounts.getOrCreateAccount(player);
         account.setIgnoreMessages(!account.isIgnoreMessages());
 
-        message.send(player, account.isIgnoreMessages()
-                ? "chestshop.TOGGLE_MESSAGES_OFF" : "chestshop.TOGGLE_MESSAGES_ON");
+        message.send(
+                player, account.isIgnoreMessages() ? "chestshop.TOGGLE_MESSAGES_OFF" : "chestshop.TOGGLE_MESSAGES_ON");
 
         try {
             accounts.storeAccount(account);
