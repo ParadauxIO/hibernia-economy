@@ -100,6 +100,14 @@ public class TradeContextFactoryImpl implements TradeContextFactory {
             return null;
         }
 
+        // A shop whose firm wallet was archived must not trade: the payment would land in an
+        // account the firm can no longer use (PAR-584). Checked explicitly rather than relying on
+        // the access rules that happen to refuse it today.
+        if (economy.isClosedBusinessAccount(account.getUuid())) {
+            message.send(player, "chestshop.SHOP_ACCOUNT_CLOSED");
+            return null;
+        }
+
         boolean adminShop = signService.isAdminShop(sign);
 
         // check if player exists in economy

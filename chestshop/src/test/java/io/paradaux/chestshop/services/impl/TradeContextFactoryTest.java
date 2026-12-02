@@ -176,6 +176,20 @@ class TradeContextFactoryTest {
     }
 
     @Test
+    void prepare_archivedBusinessAccount_refusesTrade() {
+        try (MockedStatic<SignService> ss = mockStatic(SignService.class)) {
+            Sign s = prepSign();
+            ss.when(() -> SignService.getOwner(s)).thenReturn("B:9");
+            Account acc = new Account("Firm", "B:9", UUID.randomUUID());
+            when(accounts.resolveAccount("B:9")).thenReturn(acc);
+            economy.closedBusinessAccount = true;
+            assertThat(factory.prepare(s, player("Notch", UUID.randomUUID()), Action.RIGHT_CLICK_BLOCK))
+                    .isNull();
+            verify(message).send(any(org.bukkit.command.CommandSender.class), eq("chestshop.SHOP_ACCOUNT_CLOSED"));
+        }
+    }
+
+    @Test
     void prepare_invalidItem_returnsNull() {
         try (MockedStatic<SignService> ss = mockStatic(SignService.class)) {
             Sign s = prepSign();
@@ -853,6 +867,7 @@ class TradeContextFactoryTest {
         java.util.function.BiPredicate<java.util.UUID, java.math.BigDecimal> hasFunds = (u, a) -> true;
         java.util.function.Function<java.util.UUID, java.math.BigDecimal> balance = u -> java.math.BigDecimal.ZERO;
         boolean hasAccount = true;
+        boolean closedBusinessAccount = false;
         boolean settleResult = true;
 
         @Override
@@ -896,6 +911,11 @@ class TradeContextFactoryTest {
         @Override
         public boolean hasAccount(java.util.UUID account) {
             return hasAccount;
+        }
+
+        @Override
+        public boolean isClosedBusinessAccount(java.util.UUID account) {
+            return closedBusinessAccount;
         }
 
         @Override

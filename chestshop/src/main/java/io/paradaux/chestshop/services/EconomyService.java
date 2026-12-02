@@ -1,15 +1,14 @@
 package io.paradaux.chestshop.services;
 
 import io.paradaux.business.api.BusinessApi;
-import io.paradaux.chestshop.ChestShop;
 import io.paradaux.chestshop.model.Account;
 import io.paradaux.chestshop.model.Transaction;
 import io.paradaux.treasury.api.TaxApi;
 import io.paradaux.treasury.api.TreasuryApi;
-import org.bukkit.World;
-import org.bukkit.entity.Player;
 import java.math.BigDecimal;
 import java.util.UUID;
+import org.bukkit.World;
+import org.bukkit.entity.Player;
 
 /**
  * The internal economy API: ChestShop's single point of contact with the Treasury
@@ -76,6 +75,15 @@ public interface EconomyService {
 
     /** Whether {@code account} exists in the Treasury ledger (was {@code AccountCheckEvent}). */
     boolean hasAccount(UUID account);
+
+    /**
+     * Whether {@code account} is a firm wallet that has been archived. Such a shop must not trade:
+     * the firm can no longer reach that wallet, so customer money paid into it would be stranded
+     * (PAR-584). Non-business accounts are never "closed" here.
+     */
+    default boolean isClosedBusinessAccount(UUID account) {
+        return false;
+    }
 
     /**
      * Settle the money leg of a trade: move {@code amount} from the buyer to the
