@@ -757,6 +757,35 @@ class MarketSyncServiceImplTest {
     }
 
     @Test
+    void registerShop_unreadableQuantity_fallsBackToTheItemAmount() {
+        Sign sign = shopSign("Owner", "Diamond");
+        when(sign.getLines()).thenReturn(new String[] {"Owner", "lots", "B 10", "Diamond"});
+        ItemStack item = mock(ItemStack.class);
+        when(item.getAmount()).thenReturn(3);
+        UUID uuid = UUID.randomUUID();
+        MarketService.Owner owner = anOwner();
+        ChestShopShopRecord shopRec = mock(ChestShopShopRecord.class);
+        when(items.parse("Diamond")).thenReturn(item);
+        when(accounts.resolveAccount("Owner")).thenReturn(new Account("Owner", "o", uuid));
+        when(marketService.ownerFromUuid(uuid, false)).thenReturn(owner);
+        when(marketService.shop(eq(sign.getLocation()), eq(item), eq(owner), any(), any(), eq(3), eq(null), eq(null)))
+                .thenReturn(shopRec);
+
+        assertThat(sync.registerShop(sign).join()).isTrue();
+        verify(market).upsertShop(shopRec);
+    }
+
+    @Test
+    void registerShop_blankOwnerLine_isResolvedByNameAndSkipped() {
+        Sign sign = shopSign("", "Diamond");
+        when(items.parse("Diamond")).thenReturn(mock(ItemStack.class));
+
+        assertThat(sync.registerShop(sign).join()).isFalse();
+        verify(accounts).resolveAccount("");
+        verify(marketService, never()).ownerFromUuid(any(), eq(false));
+    }
+
+    @Test
     void registerShop_throwable_isSwallowed() {
         Sign sign = shopSign("Owner", "Boom");
         when(items.parse("Boom")).thenThrow(new RuntimeException("bad blob"));

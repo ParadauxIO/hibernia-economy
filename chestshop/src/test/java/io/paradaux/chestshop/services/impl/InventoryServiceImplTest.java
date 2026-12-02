@@ -107,6 +107,23 @@ class InventoryServiceImplTest extends ServerTest {
     }
 
     @Test
+    void snapshotCounts_skipTheSameMaterialWithDifferentMetadata() {
+        Inventory c = chest(9);
+        ItemStack named = item(Material.DIAMOND, 4);
+        var meta = named.getItemMeta();
+        meta.displayName(net.kyori.adventure.text.Component.text("Heirloom"));
+        named.setItemMeta(meta);
+        c.setItem(0, named);
+        c.setItem(1, item(Material.DIAMOND, 6));
+        ItemStack diamond = item(Material.DIAMOND, 1);
+        var snapshot = InventorySnapshot.of(c);
+
+        assertThat(inv.getAmountIn(diamond, snapshot))
+                .isEqualTo(inv.getAmount(diamond, c))
+                .isEqualTo(6);
+    }
+
+    @Test
     void snapshot_isACopy_laterChangesToTheInventoryDoNotLeakIn() {
         Inventory c = chest(9);
         c.setItem(0, item(Material.DIAMOND, 10));

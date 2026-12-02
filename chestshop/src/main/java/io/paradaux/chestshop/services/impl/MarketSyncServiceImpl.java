@@ -198,8 +198,8 @@ public class MarketSyncServiceImpl implements MarketSyncService {
             String itemCode = SignService.getItem(sign);
             if (hideWildcard(sign, itemCode)) return CompletableFuture.completedFuture(false);
             boolean admin = signService.isAdminShop(sign);
-            String ownerName = admin ? null : SignService.getOwner(sign);
-            if (!admin && ownerName == null) return CompletableFuture.completedFuture(false);
+            // Never null for a player shop: a null name would read as an already-resolved owner.
+            String ownerName = admin ? null : java.util.Objects.requireNonNullElse(SignService.getOwner(sign), "");
             return register(new ShopSnapshot(
                     sign.getLocation(),
                     itemCode,

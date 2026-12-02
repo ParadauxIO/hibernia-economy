@@ -116,11 +116,10 @@ public class MarketServiceImpl implements MarketService {
 
     @Override
     public CompletableFuture<Boolean> upsertResolved(Supplier<ChestShopShopRecord> resolve) {
-        if (market instanceof OrderedMarketWriter writer) return writer.upsertResolved(resolve);
-        if (market == null) return CompletableFuture.completedFuture(false);
-        ChestShopShopRecord shop = resolve.get();
-        if (shop != null) market.upsertShop(shop);
-        return CompletableFuture.completedFuture(shop != null);
+        // init() only ever installs the ordered writer; without a MarketApi nothing is written.
+        return market instanceof OrderedMarketWriter writer
+                ? writer.upsertResolved(resolve)
+                : CompletableFuture.completedFuture(false);
     }
 
     @Override
