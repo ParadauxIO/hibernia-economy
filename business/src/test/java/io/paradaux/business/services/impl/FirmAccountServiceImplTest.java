@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -26,6 +27,7 @@ import io.paradaux.treasury.api.TreasuryApi;
 import io.paradaux.treasury.model.economy.Account;
 import io.paradaux.treasury.model.economy.AccountMember;
 import io.paradaux.treasury.model.economy.AccountType;
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.HashSet;
 import java.util.List;
@@ -36,6 +38,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
+import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
@@ -191,28 +194,82 @@ class FirmAccountServiceImplTest {
 
     // ---------- archiveAccount ----------
 
-    @Test
-    void archiveAccount_blocksDefaultAccount() {
+    private void archivableFirm(Integer defaultAccountId, Integer... linkedAccountIds) {
         Firm f = firm(1);
-        f.setDefaultAccountId(10);
+        f.setDefaultAccountId(defaultAccountId);
         when(firms.getFirmById(1)).thenReturn(f);
         when(firmService.isProprietor(1, actor)).thenReturn(true);
         when(firmAccounts.isFirmAccount(1, 10)).thenReturn(true);
-        assertThatThrownBy(() -> svc.archiveAccount(1, 10, actor)).isInstanceOf(BadCommandException.class);
+        lenient()
+                .when(firmAccounts.listAccountsByFirm(1))
+                .thenReturn(java.util.Arrays.stream(linkedAccountIds)
+                        .map(id -> new FirmAccount(1, id, null))
+                        .toList());
     }
 
     @Test
-    void archiveAccount_archivesAndUnregisters() {
-        Firm f = firm(1);
-        f.setDefaultAccountId(99);
-        when(firms.getFirmById(1)).thenReturn(f);
-        when(firmService.isProprietor(1, actor)).thenReturn(true);
-        when(firmAccounts.isFirmAccount(1, 10)).thenReturn(true);
+    void archiveAccount_blocksDefaultAccount() {
+        archivableFirm(10, 10, 99);
+        assertThatThrownBy(() -> svc.archiveAccount(1, 10, actor)).isInstanceOf(BadCommandException.class);
+        verify(treasury, never()).sweepAll(anyInt(), anyInt(), any(), any(), any());
+        verify(treasury, never()).archiveAccount(anyInt());
+    }
+
+    @Test
+    void archiveAccount_sweepsBalanceToDefaultThenArchivesAndUnregisters() {
+        archivableFirm(99, 10, 99);
+        when(treasury.getBalanceByAccountId(10)).thenReturn(new BigDecimal("4000.00"));
 
         svc.archiveAccount(1, 10, actor);
 
-        verify(treasury).archiveAccount(10);
-        verify(firmAccounts).removeFirmAccount(1, 10);
+        InOrder order = inOrder(treasury, firmAccounts);
+        order.verify(treasury).sweepAll(10, 99, "Account archived", actor, "BusinessPlugin");
+        order.verify(treasury).archiveAccount(10);
+        order.verify(firmAccounts).removeFirmAccount(1, 10);
+    }
+
+    @Test
+    void archiveAccount_onlyAccount_throwsAndMovesNothing() {
+        archivableFirm(99, 10);
+        assertThatThrownBy(() -> svc.archiveAccount(1, 10, actor))
+                .isInstanceOf(BadCommandException.class)
+                .hasMessageContaining("only account");
+        verify(treasury, never()).sweepAll(anyInt(), anyInt(), any(), any(), any());
+        verify(treasury, never()).archiveAccount(anyInt());
+        verify(firmAccounts, never()).removeFirmAccount(anyInt(), anyInt());
+    }
+
+    @Test
+    void archiveAccount_noDefaultAccount_throwsAndMovesNothing() {
+        archivableFirm(null, 10, 99);
+        assertThatThrownBy(() -> svc.archiveAccount(1, 10, actor))
+                .isInstanceOf(BadCommandException.class)
+                .hasMessageContaining("default account");
+        verify(treasury, never()).sweepAll(anyInt(), anyInt(), any(), any(), any());
+        verify(treasury, never()).archiveAccount(anyInt());
+    }
+
+    @Test
+    void archiveAccount_overdrawn_throwsAndMovesNothing() {
+        archivableFirm(99, 10, 99);
+        when(treasury.getBalanceByAccountId(10)).thenReturn(new BigDecimal("-25.00"));
+        assertThatThrownBy(() -> svc.archiveAccount(1, 10, actor))
+                .isInstanceOf(BadCommandException.class)
+                .hasMessageContaining("overdrawn");
+        verify(treasury, never()).sweepAll(anyInt(), anyInt(), any(), any(), any());
+        verify(treasury, never()).archiveAccount(anyInt());
+    }
+
+    @Test
+    void archiveAccount_sweepFails_leavesAccountActiveAndLinked() {
+        archivableFirm(99, 10, 99);
+        when(treasury.getBalanceByAccountId(10)).thenReturn(new BigDecimal("4000.00"));
+        when(treasury.sweepAll(10, 99, "Account archived", actor, "BusinessPlugin"))
+                .thenThrow(new IllegalStateException("db down"));
+
+        assertThatThrownBy(() -> svc.archiveAccount(1, 10, actor)).isInstanceOf(IllegalStateException.class);
+        verify(treasury, never()).archiveAccount(anyInt());
+        verify(firmAccounts, never()).removeFirmAccount(anyInt(), anyInt());
     }
 
     @Test

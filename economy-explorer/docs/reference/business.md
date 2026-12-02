@@ -152,7 +152,7 @@ members and **authorizers**, on every account.
 | `/business account list <firm>` | List the firm's accounts with IDs and shop codes. |
 | `/business account create <firm> <name>` | Open a new account. |
 | `/business account setdefault <firm> <accountId>` | Choose which account the short money commands use. |
-| `/business account archive <firm> <accountId>` | Close an account (history is kept). |
+| `/business account archive <firm> <accountId>` | Close an account (history is kept). Any balance moves to the firm's default account. You can't archive the default account or the firm's only account. |
 | `/business account balance <firm> <accountId>` | Show one account's balance. |
 | `/business account transactions <firm> <accountId> [page]` | One account's history. |
 | `/business account members <firm> <accountId>` | List an account's members. |

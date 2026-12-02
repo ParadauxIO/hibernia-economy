@@ -21,6 +21,7 @@ import io.paradaux.treasury.api.TreasuryApi;
 import io.paradaux.treasury.model.economy.Account;
 import io.paradaux.treasury.model.economy.AccountMember;
 import io.paradaux.treasury.model.economy.AccountType;
+import java.math.BigDecimal;
 import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.List;
@@ -254,11 +255,31 @@ public class FirmAccountServiceImpl implements FirmAccountService {
             throw new BadCommandException("This account does not belong to the firm");
         }
 
-        if (firm.getDefaultAccountId() != null && firm.getDefaultAccountId().equals(accountId)) {
+        if (firmAccounts.listAccountsByFirm(firmId).size() <= 1) {
+            throw new BadCommandException("Cannot archive the firm's only account.");
+        }
+
+        Integer defaultAccountId = firm.getDefaultAccountId();
+        if (defaultAccountId == null) {
+            throw new BadCommandException(
+                    "This firm has no default account to receive the balance. Set a default account first.");
+        }
+
+        if (defaultAccountId.equals(accountId)) {
             throw new BadCommandException("Cannot archive the default account. Set a different default account first.");
         }
 
-        // Archive in Treasury
+        BigDecimal balance = treasury.getBalanceByAccountId(accountId);
+        if (balance != null && balance.signum() < 0) {
+            throw new BadCommandException(
+                    "This account is overdrawn. Bring its balance back to zero before archiving.");
+        }
+
+        // Move the balance into the default account before archiving, so no money is
+        // left stranded in an account the firm can no longer reach (PAR-582). sweepAll
+        // reads the balance under its own row lock, so a credit landing after the
+        // check above is still moved, and it is a no-op when the account is empty.
+        treasury.sweepAll(accountId, defaultAccountId, "Account archived", actorId, "BusinessPlugin");
         treasury.archiveAccount(accountId);
 
         // Remove from firm_accounts
