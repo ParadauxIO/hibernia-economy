@@ -113,6 +113,19 @@ class EconomyServiceImplTest extends ServerTest {
     }
 
     @Test
+    void isClosedBusinessAccount_unknownFirmWallet_isNotClosed() {
+        when(treasury.getAccountById(78)).thenReturn(null);
+        assertThat(service.isClosedBusinessAccount(BusinessAccountUtil.toBusinessUuid(78)))
+                .isFalse();
+    }
+
+    @Test
+    void isClosedBusinessAccount_nullUuid_isNotClosed() {
+        assertThat(service.isClosedBusinessAccount(null)).isFalse();
+        verify(treasury, never()).getAccountById(anyInt());
+    }
+
+    @Test
     void isClosedBusinessAccount_playerUuid_neverLooksUpTreasury() {
         assertThat(service.isClosedBusinessAccount(UUID.randomUUID())).isFalse();
         verify(treasury, never()).getAccountById(anyInt());
