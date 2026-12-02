@@ -11,7 +11,7 @@ import java.time.Duration;
 import java.util.Map;
 import static org.assertj.core.api.Assertions.assertThat;
 
-/** Exercises real Paper-issued dialog callbacks rather than invoking handlers directly. */
+/** Clicks dialog buttons with their real server-issued ids rather than invoking handlers directly. */
 class FirmMenuTest {
     private static final Duration TIMEOUT = Duration.ofSeconds(10);
 

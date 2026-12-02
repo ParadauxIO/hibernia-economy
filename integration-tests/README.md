@@ -310,10 +310,11 @@ Chat assertions still happen for **command response correctness** ("did the user
 
 Focused clean evidence can be retained without claiming a full suite run:
 `python3 ops/integration/acceptance.py --test '*FindDialogTest' --test '*InformationCommandsTest'`.
-The per-run summary records the exact filters. `Dialogs` submits the callback IDs
-from real server packets and waits for observed world ticks before clicking, since
-Paper registers newly created dialog callbacks on its tick queue. It supports
-plain-text component inspection and string/float dialog inputs.
+The per-run summary records the exact filters. `Dialogs` submits the button click ids
+(`hibernia:usher/<token>/<index>`) from real server packets. Usher routes those clicks
+itself, and the screen's session exists before its dialog packet is sent, so a click can
+be sent immediately. It supports plain-text component inspection and string/float dialog
+inputs.
 
 The runner exports `IT_SERVER_DIR` for file-backed integration fixtures. Import
 tests write and restore files only under that disposable server, and are explicitly
@@ -406,7 +407,7 @@ Business tax collection in `TaxCycleLifecycleTest`.
 
 ### Finder menu regression tests
 
-`FindMenuE2ETest` drives `/find` through its real dialog callback into Curator, using
+`FindMenuE2ETest` drives `/find` through its real dialog button click into Curator, using
 46 isolated registry rows. It checks the compact title, footer summary, page boundary,
 preview item, Back/Escape return, and stale container IDs. Inventory attacks use actual
 container packets (click, shift, hotbar/offhand, drop, double-click, drag, creative grab,

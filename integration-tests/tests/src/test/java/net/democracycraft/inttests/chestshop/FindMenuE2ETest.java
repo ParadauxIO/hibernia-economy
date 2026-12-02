@@ -226,11 +226,6 @@ class FindMenuE2ETest {
         var actions = dialog.getList("actions", NbtType.COMPOUND);
         assertThat(actions).as("search dialog actions: %s", dialog).hasSize(6);
         var action = actions.getLast().getCompound("action");
-        // Paper publishes newly created dialog callbacks from its queue on a later tick.
-        // An immediate synthetic response can beat registration; wait on observed server ticks.
-        int renderedTick = state().get("tick").getAsInt();
-        Await.until("dialog callbacks registered", () -> state().get("tick").getAsInt(),
-                tick -> tick > renderedTick + 1, TIMEOUT);
         var payloadBuilder = NbtMap.builder();
         payloadBuilder.putAll(action.getCompound("additions"));
         var payload = payloadBuilder.putBoolean("fuzzy", false).build();

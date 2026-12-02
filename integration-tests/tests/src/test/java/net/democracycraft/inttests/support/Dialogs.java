@@ -9,7 +9,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.function.Predicate;
 
-/** Reads actual dialog wire data and submits the server-issued callback with player input. */
+/** Reads actual dialog wire data and submits the server-issued click id with player input. */
 public final class Dialogs {
     public static NbtMap await(MockPlayer player, Runnable action, Predicate<NbtMap> matches) {
         return player.awaitClientboundAfter(action, ClientboundShowDialogGamePacket.class,
@@ -34,12 +34,6 @@ public final class Dialogs {
             else if (value instanceof Float number) payload.putFloat(key, number);
             else throw new IllegalArgumentException("Unsupported dialog input: " + key);
         });
-        // Paper enqueues new callback registrations and drains them on a
-        // server tick. A mock can reply before that drain; a packet echo alone
-        // does not prove a tick boundary. Observe two world ticks, without retries.
-        long tick = gameTime();
-        Await.until("Paper callback registration tick", Dialogs::gameTime,
-                now -> now - tick >= 2, Duration.ofSeconds(5));
         player.clickDialogAction(action.getString("id"), payload.build());
     }
 
