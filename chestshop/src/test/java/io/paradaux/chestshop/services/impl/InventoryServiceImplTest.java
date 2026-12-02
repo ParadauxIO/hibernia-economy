@@ -1,19 +1,19 @@
 package io.paradaux.chestshop.services.impl;
 
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
+
 import io.paradaux.chestshop.model.config.ChestShopConfiguration;
+import io.paradaux.chestshop.services.InventorySnapshot;
 import io.paradaux.chestshop.support.ServerTest;
 import io.paradaux.chestshop.support.TestConfigs;
+import java.util.Map;
 import org.bukkit.Material;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.ItemStack;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-
-import java.util.Map;
-
-import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.when;
 
 /**
  * Real inventory maths on a live MockBukkit server: {@link InventoryServiceImpl} over the real
@@ -75,6 +75,50 @@ class InventoryServiceImplTest extends ServerTest {
         assertThat(inv.getAmount(item(Material.DIAMOND, 1), c)).isEqualTo(Integer.MAX_VALUE);
     }
 
+    // ---- snapshot variants ------------------------------------------------------
+
+    @Test
+    void snapshotCounts_agreeWithTheInventoryVersions() {
+        Inventory c = chest(9);
+        c.setItem(0, item(Material.DIAMOND, 10));
+        c.setItem(1, item(Material.STONE, 64));
+        c.setItem(2, item(Material.DIAMOND, 64));
+        c.setItem(4, item(Material.DIAMOND, 3));
+        ItemStack diamond = item(Material.DIAMOND, 1);
+        ItemStack stone = item(Material.STONE, 1);
+        var snapshot = InventorySnapshot.of(c);
+
+        assertThat(inv.getAmountIn(diamond, snapshot))
+                .isEqualTo(inv.getAmount(diamond, c))
+                .isEqualTo(77);
+        assertThat(inv.getAmountIn(stone, snapshot)).isEqualTo(inv.getAmount(stone, c));
+        assertThat(inv.getRemainingCapacityIn(diamond, snapshot)).isEqualTo(inv.getRemainingCapacity(diamond, c));
+        assertThat(inv.getRemainingCapacityIn(stone, snapshot)).isEqualTo(inv.getRemainingCapacity(stone, c));
+    }
+
+    @Test
+    void snapshotCounts_agreeForEmptyAndFullInventories() {
+        ItemStack diamond = item(Material.DIAMOND, 1);
+        for (Inventory c : new Inventory[] {chest(9), fullChest(), constrained(item(Material.DIAMOND, 20))}) {
+            var snapshot = InventorySnapshot.of(c);
+            assertThat(inv.getAmountIn(diamond, snapshot)).isEqualTo(inv.getAmount(diamond, c));
+            assertThat(inv.getRemainingCapacityIn(diamond, snapshot)).isEqualTo(inv.getRemainingCapacity(diamond, c));
+        }
+    }
+
+    @Test
+    void snapshot_isACopy_laterChangesToTheInventoryDoNotLeakIn() {
+        Inventory c = chest(9);
+        c.setItem(0, item(Material.DIAMOND, 10));
+        ItemStack diamond = item(Material.DIAMOND, 1);
+        var snapshot = InventorySnapshot.of(c);
+
+        c.getItem(0).setAmount(1);
+        c.setItem(1, item(Material.DIAMOND, 5));
+
+        assertThat(inv.getAmountIn(diamond, snapshot)).isEqualTo(10);
+    }
+
     // ---- getRemainingCapacity ---------------------------------------------------
 
     @Test
@@ -104,16 +148,19 @@ class InventoryServiceImplTest extends ServerTest {
     @Test
     void hasItems_trueWhenEnough_falseWhenShort() {
         Inventory c = chestWith(27, item(Material.DIAMOND, 10));
-        assertThat(inv.hasItems(new ItemStack[]{item(Material.DIAMOND, 5)}, c)).isTrue();
-        assertThat(inv.hasItems(new ItemStack[]{item(Material.DIAMOND, 20)}, c)).isFalse();
+        assertThat(inv.hasItems(new ItemStack[] {item(Material.DIAMOND, 5)}, c)).isTrue();
+        assertThat(inv.hasItems(new ItemStack[] {item(Material.DIAMOND, 20)}, c))
+                .isFalse();
     }
 
     // ---- fits -------------------------------------------------------------------
 
     @Test
     void fits_array_trueThenFalse() {
-        assertThat(inv.fits(new ItemStack[]{item(Material.DIAMOND, 10)}, chest(9))).isTrue();
-        assertThat(inv.fits(new ItemStack[]{item(Material.DIAMOND, 10)}, fullChest())).isFalse();
+        assertThat(inv.fits(new ItemStack[] {item(Material.DIAMOND, 10)}, chest(9)))
+                .isTrue();
+        assertThat(inv.fits(new ItemStack[] {item(Material.DIAMOND, 10)}, fullChest()))
+                .isFalse();
     }
 
     @Test
@@ -131,8 +178,8 @@ class InventoryServiceImplTest extends ServerTest {
     @Test
     void fits_stopsEarlyOnceRoomFound_andSkipsNonMatching() {
         Inventory c = chest(9);
-        c.setItem(0, item(Material.DIRT, 64));     // non-matching, skipped
-        c.setItem(1, item(Material.DIAMOND, 60));  // 4 room -> enough for 4
+        c.setItem(0, item(Material.DIRT, 64)); // non-matching, skipped
+        c.setItem(1, item(Material.DIAMOND, 60)); // 4 room -> enough for 4
         for (int i = 2; i < 9; i++) {
             c.setItem(i, item(Material.STONE, 64));
         }
@@ -193,7 +240,8 @@ class InventoryServiceImplTest extends ServerTest {
     @Test
     void add_vanillaPath_whenMaxStackMatches() {
         Inventory c = chest(27);
-        assertThat(inv.add(item(Material.DIAMOND, 10), c, new ItemStack(Material.DIAMOND).getMaxStackSize())).isZero();
+        assertThat(inv.add(item(Material.DIAMOND, 10), c, new ItemStack(Material.DIAMOND).getMaxStackSize()))
+                .isZero();
         assertThat(count(c, Material.DIAMOND)).isEqualTo(10);
     }
 
@@ -249,8 +297,8 @@ class InventoryServiceImplTest extends ServerTest {
 
     @Test
     void getItemCounts_mergesEqualAndSeparatesDistinct() {
-        Map<ItemStack, Integer> counts = inv.getItemCounts(
-                item(Material.DIAMOND, 3), item(Material.DIRT, 2), item(Material.DIAMOND, 4));
+        Map<ItemStack, Integer> counts =
+                inv.getItemCounts(item(Material.DIAMOND, 3), item(Material.DIRT, 2), item(Material.DIAMOND, 4));
         assertThat(counts).hasSize(2).containsValue(7).containsValue(2);
     }
 
@@ -312,8 +360,8 @@ class InventoryServiceImplTest extends ServerTest {
 
     /** An inventory service whose equality ignores display-name (so named==plain by equals). */
     private InventoryServiceImpl exclInv() {
-        ChestShopConfiguration cfg = TestConfigs.with(TestConfigs.defaults(),
-                "excludedItemAttributesRaw", java.util.List.of("display-name"));
+        ChestShopConfiguration cfg = TestConfigs.with(
+                TestConfigs.defaults(), "excludedItemAttributesRaw", java.util.List.of("display-name"));
         return new InventoryServiceImpl(cfg, new MaterialServiceImpl(cfg));
     }
 
@@ -418,7 +466,7 @@ class InventoryServiceImplTest extends ServerTest {
     void removeManually_skipsNonMatchingOccupiedSlot() {
         InventoryServiceImpl service = exclInv();
         Inventory c = chest(9);
-        c.setItem(0, item(Material.STONE, 64));            // occupied, non-matching -> equals false
+        c.setItem(0, item(Material.STONE, 64)); // occupied, non-matching -> equals false
         c.setItem(1, named(Material.DIAMOND, 4, "Fancy")); // matched via equality
         int left = service.remove(item(Material.DIAMOND, 4), c);
         assertThat(left).isZero();
@@ -427,8 +475,8 @@ class InventoryServiceImplTest extends ServerTest {
     @Test
     void getItemsStacked_skipsUnequalAndFullStacks() {
         // dirt vs diamond -> equals false; a full diamond stack -> amount>=max, both skip the merge.
-        ItemStack[] stacked = inv.getItemsStacked(
-                item(Material.DIAMOND, 64), item(Material.DIRT, 10), item(Material.DIAMOND, 5));
+        ItemStack[] stacked =
+                inv.getItemsStacked(item(Material.DIAMOND, 64), item(Material.DIRT, 10), item(Material.DIAMOND, 5));
         int diamonds = 0, dirt = 0;
         for (ItemStack s : stacked) {
             if (s.getType() == Material.DIAMOND) {

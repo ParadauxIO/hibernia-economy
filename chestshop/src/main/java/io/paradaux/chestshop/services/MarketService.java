@@ -8,6 +8,8 @@ import io.paradaux.treasury.api.market.ChestShopSaleRecord;
 import io.paradaux.treasury.api.market.ChestShopShopRecord;
 import java.math.BigDecimal;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.function.Supplier;
 import org.bukkit.block.Sign;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.ItemStack;
@@ -39,6 +41,13 @@ public interface MarketService {
      */
     MarketApi market();
 
+    /**
+     * Resolve a registry row off the main thread and upsert it in FIFO order with the other
+     * registry mutations (PAR-586). {@code resolve} runs on the registry worker and may read the
+     * database; it must not touch live Bukkit state. Completes with whether a row was written.
+     */
+    CompletableFuture<Boolean> upsertResolved(Supplier<ChestShopShopRecord> resolve);
+
     /** Wait for preceding registry mutations, from an asynchronous reader only. */
     void awaitWrites();
 
@@ -62,6 +71,12 @@ public interface MarketService {
 
     /** Remaining free space for the item in the container; {@code null} if unknown (no inventory). */
     Integer capacityOf(ItemStack item, Inventory inventory);
+
+    /** As {@link #stockOf(ItemStack, Inventory)} on a main-thread copy; safe on a worker. */
+    int stockIn(ItemStack item, InventorySnapshot inventory);
+
+    /** As {@link #capacityOf(ItemStack, Inventory)} on a main-thread copy; safe on a worker. */
+    Integer capacityIn(ItemStack item, InventorySnapshot inventory);
 
     /** Build a sale record DTO for the markets DB. */
     ChestShopSaleRecord sale(

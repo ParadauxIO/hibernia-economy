@@ -3,7 +3,6 @@ package io.paradaux.chestshop.commands;
 import com.google.inject.Inject;
 import io.paradaux.chestshop.services.AccountService;
 import io.paradaux.chestshop.services.AdminBypassService;
-import io.paradaux.chestshop.services.ItemService;
 import io.paradaux.chestshop.services.MarketService;
 import io.paradaux.chestshop.services.MarketSyncService;
 import io.paradaux.chestshop.services.PreviewService;
@@ -22,7 +21,7 @@ import org.bukkit.block.Block;
 import org.bukkit.block.Sign;
 import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
-import org.bukkit.inventory.ItemStack;
+import org.bukkit.plugin.java.JavaPlugin;
 
 /**
  * {@code /chestshop toggle …} — the owner-facing shop-display controls, split off
@@ -35,23 +34,29 @@ import org.bukkit.inventory.ItemStack;
 @Command({"chestshop", "cs"})
 public final class ShopToggleCommand implements CommandHandler {
 
+    private final JavaPlugin plugin;
     private final MarketService marketService;
     private final MarketSyncService marketSync;
     private final SignService signService;
-    private final ItemService items;
     private final AccountService accounts;
     private final AdminBypassService adminBypass;
     private final PreviewService previews;
     private final Message message;
 
     @Inject
-    public ShopToggleCommand(MarketService marketService, MarketSyncService marketSync, SignService signService,
-                             ItemService items, AccountService accounts, AdminBypassService adminBypass,
-                             PreviewService previews, Message message) {
+    public ShopToggleCommand(
+            JavaPlugin plugin,
+            MarketService marketService,
+            MarketSyncService marketSync,
+            SignService signService,
+            AccountService accounts,
+            AdminBypassService adminBypass,
+            PreviewService previews,
+            Message message) {
+        this.plugin = plugin;
         this.marketService = marketService;
         this.marketSync = marketSync;
         this.signService = signService;
-        this.items = items;
         this.accounts = accounts;
         this.adminBypass = adminBypass;
         this.previews = previews;
@@ -72,13 +77,13 @@ public final class ShopToggleCommand implements CommandHandler {
         if (sign == null) {
             return; // a reason was already sent
         }
-        if (!ensureRegistered(player, sign)) {
-            return;
-        }
         Location l = sign.getLocation();
-        marketService.market().setShopVisibility(l.getWorld().getName(),
-                l.getBlockX(), l.getBlockY(), l.getBlockZ(), visible);
-        message.send(player, "shop.visibility-set", "value", visible ? "shown" : "hidden");
+        whenRegistered(player, sign, () -> {
+            marketService
+                    .market()
+                    .setShopVisibility(l.getWorld().getName(), l.getBlockX(), l.getBlockY(), l.getBlockZ(), visible);
+            message.send(player, "shop.visibility-set", "value", visible ? "shown" : "hidden");
+        });
     }
 
     /**
@@ -95,21 +100,19 @@ public final class ShopToggleCommand implements CommandHandler {
         if (sign == null) {
             return;
         }
-        if (!ensureRegistered(player, sign)) {
-            return;
-        }
         Location l = sign.getLocation();
         String world = l.getWorld().getName();
-        marketService.market().setShopHologram(world, l.getBlockX(), l.getBlockY(), l.getBlockZ(), visible);
-        if (visible) {
-            ItemStack item = items.parse(SignService.getItem(sign));
-            if (item != null) {
-                previews.render(world, l.getBlockX(), l.getBlockY(), l.getBlockZ(), item);
+        whenRegistered(player, sign, () -> {
+            marketService.market().setShopHologram(world, l.getBlockX(), l.getBlockY(), l.getBlockZ(), visible);
+            if (visible) {
+                // Re-renders from the registry row once the flag write lands, without parsing the
+                // sign's stored item code on the server thread.
+                previews.refresh(world, l.getBlockX(), l.getBlockY(), l.getBlockZ());
+            } else {
+                previews.destroy(world, l.getBlockX(), l.getBlockY(), l.getBlockZ());
             }
-        } else {
-            previews.destroy(world, l.getBlockX(), l.getBlockY(), l.getBlockZ());
-        }
-        message.send(player, "shop.hologram-set", "value", visible ? "shown" : "hidden");
+            message.send(player, "shop.hologram-set", "value", visible ? "shown" : "hidden");
+        });
     }
 
     /**
@@ -152,19 +155,24 @@ public final class ShopToggleCommand implements CommandHandler {
     }
 
     /**
-     * Make sure the shop has a registry row for the toggle to land on: the flag writes are
-     * plain UPDATEs, so on a shop that was never registered they would store nothing while
-     * still reporting success. False (with a message sent) if the row can't be written.
+     * Make sure the shop has a registry row for the toggle to land on, then run {@code toggle} on
+     * the main thread: the flag writes are plain UPDATEs, so on a shop that was never registered
+     * they would store nothing while still reporting success. The row is resolved off the main
+     * thread (PAR-586), and the flag writes queue behind it.
      */
-    private boolean ensureRegistered(Player player, Sign sign) {
+    private void whenRegistered(Player player, Sign sign, Runnable toggle) {
         if (!marketService.enabled()) {
             message.send(player, "find.no-search");
-            return false;
+            return;
         }
-        if (!marketSync.registerShop(sign)) {
-            message.send(player, "shop.not-registered");
-            return false;
-        }
-        return true;
+        var _ = marketSync
+                .registerShop(sign)
+                .thenAccept(registered -> plugin.getServer().getScheduler().runTask(plugin, () -> {
+                    if (!registered) {
+                        message.send(player, "shop.not-registered");
+                    } else {
+                        toggle.run();
+                    }
+                }));
     }
 }

@@ -1,16 +1,14 @@
 package io.paradaux.chestshop.services.impl;
 
-import io.paradaux.chestshop.services.MaterialService;
-import io.paradaux.chestshop.services.InventoryService;
 import com.google.common.collect.ImmutableMap;
 import com.google.inject.Inject;
 import com.google.inject.Singleton;
 import io.paradaux.chestshop.model.config.ChestShopConfiguration;
+import io.paradaux.chestshop.services.InventoryService;
+import io.paradaux.chestshop.services.InventorySnapshot;
+import io.paradaux.chestshop.services.MaterialService;
 import io.paradaux.chestshop.utils.InventoryUtil;
 import io.paradaux.chestshop.utils.MaterialUtil;
-import org.bukkit.inventory.Inventory;
-import org.bukkit.inventory.ItemStack;
-
 import java.util.Collection;
 import java.util.Collections;
 import java.util.HashMap;
@@ -19,6 +17,8 @@ import java.util.LinkedHashMap;
 import java.util.LinkedList;
 import java.util.List;
 import java.util.Map;
+import org.bukkit.inventory.Inventory;
+import org.bukkit.inventory.ItemStack;
 
 /**
  * The stateful inventory operations split out of {@code InventoryUtil} (PAR-282): amount/
@@ -70,9 +70,29 @@ public class InventoryServiceImpl implements InventoryService {
         if (inventory == null) {
             return 0;
         }
-        int perStack = Math.min(getMaxStackSize(item), inventory.getMaxStackSize());
+        return remainingCapacity(item, InventoryUtil.getStorageContents(inventory), inventory.getMaxStackSize());
+    }
+
+    @Override
+    public int getAmountIn(ItemStack item, InventorySnapshot snapshot) {
+        int amount = 0;
+        for (ItemStack slot : snapshot.contents()) {
+            if (slot != null && slot.getType() == item.getType() && materialService.equals(slot, item)) {
+                amount += slot.getAmount();
+            }
+        }
+        return amount;
+    }
+
+    @Override
+    public int getRemainingCapacityIn(ItemStack item, InventorySnapshot snapshot) {
+        return remainingCapacity(item, snapshot.contents(), snapshot.maxStackSize());
+    }
+
+    private int remainingCapacity(ItemStack item, ItemStack[] contents, int inventoryMaxStackSize) {
+        int perStack = Math.min(getMaxStackSize(item), inventoryMaxStackSize);
         int capacity = 0;
-        for (ItemStack slot : InventoryUtil.getStorageContents(inventory)) {
+        for (ItemStack slot : contents) {
             if (MaterialUtil.isEmpty(slot)) {
                 capacity += perStack;
             } else if (materialService.equals(slot, item)) {
@@ -195,7 +215,9 @@ public class InventoryServiceImpl implements InventoryService {
     private int addManually(ItemStack item, Inventory inventory, int maxStackSize) {
         int amountLeft = item.getAmount();
 
-        for (int currentSlot = 0; currentSlot < InventoryUtil.effectiveSize(inventory) && amountLeft > 0; currentSlot++) {
+        for (int currentSlot = 0;
+                currentSlot < InventoryUtil.effectiveSize(inventory) && amountLeft > 0;
+                currentSlot++) {
             ItemStack currentItem = inventory.getItem(currentSlot);
 
             if (MaterialUtil.isEmpty(currentItem)) {
@@ -217,7 +239,8 @@ public class InventoryServiceImpl implements InventoryService {
 
     @Override
     public int add(ItemStack item, Inventory inventory) {
-        Map<Integer, ItemStack> leftovers = inventory.addItem(item.clone()); // item needs to be cloned as cb changes the amount of the stack size
+        Map<Integer, ItemStack> leftovers =
+                inventory.addItem(item.clone()); // item needs to be cloned as cb changes the amount of the stack size
 
         if (!leftovers.isEmpty()) {
             for (Iterator<ItemStack> iterator = leftovers.values().iterator(); iterator.hasNext(); ) {
@@ -248,7 +271,9 @@ public class InventoryServiceImpl implements InventoryService {
     private int removeManually(ItemStack item, Inventory inventory) {
         int amountLeft = item.getAmount();
 
-        for (int currentSlot = 0; currentSlot < InventoryUtil.effectiveSize(inventory) && amountLeft > 0; currentSlot++) {
+        for (int currentSlot = 0;
+                currentSlot < InventoryUtil.effectiveSize(inventory) && amountLeft > 0;
+                currentSlot++) {
             ItemStack currentItem = inventory.getItem(currentSlot);
 
             if (currentItem != null && materialService.equals(currentItem, item)) {
@@ -329,14 +354,14 @@ public class InventoryServiceImpl implements InventoryService {
         ItemStack itemClone = item.clone();
 
         for (ItemStack stackedItem : stackedItems) {
-            if (materialService.equals(stackedItem, itemClone) && stackedItem.getAmount() < getMaxStackSize(stackedItem)) {
+            if (materialService.equals(stackedItem, itemClone)
+                    && stackedItem.getAmount() < getMaxStackSize(stackedItem)) {
                 int amountToAdd = Math.min(getMaxStackSize(stackedItem) - stackedItem.getAmount(), amount);
                 stackedItem.setAmount(stackedItem.getAmount() + amountToAdd);
                 amount = amount - amountToAdd;
                 if (amount <= 0) {
                     break;
                 }
-
             }
         }
         if (amount > maxStackSize || amount <= 0) {

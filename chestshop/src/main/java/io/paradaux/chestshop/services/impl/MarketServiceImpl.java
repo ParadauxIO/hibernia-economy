@@ -5,6 +5,7 @@ import com.google.inject.Singleton;
 import io.paradaux.business.api.BusinessApi;
 import io.paradaux.business.model.Firm;
 import io.paradaux.chestshop.services.InventoryService;
+import io.paradaux.chestshop.services.InventorySnapshot;
 import io.paradaux.chestshop.services.ItemCodeService;
 import io.paradaux.chestshop.services.ItemService;
 import io.paradaux.chestshop.services.MarketService;
@@ -25,6 +26,8 @@ import java.util.Arrays;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.function.Supplier;
 import lombok.extern.slf4j.Slf4j;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
@@ -109,6 +112,15 @@ public class MarketServiceImpl implements MarketService {
     @Override
     public MarketApi market() {
         return market;
+    }
+
+    @Override
+    public CompletableFuture<Boolean> upsertResolved(Supplier<ChestShopShopRecord> resolve) {
+        if (market instanceof OrderedMarketWriter writer) return writer.upsertResolved(resolve);
+        if (market == null) return CompletableFuture.completedFuture(false);
+        ChestShopShopRecord shop = resolve.get();
+        if (shop != null) market.upsertShop(shop);
+        return CompletableFuture.completedFuture(shop != null);
     }
 
     @Override
@@ -280,6 +292,16 @@ public class MarketServiceImpl implements MarketService {
     @Override
     public Integer capacityOf(ItemStack item, Inventory inventory) {
         return inventory == null ? null : inventoryService.getRemainingCapacity(item, inventory);
+    }
+
+    @Override
+    public int stockIn(ItemStack item, InventorySnapshot inventory) {
+        return inventory == null ? 0 : inventoryService.getAmountIn(item, inventory);
+    }
+
+    @Override
+    public Integer capacityIn(ItemStack item, InventorySnapshot inventory) {
+        return inventory == null ? null : inventoryService.getRemainingCapacityIn(item, inventory);
     }
 
     private static BigDecimal nonNegativeOrNull(BigDecimal v) {
