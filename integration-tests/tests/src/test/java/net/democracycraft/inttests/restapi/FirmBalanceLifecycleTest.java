@@ -43,7 +43,15 @@ class FirmBalanceLifecycleTest {
                     .anyMatch(m -> m.contains("archived account"));
             assertThat(BusinessLedger.activeFirmAccountCount(id)).isEqualTo(1);
             assertThat(BusinessLedger.firmAccountCount(id)).isEqualTo(2);
-            balance(personal.token(), firm, id, firm, "23.45");
+            // Archiving sweeps the reserve's balance into the default account (PAR-582),
+            // so the firm total is unchanged and nothing is left in the archived account.
+            long afterArchive = Ledger.transactionCheckpoint();
+            assertThat(afterArchive).isEqualTo(beforeReads + 1);
+            var sweep = Ledger.initiatedPostingsAfter(owner.getUuid(), beforeReads);
+            assertThat(sweep).hasSize(2).allMatch(posting -> posting.message().equals("Account archived"));
+            assertThat(sweep).anyMatch(posting -> posting.accountId() == reserve && posting.amount().compareTo(new java.math.BigDecimal("-11")) == 0);
+            assertThat(sweep).anyMatch(posting -> posting.accountId() == primary && posting.amount().compareTo(new java.math.BigDecimal("11")) == 0);
+            balance(personal.token(), firm, id, firm, "34.45");
             var fullList = RestApi.call("GET", "/firms/me/accounts", whole.token(), null);
             assertThat(fullList.status()).isEqualTo(200);
             assertThat(fullList.json().size()).isEqualTo(1);
@@ -57,9 +65,10 @@ class FirmBalanceLifecycleTest {
                 assertThat(rejected.status()).isEqualTo(403);
                 assertThat(rejected.error()).isEqualTo("FORBIDDEN");
             }
-            assertThat(Ledger.accountBalanceById(reserve).orElseThrow()).isEqualByComparingTo("11");
-            assertThat(Ledger.initiatedPostingsAfter(owner.getUuid(), 0)).isEqualTo(funding);
-            assertThat(Ledger.transactionCheckpoint()).isEqualTo(beforeReads);
+            assertThat(Ledger.accountBalanceById(reserve).orElseThrow()).isEqualByComparingTo("0");
+            assertThat(Ledger.accountBalanceById(primary).orElseThrow()).isEqualByComparingTo("34.45");
+            assertThat(Ledger.initiatedPostingsAfter(owner.getUuid(), 0)).hasSize(funding.size() + 2);
+            assertThat(Ledger.transactionCheckpoint()).isEqualTo(afterArchive);
             assertThat(setup(owner, "/business admin disband " + firm))
                     .anyMatch(m -> m.contains("funds have been returned"));
             long afterDisband = Ledger.transactionCheckpoint();
@@ -76,11 +85,11 @@ class FirmBalanceLifecycleTest {
             assertThat(BusinessLedger.activeFirmAccountCount(id)).isZero();
             assertThat(BusinessLedger.firmAccountCount(id)).isEqualTo(2);
             assertThat(Ledger.accountBalanceById(primary).orElseThrow()).isEqualByComparingTo("0");
-            // Explicitly archived/unlinked funds are retained; disband sweeps current links only.
-            assertThat(Ledger.accountBalanceById(reserve).orElseThrow()).isEqualByComparingTo("11");
-            assertThat(Ledger.postingsCountForAccount(reserve)).isEqualTo(1);
-            assertThat(Ledger.postingsCountForAccount(primary)).isEqualTo(2);
-            assertThat(Ledger.personalBalance(owner.getUuid()).orElseThrow()).isEqualByComparingTo("9989");
+            // The archive already moved the reserve's funds; disband sweeps current links only.
+            assertThat(Ledger.accountBalanceById(reserve).orElseThrow()).isEqualByComparingTo("0");
+            assertThat(Ledger.postingsCountForAccount(reserve)).isEqualTo(2);
+            assertThat(Ledger.postingsCountForAccount(primary)).isEqualTo(3);
+            assertThat(Ledger.personalBalance(owner.getUuid()).orElseThrow()).isEqualByComparingTo("10000");
             assertThat(Ledger.personalBalance(reader.getUuid()).orElseThrow()).isEqualByComparingTo("10000");
             assertThat(Ledger.transactionCheckpoint()).isEqualTo(afterDisband);
         }
