@@ -42,7 +42,8 @@ class PlayerInteractPurchaseTest extends ServerTest {
                 mock(ShopBlockService.class),
                 mock(AdminBypassService.class),
                 menus,
-                variants);
+                variants,
+                mock(io.paradaux.chestshop.services.EconomyService.class));
         var block = server.addSimpleWorld("shops").getBlockAt(0, 64, 0);
         block.getWorld().loadChunk(0, 0);
         block.setType(Material.OAK_SIGN);

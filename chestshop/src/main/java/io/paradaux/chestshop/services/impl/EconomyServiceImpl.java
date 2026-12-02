@@ -197,6 +197,16 @@ public class EconomyServiceImpl implements EconomyService {
         }
     }
 
+    @Override
+    public boolean isClosedBusinessAccount(UUID account) {
+        if (account == null || !BusinessAccountUtil.isBusinessUuid(account)) {
+            return false;
+        }
+        io.paradaux.treasury.model.economy.Account treasuryAccount =
+                treasury.getAccountById((int) account.getLeastSignificantBits());
+        return treasuryAccount != null && treasuryAccount.isArchived();
+    }
+
     /** Whether {@code account} exists in the Treasury ledger (was {@code AccountCheckEvent}). */
     @Override
     public boolean hasAccount(UUID account) {

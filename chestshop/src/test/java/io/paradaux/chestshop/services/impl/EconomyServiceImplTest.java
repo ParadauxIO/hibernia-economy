@@ -94,6 +94,30 @@ class EconomyServiceImplTest extends ServerTest {
         return a;
     }
 
+    // ---- isClosedBusinessAccount (PAR-584) ----------------------------------------
+
+    @Test
+    void isClosedBusinessAccount_archivedFirmWallet_isClosed() {
+        when(treasury.getAccountById(77))
+                .thenReturn(tAccount(77).withAccountType(AccountType.BUSINESS).withArchived(true));
+        assertThat(service.isClosedBusinessAccount(BusinessAccountUtil.toBusinessUuid(77)))
+                .isTrue();
+    }
+
+    @Test
+    void isClosedBusinessAccount_activeFirmWallet_isOpen() {
+        when(treasury.getAccountById(77))
+                .thenReturn(tAccount(77).withAccountType(AccountType.BUSINESS).withArchived(false));
+        assertThat(service.isClosedBusinessAccount(BusinessAccountUtil.toBusinessUuid(77)))
+                .isFalse();
+    }
+
+    @Test
+    void isClosedBusinessAccount_playerUuid_neverLooksUpTreasury() {
+        assertThat(service.isClosedBusinessAccount(UUID.randomUUID())).isFalse();
+        verify(treasury, never()).getAccountById(anyInt());
+    }
+
     /** A real placed sign whose owner (NAME_LINE) and item (ITEM_LINE) lines are set. */
     private Sign placeSign(String owner, String item) {
         Block b = world.getBlockAt(signX += 2, 64, 0);

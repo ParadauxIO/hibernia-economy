@@ -137,4 +137,65 @@ class ArchivedBusinessShopTest {
         }
     }
 
+
+    /**
+     * A firm archives one of its accounts but stays active (PAR-582 sweeps the balance into
+     * the default account). A shop still pointing at the archived account must refuse sales,
+     * or customer payments land in an account the firm can no longer reach.
+     */
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void existingShopCannotAcceptPaymentsAfterAccountArchive(boolean ignoreAccessPerms) throws Exception {
+        RconClient.send("diag config ignoreAccessPerms " + ignoreAccessPerms);
+        assertThat(RconClient.send("diag configget ignoreAccessPerms"))
+                .contains("ignoreAccessPerms = " + ignoreAccessPerms);
+        String firm = Usernames.fresh("ArcF");
+        try (var owner = MockPlayer.connectLocal(Usernames.fresh("ArcO"));
+             var buyer = MockPlayer.connectLocal(Usernames.fresh("ArcB"));
+             var shop = ChestShopFixture.create()) {
+            Ledger.waitForPersonalBalance(owner.getUuid(), TIMEOUT);
+            Ledger.waitForPersonalBalance(buyer.getUuid(), TIMEOUT);
+            Ops.run(owner.getUsername(), () -> {
+                owner.chatCommand("/business create " + firm);
+                owner.awaitMessageContaining("Successfully created", TIMEOUT);
+            });
+            int id = BusinessLedger.waitForFirm(firm, TIMEOUT);
+            int primary = BusinessLedger.firmDefaultAccountId(id).orElseThrow();
+            Ops.run(owner.getUsername(), () -> {
+                owner.chatCommand("/business account create " + firm + " Till" + firm);
+                Barrier.settle();
+            });
+            int till = BusinessLedger.firmAccountIdAt(id, 1);
+            assertThat(till).isNotEqualTo(primary);
+            Ops.run(owner.getUsername(), () -> assertThat(shop.createSellShop(owner.getUsername(),
+                    "B:" + Integer.toString(till, 36).toUpperCase(), 2, 7, "DIRT")).contains("cancelled=false"));
+            shop.clickBuy(buyer, buyer.getUsername());
+            Market.waitForSaleCount(buyer.getUuid(), 1, TIMEOUT);
+            Barrier.settle();
+            assertThat(Ledger.accountBalanceById(till).orElseThrow()).isEqualByComparingTo("7");
+            Ops.run(owner.getUsername(), () -> {
+                owner.chatCommand("/business account archive " + firm + " " + till);
+                owner.awaitMessageContaining("archived account", TIMEOUT);
+            });
+            Barrier.settle();
+            assertThat(BusinessLedger.firmIsArchived(firm)).isFalse();
+            assertThat(BusinessLedger.activeFirmAccountCount(id)).isEqualTo(1);
+            assertThat(Ledger.accountBalanceById(till).orElseThrow()).isEqualByComparingTo("0");
+            assertThat(Ledger.accountBalanceById(primary).orElseThrow()).isEqualByComparingTo("7");
+            long checkpoint = Ledger.transactionCheckpoint();
+            buyer.drainMessages();
+            shop.clickBuy(buyer, buyer.getUsername());
+            Barrier.settle();
+            assertThat(buyer.collectedMessages()).anyMatch(m -> m.contains("account has been closed"));
+            assertSoftly(soft -> {
+                soft.assertThat(Ledger.personalBalance(buyer.getUuid()).orElseThrow()).as("buyer balance").isEqualByComparingTo("9993");
+                soft.assertThat(Ledger.accountBalanceById(till).orElseThrow()).as("archived account balance").isEqualByComparingTo("0");
+                soft.assertThat(Ledger.accountBalanceById(primary).orElseThrow()).as("default account balance").isEqualByComparingTo("7");
+                soft.assertThat(Inv.playerCount(buyer.getUsername(), "DIRT")).as("buyer items").isEqualTo(2);
+                soft.assertThat(Inv.chestCount(shop.chestPos(), "DIRT")).as("chest stock").isEqualTo(22);
+                soft.assertThat(Market.saleCountForCustomer(buyer.getUuid())).as("recorded sales").isEqualTo(1);
+                soft.assertThat(Ledger.transactionCheckpoint()).as("no new ledger transaction").isEqualTo(checkpoint);
+            });
+        }
+    }
 }

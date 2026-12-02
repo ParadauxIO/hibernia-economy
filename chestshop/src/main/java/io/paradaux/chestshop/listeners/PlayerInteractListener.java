@@ -9,11 +9,13 @@ import static org.bukkit.event.block.Action.RIGHT_CLICK_BLOCK;
 
 import com.google.inject.Inject;
 import io.paradaux.chestshop.dialogs.ShopVariantsMenu;
+import io.paradaux.chestshop.model.Account;
 import io.paradaux.chestshop.model.PendingTransaction;
 import io.paradaux.chestshop.model.Transaction;
 import io.paradaux.chestshop.model.config.ChestShopConfiguration;
 import io.paradaux.chestshop.services.AccountService;
 import io.paradaux.chestshop.services.AdminBypassService;
+import io.paradaux.chestshop.services.EconomyService;
 import io.paradaux.chestshop.services.InfoService;
 import io.paradaux.chestshop.services.ItemService;
 import io.paradaux.chestshop.services.ProtectionService;
@@ -72,6 +74,7 @@ public class PlayerInteractListener implements Listener {
     private final AdminBypassService adminBypass;
     private final MenuManager menus;
     private final ShopVariantsService variants;
+    private final EconomyService economy;
 
     @Inject
     public PlayerInteractListener(
@@ -86,8 +89,10 @@ public class PlayerInteractListener implements Listener {
             ShopBlockService shopBlockService,
             AdminBypassService adminBypass,
             MenuManager menus,
-            ShopVariantsService variants) {
+            ShopVariantsService variants,
+            EconomyService economy) {
         this.variants = variants;
+        this.economy = economy;
         this.menus = menus;
         this.adminBypass = adminBypass;
         this.transactions = transactions;
@@ -202,8 +207,12 @@ public class PlayerInteractListener implements Listener {
                 showChestGUI(player, block, sign);
                 return;
             }
-            // don't allow owners or people with access to buy/sell at this shop
-            message.send(player, "chestshop.TRADE_DENIED_ACCESS_PERMS");
+            // don't allow owners or people with access to buy/sell at this shop. A shop whose firm
+            // wallet was archived says so instead (PAR-584): once unlinked, its access rules no longer
+            // describe why it can't trade.
+            message.send(
+                    player,
+                    isClosedShop(sign) ? "chestshop.SHOP_ACCOUNT_CLOSED" : "chestshop.TRADE_DENIED_ACCESS_PERMS");
             if (action == RIGHT_CLICK_BLOCK) {
                 // don't allow editing
                 event.setCancelled(true);
@@ -250,6 +259,11 @@ public class PlayerInteractListener implements Listener {
 
         Transaction tEvent = new Transaction(pEvent, sign);
         transactions.process(tEvent);
+    }
+
+    private boolean isClosedShop(Sign sign) {
+        Account owner = accounts.resolveAccount(SignService.getOwner(sign));
+        return owner != null && economy.isClosedBusinessAccount(owner.getUuid());
     }
 
     private void showChestGUI(Player player, Block signBlock, Sign sign) {
