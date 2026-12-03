@@ -77,6 +77,7 @@ class PostTradeReactionsTest {
         message = mock(Message.class);
         items = mock(ItemService.class);
         config = mock(ChestShopConfiguration.class);
+        org.mockito.Mockito.lenient().when(config.isLogTransactions()).thenReturn(true); // the shipped default
         signService = mock(SignService.class);
         shopBlockService = mock(ShopBlockService.class);
         inventoryService = mock(InventoryService.class);
@@ -390,6 +391,19 @@ class PostTradeReactionsTest {
             postTrade.logTransaction(event);
 
             cs.verify(() -> ChestShop.runInAsyncThread(any()));
+        }
+    }
+
+    @Test
+    void logTransaction_writesNothingWhenDisabled() {
+        when(config.isLogTransactions()).thenReturn(false);
+        try (MockedStatic<ChestShop> cs = mockStatic(ChestShop.class)) {
+            Transaction event = mock(Transaction.class);
+
+            postTrade.logTransaction(event);
+
+            cs.verify(() -> ChestShop.runInAsyncThread(any()), org.mockito.Mockito.never());
+            org.mockito.Mockito.verifyNoInteractions(event, inventoryService, items);
         }
     }
 

@@ -186,6 +186,9 @@ public class ChestShopConfiguration {
     @ConfigurationValue(path = "LOG_ALL_SHOP_REMOVALS", defaultValue = "true")
     private boolean logAllShopRemovals;
 
+    @ConfigurationValue(path = "LOG_TRANSACTIONS", defaultValue = "true")
+    private boolean logTransactions;
+
     @ConfigurationValue(path = "STACK_TO_64", defaultValue = "false")
     private boolean stackTo64;
 
