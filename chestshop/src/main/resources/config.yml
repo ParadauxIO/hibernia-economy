@@ -136,6 +136,10 @@ SHOW_TRANSACTION_INFORMATION_OWNER: true
 # Should all shop removals be logged?
 LOG_ALL_SHOP_REMOVALS: true
 
+# Should every completed trade be written to the server log?
+# Disable on busy servers to stop per-trade lines flooding the console and latest.log.
+LOG_TRANSACTIONS: true
+
 # Do you want to stack all items up to 64 item stacks?
 STACK_TO_64: false
 
