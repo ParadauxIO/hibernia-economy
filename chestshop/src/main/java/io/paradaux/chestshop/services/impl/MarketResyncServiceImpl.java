@@ -19,6 +19,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 import lombok.extern.slf4j.Slf4j;
 import org.bukkit.Chunk;
 import org.bukkit.World;
@@ -36,16 +37,16 @@ import org.bukkit.scheduler.BukkitRunnable;
  *
  * <p>Pragmatic for the single-host envelope: it scans only currently-loaded
  * chunks (no forced chunk loading) plus the chunks of known registry shops that
- * happen to be loaded, rate-limited to {@code chunksPerTick}. Chunk access and the
- * registry writes run on the main thread; the only off-thread step is the initial
- * enumeration of known shop locations. Vanished shops in unloaded chunks are left
+ * happen to be loaded, rate-limited to {@code chunksPerTick}. Chunk access runs on
+ * the main thread; building and writing each registry row, and the initial enumeration of
+ * known shop locations, run off it (PAR-586). Vanished shops in unloaded chunks are left
  * untouched until a later scan reaches them.
  */
 @Singleton
 @Slf4j
 public class MarketResyncServiceImpl implements MarketResyncService {
 
-    /** Upper bound on chunks scanned per tick: the scan and its registry writes run on the main thread. */
+    /** Upper bound on chunks scanned per tick: the tile-entity scan and sign/chest copies run on the main thread. */
     static final int MAX_CHUNKS_PER_TICK = 64;
 
     private final JavaPlugin plugin;
@@ -109,7 +110,8 @@ public class MarketResyncServiceImpl implements MarketResyncService {
                             if (completed.known() != null
                                     && current != null
                                     && completed.key().worldUuid().equals(current.getUID())
-                                    && completed.chunk().isLoaded()) scanChunk(completed.chunk(), completed.known());
+                                    && completed.chunk().isLoaded())
+                                scanChunk(completed.chunk(), completed.known(), null);
                         } finally {
                             discovery.remove(completed.key());
                             discoveryInFlight = false;
@@ -190,9 +192,9 @@ public class MarketResyncServiceImpl implements MarketResyncService {
         int total = queue.size();
         message.send(initiator, "chestshop.resync.started", "chunks", total);
 
+        AtomicInteger upserted = new AtomicInteger();
         new BukkitRunnable() {
             int processed = 0;
-            int upserted = 0;
             int deactivated = 0;
 
             @Override
@@ -200,17 +202,13 @@ public class MarketResyncServiceImpl implements MarketResyncService {
                 for (int i = 0; i < perTick && !queue.isEmpty(); i++) {
                     Chunk chunk = queue.poll();
                     if (chunk.isLoaded()) {
-                        int[] counts = scanChunk(chunk, knownByChunk);
-                        upserted += counts[0];
-                        deactivated += counts[1];
+                        deactivated += scanChunk(chunk, knownByChunk, upserted);
                     }
                     processed++;
                 }
                 if (queue.isEmpty()) {
                     cancel();
-                    running.set(false);
-                    message.send(
-                            initiator, "chestshop.resync.complete", "upserted", upserted, "deactivated", deactivated);
+                    finish(initiator, upserted, deactivated);
                 } else if (total > 0 && processed % (perTick * 200) == 0) {
                     message.send(initiator, "chestshop.resync.progress", "done", processed, "total", total);
                 }
@@ -218,18 +216,44 @@ public class MarketResyncServiceImpl implements MarketResyncService {
         }.runTaskTimer(plugin, 1L, 1L);
     }
 
-    /** Scan one loaded chunk; returns {upserts, deactivations}. */
-    private int[] scanChunk(Chunk chunk, Map<String, Set<String>> knownByChunk) {
+    /** Report once every registration this scan queued has been written (or skipped). */
+    private void finish(CommandSender initiator, AtomicInteger upserted, int deactivated) {
+        var scheduler = plugin.getServer().getScheduler();
+        scheduler.runTaskAsynchronously(plugin, () -> {
+            try {
+                marketService.awaitWrites();
+            } finally {
+                scheduler.runTask(plugin, () -> {
+                    running.set(false);
+                    message.send(
+                            initiator,
+                            "chestshop.resync.complete",
+                            "upserted",
+                            upserted.get(),
+                            "deactivated",
+                            deactivated);
+                });
+            }
+        });
+    }
+
+    /**
+     * Scan one loaded chunk and return its deactivations. Registrations are resolved and written
+     * on the registry worker (PAR-586); each one written increments {@code upserted} when given.
+     */
+    private int scanChunk(Chunk chunk, Map<String, Set<String>> knownByChunk, AtomicInteger upserted) {
         String world = chunk.getWorld().getName();
         Set<String> seen = new HashSet<>();
-        int upserted = 0;
         for (BlockState state : chunk.getTileEntities(false)) {
             if (state instanceof Sign sign && signService.isValid(sign)) {
                 // The sign is physically there, so its row is never a deactivation candidate —
                 // even when the row can't be rebuilt right now (item/owner not resolvable).
                 seen.add(posKey(sign.getX(), sign.getY(), sign.getZ()));
-                if (marketSync.registerShop(sign)) {
-                    upserted++;
+                var registered = marketSync.registerShop(sign);
+                if (upserted != null) {
+                    var _ = registered.thenAccept(written -> {
+                        if (written) upserted.incrementAndGet();
+                    });
                 }
             }
         }
@@ -245,10 +269,11 @@ public class MarketResyncServiceImpl implements MarketResyncService {
                 }
             }
         }
-        if (upserted > 0) {
-            previews.loadChunk(world, chunk.getX(), chunk.getZ()); // previews for newly discovered shops
+        if (!seen.isEmpty()) {
+            // Previews for newly discovered shops; the load waits for the queued registrations.
+            previews.loadChunk(world, chunk.getX(), chunk.getZ());
         }
-        return new int[] {upserted, deactivated};
+        return deactivated;
     }
 
     private static Map<String, Set<String>> groupKnownByChunk(List<ShopLocation> locations) {

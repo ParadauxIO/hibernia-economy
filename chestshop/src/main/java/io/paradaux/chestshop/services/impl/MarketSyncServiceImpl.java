@@ -7,6 +7,7 @@ import io.paradaux.chestshop.model.CreatedShop;
 import io.paradaux.chestshop.model.DestroyedShop;
 import io.paradaux.chestshop.model.Transaction;
 import io.paradaux.chestshop.services.AccountService;
+import io.paradaux.chestshop.services.InventorySnapshot;
 import io.paradaux.chestshop.services.ItemService;
 import io.paradaux.chestshop.services.MarketService;
 import io.paradaux.chestshop.services.MarketSyncService;
@@ -16,9 +17,12 @@ import io.paradaux.chestshop.services.ShopStockPublisher;
 import io.paradaux.chestshop.services.SignService;
 import io.paradaux.chestshop.services.WildcardItems;
 import io.paradaux.chestshop.utils.PriceUtil;
+import io.paradaux.chestshop.utils.SignText;
 import io.paradaux.treasury.api.MarketApi;
+import io.paradaux.treasury.api.market.ChestShopShopRecord;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import lombok.extern.slf4j.Slf4j;
 import org.bukkit.Location;
 import org.bukkit.World;
@@ -121,30 +125,22 @@ public class MarketSyncServiceImpl implements MarketSyncService {
             Sign sign = event.getSign();
             String itemCode = event.getSignLines()[SignService.ITEM_LINE];
             if (hideWildcard(sign, itemCode)) return;
-            ItemStack item = items.parse(itemCode);
-            if (item == null) return;
-            boolean admin = signService.isAdminShop(event.getSignLines());
+            String[] lines = event.getSignLines();
+            boolean admin = signService.isAdminShop(lines);
             UUID ownerUuid =
                     event.getOwnerAccount() != null ? event.getOwnerAccount().getUuid() : null;
-            MarketService.Owner owner = marketService.ownerFromUuid(ownerUuid, admin);
             Inventory container = (!admin && event.getContainer() != null)
                     ? event.getContainer().getInventory()
                     : null;
-            Integer stock = container != null ? marketService.stockOf(item, container) : null;
-            Integer capacity = container != null ? marketService.capacityOf(item, container) : null;
-            String[] lines = event.getSignLines();
-            marketService
-                    .market()
-                    .upsertShop(marketService.shop(
-                            sign.getLocation(),
-                            item,
-                            owner,
-                            PriceUtil.getExactBuyPrice(SignService.getPrice(lines)),
-                            PriceUtil.getExactSellPrice(SignService.getPrice(lines)),
-                            SignService.getQuantity(lines),
-                            stock,
-                            capacity));
-            stockPublisher.recorded(sign.getLocation(), stock, capacity);
+            var _ = register(new ShopSnapshot(
+                    sign.getLocation(),
+                    itemCode,
+                    null,
+                    ownerUuid,
+                    admin,
+                    SignService.getPrice(lines),
+                    quantityOrNull(lines),
+                    admin ? null : InventorySnapshot.of(container)));
             Location l = sign.getLocation();
             previews.refresh(worldName(l), l.getBlockX(), l.getBlockY(), l.getBlockZ());
         } catch (Throwable t) {
@@ -175,10 +171,10 @@ public class MarketSyncServiceImpl implements MarketSyncService {
             if (signs.isEmpty()) return;
             for (Sign sign : signs) {
                 if (signService.isAdminShop(sign)) continue;
-                if (registerShop(sign, inv)) {
-                    Location l = sign.getLocation();
-                    previews.refresh(worldName(l), l.getBlockX(), l.getBlockY(), l.getBlockZ());
-                }
+                // The preview reload waits for the queued registration before it reads the row.
+                var _ = registerShop(sign, inv);
+                Location l = sign.getLocation();
+                previews.refresh(worldName(l), l.getBlockX(), l.getBlockY(), l.getBlockZ());
             }
         } catch (Throwable t) {
             log.debug("market analytics hook failed (non-fatal)", t);
@@ -186,42 +182,110 @@ public class MarketSyncServiceImpl implements MarketSyncService {
     }
 
     @Override
-    public boolean registerShop(Sign sign) {
-        if (!marketService.enabled()) return false;
+    public CompletableFuture<Boolean> registerShop(Sign sign) {
+        if (!marketService.enabled()) return CompletableFuture.completedFuture(false);
         try {
             Container container = signService.isAdminShop(sign) ? null : shopBlockService.findConnectedContainer(sign);
             return registerShop(sign, container == null ? null : container.getInventory());
         } catch (Throwable t) {
             log.debug("market analytics hook failed (non-fatal)", t);
-            return false;
+            return CompletableFuture.completedFuture(false);
         }
     }
 
-    private boolean registerShop(Sign sign, Inventory inventory) {
+    private CompletableFuture<Boolean> registerShop(Sign sign, Inventory inventory) {
         try {
             String itemCode = SignService.getItem(sign);
-            if (hideWildcard(sign, itemCode)) return false;
-            ItemStack item = items.parse(itemCode);
-            if (item == null) return false;
+            if (hideWildcard(sign, itemCode)) return CompletableFuture.completedFuture(false);
             boolean admin = signService.isAdminShop(sign);
-            MarketService.Owner owner;
-            if (admin) {
-                owner = marketService.ownerFromUuid(null, true);
-            } else {
-                Account account = accounts.resolveAccount(SignService.getOwner(sign));
-                if (account == null || account.getUuid() == null) {
-                    return false; // owner not resolvable — skip rather than write a half row
-                }
-                owner = marketService.ownerFromUuid(account.getUuid(), false);
-            }
-            Integer stock = inventory != null ? marketService.stockOf(item, inventory) : null;
-            Integer capacity = inventory != null ? marketService.capacityOf(item, inventory) : null;
-            marketService.market().upsertShop(marketService.shop(sign, item, owner, stock, capacity));
-            stockPublisher.recorded(sign.getLocation(), stock, capacity);
-            return true;
+            // Never null for a player shop: a null name would read as an already-resolved owner.
+            String ownerName = admin ? null : java.util.Objects.requireNonNullElse(SignService.getOwner(sign), "");
+            return register(new ShopSnapshot(
+                    sign.getLocation(),
+                    itemCode,
+                    ownerName,
+                    null,
+                    admin,
+                    SignText.getLine(sign, SignService.PRICE_LINE),
+                    quantityOrNull(sign),
+                    admin ? null : InventorySnapshot.of(inventory)));
         } catch (Throwable t) {
             log.debug("market analytics hook failed (non-fatal)", t);
-            return false;
+            return CompletableFuture.completedFuture(false);
+        }
+    }
+
+    /**
+     * The live sign and container state a registry row is built from, copied on the main thread.
+     * The owner is a sign name ({@code ownerName}) or an already-known account UUID.
+     */
+    private record ShopSnapshot(
+            Location location,
+            String itemCode,
+            String ownerName,
+            UUID ownerUuid,
+            boolean admin,
+            String priceLine,
+            Integer quantity,
+            InventorySnapshot inventory) {}
+
+    /**
+     * Queue the row build on the registry writer (PAR-586): parsing a stored item code, resolving
+     * the owner account and firm, and encoding the item identity all read the database, so none of
+     * it may run on the server thread. Must be called on the main thread.
+     */
+    private CompletableFuture<Boolean> register(ShopSnapshot snapshot) {
+        // This snapshot is newer than any queued hopper observation for the shop, and the row it
+        // writes carries its own stock; drop the queued one and let the next change publish again.
+        stockPublisher.forget(snapshot.location());
+        return marketService.upsertResolved(() -> resolve(snapshot));
+    }
+
+    /** Runs on the registry writer; {@code null} if the item or owner cannot be resolved. */
+    private ChestShopShopRecord resolve(ShopSnapshot s) {
+        ItemStack item = items.parse(s.itemCode());
+        if (item == null) return null;
+        MarketService.Owner owner;
+        if (s.admin()) {
+            owner = marketService.ownerFromUuid(null, true);
+        } else {
+            UUID ownerUuid = s.ownerUuid();
+            if (s.ownerName() != null) {
+                // A sign-derived snapshot: the owner is a name to resolve. (A creation event instead
+                // carries the account it already resolved, which may legitimately be absent.)
+                Account account = accounts.resolveAccount(s.ownerName());
+                if (account == null) return null; // owner not resolvable: skip rather than write a half row
+                ownerUuid = account.getUuid();
+                if (ownerUuid == null) return null;
+            }
+            owner = marketService.ownerFromUuid(ownerUuid, false);
+        }
+        Integer stock = s.inventory() != null ? marketService.stockIn(item, s.inventory()) : null;
+        Integer capacity = s.inventory() != null ? marketService.capacityIn(item, s.inventory()) : null;
+        return marketService.shop(
+                s.location(),
+                item,
+                owner,
+                PriceUtil.getExactBuyPrice(s.priceLine()),
+                PriceUtil.getExactSellPrice(s.priceLine()),
+                s.quantity() != null ? s.quantity() : Math.max(1, item.getAmount()),
+                stock,
+                capacity);
+    }
+
+    private static Integer quantityOrNull(Sign sign) {
+        try {
+            return SignService.getQuantity(sign);
+        } catch (RuntimeException e) {
+            return null;
+        }
+    }
+
+    private static Integer quantityOrNull(String[] lines) {
+        try {
+            return SignService.getQuantity(lines);
+        } catch (RuntimeException e) {
+            return null;
         }
     }
 
@@ -235,7 +299,7 @@ public class MarketSyncServiceImpl implements MarketSyncService {
             if (sign != null) {
                 // Still (or again, after an undo) a shop: keep the row live and current. A row that
                 // can't be rebuilt right now is left as it was rather than deactivated.
-                registerShop(sign);
+                var _ = registerShop(sign);
                 previews.refresh(world, x, y, z);
                 return;
             }

@@ -1,11 +1,12 @@
 package io.paradaux.business.integration;
 
-import io.paradaux.business.api.BusinessApi;
-import org.bukkit.plugin.java.JavaPlugin;
-import org.junit.jupiter.api.Test;
-
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.*;
+
+import io.paradaux.business.api.BusinessApi;
+import java.util.logging.Logger;
+import org.bukkit.plugin.java.JavaPlugin;
+import org.junit.jupiter.api.Test;
 
 class BusinessPlaceholderHookTest {
     @Test
@@ -13,7 +14,9 @@ class BusinessPlaceholderHookTest {
         JavaPlugin plugin = plugin();
         BusinessApi api = mock(BusinessApi.class);
         try (var constructions = mockConstruction(BusinessPlaceholderExpansion.class, (expansion, context) -> {
-            assertThat(context.arguments().toArray()).containsExactly(api, "2.3.0");
+            assertThat(context.arguments()).hasSize(5);
+            assertThat(context.arguments().get(0)).isSameAs(api);
+            assertThat(context.arguments().get(1)).isEqualTo("2.3.0");
             when(expansion.register()).thenReturn(true);
         })) {
             Runnable cleanup = BusinessPlaceholderHook.register(plugin, api);
@@ -37,8 +40,8 @@ class BusinessPlaceholderHookTest {
 
     @Test
     void cleanupUnregistersTheExpansion() {
-        BusinessPlaceholderExpansion expansion = spy(
-                new BusinessPlaceholderExpansion(mock(BusinessApi.class), "2.3.0"));
+        BusinessPlaceholderExpansion expansion = spy(new BusinessPlaceholderExpansion(
+                mock(BusinessApi.class), "2.3.0", Runnable::run, () -> false, mock(Logger.class)));
         doReturn(true).when(expansion).unregister();
         expansion.run();
         verify(expansion).unregister();
@@ -46,7 +49,8 @@ class BusinessPlaceholderHookTest {
 
     private static JavaPlugin plugin() {
         JavaPlugin plugin = mock(JavaPlugin.class, RETURNS_DEEP_STUBS);
-        when(plugin.getServer().getPluginManager().isPluginEnabled("PlaceholderAPI")).thenReturn(true);
+        when(plugin.getServer().getPluginManager().isPluginEnabled("PlaceholderAPI"))
+                .thenReturn(true);
         when(plugin.getPluginMeta().getVersion()).thenReturn("2.3.0");
         return plugin;
     }

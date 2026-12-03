@@ -14,7 +14,12 @@ The supported binary member descriptors are recorded in
 
 - Item parsing and item-string queries publish the legacy events, so Utilities
   aliases and metadata behavior continue to work. Legacy item-database calls
-  delegate to the same native item-code store.
+  delegate to the same native item-code store. Shop registration (resync, chest
+  close, block replacement, creation) resolves items on the `ChestShop-registry`
+  worker (PAR-586), so `ItemParseEvent` and `ItemStringQueryEvent` are raised as
+  asynchronous events there and synchronous ones on the server thread. Their
+  listeners must not touch world state; Utilities' only read its alias tables and
+  build items.
 - Pre-transaction events run after initial shop/client validation and before
   partial-fill, stock, capacity and funds checks. Utilities can enforce its
   configured `shop.buy.<id>` / `shop.sell.<id>` policy and refresh eligible traded

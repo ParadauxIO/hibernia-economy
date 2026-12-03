@@ -106,7 +106,10 @@ or a dedicated orphan reconciliation API remains future work.
   own API as a Bukkit service.
 - **PlaceholderAPI** is optional. The bundled `business` expansion resolves
   `%business_firm_balance_<name>%` through `BusinessApi.firms()` and
-  `FirmApi.getTotalBalance`, without direct mapper access. It persists across PAPI
+  `FirmApi.getTotalBalance`, without direct mapper access. Values are served from a
+  bounded per-name cache (30 s TTL, 500 names) refreshed on the Bukkit async scheduler,
+  so they may lag by up to the TTL and a first server-thread render is empty (PAR-586).
+  It persists across PAPI
   reloads and unregisters on disable. `:business:testWithoutPlaceholderApi` checks
   startup wiring with the optional API removed from the runtime classpath.
 

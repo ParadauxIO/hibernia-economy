@@ -303,15 +303,30 @@ class BusinessAccountServiceImplTest {
     }
 
     @Test
-    void access_grantedWhenNoLiveFirmOwnsTheAccount() {
+    void access_grantedToWalletOwnerWhenNoLiveFirmOwnsTheAccount() {
         service.bind(treasury, business);
         UUID pid = UUID.randomUUID();
         when(staff.hasPermissionForAccount(anyInt(), any(), any())).thenReturn(false);
-        when(firms.getFirmByAccountId(5)).thenReturn(null); // disbanded -> left accessible
+        when(firms.getFirmByAccountId(5)).thenReturn(null); // disbanded -> former proprietor recovers stock
         when(treasury.getAccountById(5)).thenReturn(treasuryAccount(5, "Disbanded"));
+        when(treasury.isOwnerForAccountId(pid, 5)).thenReturn(true);
 
         assertThat(service.canAccessBusinessAccount(player(pid), businessAccount(5)))
                 .isTrue();
+    }
+
+    @Test
+    void access_deniedToOthersWhenNoLiveFirmOwnsTheAccount() {
+        // ADT-225: an unlinked wallet is recoverable by its owner only, not by every player.
+        service.bind(treasury, business);
+        UUID pid = UUID.randomUUID();
+        when(staff.hasPermissionForAccount(anyInt(), any(), any())).thenReturn(false);
+        when(firms.getFirmByAccountId(5)).thenReturn(null);
+        when(treasury.getAccountById(5)).thenReturn(treasuryAccount(5, "Disbanded"));
+        when(treasury.isOwnerForAccountId(pid, 5)).thenReturn(false);
+
+        assertThat(service.canAccessBusinessAccount(player(pid), businessAccount(5)))
+                .isFalse();
     }
 
     @org.junit.jupiter.params.ParameterizedTest

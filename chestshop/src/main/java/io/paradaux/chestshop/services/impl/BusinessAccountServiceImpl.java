@@ -143,10 +143,13 @@ public class BusinessAccountServiceImpl implements BusinessAccountService {
                 if (businessApi.staff().hasPermissionForAccount(accountId, playerUuid, RolePermission.CHESTSHOP)) {
                     return true;
                 }
-                // PAR-29: no live firm owns this account (disbanded) — leave it accessible. Only a
-                // business wallet qualifies: no firm ever owns a personal or government account (ADT-220).
+                // PAR-29: no live firm owns this account (disbanded, or archived and unlinked) —
+                // its owner can still recover their stock. Only a business wallet qualifies: no
+                // firm ever owns a personal or government account (ADT-220). Only the wallet's
+                // Treasury owner, the firm's last proprietor, gets in (ADT-225).
                 return businessApi.firms().getFirmByAccountId(accountId) == null
-                        && isBusinessWallet(treasury.getAccountById(accountId));
+                        && isBusinessWallet(treasury.getAccountById(accountId))
+                        && treasury.isOwnerForAccountId(playerUuid, accountId);
             }
             // Business plugin absent: fall back to Treasury account membership.
             return treasury.isAccountMember(playerUuid, accountId)

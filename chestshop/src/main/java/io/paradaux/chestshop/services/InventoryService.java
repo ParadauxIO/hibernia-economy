@@ -2,9 +2,9 @@ package io.paradaux.chestshop.services;
 
 import io.paradaux.chestshop.model.config.ChestShopConfiguration;
 import io.paradaux.chestshop.utils.InventoryUtil;
+import java.util.Map;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.ItemStack;
-import java.util.Map;
 
 /**
  * The stateful inventory operations split out of {@code InventoryUtil} (PAR-282): amount/
@@ -40,6 +40,12 @@ public interface InventoryService {
      * @return remaining capacity in units (0 if the inventory is null)
      */
     int getRemainingCapacity(ItemStack item, Inventory inventory);
+
+    /** As {@link #getAmount(ItemStack, Inventory)}, counted on a copy that can be read off the main thread. */
+    int getAmountIn(ItemStack item, InventorySnapshot snapshot);
+
+    /** As {@link #getRemainingCapacity(ItemStack, Inventory)}, on a copy that can be read off the main thread. */
+    int getRemainingCapacityIn(ItemStack item, InventorySnapshot snapshot);
 
     /**
      * Checks if the inventory has stock of this type

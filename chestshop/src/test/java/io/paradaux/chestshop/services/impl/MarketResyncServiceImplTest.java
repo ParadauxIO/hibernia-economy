@@ -22,6 +22,7 @@ import io.paradaux.treasury.api.market.ShopLocation;
 import java.lang.reflect.Field;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicBoolean;
 import org.bukkit.Bukkit;
 import org.bukkit.Chunk;
@@ -211,9 +212,9 @@ class MarketResyncServiceImplTest {
             when(signService.isValid(s)).thenReturn(true);
         }
         when(signService.isValid(invalid)).thenReturn(false);
-        when(marketSync.registerShop(registered)).thenReturn(true);
-        when(marketSync.registerShop(alsoRegistered)).thenReturn(true);
-        when(marketSync.registerShop(unresolvable)).thenReturn(false);
+        when(marketSync.registerShop(registered)).thenReturn(CompletableFuture.completedFuture(true));
+        when(marketSync.registerShop(alsoRegistered)).thenReturn(CompletableFuture.completedFuture(true));
+        when(marketSync.registerShop(unresolvable)).thenReturn(CompletableFuture.completedFuture(false));
 
         when(shopQueryApi.activeShopLocations(null))
                 .thenReturn(List.of(
@@ -241,6 +242,56 @@ class MarketResyncServiceImplTest {
         verify(previews).loadChunk("world", 0, 0); // previews for the shops just (re)discovered
         verify(message).send(initiator, "chestshop.resync.started", "chunks", 2);
         verify(message).send(initiator, "chestshop.resync.complete", "upserted", 2, "deactivated", 2);
+    }
+
+    @Test
+    void resync_completionWaitsForQueuedWrites_andCountsOnlyWrittenRows() {
+        World world = mock(World.class);
+        when(world.getName()).thenReturn("world");
+        when(server.getWorlds()).thenReturn(List.of(world));
+        when(shopQueryApi.activeShopLocations(null)).thenReturn(List.of());
+        Sign written = sign(1, 64, 1, "Owner", "Diamond");
+        Sign skipped = sign(2, 64, 2, "Owner", "Rubbish");
+        when(signService.isValid(written)).thenReturn(true);
+        when(signService.isValid(skipped)).thenReturn(true);
+        CompletableFuture<Boolean> writtenFuture = new CompletableFuture<>();
+        when(marketSync.registerShop(written)).thenReturn(writtenFuture);
+        when(marketSync.registerShop(skipped)).thenReturn(CompletableFuture.completedFuture(false));
+        Chunk c = chunk(world, 0, 0, true, written, skipped);
+        when(world.getLoadedChunks()).thenReturn(new Chunk[] {c});
+
+        java.util.List<String> events = new java.util.ArrayList<>();
+        java.util.Deque<Runnable> async = new java.util.ArrayDeque<>();
+        java.util.Deque<Runnable> mainThread = new java.util.ArrayDeque<>();
+        service.resync(initiator, 1); // enumeration ran inline; capture only the completion hand-off
+        when(scheduler.runTaskAsynchronously(eq(plugin), any(Runnable.class))).thenAnswer(inv -> {
+            async.add(inv.getArgument(1));
+            return mock(BukkitTask.class);
+        });
+        when(scheduler.runTask(eq(plugin), any(Runnable.class))).thenAnswer(inv -> {
+            mainThread.add(inv.getArgument(1));
+            return mock(BukkitTask.class);
+        });
+        org.mockito.Mockito.doAnswer(inv -> {
+                    events.add("awaitWrites");
+                    writtenFuture.complete(true); // the queued write lands while the worker drains
+                    return null;
+                })
+                .when(marketService)
+                .awaitWrites();
+
+        driveScan();
+
+        org.assertj.core.api.Assertions.assertThat(async).hasSize(1);
+        verify(message, never()).send(eq(initiator), eq("chestshop.resync.complete"), any(), any(), any(), any());
+        async.remove().run();
+        org.assertj.core.api.Assertions.assertThat(events).containsExactly("awaitWrites");
+        verify(message, never()).send(eq(initiator), eq("chestshop.resync.complete"), any(), any(), any(), any());
+        org.assertj.core.api.Assertions.assertThat(mainThread).hasSize(1);
+        mainThread.remove().run();
+
+        verify(message).send(initiator, "chestshop.resync.complete", "upserted", 1, "deactivated", 0);
+        verify(previews).loadChunk("world", 0, 0);
     }
 
     @Test
@@ -325,7 +376,7 @@ class MarketResyncServiceImplTest {
         when(server.getWorld("world")).thenReturn(world);
         Sign live = sign(1, 64, 1, "Owner", "STONE");
         when(signService.isValid(live)).thenReturn(true);
-        when(marketSync.registerShop(live)).thenReturn(true);
+        when(marketSync.registerShop(live)).thenReturn(CompletableFuture.completedFuture(true));
         Chunk first = chunk(world, 0, 0, true, live);
         Chunk second = chunk(world, 1, 0, true);
         var vanished = mock(io.paradaux.treasury.api.market.ShopResult.class);

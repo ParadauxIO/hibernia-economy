@@ -32,8 +32,11 @@ to anyone who can render that placeholder; it does not check firm membership.
 Unknown, incomplete, missing-firm and archived-firm placeholders remain unresolved.
 An existing firm with no live accounts returns zero.
 
-Balances are read on each request, so use a reasonable refresh interval for displays
-that render many firms. The expansion survives `/papi reload` and unregisters when
+Balances are cached per firm name and refreshed in the background, so the database is
+never queried from the server thread. A value can lag the real balance by up to 30
+seconds. The first render of a name that has not been requested yet shows an empty
+string on the server thread (scoreboards, tab lists, holograms) until the background
+load finishes, typically within a second or two. The expansion survives `/papi reload` and unregisters when
 Business disables. Without PlaceholderAPI, Business starts normally.
 
 ## Firm ownership — `firm`
