@@ -308,6 +308,17 @@ public class PreviewServiceImpl implements PreviewService {
                     // registry unreachable — leave this chunk's holograms as they are
                 }
             }
+            // Decode preview items here so the main-thread render finds them cached (PAR-586).
+            for (List<ShopResult> shops : chunks.values()) {
+                for (ShopResult shop : shops) {
+                    if (!shop.hologram()) continue;
+                    try {
+                        itemCache.decode(shop.material(), shop.itemData());
+                    } catch (RuntimeException e) {
+                        // left for the render, which destroys a preview it cannot decode
+                    }
+                }
+            }
             scheduler.runTask(plugin, () -> {
                 found.forEach(this::apply);
                 lookupInFlight = false;

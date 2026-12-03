@@ -655,4 +655,50 @@ class MarketServiceImplTest extends ServerTest {
         nn.setAccessible(true);
         assertThat(nn.invoke(null, (Object) null)).isNull();
     }
+
+    // ── upsertResolved / snapshot stock (PAR-586) ─────────────────────────────
+
+    @Test
+    void upsertResolved_withoutAMarketApi_writesNothingAndNeverResolves() {
+        boolean[] resolved = {false};
+        var written = market.upsertResolved(() -> {
+            resolved[0] = true;
+            return null;
+        });
+        assertThat(written).isCompletedWithValue(false);
+        assertThat(resolved[0]).isFalse();
+    }
+
+    @Test
+    void upsertResolved_resolvesOnTheOrderedWriterAndUpserts() {
+        MarketApi api = mock(MarketApi.class);
+        register(MarketApi.class, api);
+        market.init();
+        ChestShopShopRecord row = mock(ChestShopShopRecord.class);
+        Thread caller = Thread.currentThread();
+        Thread[] resolvedOn = new Thread[1];
+
+        boolean written = market.upsertResolved(() -> {
+                    resolvedOn[0] = Thread.currentThread();
+                    return row;
+                })
+                .join();
+
+        assertThat(written).isTrue();
+        assertThat(resolvedOn[0]).isNotSameAs(caller);
+        verify(api).upsertShop(row);
+    }
+
+    @Test
+    void stockInAndCapacityIn_delegateForASnapshotAndDefaultWithoutOne() {
+        ItemStack item = new ItemStack(Material.DIRT);
+        var snapshot = new io.paradaux.chestshop.services.InventorySnapshot(new ItemStack[0], 64);
+        when(inventoryService.getAmountIn(item, snapshot)).thenReturn(7);
+        when(inventoryService.getRemainingCapacityIn(item, snapshot)).thenReturn(9);
+
+        assertThat(market.stockIn(item, snapshot)).isEqualTo(7);
+        assertThat(market.capacityIn(item, snapshot)).isEqualTo(9);
+        assertThat(market.stockIn(item, null)).isZero();
+        assertThat(market.capacityIn(item, null)).isNull();
+    }
 }

@@ -8,7 +8,9 @@ import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Supplier;
 import lombok.extern.slf4j.Slf4j;
 
 /**
@@ -49,6 +51,33 @@ public final class OrderedMarketWriter implements MarketApi, AutoCloseable {
     @Override
     public void upsertShop(ChestShopShopRecord shop) {
         enqueue(() -> delegate.upsertShop(shop));
+    }
+
+    /**
+     * Build a row on the writer thread and upsert it in the same FIFO slot, so the database reads
+     * behind {@code resolve} stay off the main thread without reordering later writes (PAR-586).
+     * Completes with whether a row was written; a {@code null} row or a failure writes nothing.
+     */
+    public CompletableFuture<Boolean> upsertResolved(Supplier<ChestShopShopRecord> resolve) {
+        CompletableFuture<Boolean> written = new CompletableFuture<>();
+        try {
+            worker.execute(() -> {
+                try {
+                    ChestShopShopRecord shop = resolve.get();
+                    if (shop != null) delegate.upsertShop(shop);
+                    written.complete(shop != null);
+                } catch (RuntimeException e) {
+                    log.debug("ChestShop registry row could not be resolved", e);
+                    written.complete(false);
+                } catch (Error e) {
+                    written.complete(false); // never leave a caller waiting on a dead job
+                    throw e;
+                }
+            });
+        } catch (RejectedExecutionException e) {
+            written.complete(false); // shutting down
+        }
+        return written;
     }
 
     @Override

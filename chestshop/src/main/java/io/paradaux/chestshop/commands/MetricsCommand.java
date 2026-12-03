@@ -1,8 +1,9 @@
 package io.paradaux.chestshop.commands;
 
 import com.google.inject.Inject;
-import io.paradaux.chestshop.services.MetricsService;
 import io.paradaux.chestshop.services.AccountService;
+import io.paradaux.chestshop.services.MetricsService;
+import io.paradaux.hibernia.framework.commander.annotations.Async;
 import io.paradaux.hibernia.framework.commander.annotations.Command;
 import io.paradaux.hibernia.framework.commander.annotations.Description;
 import io.paradaux.hibernia.framework.commander.annotations.Route;
@@ -31,16 +32,27 @@ public class MetricsCommand implements CommandHandler {
     }
 
     @Route("metrics")
+    @Async
     @Description("Show aggregate ChestShop transaction metrics")
     public void metrics(@Sender CommandSender sender) {
-        message.send(sender, "chestshop.METRICS", "prefix", "",
-                "accounts", String.valueOf(accounts.getAccountCount()),
-                "totalTransactions", String.valueOf(metrics.getTotalTransactions()),
-                "buyTransactions", String.valueOf(metrics.getBuyTransactions()),
-                "sellTransactions", String.valueOf(metrics.getSellTransactions()),
-                "totalItems", String.valueOf(metrics.getTotalItemsCount()),
-                "boughtItems", String.valueOf(metrics.getBoughtItemsCount()),
-                "soldItems", String.valueOf(metrics.getSoldItemsCount())
-        );
+        message.send(
+                sender,
+                "chestshop.METRICS",
+                "prefix",
+                "",
+                "accounts",
+                String.valueOf(accounts.getAccountCount()),
+                "totalTransactions",
+                String.valueOf(metrics.getTotalTransactions()),
+                "buyTransactions",
+                String.valueOf(metrics.getBuyTransactions()),
+                "sellTransactions",
+                String.valueOf(metrics.getSellTransactions()),
+                "totalItems",
+                String.valueOf(metrics.getTotalItemsCount()),
+                "boughtItems",
+                String.valueOf(metrics.getBoughtItemsCount()),
+                "soldItems",
+                String.valueOf(metrics.getSoldItemsCount()));
     }
 }
