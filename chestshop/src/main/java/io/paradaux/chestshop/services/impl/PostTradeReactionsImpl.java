@@ -140,9 +140,12 @@ public class PostTradeReactionsImpl implements PostTradeReactions {
                 || config.getRemoveEmptyWorlds().contains(sign.getWorld().getName());
     }
 
-    /** Write a completed trade to the shop log. */
+    /** Write a completed trade to the shop log, unless {@code LOG_TRANSACTIONS} is off. */
     @Override
     public void logTransaction(Transaction event) {
+        if (!config.isLogTransactions()) {
+            return; // the ledger and chestshop_sale still record the trade
+        }
         String template = event.getTransactionType() == BUY ? BUY_LOG : SELL_LOG;
 
         StringBuilder itemList = new StringBuilder(50);

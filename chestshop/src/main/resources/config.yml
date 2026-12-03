@@ -136,6 +136,10 @@ SHOW_TRANSACTION_INFORMATION_OWNER: true
 # Should all shop removals be logged?
 LOG_ALL_SHOP_REMOVALS: true
 
+# Should every trade be written to the server console and log ("X bought 1 Y for Z from W")?
+# Trades are recorded in the economy ledger either way; turn this off on busy servers.
+LOG_TRANSACTIONS: true
+
 # Do you want to stack all items up to 64 item stacks?
 STACK_TO_64: false
 
