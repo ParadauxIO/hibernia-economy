@@ -39,15 +39,15 @@ dependencies {
     implementation("org.mybatis.spring.boot:mybatis-spring-boot-starter:4.1.0")
 
     // Swagger / OpenAPI
-    implementation("org.springdoc:springdoc-openapi-starter-webmvc-ui:3.2.0")
+    implementation("org.springdoc:springdoc-openapi-starter-webmvc-ui:3.2.1")
 
     // Rate limiting — Bucket4j core + Caffeine (in-memory) and Lettuce
     // (Redis). Caffeine is the default; Redis kicks in when the
     // rate-limit.redis-host property is set (see RateLimitConfig).
-    implementation("com.bucket4j:bucket4j_jdk17-core:8.21.0")
-    implementation("com.bucket4j:bucket4j_jdk17-caffeine:8.21.0")
-    implementation("com.bucket4j:bucket4j_jdk17-redis-common:8.21.0")
-    implementation("com.bucket4j:bucket4j_jdk17-lettuce:8.21.0")
+    implementation("com.bucket4j:bucket4j_jdk17-core:8.23.0")
+    implementation("com.bucket4j:bucket4j_jdk17-caffeine:8.23.0")
+    implementation("com.bucket4j:bucket4j_jdk17-redis-common:8.23.0")
+    implementation("com.bucket4j:bucket4j_jdk17-lettuce:8.23.0")
     // Lettuce and Caffeine versions are both left to the Spring Boot BOM
     // (lettuce 7.x, caffeine 3.2.x). bucket4j_jdk17-lettuce declares lettuce 6.x
     // as a `provided` compile floor, but every lettuce symbol it actually calls
