@@ -62,7 +62,7 @@
     "kysely-codegen": "^0.20.0",
     "tsx": "^4.23.15",
     "typescript": "npm:@typescript/typescript6@^6.0.2",
-    "typescript-eslint": "^8.74.0",
+    "typescript-eslint": "^8.72.1",
     "vite-tsconfig-paths": "^6.1.1",
     "vitest": "^5.0.5",
     "wait-on": "^9.5.1"
