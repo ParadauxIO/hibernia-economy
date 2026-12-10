@@ -144,7 +144,7 @@ public class PostTradeReactionsImpl implements PostTradeReactions {
     @Override
     public void logTransaction(Transaction event) {
         if (!config.isLogTransactions()) {
-            return; // the ledger and chestshop_sale still record the trade
+            return;
         }
         String template = event.getTransactionType() == BUY ? BUY_LOG : SELL_LOG;
 

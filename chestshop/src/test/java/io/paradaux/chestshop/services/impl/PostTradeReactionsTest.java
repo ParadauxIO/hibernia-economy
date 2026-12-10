@@ -10,6 +10,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import io.paradaux.chestshop.ChestShop;
@@ -77,7 +78,6 @@ class PostTradeReactionsTest {
         message = mock(Message.class);
         items = mock(ItemService.class);
         config = mock(ChestShopConfiguration.class);
-        org.mockito.Mockito.lenient().when(config.isLogTransactions()).thenReturn(true); // the shipped default
         signService = mock(SignService.class);
         shopBlockService = mock(ShopBlockService.class);
         inventoryService = mock(InventoryService.class);
@@ -363,7 +363,21 @@ class PostTradeReactionsTest {
     // ═══════════════════════════ logTransaction ═══════════════════════════
 
     @Test
+    void logTransaction_disabled_writesNothing() {
+        try (MockedStatic<ChestShop> cs = mockStatic(ChestShop.class)) {
+            when(config.isLogTransactions()).thenReturn(false);
+            Transaction event = mock(Transaction.class);
+
+            postTrade.logTransaction(event);
+
+            cs.verify(() -> ChestShop.runInAsyncThread(any()), never());
+            verifyNoInteractions(event, inventoryService, items);
+        }
+    }
+
+    @Test
     void logTransaction_writesShopLog_offThread() {
+        when(config.isLogTransactions()).thenReturn(true);
         try (MockedStatic<ChestShop> cs = mockStatic(ChestShop.class)) {
             World world = mock(World.class);
             when(world.getName()).thenReturn("world");
@@ -395,20 +409,8 @@ class PostTradeReactionsTest {
     }
 
     @Test
-    void logTransaction_writesNothingWhenDisabled() {
-        when(config.isLogTransactions()).thenReturn(false);
-        try (MockedStatic<ChestShop> cs = mockStatic(ChestShop.class)) {
-            Transaction event = mock(Transaction.class);
-
-            postTrade.logTransaction(event);
-
-            cs.verify(() -> ChestShop.runInAsyncThread(any()), org.mockito.Mockito.never());
-            org.mockito.Mockito.verifyNoInteractions(event, inventoryService, items);
-        }
-    }
-
-    @Test
     void logTransaction_sellTemplate() {
+        when(config.isLogTransactions()).thenReturn(true);
         try (MockedStatic<ChestShop> cs = mockStatic(ChestShop.class)) {
             World world = mock(World.class);
             when(world.getName()).thenReturn("world");
