@@ -47,4 +47,17 @@ public interface FirmPlayerMapper {
         LIMIT #{limit}
         """)
     List<FirmPlayer> searchByPrefix(@Param("prefix") String prefix, @Param("limit") int limit);
+
+    /** The most recently seen players, for the in-memory tab-completion name index (PAR-592). */
+    @Select("""
+        SELECT bin_to_uuid(player_uuid_bin) AS playerUuid,
+               current_name                 AS currentName,
+               name_lower                   AS nameLower,
+               first_seen                   AS firstSeen,
+               last_seen                    AS lastSeen
+        FROM economy_players
+        ORDER BY last_seen DESC
+        LIMIT #{limit}
+        """)
+    List<FirmPlayer> listRecent(@Param("limit") int limit);
 }

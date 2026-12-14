@@ -50,6 +50,11 @@ public class FirmPlayerServiceImpl implements FirmPlayerService {
     }
 
     @Override
+    public List<FirmPlayer> listRecentPlayers(int limit) {
+        return mapper.listRecent(Math.max(1, limit));
+    }
+
+    @Override
     public boolean isOnline(FirmPlayer player) {
         return isOnline(player.getUniqueId());
     }

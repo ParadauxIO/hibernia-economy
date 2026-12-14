@@ -71,6 +71,7 @@ public class BusinessModule extends AbstractModule {
         bind(FirmPlayerService.class).to(FirmPlayerServiceImpl.class).in(Singleton.class);
         bind(FirmPropertyService.class).to(FirmPropertyServiceImpl.class).in(Singleton.class);
         bind(FirmBalanceTaxService.class).to(FirmBalanceTaxServiceImpl.class).in(Singleton.class);
+        bind(FirmPlayerNameIndex.class).to(FirmPlayerNameIndexImpl.class).in(Singleton.class);
         bind(FirmSuggestionCache.class).to(FirmSuggestionCacheImpl.class).in(Singleton.class);
         bind(OnlineRosterCache.class).to(OnlineRosterCacheImpl.class).in(Singleton.class);
         bind(FirmChatService.class).to(FirmChatServiceImpl.class).in(Singleton.class);

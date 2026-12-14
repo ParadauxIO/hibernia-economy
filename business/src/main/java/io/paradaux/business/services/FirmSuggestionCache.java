@@ -16,7 +16,11 @@ import java.util.UUID;
  *
  * The online-firm form is composed in the resolver by unioning {@code playerFirmNames}
  * over the currently online players, keeping the Bukkit dependency out of here so the
- * cache stays unit-testable. Entries refresh lazily once older than the TTL.
+ * cache stays unit-testable.
+ *
+ * <p>Neither lookup ever queries the database on the calling thread (PAR-592): a missing or
+ * stale entry schedules a single-flight asynchronous refresh and the caller gets the
+ * last-known names, or an empty collection before the first load lands.
  */
 public interface FirmSuggestionCache {
 
@@ -25,4 +29,7 @@ public interface FirmSuggestionCache {
 
     /** Every active firm name (the broad pool, for unknown-firm suggestions). */
     Set<String> activeFirmNames();
+
+    /** Start loading the player's firm names in the background (e.g. on join) so the first tab-complete is warm. */
+    void warm(UUID playerId);
 }

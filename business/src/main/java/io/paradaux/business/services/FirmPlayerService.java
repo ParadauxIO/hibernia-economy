@@ -16,6 +16,9 @@ public interface FirmPlayerService {
 
     List<FirmPlayer> searchByPrefix(String prefix, int limit);
 
+    /** The {@code limit} most recently seen players; backs the in-memory name index. Queries the database. */
+    List<FirmPlayer> listRecentPlayers(int limit);
+
     boolean isOnline(FirmPlayer player);
 
     boolean isOnline(UUID uuid);
