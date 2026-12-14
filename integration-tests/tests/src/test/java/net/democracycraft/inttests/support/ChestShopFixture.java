@@ -186,6 +186,19 @@ public final class ChestShopFixture implements AutoCloseable {
     }
 
     /**
+     * Turn the shop's chest into a double chest (second half one block east), holding
+     * {@code stock} of {@code material} in the original half.
+     */
+    public void extendToDoubleChest(String material, int stock) {
+        RconClient.send(String.format("setblock %d %d %d minecraft:chest[facing=north,type=left]",
+                chestPos.x(), chestPos.y(), chestPos.z()));
+        RconClient.send(String.format("setblock %d %d %d minecraft:chest[facing=north,type=right]",
+                chestPos.x() + 1, chestPos.y(), chestPos.z()));
+        RconClient.send(String.format("item replace block %d %d %d container.0 with minecraft:%s %d",
+                chestPos.x(), chestPos.y(), chestPos.z(), material.toLowerCase(), stock));
+    }
+
+    /**
      * Fill every storage slot of the chest with a full stack of {@code material}
      * so nothing else fits — used to drive the "chest full" sell rejection.
      */
@@ -476,9 +489,9 @@ public final class ChestShopFixture implements AutoCloseable {
 
     @Override
     public void close() {
-        // Air-fill placed blocks (stone platform too); release the forceload.
+        // Air-fill placed blocks (stone platform and any second chest half too); release the forceload.
         RconClient.send(String.format("fill %d %d %d %d %d %d minecraft:air",
-                chestPos.x(), chestPos.y() - 1, chestPos.z(), signPos.x(), signPos.y(), signPos.z() + 1));
+                chestPos.x(), chestPos.y() - 1, chestPos.z(), signPos.x() + 1, signPos.y(), signPos.z() + 1));
         RconClient.send("forceload remove " + chunkBlockX + " " + chunkBlockZ);
     }
 }
