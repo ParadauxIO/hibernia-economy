@@ -26,6 +26,15 @@ public interface BusinessAccountService {
     Account resolveBusinessAccount(String name);
 
     /**
+     * The firm that owns Treasury account {@code accountId}, or {@code null} when no firm does (or
+     * Business is not installed). The link is immutable for the account's lifetime, so a hit is
+     * served from memory forever; a cold lookup loads on the calling thread once. Used where a
+     * firm id is only data (the market record), never for an access decision.
+     */
+    @Nullable
+    Integer firmIdOfAccount(int accountId);
+
+    /**
      * Whether {@code player} may use a business account as a shop owner: a firm CHESTSHOP
      * permission (Business API), else Treasury account membership/ownership.
      */

@@ -256,6 +256,12 @@ public class BusinessAccountServiceImpl implements BusinessAccountService {
         return walletName;
     }
 
+    @Override
+    @Nullable
+    public Integer firmIdOfAccount(int accountId) {
+        return businessApi == null ? null : firmIdByAccount.getBlocking(accountId);
+    }
+
     @Nullable
     private String firmDisplayName(int accountId) {
         if (onMainThread.getAsBoolean()) {
