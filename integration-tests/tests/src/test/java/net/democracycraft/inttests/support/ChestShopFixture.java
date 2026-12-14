@@ -485,6 +485,8 @@ public final class ChestShopFixture implements AutoCloseable {
     }
 
     public BlockPos chestPos() { return chestPos; }
+    /** Where {@link #extendToDoubleChest} puts the second half of the chest. */
+    public BlockPos otherHalfPos() { return BlockPos.of(chestPos.x() + 1, chestPos.y(), chestPos.z()); }
     public BlockPos signPos() { return signPos; }
 
     @Override
