@@ -40,6 +40,9 @@ import org.bukkit.inventory.ItemStack;
 @Singleton
 public class TradeContextFactoryImpl implements TradeContextFactory {
 
+    /** The Treasury ledger stores cents; a finer price can never settle. */
+    private static final int LEDGER_SCALE = 2;
+
     private final EconomyService economy;
     private final AccountService accounts;
     private final Message message;
@@ -145,6 +148,15 @@ public class TradeContextFactoryImpl implements TradeContextFactory {
             return null;
         }
 
+        // Sign creation trims prices to PRICE_PRECISION, but older or edited signs can still
+        // carry sub-cent prices (e.g. "B 0.125"). A plain click trades at the sign price
+        // unrounded, and Treasury rejects it ("Amount cannot have more than 2 decimal
+        // places"), so the trade failed with only a generic error. Refuse it up front.
+        if (hasExcessPrecision(price)) {
+            message.send(player, "chestshop.INVALID_SHOP_PRICE");
+            return null;
+        }
+
         BigDecimal pricePerItem = price.divide(BigDecimal.valueOf(amount), MathContext.DECIMAL128);
         if (requested != null) {
             if (price.compareTo(PriceUtil.NO_PRICE) != 0) {
@@ -209,6 +221,10 @@ public class TradeContextFactoryImpl implements TradeContextFactory {
                 sign,
                 transactionType,
                 unlimitedOwner);
+    }
+
+    static boolean hasExcessPrecision(BigDecimal price) {
+        return price.stripTrailingZeros().scale() > LEDGER_SCALE;
     }
 
     private boolean isAllowedForShift(boolean buyTransaction) {
