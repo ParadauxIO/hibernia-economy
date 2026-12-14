@@ -43,7 +43,13 @@ repositories {
     maven("https://repo.paradaux.io/releases")
     maven("https://repo.paradaux.io/snapshots")
     maven("https://repo.nexomc.com/releases") // Nexo (custom-item integration)
-    maven("https://repo.codemc.io/repository/maven-releases/") // PacketEvents
+    // PacketEvents is only published here. Pin its group to this repo so Gradle never asks Maven
+    // Central (or the other repos above) for it: a 429 from Central fails the build instead of
+    // falling through to the next repository.
+    exclusiveContent {
+        forRepository { maven("https://repo.codemc.io/repository/maven-releases/") }
+        filter { includeGroup("com.github.retrooper") }
+    }
 }
 // plugin.yml's ${bukkit.plugin.version} token resolves to the plain monorepo
 // version. (The old Jenkins/manual build-number + timestamp suffix was removed.)
