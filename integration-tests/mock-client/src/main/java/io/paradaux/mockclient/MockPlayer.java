@@ -46,6 +46,7 @@ import java.util.regex.Pattern;
 import java.util.ArrayList;
 import java.util.BitSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
@@ -548,6 +549,87 @@ public final class MockPlayer implements AutoCloseable {
         return content == null ? Optional.empty() : Optional.of(content.withItems(content.getItems().clone()));
     }
 
+    // ------------------------------------------------------------------ entity tracking
+
+    /**
+     * An entity the server told this client about, as the client would hold it: its type and spawn
+     * position, and the latest value of every metadata index the server has sent for it.
+     */
+    public record TrackedEntity(int id, UUID uuid,
+                                org.geysermc.mcprotocollib.protocol.data.game.entity.type.EntityType type,
+                                double x, double y, double z, Map<Integer, Object> data) {}
+
+    /** One change to the client's entity table, in arrival order. */
+    public record EntityEvent(Kind kind, int id,
+                              org.geysermc.mcprotocollib.protocol.data.game.entity.type.EntityType type) {
+        public enum Kind { SPAWN, DATA, REMOVE }
+    }
+
+    private final Map<Integer, TrackedEntity> entities = new ConcurrentHashMap<>();
+    private final List<EntityEvent> entityEvents = new CopyOnWriteArrayList<>();
+
+    /** The entities this client currently holds, optionally only those of {@code type}. */
+    public List<TrackedEntity> entities(org.geysermc.mcprotocollib.protocol.data.game.entity.type.EntityType type) {
+        return entities.values().stream().filter(e -> type == null || e.type() == type).toList();
+    }
+
+    public Optional<TrackedEntity> entity(int id) {
+        return Optional.ofNullable(entities.get(id));
+    }
+
+    /** A position in the entity event log; pass it to {@link #entityEventsSince} to see only later changes. */
+    public int entityEventMark() {
+        return entityEvents.size();
+    }
+
+    public List<EntityEvent> entityEventsSince(int mark) {
+        return List.copyOf(entityEvents.subList(Math.min(mark, entityEvents.size()), entityEvents.size()));
+    }
+
+    private void trackEntities(Packet p) {
+        if (p instanceof org.geysermc.mcprotocollib.protocol.packet.ingame.clientbound.entity.ClientboundAddEntityPacket add) {
+            entities.put(add.getEntityId(), new TrackedEntity(add.getEntityId(), add.getUuid(), add.getType(),
+                    add.getX(), add.getY(), add.getZ(), new ConcurrentHashMap<>()));
+            entityEvents.add(new EntityEvent(EntityEvent.Kind.SPAWN, add.getEntityId(), add.getType()));
+        } else if (p instanceof org.geysermc.mcprotocollib.protocol.packet.ingame.clientbound.entity.ClientboundSetEntityDataPacket data) {
+            TrackedEntity known = entities.get(data.getEntityId());
+            if (known != null) {
+                for (var meta : data.getMetadata()) {
+                    if (meta.getValue() != null) known.data().put(meta.getId(), meta.getValue());
+                }
+            }
+            entityEvents.add(new EntityEvent(EntityEvent.Kind.DATA, data.getEntityId(),
+                    known == null ? null : known.type()));
+        } else if (p instanceof org.geysermc.mcprotocollib.protocol.packet.ingame.clientbound.entity.ClientboundRemoveEntitiesPacket remove) {
+            for (int id : remove.getEntityIds()) {
+                TrackedEntity gone = entities.remove(id);
+                entityEvents.add(new EntityEvent(EntityEvent.Kind.REMOVE, id, gone == null ? null : gone.type()));
+            }
+        } else if (p instanceof org.geysermc.mcprotocollib.protocol.packet.ingame.clientbound.ClientboundRespawnPacket) {
+            // A respawn or dimension change makes the client discard every entity it held.
+            entities.clear();
+        }
+    }
+
+    // ------------------------------------------------------------------ command suggestions
+
+    private final AtomicInteger suggestionIds = new AtomicInteger(1);
+
+    /**
+     * Ask the server to tab-complete {@code input} (a command line, with or without the leading
+     * slash) exactly as the client's chat box does, and return the suggestions it answers with.
+     */
+    public List<String> suggest(String input, Duration timeout) {
+        Objects.requireNonNull(input, "input");
+        int id = suggestionIds.getAndIncrement();
+        String text = input.startsWith("/") ? input : "/" + input;
+        var reply = awaitClientboundAfter(
+                () -> session.send(new org.geysermc.mcprotocollib.protocol.packet.ingame.serverbound.ServerboundCommandSuggestionPacket(id, text)),
+                org.geysermc.mcprotocollib.protocol.packet.ingame.clientbound.ClientboundCommandSuggestionsPacket.class,
+                p -> p.getTransactionId() == id, timeout);
+        return List.of(reply.getMatches());
+    }
+
     // ------------------------------------------------------------------ generic packet observation
 
     /**
@@ -766,6 +848,7 @@ public final class MockPlayer implements AutoCloseable {
     private final class SessionListener extends SessionAdapter {
         @Override
         public void packetReceived(Session s, Packet p) {
+            trackEntities(p);
             if (p instanceof org.geysermc.mcprotocollib.protocol.packet.ingame.clientbound.inventory.ClientboundOpenScreenPacket screen) currentScreen = screen;
             if (p instanceof org.geysermc.mcprotocollib.protocol.packet.ingame.clientbound.inventory.ClientboundContainerClosePacket) currentScreen = null;
             if (p instanceof org.geysermc.mcprotocollib.protocol.packet.ingame.clientbound.inventory.ClientboundContainerSetContentPacket content) {

@@ -26,7 +26,7 @@ public final class Market {
                        UUID shopOwnerUuid, boolean adminShop, String material, String itemKey,
                        String itemName, boolean itemCustom, int quantity, BigDecimal unitPrice,
                        BigDecimal totalPrice, Integer shopStock, String world, Integer signX,
-                       Integer signY, Integer signZ) {}
+                       Integer signY, Integer signZ, Long txnId) {}
 
     /** A live shop registry row. */
     public record Shop(long shopId, String shopAccountType, Integer shopFirmId, UUID shopOwnerUuid,
@@ -48,7 +48,7 @@ public final class Market {
     public static Optional<Sale> latestSaleForCustomer(UUID customer) {
         String sql = "SELECT sale_id, direction, shop_account_type, shop_firm_id, shop_owner_uuid_bin, "
                 + "is_admin_shop, material, item_key, item_name, item_custom, quantity, unit_price, "
-                + "total_price, shop_stock, world, sign_x, sign_y, sign_z "
+                + "total_price, shop_stock, world, sign_x, sign_y, sign_z, txn_id "
                 + "FROM chestshop_sale WHERE customer_uuid_bin = UNHEX(REPLACE(?, '-', '')) "
                 + "ORDER BY sale_id DESC LIMIT 1";
         try (Connection c = conn(); PreparedStatement ps = c.prepareStatement(sql)) {
@@ -63,7 +63,7 @@ public final class Market {
                         rs.getBigDecimal("unit_price"), rs.getBigDecimal("total_price"),
                         (Integer) rs.getObject("shop_stock"), rs.getString("world"),
                         (Integer) rs.getObject("sign_x"), (Integer) rs.getObject("sign_y"),
-                        (Integer) rs.getObject("sign_z")));
+                        (Integer) rs.getObject("sign_z"), rs.getObject("txn_id") == null ? null : rs.getLong("txn_id")));
             }
         } catch (SQLException e) {
             throw new RuntimeException(e);
@@ -81,6 +81,22 @@ public final class Market {
         } catch (SQLException e) {
             throw new RuntimeException(e);
         }
+    }
+
+    /** Every sale row for a customer, oldest first. */
+    public static java.util.List<Long> saleIdsForCustomer(UUID customer) {
+        java.util.List<Long> ids = new java.util.ArrayList<>();
+        try (Connection c = conn();
+             PreparedStatement ps = c.prepareStatement("SELECT sale_id FROM chestshop_sale "
+                     + "WHERE customer_uuid_bin = UNHEX(REPLACE(?, '-', '')) ORDER BY sale_id")) {
+            ps.setString(1, customer.toString());
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) ids.add(rs.getLong(1));
+            }
+        } catch (SQLException e) {
+            throw new RuntimeException(e);
+        }
+        return ids;
     }
 
     public static Sale waitForSaleForCustomer(UUID customer, Duration timeout) {

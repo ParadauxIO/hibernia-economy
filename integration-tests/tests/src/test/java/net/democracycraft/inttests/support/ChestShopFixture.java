@@ -315,12 +315,35 @@ public final class ChestShopFixture implements AutoCloseable {
      * Position the client, then right-click the sign — a buy on a {@code "B"} shop.
      *
      * <p>Confirms the purchase preview when one opens, then waits for its deferred action.
-     * Rejected previews do not trade. Tests can assert balances and stock on return.
+     * Rejected previews do not trade. ChestShop settles the trade in stages off the main thread
+     * (PAR-590), so this also waits for it to leave flight: tests can assert balances and stock
+     * on return.
      */
     public void clickBuy(MockPlayer client, String name) {
         positionClicker(client, name);
-        click(client, name, () -> client.useBlock(signPos, BlockFace.SOUTH));
+        click(client, name, () -> client.useBlock(signPos, BlockFace.SOUTH), true);
         confirmPurchase(client);
+    }
+
+    /**
+     * Position the client and right-click the sign, returning as soon as the server has handled
+     * the click, without waiting for the trade to finish. For tests that act while a trade is in
+     * flight (see {@link DbGate}); {@link Trades#awaitSettled} waits for the end.
+     */
+    public void startBuy(MockPlayer client, String name) {
+        positionClicker(client, name);
+        startBuyInPlace(client, name);
+    }
+
+    /** {@link #startBuy} for a client already standing at the shop. */
+    public void startBuyInPlace(MockPlayer client, String name) {
+        click(client, name, () -> client.useBlock(signPos, BlockFace.SOUTH), false);
+    }
+
+    /** {@link #startBuy} for a left-click sell. */
+    public void startSell(MockPlayer client, String name) {
+        positionClicker(client, name);
+        click(client, name, () -> client.leftClickBlock(signPos, BlockFace.SOUTH), false);
     }
 
     /** Confirm a previously opened offer, then wait for Curator's deferred action to finish. */
@@ -337,12 +360,13 @@ public final class ChestShopFixture implements AutoCloseable {
             // Curator dispatches actions on the next server tick; a packet barrier alone is insufficient.
             Barrier.settle(client);
         }
+        Trades.awaitSettled();
     }
 
     /** Position the client, then left-click the sign — a sell on an {@code "S"} shop. Same contract as {@link #clickBuy}. */
     public void clickSell(MockPlayer client, String name) {
         positionClicker(client, name);
-        click(client, name, () -> client.leftClickBlock(signPos, BlockFace.SOUTH));
+        click(client, name, () -> client.leftClickBlock(signPos, BlockFace.SOUTH), true);
     }
 
     /**
@@ -360,6 +384,7 @@ public final class ChestShopFixture implements AutoCloseable {
         if (interactions(name) <= before) {
             throw new AssertionError("dig by " + name + " at " + target + " never reached Bukkit as a PlayerInteractEvent");
         }
+        Trades.awaitSettled();
     }
 
     /**
@@ -369,7 +394,9 @@ public final class ChestShopFixture implements AutoCloseable {
      * <ul>
      *   <li>{@link MockPlayer#sync} after the click: the click and the barrier share
      *       Paper's FIFO packet queue, so after the barrier the sign interaction has finished.
-     *       Ordinary purchases settle immediately; {@link #confirmPurchase} waits for wildcard preview settlement.</li>
+     *       The click itself finishes within that barrier, but the trade it started settles on
+     *       ChestShop's worker pool: {@link Trades#awaitSettled} follows, and
+     *       {@link #confirmPurchase} waits for wildcard preview settlement.</li>
      *   <li>DcDiag's per-player {@code PlayerInteractEvent} counter (MONITOR, sees cancelled
      *       events too) must have moved. Without that, a "rejected trade changes nothing"
      *       test would pass if Paper silently dropped the packet (range, rate limit).</li>
@@ -378,7 +405,7 @@ public final class ChestShopFixture implements AutoCloseable {
      * A dropped click fired no event, so no plugin saw it and re-sending is safe; it is
      * retried a couple of times (re-positioning first) before failing.
      */
-    private void click(MockPlayer client, String name, Runnable send) {
+    private void click(MockPlayer client, String name, Runnable send, boolean awaitSettled) {
         for (int attempt = 1; ; attempt++) {
             awaitInteractionInterval(name);
             long before = interactions(name);
@@ -386,7 +413,10 @@ public final class ChestShopFixture implements AutoCloseable {
             client.sync(TIMEOUT);
             // The server handled the click no later than now (test and server share a clock).
             LAST_CLICK_HANDLED.put(name, System.currentTimeMillis());
-            if (interactions(name) > before) return;
+            if (interactions(name) > before) {
+                if (awaitSettled) Trades.awaitSettled();
+                return;
+            }
             if (attempt == 3) {
                 throw new AssertionError("click by " + name + " on the sign at " + signPos
                         + " never reached Bukkit as a PlayerInteractEvent (" + attempt

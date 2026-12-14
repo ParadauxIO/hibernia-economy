@@ -375,6 +375,19 @@ public final class DiagPlugin extends JavaPlugin implements Listener {
                 return doMenuDiagnostic(sender, args);
             case "asyncidle":
                 return doAsyncIdle(sender, args);
+            case "tradeflights":
+                try {
+                    sender.sendMessage("flights=" + tradeFlights());
+                } catch (ReflectiveOperationException e) {
+                    sender.sendMessage("tradeflights failed: " + e);
+                }
+                return true;
+            case "displays":
+                return doDisplays(sender, args);
+            case "traderecovery":
+                return doTradeRecovery(sender);
+            case "shopowner":
+                return doShopOwner(sender, args);
             case "ingeststub":
                 return doIngestStub(sender, args);
             case "bench":
@@ -696,8 +709,8 @@ public final class DiagPlugin extends JavaPlugin implements Listener {
      * a comma-separated string list, with {@code []} for an empty one).
      */
     private boolean doConfig(CommandSender sender, String[] args) {
-        if (args.length != 3) {
-            sender.sendMessage("usage: /diag config <fieldName> <value>");
+        if (args.length < 2 || args.length > 3) {
+            sender.sendMessage("usage: /diag config <fieldName> [value]  (no value sets the empty string)");
             return true;
         }
         org.bukkit.plugin.Plugin cs = Bukkit.getPluginManager().getPlugin("ChestShop");
@@ -707,7 +720,7 @@ public final class DiagPlugin extends JavaPlugin implements Listener {
             java.lang.reflect.Field f = cfg.getClass().getDeclaredField(args[1]);
             f.setAccessible(true);
             Class<?> t = f.getType();
-            String v = args[2];
+            String v = args.length == 3 ? args[2] : "";
             if (t == boolean.class || t == Boolean.class) f.setBoolean(cfg, Boolean.parseBoolean(v));
             else if (t == double.class || t == Double.class) f.setDouble(cfg, Double.parseDouble(v));
             else if (t == int.class || t == Integer.class) f.setInt(cfg, Integer.parseInt(v));
@@ -1054,10 +1067,96 @@ public final class DiagPlugin extends JavaPlugin implements Listener {
                 busy.add(t.getOwner().getName() + "#" + t.getTaskId()
                         + (t.isSync() ? "(sync," : "(async,") + "in " + ahead + " ticks)");
             }
+            // ChestShop settles trades on its own worker pool, which the scheduler does not list: a
+            // trade is in flight from its click until its post-trade reactions have run.
+            if (owners.contains("chestshop")) {
+                int flights = tradeFlights();
+                if (flights > 0) busy.add("ChestShop trades(" + flights + ")");
+            }
             sender.sendMessage(busy.isEmpty() ? "idle" : "busy " + String.join(" ", busy));
         } catch (Throwable t) {
             sender.sendMessage("asyncidle failed: " + t);
         }
+        return true;
+    }
+
+    /**
+     * Trades ChestShop currently has between their first and last stage ({@code TradeFlights#inFlight}).
+     * Read reflectively so the production plugin carries no test hook.
+     */
+    private int tradeFlights() throws ReflectiveOperationException {
+        org.bukkit.plugin.Plugin chestShop = Bukkit.getPluginManager().getPlugin("ChestShop");
+        if (chestShop == null) return 0;
+        Object injector = field(chestShop, "injector");
+        Class<?> serviceType = Class.forName(
+                "io.paradaux.chestshop.services.TransactionService", true, chestShop.getClass().getClassLoader());
+        Object service = getInstance(injector, serviceType);
+        return (int) call(field(service, "flights"), "inFlight");
+    }
+
+    /**
+     * How ChestShop resolves the owner line of the shop sign at a position, on the main thread, the
+     * way a trade click does: {@code /diag shopowner <world> <x> <y> <z>} answers {@code name=<owner>}.
+     */
+    private boolean doShopOwner(CommandSender sender, String[] args) {
+        if (args.length != 5) { sender.sendMessage("usage: /diag shopowner <world> <x> <y> <z>"); return true; }
+        World w = Bukkit.getWorld(args[1]);
+        if (w == null) { sender.sendMessage("world not found: " + args[1]); return true; }
+        try {
+            Block b = w.getBlockAt(Integer.parseInt(args[2]), Integer.parseInt(args[3]), Integer.parseInt(args[4]));
+            if (!(b.getState(false) instanceof org.bukkit.block.Sign sign)) { sender.sendMessage("not a sign"); return true; }
+            org.bukkit.plugin.Plugin chestShop = Bukkit.getPluginManager().getPlugin("ChestShop");
+            Object injector = field(chestShop, "injector");
+            Class<?> serviceType = Class.forName(
+                    "io.paradaux.chestshop.services.AccountService", true, chestShop.getClass().getClassLoader());
+            Object accounts = getInstance(injector, serviceType);
+            Object account = serviceType.getMethod("resolveAccount", String.class)
+                    .invoke(accounts, sign.getSide(org.bukkit.block.sign.Side.FRONT).getLine(0));
+            sender.sendMessage(account == null ? "name=<unresolved>"
+                    : "name=" + account.getClass().getMethod("getName").invoke(account));
+        } catch (Throwable t) {
+            sender.sendMessage("shopowner failed: " + t);
+        }
+        return true;
+    }
+
+    private boolean doTradeRecovery(CommandSender sender) {
+        java.io.File db = new java.io.File(getDataFolder().getParentFile(), "ChestShop/users.db");
+        try {
+            Class.forName("org.sqlite.JDBC");
+            try (java.sql.Connection c = java.sql.DriverManager.getConnection("jdbc:sqlite:" + db.getAbsolutePath());
+                 java.sql.Statement st = c.createStatement();
+                 java.sql.ResultSet rs = st.executeQuery("SELECT trade_id, evidence FROM trade_recovery ORDER BY id")) {
+                java.util.List<String> rows = new java.util.ArrayList<>();
+                while (rs.next()) {
+                    rows.add("trade=" + rs.getString(1) + " " + rs.getString(2).replace('\n', ';'));
+                }
+                sender.sendMessage("rows=" + rows.size());
+                rows.forEach(sender::sendMessage);
+            }
+        } catch (Exception e) {
+            // The table is created lazily, so "no table" simply means nothing was ever recorded.
+            sender.sendMessage(String.valueOf(e.getMessage()).contains("no such table")
+                    ? "rows=0" : "traderecovery failed: " + e);
+        }
+        return true;
+    }
+
+    /**
+     * Real {@code ItemDisplay} entities within {@code radius} (default 3) of the preview spot above a
+     * sign: {@code /diag displays <world> <signX> <signY> <signZ> [radius]}. Packet previews are not
+     * server entities, so this stays zero for them.
+     */
+    private boolean doDisplays(CommandSender sender, String[] args) {
+        if (args.length < 5) { sender.sendMessage("usage: /diag displays <world> <x> <y> <z> [radius]"); return true; }
+        World w = Bukkit.getWorld(args[1]);
+        if (w == null) { sender.sendMessage("world not found: " + args[1]); return true; }
+        double radius = args.length > 5 ? Double.parseDouble(args[5]) : 3;
+        Location at = new Location(w, Integer.parseInt(args[2]) + 0.5, Integer.parseInt(args[3]) + 1,
+                Integer.parseInt(args[4]) + 0.5);
+        long count = w.getNearbyEntities(at, radius, radius, radius).stream()
+                .filter(e -> e instanceof org.bukkit.entity.ItemDisplay).count();
+        sender.sendMessage("count=" + count);
         return true;
     }
 
@@ -1104,6 +1203,20 @@ public final class DiagPlugin extends JavaPlugin implements Listener {
     @SuppressWarnings({"unchecked", "rawtypes"})
     private void registerService(Class<?> type, Object provider) {
         Bukkit.getServicesManager().register((Class) type, provider, this, org.bukkit.plugin.ServicePriority.Lowest);
+    }
+
+    /** {@code injector.getInstance(type)} through the public Injector interface (the implementation class is not public). */
+    private static Object getInstance(Object injector, Class<?> type) throws ReflectiveOperationException {
+        for (Class<?> c = injector.getClass(); c != null; c = c.getSuperclass()) {
+            for (Class<?> iface : c.getInterfaces()) {
+                try {
+                    return iface.getMethod("getInstance", Class.class).invoke(injector, type);
+                } catch (NoSuchMethodException ignored) {
+                    // not this interface
+                }
+            }
+        }
+        throw new NoSuchMethodException("getInstance on " + injector.getClass().getName());
     }
 
     private static Object field(Object target, String name) throws ReflectiveOperationException {

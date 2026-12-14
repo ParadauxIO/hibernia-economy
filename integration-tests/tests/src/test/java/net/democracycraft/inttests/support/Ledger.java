@@ -158,6 +158,24 @@ public final class Ledger {
         }
     }
 
+    /** Every posting of one ledger transaction (its legs sum to zero in a balanced transfer). */
+    public static List<Posting> postingsOfTxn(long txnId) {
+        List<Posting> result = new ArrayList<>();
+        try (Connection c = connect();
+             PreparedStatement ps = c.prepareStatement(
+                     "SELECT p.txn_id, p.account_id, p.amount, t.message FROM ledger_postings p "
+                             + "JOIN ledger_txns t ON t.txn_id = p.txn_id WHERE p.txn_id = ? ORDER BY p.posting_id")) {
+            ps.setLong(1, txnId);
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) result.add(new Posting(rs.getLong(1), rs.getInt(2),
+                        rs.getBigDecimal(3), rs.getString(4)));
+            }
+            return result;
+        } catch (SQLException e) {
+            throw new RuntimeException(e);
+        }
+    }
+
     /** Counts transaction headers independently of postings, detecting orphan records after rollback. */
     public static int initiatedTransactionCountAfter(UUID initiator, long checkpoint) {
         try (Connection c = connect();
