@@ -231,4 +231,74 @@ class MarketApiImplTest {
         org.junit.jupiter.api.Assertions.assertThrows(
                 IllegalStateException.class, () -> api.importPreviewPreference(player, false));
     }
+
+    private static ChestShopSaleRecord aSale() {
+        return new ChestShopSaleRecord(
+                42L,
+                "BUY",
+                UUID.randomUUID(),
+                100,
+                "BUSINESS",
+                7,
+                null,
+                false,
+                "DIAMOND",
+                "DIAMOND",
+                "Diamond",
+                false,
+                null,
+                3,
+                new BigDecimal("5.00"),
+                new BigDecimal("15.00"),
+                new BigDecimal("0.30"),
+                "world",
+                1,
+                2,
+                3,
+                64);
+    }
+
+    @Test
+    void recordSale_onTheMainThread_firesTheSaleEventAtOnce() {
+        MarketApiImpl api = new MarketApiImpl(mapper);
+        org.bukkit.plugin.PluginManager plugins = org.mockito.Mockito.mock(org.bukkit.plugin.PluginManager.class);
+        try (var bukkit = org.mockito.Mockito.mockStatic(org.bukkit.Bukkit.class)) {
+            bukkit.when(org.bukkit.Bukkit::isPrimaryThread).thenReturn(true);
+            bukkit.when(org.bukkit.Bukkit::getPluginManager).thenReturn(plugins);
+
+            api.recordSale(aSale());
+
+            verify(mapper).insertSale(anyMap());
+            verify(plugins).callEvent(any(io.paradaux.treasury.event.ChestShopSaleEvent.class));
+        }
+    }
+
+    @Test
+    void recordSale_offTheMainThread_handsTheSaleEventToTheNextTickInsteadOfFiringItThere() {
+        // ChestShop records sales from a worker. A synchronous Bukkit event raised there is refused by
+        // Paper, which used to drop it silently and with it Business's firm sale notifications.
+        MarketApiImpl api = new MarketApiImpl(mapper);
+        org.bukkit.plugin.PluginManager plugins = org.mockito.Mockito.mock(org.bukkit.plugin.PluginManager.class);
+        org.bukkit.scheduler.BukkitScheduler scheduler =
+                org.mockito.Mockito.mock(org.bukkit.scheduler.BukkitScheduler.class);
+        org.bukkit.plugin.java.JavaPlugin owner = org.mockito.Mockito.mock(org.bukkit.plugin.java.JavaPlugin.class);
+        try (var bukkit = org.mockito.Mockito.mockStatic(org.bukkit.Bukkit.class);
+                var providing = org.mockito.Mockito.mockStatic(org.bukkit.plugin.java.JavaPlugin.class)) {
+            bukkit.when(org.bukkit.Bukkit::isPrimaryThread).thenReturn(false);
+            bukkit.when(org.bukkit.Bukkit::getPluginManager).thenReturn(plugins);
+            bukkit.when(org.bukkit.Bukkit::getScheduler).thenReturn(scheduler);
+            providing
+                    .when(() -> org.bukkit.plugin.java.JavaPlugin.getProvidingPlugin(MarketApiImpl.class))
+                    .thenReturn(owner);
+
+            api.recordSale(aSale());
+
+            verify(mapper).insertSale(anyMap());
+            org.mockito.Mockito.verifyNoInteractions(plugins); // not fired on the worker
+            ArgumentCaptor<Runnable> tick = ArgumentCaptor.forClass(Runnable.class);
+            verify(scheduler).runTask(org.mockito.ArgumentMatchers.eq(owner), tick.capture());
+            tick.getValue().run(); // the main thread's next tick
+            verify(plugins).callEvent(any(io.paradaux.treasury.event.ChestShopSaleEvent.class));
+        }
+    }
 }
