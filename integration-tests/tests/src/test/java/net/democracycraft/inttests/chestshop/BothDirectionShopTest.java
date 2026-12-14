@@ -5,7 +5,8 @@ import net.democracycraft.inttests.support.ChestShopFixture;
 import net.democracycraft.inttests.support.Inv;
 import net.democracycraft.inttests.support.Ledger;
 import net.democracycraft.inttests.support.Usernames;
-import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import java.math.BigDecimal;
 import java.time.Duration;
@@ -23,8 +24,9 @@ class BothDirectionShopTest {
     private static final Duration TIMEOUT = Duration.ofSeconds(8);
     private static final BigDecimal STARTING = new BigDecimal("10000");
 
-    @Test
-    void buyThenSellBackAgainstOneShop() {
+    @ParameterizedTest(name = "doubleChest={0}")
+    @ValueSource(booleans = {false, true})
+    void buyThenSellBackAgainstOneShop(boolean doubleChest) {
         String owner = Usernames.fresh("Bdo");
         String client = Usernames.fresh("Bdc");
         int qty = 5;
@@ -39,6 +41,9 @@ class BothDirectionShopTest {
             Ledger.waitForPersonalBalance(c.getUuid(), STARTING, TIMEOUT);
 
             shop.setupBothShop(owner, qty, buyPrice, sellPrice, "dirt");
+            if (doubleChest) {
+                shop.extendToDoubleChest("dirt", qty * 12);
+            }
             int initialStock = Inv.chestCount(shop.chestPos(), "DIRT");
             assertThat(initialStock).isGreaterThanOrEqualTo(qty);
 
