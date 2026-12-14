@@ -3,6 +3,7 @@ package net.democracycraft.inttests.chestshop;
 import io.paradaux.mockclient.BlockFace;
 import io.paradaux.mockclient.MockPlayer;
 import io.paradaux.mockclient.Position;
+import net.democracycraft.inttests.support.Await;
 import net.democracycraft.inttests.support.BusinessLedger;
 import net.democracycraft.inttests.support.ChestShopFixture;
 import net.democracycraft.inttests.support.Inv;
@@ -162,8 +163,10 @@ class ChestShopSalesTrackerE2ETest {
 
             // registry reflects the latest post-trade stock (initial − 2 batches)
             Inv.waitForChestCount(shop.chestPos(), "DIRT", initialChestStock - 2 * qty, TIMEOUT);
-            Market.Shop reg = Market.waitForShopAt(WORLD, shop.signPos().x(), shop.signPos().y(),
-                    shop.signPos().z(), TIMEOUT);
+            // The row exists after the first trade; the final stock write lands a moment later.
+            Market.Shop reg = Await.until("the registry stock to reach the post-trade value",
+                    () -> Market.waitForShopAt(WORLD, shop.signPos().x(), shop.signPos().y(), shop.signPos().z(), TIMEOUT),
+                    row -> row.currentStock() != null && row.currentStock() == initialChestStock - 2 * qty, TIMEOUT);
             assertThat(reg.currentStock()).isEqualTo(initialChestStock - 2 * qty);
         }
     }
