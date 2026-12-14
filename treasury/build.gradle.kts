@@ -174,7 +174,6 @@ val testWithoutPlaceholderApi = tasks.register<Test>("testWithoutPlaceholderApi"
     shouldRunAfter(tasks.test)
 }
 
-
 tasks {
     test {
         useJUnitPlatform { excludeTags("placeholderapi-absent") }
