@@ -15,7 +15,7 @@ describe('payCommand', () => {
 
   it('fills the default template for each account type', () => {
     expect(payCommand(personal, {})).toBe('/pay Ada <amount>');
-    expect(payCommand({ ...personal, accountType: 'GOVERNMENT', accountName: 'Treasury', ownerName: null }, {})).toBe('/pay Treasury <amount>');
+    expect(payCommand({ ...personal, accountType: 'GOVERNMENT', accountName: 'Treasury', ownerName: null }, {})).toBe('/pay-account government Treasury <amount>');
     expect(payCommand({ ...personal, accountType: 'BUSINESS', accountName: 'Ops', firm: { id: 4, name: 'Acme' } }, {})).toBe('/firm account pay into Acme 7 <amount>');
   });
 
