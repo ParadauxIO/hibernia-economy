@@ -8,7 +8,7 @@ import java.io.File;
 import java.io.IOException;
 import java.math.BigInteger;
 import java.util.ArrayList;
-import java.util.LinkedHashMap;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import net.kyori.adventure.text.Component;
@@ -93,13 +93,13 @@ public final class FindPresentation {
     }
 
     public Component title(FoundShop shop, ShopDisplayService displays) {
-        return render(settings.getString(prefix(shop) + ".display-name", "<aqua>%owner%</aqua>"), shop, displays);
+        return render(
+                settings.getString(prefix(shop) + ".display-name", "<aqua>%owner%</aqua>"), new Values(shop, displays));
     }
 
     public List<Component> lore(FoundShop shop, ShopDisplayService displays) {
-        return loreTemplates(shop).stream()
-                .map(line -> render(line, shop, displays))
-                .toList();
+        Values values = new Values(shop, displays);
+        return loreTemplates(shop).stream().map(line -> render(line, values)).toList();
     }
 
     private List<String> loreTemplates(FoundShop shop) {
@@ -121,45 +121,106 @@ public final class FindPresentation {
 
     public Component details(FoundShop shop, ShopDisplayService displays) {
         String name = settings.getString(prefix(shop) + ".display-name", "<aqua>%owner%</aqua>");
-        return render(name + "\n" + String.join("\n", loreTemplates(shop)), shop, displays);
+        return render(name + "\n" + String.join("\n", loreTemplates(shop)), new Values(shop, displays));
     }
 
-    private Component render(String template, FoundShop shop, ShopDisplayService displays) {
-        Map<String, String> values = new LinkedHashMap<>();
-        values.put("owner", shop.ownerName() == null ? "Admin Shop" : shop.ownerName());
-        values.put("quantity", Integer.toString(shop.batchQty()));
-        values.put("stock", shop.stock() == null ? "∞" : shop.stock().toString());
-        values.put("capacity", shop.capacity() == null ? "∞" : shop.capacity().toString());
-        values.put("buy-price", price(shop.buyPriceValue()));
-        values.put("sell-price", price(shop.sellPriceValue()));
-        values.put("buy-price-unit", price(shop.unitBuyPrice()));
-        values.put("sell-price-unit", price(shop.unitSellPrice()));
-        values.put(
-                "account-balance",
-                shop.unlimitedFunds()
-                        ? "Unlimited"
-                        : shop.accountBalance() == null
-                                ? "Unknown"
-                                : String.format(java.util.Locale.ROOT, "$%.2f", shop.accountBalance()));
-        BigInteger batches = shop.affordableBatches();
-        String unbounded = shop.unlimitedAffordableBatches() ? "Unlimited" : "Unknown";
-        values.put("affordable-batches", batches == null ? unbounded : batches.toString());
-        values.put(
-                "affordable-items",
-                batches == null
-                        ? unbounded
-                        : batches.multiply(BigInteger.valueOf(shop.batchQty())).toString());
-        values.put("distance", shop.distanceBlocks() < 0 ? "∞" : shop.distanceBlocks() + "m");
-        values.put("world", shop.world());
-        values.put("x", Integer.toString(shop.x()));
-        values.put("y", Integer.toString(shop.y()));
-        values.put("z", Integer.toString(shop.z()));
-        values.put("region-name", displays.format("%region-name%", shop.world(), shop.x(), shop.y(), shop.z()));
-        MiniMessage mini = MiniMessage.miniMessage();
-        for (var entry : values.entrySet())
-            template = template.replace(
-                    "%" + entry.getKey() + "%", mini.escapeTags(entry.getValue() == null ? "" : entry.getValue()));
-        return mini.deserialize(template);
+    /**
+     * Substitutes escaped placeholder values into the template text, then parses it. Text substitution
+     * (rather than tag resolvers) keeps placeholders working inside tag arguments such as click or hover
+     * text. Placeholders are applied in {@link #PLACEHOLDERS} order, as before.
+     */
+    private static Component render(String template, Values values) {
+        for (String key : PLACEHOLDERS) {
+            String token = "%" + key + "%";
+            if (template.contains(token)) template = template.replace(token, values.escaped(key));
+        }
+        return MINI.deserialize(template);
+    }
+
+    private static final MiniMessage MINI = MiniMessage.miniMessage();
+
+    private static final List<String> PLACEHOLDERS = List.of(
+            "owner",
+            "quantity",
+            "stock",
+            "capacity",
+            "buy-price",
+            "sell-price",
+            "buy-price-unit",
+            "sell-price-unit",
+            "account-balance",
+            "affordable-batches",
+            "affordable-items",
+            "distance",
+            "world",
+            "x",
+            "y",
+            "z",
+            "region-name");
+
+    /**
+     * One shop's placeholder values, each computed and escaped at most once and only when a template
+     * uses it. Escaping and the WorldGuard region lookup dominated {@code /find} results rendering when
+     * every value was rebuilt for every lore line (PAR-602).
+     */
+    private static final class Values {
+        private final FoundShop shop;
+        private final ShopDisplayService displays;
+        private final Map<String, String> escaped = new HashMap<>();
+
+        Values(FoundShop shop, ShopDisplayService displays) {
+            this.shop = shop;
+            this.displays = displays;
+        }
+
+        String escaped(String key) {
+            return escaped.computeIfAbsent(key, k -> {
+                String value = raw(k);
+                return MINI.escapeTags(value == null ? "" : value);
+            });
+        }
+
+        private String raw(String key) {
+            return switch (key) {
+                case "owner" -> shop.ownerName() == null ? "Admin Shop" : shop.ownerName();
+                case "quantity" -> Integer.toString(shop.batchQty());
+                case "stock" -> shop.stock() == null ? "∞" : shop.stock().toString();
+                case "capacity" ->
+                    shop.capacity() == null ? "∞" : shop.capacity().toString();
+                case "buy-price" -> price(shop.buyPriceValue());
+                case "sell-price" -> price(shop.sellPriceValue());
+                case "buy-price-unit" -> price(shop.unitBuyPrice());
+                case "sell-price-unit" -> price(shop.unitSellPrice());
+                case "account-balance" ->
+                    shop.unlimitedFunds()
+                            ? "Unlimited"
+                            : shop.accountBalance() == null
+                                    ? "Unknown"
+                                    : String.format(java.util.Locale.ROOT, "$%.2f", shop.accountBalance());
+                case "affordable-batches" -> {
+                    BigInteger batches = shop.affordableBatches();
+                    yield batches == null ? unbounded() : batches.toString();
+                }
+                case "affordable-items" -> {
+                    BigInteger batches = shop.affordableBatches();
+                    yield batches == null
+                            ? unbounded()
+                            : batches.multiply(BigInteger.valueOf(shop.batchQty()))
+                                    .toString();
+                }
+                case "distance" -> shop.distanceBlocks() < 0 ? "∞" : shop.distanceBlocks() + "m";
+                case "world" -> shop.world();
+                case "x" -> Integer.toString(shop.x());
+                case "y" -> Integer.toString(shop.y());
+                case "z" -> Integer.toString(shop.z());
+                case "region-name" -> displays.format("%region-name%", shop.world(), shop.x(), shop.y(), shop.z());
+                default -> throw new IllegalArgumentException("Unknown placeholder " + key);
+            };
+        }
+
+        private String unbounded() {
+            return shop.unlimitedAffordableBatches() ? "Unlimited" : "Unknown";
+        }
     }
 
     private static String price(Double value) {

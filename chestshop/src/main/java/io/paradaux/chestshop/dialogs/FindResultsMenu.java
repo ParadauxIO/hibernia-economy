@@ -14,7 +14,9 @@ import io.paradaux.hibernia.framework.curator.annotations.Model;
 import io.paradaux.hibernia.framework.curator.annotations.Screen;
 import io.paradaux.hibernia.framework.curator.spi.MenuHandler;
 import io.paradaux.hibernia.framework.i18n.Message;
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.TextDecoration;
@@ -38,6 +40,11 @@ public final class FindResultsMenu implements MenuHandler {
     public static final class State {
         private final FindState query;
         private final Map<String, ItemStack> previews = new HashMap<>();
+        /** Built result icons by result index; only pages the player has viewed are built. */
+        private final Map<Integer, ItemStack> icons = new HashMap<>();
+        /** The results {@link #icons} were built from; a new search on the shared query resets them. */
+        private List<FoundShop> iconsFor;
+
         private ItemStack preview;
 
         public State(FindState query) {
@@ -51,12 +58,7 @@ public final class FindResultsMenu implements MenuHandler {
     public MenuView results(@Model State state, MenuFlow flow) {
         FindState query = state.query;
         var view = MenuView.chest(message.component("find.results.menu-title"), 6)
-                .content(
-                        0,
-                        44,
-                        query.results().stream()
-                                .map(shop -> MenuItem.button(icon(shop, query), "shop", shop))
-                                .toList())
+                .content(0, 44, entries(state, flow.page()))
                 .slot(45, MenuItem.button(button(Material.ARROW, "find.button.back"), "back", null));
         ItemStack summary = query.itemStack() == null
                 ? new ItemStack(Material.PAPER)
@@ -83,6 +85,35 @@ public final class FindResultsMenu implements MenuHandler {
         }
         return view.fill(MenuItem.display(filler())).build();
     }
+
+    /**
+     * Curator pages the full entry list itself, so every result needs an entry, but only the visible
+     * page's icons are rendered: off-page entries share a bare placeholder that still carries the shop
+     * as payload. Rendering every result's lore on each open or page turn stalled the server thread on
+     * broad searches (PAR-602).
+     */
+    private List<MenuItem> entries(State state, int page) {
+        List<FoundShop> results = state.query.results();
+        if (state.iconsFor != results) {
+            state.icons.clear();
+            state.iconsFor = results;
+        }
+        int pages = Math.max(1, (results.size() + PAGE_SIZE - 1) / PAGE_SIZE);
+        int first = Math.clamp(page, 0, pages - 1) * PAGE_SIZE;
+        int last = Math.min(results.size(), first + PAGE_SIZE);
+        ItemStack placeholder = new ItemStack(Material.CHEST);
+        List<MenuItem> entries = new ArrayList<>(results.size());
+        for (int i = 0; i < results.size(); i++) {
+            FoundShop shop = results.get(i);
+            ItemStack icon = i >= first && i < last
+                    ? state.icons.computeIfAbsent(i, ignored -> icon(shop, state.query))
+                    : placeholder;
+            entries.add(MenuItem.button(icon, "shop", shop));
+        }
+        return entries;
+    }
+
+    private static final int PAGE_SIZE = 45;
 
     private ItemStack icon(FoundShop shop, FindState query) {
         ItemStack icon = presentation.icon(shop);
