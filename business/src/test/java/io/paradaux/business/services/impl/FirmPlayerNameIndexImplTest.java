@@ -197,4 +197,107 @@ class FirmPlayerNameIndexImplTest {
 
         assertThat(idx.suggest("a", 20)).containsExactly("Alice");
     }
+
+    private FirmPlayerNameIndexImpl loaded(FirmPlayer... rows) {
+        when(players.listRecentPlayers(FirmPlayerNameIndexImpl.MAX_PLAYERS)).thenReturn(List.of(rows));
+        FirmPlayerNameIndexImpl idx = index();
+        idx.suggest("", 1);
+        executor.runAll();
+        return idx;
+    }
+
+    @Test
+    void suggest_aPrefixKeepsTheMostRecentlySeenMatchesWhenThereAreMoreThanTheLimit() {
+        FirmPlayerNameIndexImpl idx = loaded(
+                player(UUID.randomUUID(), "Ann", 5),
+                player(UUID.randomUUID(), "Abe", 1),
+                player(UUID.randomUUID(), "Amy", 3),
+                player(UUID.randomUUID(), "Al", 0),
+                player(UUID.randomUUID(), "Bea", 0));
+
+        assertThat(idx.suggest("a", 2)).containsExactly("Al", "Abe");
+        assertThat(idx.suggest("a", 3)).containsExactly("Al", "Abe", "Amy");
+        assertThat(idx.suggest("a", 10)).containsExactly("Al", "Abe", "Amy", "Ann");
+    }
+
+    @Test
+    void suggest_aJoinerOutranksEveryoneInTheSnapshotWhenTheLimitIsTight() {
+        FirmPlayerNameIndexImpl idx =
+                loaded(player(UUID.randomUUID(), "Alice", 0), player(UUID.randomUUID(), "Alan", 1));
+
+        idx.record(UUID.randomUUID(), "Aaron");
+
+        assertThat(idx.suggest("a", 1)).containsExactly("Aaron");
+        assertThat(idx.suggest("", 2)).containsExactly("Aaron", "Alice");
+    }
+
+    @Test
+    void suggest_aRenamedPlayerAppearsOnlyUnderTheirNewNameEvenWithTheEmptyPrefix() {
+        UUID renamed = UUID.randomUUID();
+        FirmPlayerNameIndexImpl idx = loaded(
+                player(renamed, "Before", 0),
+                player(UUID.randomUUID(), "Other", 1),
+                player(UUID.randomUUID(), "Third", 2));
+
+        idx.record(renamed, "After");
+
+        // The overlay entry replaces the snapshot's one without eating into the limit.
+        assertThat(idx.suggest("", 3)).containsExactly("After", "Other", "Third");
+        assertThat(idx.suggest("be", 5)).isEmpty();
+    }
+
+    @Test
+    void suggest_aPlayerWithNoLastSeenIsStillSuggestedButRanksLast() {
+        FirmPlayer unseen = player(UUID.randomUUID(), "Unseen", 0);
+        unseen.setLastSeen(null);
+        FirmPlayerNameIndexImpl idx = loaded(unseen, player(UUID.randomUUID(), "Seen", 400));
+
+        assertThat(idx.suggest("", 5)).containsExactly("Seen", "Unseen");
+        assertThat(idx.suggest("un", 5)).containsExactly("Unseen");
+    }
+
+    @Test
+    void suggest_twoSnapshotPlayersWhoseNamesDifferOnlyByCaseSuggestTheMoreRecentOneByPrefix() {
+        FirmPlayerNameIndexImpl idx =
+                loaded(player(UUID.randomUUID(), "steve", 1), player(UUID.randomUUID(), "Steve", 4));
+
+        assertThat(idx.suggest("ste", 5)).containsExactly("steve");
+    }
+
+    @Test
+    void record_theOverlayIsBoundedAndStartsAgainOnceItIsFull() {
+        FirmPlayerNameIndexImpl idx = index();
+        for (int i = 0; i < FirmPlayerNameIndexImpl.MAX_OVERLAY; i++) {
+            idx.record(UUID.randomUUID(), "Joiner" + i);
+        }
+        assertThat(idx.suggest("joiner", 10_000)).hasSize(FirmPlayerNameIndexImpl.MAX_OVERLAY);
+
+        idx.record(UUID.randomUUID(), "OneMore");
+
+        assertThat(idx.suggest("", 10_000)).containsExactly("OneMore");
+    }
+
+    @Test
+    void reload_aRecordMadeInTheSameInstantTheLoadStartedIsReflectedInTheSnapshot() {
+        UUID id = UUID.randomUUID();
+        when(players.listRecentPlayers(FirmPlayerNameIndexImpl.MAX_PLAYERS))
+                .thenReturn(List.of(player(id, "Snapshot", 0)));
+        FirmPlayerNameIndexImpl idx = index();
+        idx.suggest("", 1); // schedules the load
+        now.set(2_000L);
+        idx.record(id, "Overlay"); // recorded at the very instant the load starts
+        executor.runAll();
+
+        assertThat(idx.suggest("", 5)).containsExactly("Snapshot");
+    }
+
+    @Test
+    void theSnapshotIsDroppedAfterItsHardTtlButJoinersAreStillSuggested() {
+        FirmPlayerNameIndexImpl idx = loaded(player(UUID.randomUUID(), "Alice", 0));
+        now.addAndGet(FirmPlayerNameIndexImpl.HARD_TTL_MS);
+        idx.record(UUID.randomUUID(), "Aaron");
+
+        assertThat(idx.suggest("a", 5)).containsExactly("Aaron");
+        assertThat(executor.queue).hasSize(1); // a reload is on its way
+    }
 }

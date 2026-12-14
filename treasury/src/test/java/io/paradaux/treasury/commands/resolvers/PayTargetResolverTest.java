@@ -124,4 +124,63 @@ class PayTargetResolverTest {
         runPending();
         verify(accountService, times(1)).listGovernmentAccounts();
     }
+
+    @Test
+    void suggestions_governmentNamesAreFilteredByPrefixIgnoringCase() {
+        when(accountService.listGovernmentAccounts())
+                .thenReturn(List.of(gov("GovReserve", false), gov("Treasury Board", false)));
+        resolver.suggestions("", null);
+        runPending();
+
+        assertThat(resolver.suggestions("gov", null)).containsExactly("GovReserve");
+        assertThat(resolver.suggestions("TREAS", null)).containsExactly("Treasury Board");
+        assertThat(resolver.suggestions("zzz", null)).isEmpty();
+    }
+
+    @Test
+    void suggestions_aGovernmentAccountWithoutADisplayNameIsSkippedNotAFailure() {
+        when(accountService.listGovernmentAccounts()).thenReturn(List.of(gov(null, false), gov("GovReserve", false)));
+        resolver.suggestions("", null);
+        runPending();
+
+        assertThat(resolver.suggestions("", null)).containsExactly("GovReserve");
+    }
+
+    @Test
+    void suggestions_playersComeBeforeGovernmentNamesWhenTheCapCutsTheList() {
+        for (int i = 0; i < 15; i++) roster.add(UUID.randomUUID(), String.format("Gov%02d", i));
+        List<Account> govs = new java.util.ArrayList<>();
+        for (int i = 0; i < 10; i++) govs.add(gov(String.format("GovAccount%02d", i), false));
+        when(accountService.listGovernmentAccounts()).thenReturn(govs);
+        resolver.suggestions("Gov", null);
+        runPending();
+
+        List<String> hits = resolver.suggestions("Gov", null);
+
+        assertThat(hits).hasSize(20);
+        assertThat(hits.subList(0, 15)).allMatch(name -> name.matches("Gov\\d\\d"));
+        assertThat(hits.subList(15, 20)).allMatch(name -> name.startsWith("GovAccount"));
+    }
+
+    @Test
+    void suggestions_governmentNamesAreServedStaleWhileRefreshedAndRefreshedOnlyWhenOld() {
+        java.util.concurrent.atomic.AtomicLong now = new java.util.concurrent.atomic.AtomicLong(1_000);
+        resolver = new PayTargetResolver(accountService, roster, manual, now::get);
+        when(accountService.listGovernmentAccounts())
+                .thenReturn(List.of(gov("GovOld", false)))
+                .thenReturn(List.of(gov("GovNew", false)));
+        resolver.suggestions("", null);
+        runPending();
+
+        now.addAndGet(59_999); // just inside the one-minute refresh interval
+        assertThat(resolver.suggestions("Gov", null)).containsExactly("GovOld");
+        assertThat(pending).isEmpty();
+        verify(accountService, times(1)).listGovernmentAccounts();
+
+        now.addAndGet(1); // exactly at it: still served, now refreshed in the background
+        assertThat(resolver.suggestions("Gov", null)).containsExactly("GovOld");
+        assertThat(pending).hasSize(1);
+        runPending();
+        assertThat(resolver.suggestions("Gov", null)).containsExactly("GovNew");
+    }
 }
