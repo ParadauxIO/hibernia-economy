@@ -31,7 +31,7 @@ class OnlineRosterCacheImplTest {
     }
 
     private FirmSuggestionCacheImpl suggestionCache() {
-        return new FirmSuggestionCacheImpl(firms);
+        return new FirmSuggestionCacheImpl(firms, Runnable::run);
     }
 
     @Test
@@ -69,7 +69,9 @@ class OnlineRosterCacheImplTest {
         when(firms.listOwnedOrMemberFirms(a)).thenReturn(List.of(firm("Acme"), firm("Shared")));
         when(firms.listOwnedOrMemberFirms(b)).thenReturn(List.of(firm("Globex"), firm("Shared")));
 
-        assertThat(roster.onlineFirmNames(suggestionCache())).containsExactlyInAnyOrder("Acme", "Globex", "Shared");
+        FirmSuggestionCacheImpl cache = suggestionCache();
+        roster.onlineFirmNames(cache); // cold: kicks the per-player loads
+        assertThat(roster.onlineFirmNames(cache)).containsExactlyInAnyOrder("Acme", "Globex", "Shared");
     }
 
     @Test

@@ -35,7 +35,7 @@ class OnlineFirmNameResolverTest {
     }
 
     private OnlineFirmNameResolver resolver(OnlineRosterCache roster) {
-        return new OnlineFirmNameResolver(new FirmSuggestionCacheImpl(firms), roster);
+        return new OnlineFirmNameResolver(new FirmSuggestionCacheImpl(firms, Runnable::run), roster);
     }
 
     // ---- resolve --------------------------------------------------------------
@@ -65,7 +65,9 @@ class OnlineFirmNameResolverTest {
         when(firms.listOwnedOrMemberFirms(a)).thenReturn(List.of(firm("Acme")));
         when(firms.listOwnedOrMemberFirms(b)).thenReturn(List.of(firm("Globex")));
 
-        assertThat(resolver(roster).suggestions("", null)).containsExactlyInAnyOrder("Acme", "Globex");
+        OnlineFirmNameResolver resolver = resolver(roster);
+        resolver.suggestions("", null); // cold: kicks the per-player loads
+        assertThat(resolver.suggestions("", null)).containsExactlyInAnyOrder("Acme", "Globex");
     }
 
     @Test
@@ -75,7 +77,9 @@ class OnlineFirmNameResolverTest {
         roster.add(a);
         when(firms.listOwnedOrMemberFirms(a)).thenReturn(List.of(firm("Acme"), firm("Globex")));
 
-        assertThat(resolver(roster).suggestions("ac", null)).containsExactly("Acme");
+        OnlineFirmNameResolver resolver = resolver(roster);
+        resolver.suggestions("ac", null); // cold: kicks the load
+        assertThat(resolver.suggestions("ac", null)).containsExactly("Acme");
     }
 
     @Test

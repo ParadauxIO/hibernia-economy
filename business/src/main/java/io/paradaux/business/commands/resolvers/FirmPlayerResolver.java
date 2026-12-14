@@ -3,6 +3,7 @@ package io.paradaux.business.commands.resolvers;
 import com.google.inject.Inject;
 import com.google.inject.Singleton;
 import io.paradaux.business.internal.model.FirmPlayer;
+import io.paradaux.business.services.FirmPlayerNameIndex;
 import io.paradaux.business.services.FirmPlayerService;
 import io.paradaux.hibernia.framework.commander.spi.ParameterResolver;
 import java.util.List;
@@ -15,10 +16,12 @@ import org.bukkit.command.CommandSender;
 public final class FirmPlayerResolver implements ParameterResolver<FirmPlayer> {
 
     private final FirmPlayerService players;
+    private final FirmPlayerNameIndex nameIndex;
 
     @Inject
-    public FirmPlayerResolver(FirmPlayerService players) {
+    public FirmPlayerResolver(FirmPlayerService players, FirmPlayerNameIndex nameIndex) {
         this.players = players;
+        this.nameIndex = nameIndex;
     }
 
     @Override
@@ -53,11 +56,9 @@ public final class FirmPlayerResolver implements ParameterResolver<FirmPlayer> {
     @Override
     public List<String> suggestions(String prefix, CommandSender sender) {
         String p = (prefix == null) ? "" : prefix.trim();
-        // Return last-known names for tab completion
-        return players.searchByPrefix(p, 20).stream()
-                .map(FirmPlayer::getCurrentName)
-                .distinct()
-                .toList();
+        // Tab completion is served from the in-memory name index; it never queries the
+        // database (PAR-592). resolve() above still does, as it must be authoritative.
+        return nameIndex.suggest(p, 20);
     }
 
     private static UUID tryParseUuid(String s) {

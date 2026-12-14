@@ -26,7 +26,7 @@ class FirmNameResolverTest {
     FirmService firms;
 
     private FirmNameResolver resolver() {
-        return new FirmNameResolver(new FirmSuggestionCacheImpl(firms));
+        return new FirmNameResolver(new FirmSuggestionCacheImpl(firms, Runnable::run));
     }
 
     private static Firm firm(String displayName) {
@@ -69,14 +69,19 @@ class FirmNameResolverTest {
     void suggestions_forConsole_useActiveFirmNames() {
         when(firms.listAllActiveFirms()).thenReturn(List.of(firm("Acme"), firm("Globex")));
 
-        // A null sender is not an instanceof Player, so the console branch runs.
-        assertThat(resolver().suggestions("", null)).containsExactlyInAnyOrder("Acme", "Globex");
+        // A null sender is not an instanceof Player, so the console branch runs. The first call is
+        // cold (it only kicks the async load); the next is served from memory.
+        FirmNameResolver resolver = resolver();
+        assertThat(resolver.suggestions("", null)).isEmpty();
+        assertThat(resolver.suggestions("", null)).containsExactlyInAnyOrder("Acme", "Globex");
     }
 
     @Test
     void suggestions_forConsole_prefixFilters() {
         when(firms.listAllActiveFirms()).thenReturn(List.of(firm("Acme"), firm("Globex")));
 
-        assertThat(resolver().suggestions("ac", null)).containsExactly("Acme");
+        FirmNameResolver resolver = resolver();
+        resolver.suggestions("ac", null); // cold: kicks the load
+        assertThat(resolver.suggestions("ac", null)).containsExactly("Acme");
     }
 }
