@@ -5,7 +5,7 @@ export function isPublicExplorerPath(path: string, searchParams?: URLSearchParam
   if (['/players', '/firms', '/accounts'].includes(path)
     && searchParams?.getAll('page').some(page => page !== '1')) return false;
   return ['/', '/players', '/firms', '/accounts', '/access', '/api/viewer', '/api/docs/tax-rates', '/api/docs/notes'].includes(path) || path === '/recover' || path === '/link' || path === '/docs' || path.startsWith('/docs/')
-    || path.startsWith('/api/auth/') || path.startsWith('/api/avatar/')
+    || path.startsWith('/api/auth/') || path.startsWith('/api/avatar/') || path === '/unfurl/card'
     || path === '/robots.txt' || path === '/sitemap.xml' || path === '/favicon.ico'
     || path === '/dm-sans.ttf' || path === '/dm-sans-LICENSE.txt'
     || path === '/healthz' || path === '/metrics' || path.startsWith('/_next/static/');

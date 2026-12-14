@@ -22,6 +22,6 @@ export default async function Image({ params }: { params: Promise<{ firmName: st
     theme, server: id.name, eyebrow: `Firm · ${s.staff_count.toLocaleString('en-US')} staff · ${s.account_count.toLocaleString('en-US')} accounts`,
     title: firm.display_name,
     subtitle: s.proprietor_uuid ? `Proprietor: ${playerName(s.proprietor_name, s.proprietor_uuid)}` : null,
-    figure: { label: 'Firm balance', value: formatMoney(sumBy(pub.accounts.filter((a) => !a.archived), (a) => a.balance)) },
+    figures: [{ label: 'Firm balance', value: formatMoney(sumBy(pub.accounts.filter((a) => !a.archived), (a) => a.balance)) }],
   });
 }

@@ -6,6 +6,10 @@ import { isPublicExplorerPath, validMinecraftUuid } from '@/lib/auth/routeAccess
 import { findIdentityBySub, upsertIdentity } from '@/lib/sql/identity';
 import { isQuietPath } from '@/lib/accessLog';
 import { checkAccountRateLimit } from '@/lib/requestRateLimit';
+import { cardTarget, fallbackCardUrl, isUnfurlAgent, unfurlAgent, unfurlHtml, unfurlTarget } from '@/lib/unfurl';
+import { metrics } from '@/lib/metrics';
+import { claimUnfurlCard, type UnfurlClaim } from '@/lib/unfurlBudget';
+import { siteUrl } from '@/lib/siteUrl';
 
 const blockRequest = createRequestBlocker(process.env);
 
@@ -55,7 +59,7 @@ function accessPrompt(req: NextRequest, callbackUrl: string) {
   return NextResponse.redirect(url, { headers: { 'Cache-Control': 'private, no-store' } });
 }
 
-export default function proxy(req: NextRequest, event: NextFetchEvent) {
+export default async function proxy(req: NextRequest, event: NextFetchEvent) {
   const decision = blockRequest(req.headers);
   if (decision.reason) {
     console.log(JSON.stringify({
@@ -79,15 +83,67 @@ export default function proxy(req: NextRequest, event: NextFetchEvent) {
   // Only a recognized fixture role bypasses session verification in test builds.
   const role = req.cookies.get('e2e_viewer')?.value;
   const roleShim = process.env.E2E_TEST_AUTH === '1' && !!role && role !== 'anon' && normalizeCapability(role) !== null;
-  if (!isPublicExplorerPath(req.nextUrl.pathname, req.nextUrl.searchParams) && !roleShim) return authenticatedPage(req, event);
+  if (!isPublicExplorerPath(req.nextUrl.pathname, req.nextUrl.searchParams) && !roleShim) {
+    if (!hasSessionCookie(req) && (req.method === 'GET' || req.method === 'HEAD')) {
+      const unfurl = await anonymousUnfurl(req);
+      if (unfurl) return unfurl;
+    }
+    return authenticatedPage(req, event);
+  }
   return handleRequest(req);
+}
+
+function hasSessionCookie(req: NextRequest) {
+  return req.cookies.has('authjs.session-token') || req.cookies.has('__Secure-authjs.session-token');
+}
+
+/**
+ * Link unfurls for chats (lib/unfurl). A crawler asking for a signed-in page
+ * gets Open Graph tags built from the URL alone, never the page. The card
+ * image shows what a linked account would see, within the day's anonymous
+ * card budget; past it, a data-free card. Everything else still redirects.
+ */
+async function anonymousUnfurl(req: NextRequest): Promise<NextResponse | null> {
+  const { pathname } = req.nextUrl;
+  const ua = req.headers.get('user-agent');
+  const agent = unfurlAgent(ua);
+  const card = cardTarget(pathname);
+  if (card) {
+    const claim = await claimUnfurlCard(card.path);
+    recordCard(req, card.kind, agent, claim);
+    return claim.allowed ? handleRequest(req) : NextResponse.rewrite(new URL(fallbackCardUrl(card.path), req.url));
+  }
+  const target = isUnfurlAgent(ua) ? unfurlTarget(pathname) : null;
+  if (!target) return null;
+  metrics().unfurlPages.inc({ page: target.kind, agent });
+  const theme = (process.env.THEME ?? 'blue').toLowerCase().trim() === 'red' ? 'red' : 'blue';
+  return new NextResponse(unfurlHtml(target, siteUrl(), theme), {
+    headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex, nofollow' },
+  });
+}
+
+/**
+ * Every anonymous card request is counted and logged with its client, so bulk
+ * generation shows up (explorer_unfurl_cards_total, and Loki by ip/ua) well
+ * before, and after, the budget runs out.
+ */
+function recordCard(req: NextRequest, page: string, agent: string, claim: UnfurlClaim) {
+  const m = metrics();
+  m.unfurlCards.inc({ page, agent, outcome: claim.outcome });
+  if (claim.used !== null) m.unfurlBudgetUsed.set(claim.used);
+  if (claim.limit !== null) m.unfurlBudgetLimit.set(claim.limit);
+  console.log(JSON.stringify({
+    ts: new Date().toISOString(), kind: 'unfurl-card', tenant: process.env.TENANT ?? 'unknown',
+    path: req.nextUrl.pathname, page, outcome: claim.outcome, used: claim.used, limit: claim.limit,
+    ip: blockRequest(req.headers).ip, ua: req.headers.get('user-agent') ?? '', agent,
+  }));
 }
 
 function handleRequest(req: NextRequest) {
   const start = Date.now();
   const ua = req.headers.get('user-agent') ?? '';
   const ip = blockRequest(req.headers).ip;
-  const hasSession = req.cookies.has('authjs.session-token') || req.cookies.has('__Secure-authjs.session-token');
+  const hasSession = hasSessionCookie(req);
 
   // Theme preview override: ?theme=red|blue sets a cookie and redirects to
   // the same path without the param so the layout (which reads cookies on

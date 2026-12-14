@@ -1,6 +1,6 @@
 import { createHash, timingSafeEqual } from 'node:crypto';
 import { AsyncLocalStorage } from 'node:async_hooks';
-import { Counter, Histogram, Registry, collectDefaultMetrics } from 'prom-client';
+import { Counter, Gauge, Histogram, Registry, collectDefaultMetrics } from 'prom-client';
 import type {
   KyselyPlugin,
   LogEvent,
@@ -86,6 +86,28 @@ function createMetrics() {
       name: 'explorer_audit_writes_total',
       help: 'explorer_audit inserts by kind (view, mutation, relationship) and outcome (ok, error, throttled). The log is fail-open, so errors are only visible here.',
       labelNames: ['kind', 'outcome'] as const,
+      registers: [registry],
+    }),
+    unfurlPages: new Counter({
+      name: 'explorer_unfurl_pages_total',
+      help: 'Open Graph tag pages served to anonymous link-preview crawlers, by page kind and crawler family.',
+      labelNames: ['page', 'agent'] as const,
+      registers: [registry],
+    }),
+    unfurlCards: new Counter({
+      name: 'explorer_unfurl_cards_total',
+      help: 'Anonymous unfurl card requests by page kind, client family and budget outcome (new: used a slot, repeat: page already carded this window, exhausted: data-free card served, unavailable: budget store down or misconfigured, data-free card served).',
+      labelNames: ['page', 'agent', 'outcome'] as const,
+      registers: [registry],
+    }),
+    unfurlBudgetUsed: new Gauge({
+      name: 'explorer_unfurl_budget_used',
+      help: 'Distinct pages given a live anonymous card in the current budget window (shared across replicas; read with max()).',
+      registers: [registry],
+    }),
+    unfurlBudgetLimit: new Gauge({
+      name: 'explorer_unfurl_budget_limit',
+      help: 'Configured UNFURL_CARDS_PER_DAY.',
       registers: [registry],
     }),
   };

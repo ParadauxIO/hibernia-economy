@@ -10,10 +10,7 @@ import { serverIdentity } from '@/lib/serverIdentity';
  * this instance actually serves.
  */
 
-/** Public base URL for canonical/OG links — same resolution as robots/sitemap. */
-export function siteUrl(): string {
-  return (process.env.SITE_URL ?? process.env.AUTH_URL ?? 'http://localhost:3000').replace(/\/$/, '');
-}
+export { siteUrl } from '@/lib/siteUrl';
 
 /** Resolve the deployed server's identity for this request. */
 export async function brand() {
