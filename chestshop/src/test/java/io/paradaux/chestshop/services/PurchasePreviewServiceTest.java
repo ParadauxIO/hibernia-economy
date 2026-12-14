@@ -54,7 +54,14 @@ class PurchasePreviewServiceTest extends ServerTest {
         materials = new io.paradaux.chestshop.services.impl.MaterialServiceImpl(config);
         when(protection.canAccess(any(), any(), anyBoolean())).thenReturn(true);
         service = new PurchasePreviewService(
-                transactions, accounts, protection, new SignService(config), config, message, materials);
+                transactions,
+                accounts,
+                protection,
+                new SignService(config),
+                config,
+                message,
+                materials,
+                io.paradaux.chestshop.support.ManualTradeScheduler.inline());
         trade = new PendingTransaction(
                 null,
                 player.getInventory(),
@@ -65,7 +72,7 @@ class PurchasePreviewServiceTest extends ServerTest {
                 sign,
                 Transaction.TransactionType.BUY,
                 true);
-        when(transactions.prepare(any(), eq(player), eq(Action.RIGHT_CLICK_BLOCK)))
+        when(transactions.prepare(any(), any(), eq(player), eq(Action.RIGHT_CLICK_BLOCK), any(), any()))
                 .thenAnswer(call -> trade);
         // The staged validation reports the trade valid unless a test cancelled it, as the real one does.
         when(transactions.validateStaged(any())).thenAnswer(call -> {
@@ -94,14 +101,14 @@ class PurchasePreviewServiceTest extends ServerTest {
         assertThat(offer.adjustable()).isFalse();
         assertThat(service.resize(offer, player, 3).join()).isNull();
         assertThat(settled).isEmpty();
-        assertThat(service.confirm(offer, player)).isTrue();
+        assertThat(service.confirm(offer, player).join()).isTrue();
     }
 
     @Test
     void anotherPlayerCannotConsumeTheOffer() {
         var offer = offer();
-        assertThat(service.confirm(offer, server.addPlayer("Other"))).isFalse();
-        assertThat(service.confirm(offer, player)).isTrue();
+        assertThat(service.confirm(offer, server.addPlayer("Other")).join()).isFalse();
+        assertThat(service.confirm(offer, player).join()).isTrue();
         assertThat(settled).hasSize(1);
     }
 
@@ -109,7 +116,7 @@ class PurchasePreviewServiceTest extends ServerTest {
     void remoteOrDifferentWorldConfirmationIsRejected() {
         var offer = offer();
         player.teleport(sign.getLocation().clone().add(20, 0, 0));
-        assertThat(service.confirm(offer, player)).isFalse();
+        assertThat(service.confirm(offer, player).join()).isFalse();
         player.teleport(server.addSimpleWorld("other").getSpawnLocation());
         assertThat(service.preview(sign, player, Action.RIGHT_CLICK_BLOCK).join())
                 .isNull();
@@ -118,11 +125,11 @@ class PurchasePreviewServiceTest extends ServerTest {
 
     @Test
     void rejectsInvalidSignAndUnavailableTrade() {
-        when(transactions.prepare(any(), any(), any())).thenReturn(null);
+        when(transactions.prepare(any(), any(), any(), any(), any(), any())).thenReturn(null);
         assertThat(service.preview(sign, player, Action.RIGHT_CLICK_BLOCK).join())
                 .isNull();
         sign.setLine(1, "bad");
-        assertThat(service.canUse(sign, player)).isFalse();
+        assertThat(service.canUseWorld(sign, player)).isFalse();
         assertThat(settled).isEmpty();
     }
 
@@ -131,10 +138,10 @@ class PurchasePreviewServiceTest extends ServerTest {
         TestConfigs.with(config, "checkAccessForShopUse", true);
         var offer = offer();
         when(protection.canAccess(any(), any(), anyBoolean())).thenReturn(false);
-        assertThat(service.confirm(offer, player)).isFalse();
+        assertThat(service.confirm(offer, player).join()).isFalse();
         when(protection.canAccess(any(), any(), anyBoolean())).thenReturn(true);
         TestConfigs.with(config, "ignoreAccessPerms", true);
-        when(accounts.canAccess(eq(player), any(Sign.class))).thenReturn(true);
+        when(accounts.canAccessName(eq(player), any())).thenReturn(true);
         assertThat(service.preview(sign, player, Action.RIGHT_CLICK_BLOCK).join())
                 .isNull();
         assertThat(settled).isEmpty();
@@ -175,15 +182,15 @@ class PurchasePreviewServiceTest extends ServerTest {
                 sign,
                 Transaction.TransactionType.SELL,
                 true);
-        assertThat(service.confirm(offer, player)).isFalse();
+        assertThat(service.confirm(offer, player).join()).isFalse();
         assertThat(settled).isEmpty();
     }
 
     @Test
     void confirmsExactOfferOnlyOnce() {
         var offer = offer();
-        assertThat(service.confirm(offer, player)).isTrue();
-        assertThat(service.confirm(offer, player)).isFalse();
+        assertThat(service.confirm(offer, player).join()).isTrue();
+        assertThat(service.confirm(offer, player).join()).isFalse();
         assertThat(settled).hasSize(1);
         assertThat(settled.get(0).getStock()).containsExactly(new ItemStack(Material.DIAMOND, 2));
         assertThat(settled.get(0).getExactPrice()).isEqualByComparingTo("10");
@@ -194,7 +201,7 @@ class PurchasePreviewServiceTest extends ServerTest {
         var offer = offer();
         sign.setLine(2, "B 100");
         sign.update();
-        assertThat(service.confirm(offer, player)).isFalse();
+        assertThat(service.confirm(offer, player).join()).isFalse();
         assertThat(settled).isEmpty();
     }
 
@@ -203,7 +210,7 @@ class PurchasePreviewServiceTest extends ServerTest {
         var offer = offer();
         trade.setStock(new ItemStack(Material.DIAMOND, 1));
         trade.setExactPrice(new BigDecimal("5"));
-        assertThat(service.confirm(offer, player)).isFalse();
+        assertThat(service.confirm(offer, player).join()).isFalse();
         assertThat(settled).isEmpty();
     }
 
@@ -213,7 +220,7 @@ class PurchasePreviewServiceTest extends ServerTest {
         var altered = new ItemStack(Material.DIAMOND, 2);
         altered.editMeta(meta -> meta.displayName(net.kyori.adventure.text.Component.text("Different item")));
         trade.setStock(altered);
-        assertThat(service.confirm(offer, player)).isFalse();
+        assertThat(service.confirm(offer, player).join()).isFalse();
         assertThat(settled).isEmpty();
     }
 
@@ -221,15 +228,15 @@ class PurchasePreviewServiceTest extends ServerTest {
     void rejectsRemovedShopAndRemoteConfirmation() {
         var offer = offer();
         sign.getBlock().setType(Material.AIR);
-        assertThat(service.confirm(offer, player)).isFalse();
+        assertThat(service.confirm(offer, player).join()).isFalse();
         assertThat(settled).isEmpty();
     }
 
     @Test
     void rechecksAccessBeforeConfirming() {
         var offer = offer();
-        when(accounts.isOwner(eq(player), any())).thenReturn(true);
-        assertThat(service.confirm(offer, player)).isFalse();
+        when(accounts.isOwnerName(eq(player), any())).thenReturn(true);
+        assertThat(service.confirm(offer, player).join()).isFalse();
         assertThat(settled).isEmpty();
     }
 
@@ -240,7 +247,7 @@ class PurchasePreviewServiceTest extends ServerTest {
                 .when(transactions)
                 .submit(any(), any());
 
-        assertThat(service.confirm(offer, player)).isTrue();
+        assertThat(service.confirm(offer, player).join()).isTrue();
     }
 
     @Test
@@ -251,7 +258,7 @@ class PurchasePreviewServiceTest extends ServerTest {
         altered.editMeta(meta -> meta.displayName(net.kyori.adventure.text.Component.text("Different")));
         player.getInventory().addItem(altered);
 
-        assertThat(service.confirm(offer, player)).isFalse();
+        assertThat(service.confirm(offer, player).join()).isFalse();
         assertThat(settled).isEmpty();
     }
 
@@ -262,7 +269,7 @@ class PurchasePreviewServiceTest extends ServerTest {
         doReturn(java.util.concurrent.CompletableFuture.completedFuture(false))
                 .when(transactions)
                 .submit(any(), any());
-        assertThat(service.confirm(offer, player)).isFalse();
+        assertThat(service.confirm(offer, player).join()).isFalse();
         assertThat(settled).isEmpty();
     }
 
@@ -370,36 +377,38 @@ class PurchasePreviewServiceTest extends ServerTest {
     @Test
     void aPlayerExactlyEightBlocksAwayMayUseTheShopButNotFurther() {
         player.teleport(sign.getLocation().clone().add(8, 0, 0));
-        assertThat(service.canUse(sign, player)).isTrue();
+        assertThat(service.canUseWorld(sign, player)).isTrue();
 
         player.teleport(sign.getLocation().clone().add(8.1, 0, 0));
-        assertThat(service.canUse(sign, player)).isFalse();
+        assertThat(service.canUseWorld(sign, player)).isFalse();
     }
 
     @Test
     void anOfflinePlayerCannotUseAShop() {
         ((org.mockbukkit.mockbukkit.entity.PlayerMock) player).disconnect();
 
-        assertThat(service.canUse(sign, player)).isFalse();
+        assertThat(service.canUseWorld(sign, player)).isFalse();
     }
 
     @Test
     void theOwnerMayNotTradeWithTheirOwnShopButAnAdminShopHasNoOwnerToExclude() {
-        when(accounts.isOwner(eq(player), any())).thenReturn(true);
-        assertThat(service.canUse(sign, player)).isFalse();
+        when(accounts.isOwnerName(eq(player), any())).thenReturn(true);
+        assertThat(service.preview(sign, player, Action.RIGHT_CLICK_BLOCK).join())
+                .isNull();
 
         sign.setLine(0, config.getAdminShopName());
         sign.update();
-        assertThat(service.canUse(sign, player)).isTrue();
+        assertThat(service.preview(sign, player, Action.RIGHT_CLICK_BLOCK).join())
+                .isNotNull();
     }
 
     @Test
     void terrainProtectionIsOnlyConsultedWhenTheConfigAsksForIt() {
-        assertThat(service.canUse(sign, player)).isTrue();
+        assertThat(service.canUseWorld(sign, player)).isTrue();
         verify(protection, never()).canAccess(any(), any(), anyBoolean());
 
         TestConfigs.with(config, "checkAccessForShopUse", true);
-        assertThat(service.canUse(sign, player)).isTrue();
+        assertThat(service.canUseWorld(sign, player)).isTrue();
         verify(protection).canAccess(sign.getBlock(), player, true);
     }
 
@@ -409,12 +418,12 @@ class PurchasePreviewServiceTest extends ServerTest {
         sign.setLine(2, "B 100");
         sign.update();
 
-        assertThat(service.confirm(offer, player)).isFalse();
+        assertThat(service.confirm(offer, player).join()).isFalse();
         verify(message).send(player, "shop.purchase.changed");
 
         sign.setLine(2, "B 10");
         sign.update();
-        assertThat(service.confirm(offer, player)).isFalse(); // single use, even though it matches again
+        assertThat(service.confirm(offer, player).join()).isFalse(); // single use, even though it matches again
         assertThat(settled).isEmpty();
     }
 
@@ -422,18 +431,18 @@ class PurchasePreviewServiceTest extends ServerTest {
     void anotherPlayersConfirmationDoesNotUseUpTheOffer() {
         var offer = offer();
 
-        assertThat(service.confirm(offer, server.addPlayer("Other"))).isFalse();
+        assertThat(service.confirm(offer, server.addPlayer("Other")).join()).isFalse();
 
-        assertThat(service.confirm(offer, player)).isTrue();
+        assertThat(service.confirm(offer, player).join()).isTrue();
     }
 
     @Test
     void aConfirmationWhoseTradeCannotBeRebuiltSubmitsNothing() {
         var offer = offer();
-        when(transactions.prepare(any(), eq(player), eq(Action.RIGHT_CLICK_BLOCK)))
+        when(transactions.prepare(any(), any(), eq(player), eq(Action.RIGHT_CLICK_BLOCK), any(), any()))
                 .thenReturn(null);
 
-        assertThat(service.confirm(offer, player)).isFalse();
+        assertThat(service.confirm(offer, player).join()).isFalse();
 
         verify(transactions, never()).submit(any(), any());
         verify(message, never()).send(any(Player.class), eq("shop.purchase.changed"));
@@ -447,7 +456,7 @@ class PurchasePreviewServiceTest extends ServerTest {
             sign.setLine(line, line == 0 ? "Someone" : line == 2 ? "B 11" : "EMERALD");
             sign.update();
 
-            assertThat(service.confirm(offer, player))
+            assertThat(service.confirm(offer, player).join())
                     .as("line %d changed", line)
                     .isFalse();
 
@@ -457,17 +466,88 @@ class PurchasePreviewServiceTest extends ServerTest {
         var quantity = offer();
         sign.setLine(1, "3");
         sign.update();
-        assertThat(service.confirm(quantity, player)).isFalse();
+        assertThat(service.confirm(quantity, player).join()).isFalse();
         assertThat(settled).isEmpty();
+    }
+
+    // ── the access check runs off the main thread ───────────────────────────────────────────────
+
+    private PurchasePreviewService staged(io.paradaux.chestshop.support.ManualTradeScheduler scheduler) {
+        return new PurchasePreviewService(
+                transactions, accounts, protection, new SignService(config), config, message, materials, scheduler);
+    }
+
+    @Test
+    void thePreviewReadsNoLedgerUntilAWorkerRunsAndAnswersOnMain() {
+        var scheduler = io.paradaux.chestshop.support.ManualTradeScheduler.manual();
+        var pending = staged(scheduler).preview(sign, player, Action.RIGHT_CLICK_BLOCK);
+
+        verifyNoInteractions(accounts);
+        assertThat(pending).isNotDone();
+        scheduler.runAsync();
+        assertThat(pending).isNotDone();
+        scheduler.runMain();
+        assertThat(pending.join()).isNotNull();
+        verify(accounts).isOwnerName(player, "Seller");
+    }
+
+    @Test
+    void aShopChangedWhileTheLedgerWasReadIsNotPreviewed() {
+        var scheduler = io.paradaux.chestshop.support.ManualTradeScheduler.manual();
+        var pending = staged(scheduler).preview(sign, player, Action.RIGHT_CLICK_BLOCK);
+        scheduler.runAsync();
+        sign.setLine(2, "B 99");
+        sign.update();
+        scheduler.runMain();
+
+        assertThat(pending.join()).isNull();
+        verify(transactions, never()).prepare(any(), any(), any(), any(), any(), any());
+    }
+
+    @Test
+    void accessRevokedWhileAConfirmationWaitsRefusesItAndSaysTheOfferChanged() {
+        var offer = offer();
+        var scheduler = io.paradaux.chestshop.support.ManualTradeScheduler.manual();
+        var confirmation = staged(scheduler).confirm(offer, player);
+        when(accounts.isOwnerName(eq(player), any())).thenReturn(true);
+        scheduler.runAll();
+
+        assertThat(confirmation.join()).isFalse();
+        verify(message).send(player, "shop.purchase.changed");
+        assertThat(settled).isEmpty();
+    }
+
+    @Test
+    void aLedgerFailureWhileCheckingAccessTellsThePlayerAndYieldsNothing() {
+        when(accounts.isOwnerName(any(), any())).thenThrow(new IllegalStateException("db down"));
+
+        assertThat(service.preview(sign, player, Action.RIGHT_CLICK_BLOCK).join())
+                .isNull();
+        verify(message).send(player, "chestshop.TRADE_FAILED");
+    }
+
+    @Test
+    void aClosedOrDisabledSchedulerFailsTheCheckInsteadOfHangingIt() {
+        var closed = io.paradaux.chestshop.support.ManualTradeScheduler.manual();
+        closed.close();
+        assertThat(staged(closed)
+                        .preview(sign, player, Action.RIGHT_CLICK_BLOCK)
+                        .join())
+                .isNull();
+
+        var disabled = io.paradaux.chestshop.support.ManualTradeScheduler.manual();
+        var pending = staged(disabled).preview(sign, player, Action.RIGHT_CLICK_BLOCK);
+        disabled.disableMain();
+        disabled.runAsync();
+        assertThat(pending.join()).isNull();
+        verify(message, org.mockito.Mockito.times(2)).send(player, "chestshop.TRADE_FAILED");
     }
 
     // ── resizing an offer ───────────────────────────────────────────────────────────────────────
 
     private PurchasePreviewService.Offer adjustableOffer() {
         var chosen = new ItemStack(Material.DIAMOND, 1);
-        when(transactions.prepare(any(), eq(player), eq(Action.RIGHT_CLICK_BLOCK), any(ItemStack.class)))
-                .thenAnswer(call -> trade);
-        when(transactions.prepare(any(), eq(player), eq(Action.RIGHT_CLICK_BLOCK), any(ItemStack.class), anyInt()))
+        when(transactions.prepare(any(), any(), eq(player), eq(Action.RIGHT_CLICK_BLOCK), any(ItemStack.class), any()))
                 .thenAnswer(call -> trade);
         var offer =
                 service.preview(sign, player, Action.RIGHT_CLICK_BLOCK, chosen).join();

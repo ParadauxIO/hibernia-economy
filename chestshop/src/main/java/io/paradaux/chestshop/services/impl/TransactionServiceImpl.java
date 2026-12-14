@@ -125,6 +125,17 @@ public class TransactionServiceImpl implements TransactionService {
 
     @Override
     public PendingTransaction prepare(
+            io.paradaux.chestshop.model.Account owner,
+            Sign sign,
+            Player player,
+            Action action,
+            org.bukkit.inventory.ItemStack selected,
+            Integer requested) {
+        return contextFactory.prepare(owner, sign, player, action, selected, requested);
+    }
+
+    @Override
+    public PendingTransaction prepare(
             Sign sign, Player player, Action action, org.bukkit.inventory.ItemStack selected) {
         return contextFactory.prepare(sign, player, action, selected);
     }

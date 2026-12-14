@@ -32,8 +32,12 @@ public final class ShopVariantsService {
 
     public record Selection(Block block, String pattern, Action action, List<ItemStack> variants) {}
 
+    /**
+     * The variants a customer can pick from at a wildcard shop. The caller has already established, off the
+     * main thread, that the player is a customer rather than the shop's staff; this only checks the world.
+     */
     public Selection choices(Sign sign, Player player, Action action) {
-        if (!previews.canUse(sign, player)) return null;
+        if (!previews.canUseWorld(sign, player)) return null;
         String pattern = SignService.getItem(sign);
         if (!WildcardItems.isPattern(pattern)) return null;
         Action buy = config.isReverseButtons() ? Action.LEFT_CLICK_BLOCK : Action.RIGHT_CLICK_BLOCK;

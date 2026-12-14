@@ -107,6 +107,9 @@ public class ChestShopModule extends AbstractModule {
         bind(ShopFinderService.class).to(ShopFinderServiceImpl.class).in(Singleton.class);
         bind(ShopService.class).to(ShopServiceImpl.class).in(Singleton.class);
         bind(TransactionService.class).to(TransactionServiceImpl.class).in(Singleton.class);
+        bind(io.paradaux.chestshop.services.ShopClickService.class)
+                .to(io.paradaux.chestshop.services.impl.ShopClickServiceImpl.class)
+                .in(Singleton.class);
         // The trade-pipeline collaborators the orchestrator sequences (chestshop/plugin-architecture/0008).
         bind(TradeContextFactory.class)
                 .to(io.paradaux.chestshop.services.impl.TradeContextFactoryImpl.class)

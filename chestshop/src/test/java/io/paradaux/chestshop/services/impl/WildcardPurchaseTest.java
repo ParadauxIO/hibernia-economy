@@ -106,7 +106,15 @@ class WildcardPurchaseTest extends ServerTest {
                 mock(TradeRecoveryService.class));
         var protection = mock(ProtectionService.class);
         when(protection.canAccess(any(), any(), anyBoolean())).thenReturn(true);
-        previews = new PurchasePreviewService(transactions, accounts, protection, signs, config, message, materials);
+        previews = new PurchasePreviewService(
+                transactions,
+                accounts,
+                protection,
+                signs,
+                config,
+                message,
+                materials,
+                io.paradaux.chestshop.support.ManualTradeScheduler.inline());
         variants = new ShopVariantsService(new WildcardItems(items), shops, config, previews);
     }
 
@@ -119,10 +127,10 @@ class WildcardPurchaseTest extends ServerTest {
         assertThat(resized.stock()[0].getAmount()).isEqualTo(amount);
         assertThat(resized.price()).isEqualByComparingTo(price);
         assertThat(resized.bundleQuantity()).isEqualTo(2);
-        assertThat(previews.confirm(original, buyer)).isFalse();
+        assertThat(previews.confirm(original, buyer).join()).isFalse();
         verify(economy, never()).settle(any(), any(), any(), any());
-        assertThat(previews.confirm(resized, buyer)).isTrue();
-        assertThat(previews.confirm(resized, buyer)).isFalse();
+        assertThat(previews.confirm(resized, buyer).join()).isTrue();
+        assertThat(previews.confirm(resized, buyer).join()).isFalse();
         assertThat(count(buyer.getInventory(), can)).isEqualTo(amount);
         assertThat(count(stock, can)).isEqualTo(5 - amount);
         assertThat(count(stock, bottle)).isEqualTo(4);
@@ -138,7 +146,7 @@ class WildcardPurchaseTest extends ServerTest {
         var reduced = can.clone();
         reduced.setAmount(4);
         stock.setItem(1, reduced);
-        assertThat(previews.confirm(resized, buyer)).isFalse();
+        assertThat(previews.confirm(resized, buyer).join()).isFalse();
         verify(economy, never()).settle(any(), any(), any(), any());
     }
 
@@ -163,7 +171,7 @@ class WildcardPurchaseTest extends ServerTest {
         assertThat(transactions.prepare(sign, buyer, Action.RIGHT_CLICK_BLOCK, can, amount))
                 .isNull();
         verify(economy, never()).settle(any(), any(), any(), any());
-        assertThat(previews.confirm(original, buyer)).isTrue();
+        assertThat(previews.confirm(original, buyer).join()).isTrue();
     }
 
     @org.junit.jupiter.params.ParameterizedTest
@@ -174,7 +182,7 @@ class WildcardPurchaseTest extends ServerTest {
         sign.setLine(line, replacement);
         sign.update();
         assertThat(previews.resize(original, buyer, 3).join()).isNull();
-        assertThat(previews.confirm(original, buyer)).isFalse();
+        assertThat(previews.confirm(original, buyer).join()).isFalse();
         assertThat(count(stock, can)).isEqualTo(5);
         assertThat(count(buyer.getInventory(), can)).isZero();
         verify(economy, never()).settle(any(), any(), any(), any());
@@ -195,7 +203,7 @@ class WildcardPurchaseTest extends ServerTest {
                 previews.preview(sign, buyer, Action.RIGHT_CLICK_BLOCK, can).join();
         var replacement = previews.resize(original, buyer, 3).join();
         assertThat(previews.resize(original, buyer, 4).join()).isNull();
-        assertThat(previews.confirm(replacement, buyer)).isTrue();
+        assertThat(previews.confirm(replacement, buyer).join()).isTrue();
         assertThat(previews.resize(replacement, buyer, 4).join()).isNull();
         assertThat(count(buyer.getInventory(), can)).isEqualTo(3);
         verify(economy, times(1)).settle(any(), any(), any(), any());
@@ -226,7 +234,7 @@ class WildcardPurchaseTest extends ServerTest {
                 previews.preview(sign, buyer, Action.LEFT_CLICK_BLOCK, can).join();
         var resized = previews.resize(original, buyer, 3).join();
         assertThat(resized.price()).isEqualByComparingTo("9");
-        assertThat(previews.confirm(resized, buyer)).isTrue();
+        assertThat(previews.confirm(resized, buyer).join()).isTrue();
         assertThat(count(buyer.getInventory(), can)).isEqualTo(2);
         assertThat(count(stock, can)).isEqualTo(8);
     }
@@ -253,13 +261,13 @@ class WildcardPurchaseTest extends ServerTest {
         assertThat(offer.price()).isEqualByComparingTo("10");
         verify(economy, never()).settle(any(), any(), any(), any());
         assertThat(buyer.getInventory().contains(Material.PAPER)).isFalse();
-        assertThat(previews.confirm(offer, buyer)).isTrue();
+        assertThat(previews.confirm(offer, buyer).join()).isTrue();
         assertThat(count(buyer.getInventory(), can)).isEqualTo(2);
         assertThat(count(buyer.getInventory(), bottle)).isZero();
         assertThat(count(stock, can)).isEqualTo(3);
         assertThat(count(stock, bottle)).isEqualTo(4);
         verify(economy).settle(eq(new BigDecimal("10")), eq(buyer), any(), any());
-        assertThat(previews.confirm(offer, buyer)).isFalse();
+        assertThat(previews.confirm(offer, buyer).join()).isFalse();
     }
 
     @Test
@@ -268,7 +276,7 @@ class WildcardPurchaseTest extends ServerTest {
         var offer =
                 variants.preview(selection, buyer, selection.variants().get(1)).join();
         stock.setItem(1, null);
-        assertThat(previews.confirm(offer, buyer)).isFalse();
+        assertThat(previews.confirm(offer, buyer).join()).isFalse();
         assertThat(count(stock, bottle)).isEqualTo(4);
         assertThat(buyer.getInventory().contains(Material.PAPER)).isFalse();
         verify(economy, never()).settle(any(), any(), any(), any());
@@ -283,7 +291,7 @@ class WildcardPurchaseTest extends ServerTest {
                 .join();
         assertThat(offer.buying()).isFalse();
         assertThat(offer.price()).isEqualByComparingTo("6");
-        assertThat(previews.confirm(offer, buyer)).isTrue();
+        assertThat(previews.confirm(offer, buyer).join()).isTrue();
         assertThat(count(buyer.getInventory(), can)).isEqualTo(3);
         assertThat(count(stock, can)).isEqualTo(7);
     }
@@ -302,7 +310,7 @@ class WildcardPurchaseTest extends ServerTest {
         var offer =
                 variants.preview(selection, buyer, selection.variants().get(1)).join();
         when(economy.settle(any(), any(), any(), any())).thenReturn(false);
-        assertThat(previews.confirm(offer, buyer)).isFalse();
+        assertThat(previews.confirm(offer, buyer).join()).isFalse();
         assertThat(count(stock, can)).isEqualTo(5);
         assertThat(count(stock, bottle)).isEqualTo(4);
         assertThat(count(buyer.getInventory(), can)).isZero();
@@ -337,7 +345,7 @@ class WildcardPurchaseTest extends ServerTest {
         assertThat(offer.stock()).hasSize(1);
         assertThat(offer.stock()[0].getAmount()).isEqualTo(1);
         assertThat(offer.price()).isEqualByComparingTo("5");
-        assertThat(previews.confirm(offer, buyer)).isTrue();
+        assertThat(previews.confirm(offer, buyer).join()).isTrue();
         assertThat(count(buyer.getInventory(), can)).isEqualTo(1);
         assertThat(count(stock, bottle)).isEqualTo(4);
     }

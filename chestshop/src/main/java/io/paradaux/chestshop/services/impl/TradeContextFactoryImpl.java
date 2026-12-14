@@ -72,25 +72,45 @@ public class TradeContextFactoryImpl implements TradeContextFactory {
 
     @Override
     public PendingTransaction prepare(Sign sign, Player player, Action action, ItemStack selected) {
-        return prepareQuantity(sign, player, action, selected, null);
+        return prepareQuantity(resolveOwner(sign), sign, player, action, selected, null);
     }
 
     @Override
     public PendingTransaction prepare(Sign sign, Player player, Action action, ItemStack selected, int amount) {
-        if (selected == null || amount < 1 || amount > config.getMaxShopAmount()) {
-            message.send(player, "shop.quantity.invalid", "max", config.getMaxShopAmount());
-            return null;
+        if (invalidRequest(selected, amount)) {
+            return rejectQuantity(player);
         }
-        return prepareQuantity(sign, player, action, selected, amount);
+        return prepareQuantity(resolveOwner(sign), sign, player, action, selected, amount);
+    }
+
+    @Override
+    public PendingTransaction prepare(
+            Account owner, Sign sign, Player player, Action action, ItemStack selected, Integer requested) {
+        if (requested != null && invalidRequest(selected, requested)) {
+            return rejectQuantity(player);
+        }
+        return prepareQuantity(owner, sign, player, action, selected, requested);
+    }
+
+    private boolean invalidRequest(ItemStack selected, int amount) {
+        return selected == null || amount < 1 || amount > config.getMaxShopAmount();
+    }
+
+    private PendingTransaction rejectQuantity(Player player) {
+        message.send(player, "shop.quantity.invalid", "max", config.getMaxShopAmount());
+        return null;
+    }
+
+    /** Resolves the owner on the calling thread: for callers that are not on a click's path (tests, tools). */
+    private Account resolveOwner(Sign sign) {
+        return accounts.resolveAccount(SignService.getOwner(sign));
     }
 
     private PendingTransaction prepareQuantity(
-            Sign sign, Player player, Action action, ItemStack selected, Integer requested) {
-        String name = SignService.getOwner(sign);
+            Account account, Sign sign, Player player, Action action, ItemStack selected, Integer requested) {
         String prices = SignService.getPrice(sign);
         String material = SignService.getItem(sign);
 
-        Account account = accounts.resolveAccount(name);
         if (account == null) {
             message.send(player, "chestshop.PLAYER_NOT_FOUND");
             return null;

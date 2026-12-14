@@ -46,7 +46,7 @@ class ShopVariantsMenuTest extends ServerTest {
         var container = mock(org.bukkit.block.Container.class);
         when(container.getInventory()).thenReturn(stock);
         when(shops.findConnectedContainer(any(Sign.class))).thenReturn(container);
-        when(previews.canUse(sign, player)).thenReturn(true);
+        when(previews.canUseWorld(sign, player)).thenReturn(true);
         var buy = reversed ? Action.LEFT_CLICK_BLOCK : Action.RIGHT_CLICK_BLOCK;
         var sell = reversed ? Action.RIGHT_CLICK_BLOCK : Action.LEFT_CLICK_BLOCK;
         var selection = variants.choices(sign, player, buying ? buy : sell);
@@ -69,7 +69,7 @@ class ShopVariantsMenuTest extends ServerTest {
         assertThat(player.getOpenInventory().getTopInventory()).isNotSameAs(top);
         assertThat(snapshot(player.getInventory())).containsExactly(playerBefore);
         assertThat(snapshot(stock)).containsExactly(stockBefore);
-        verify(previews).canUse(sign, player);
+        verify(previews).canUseWorld(sign, player);
         verifyNoMoreInteractions(previews);
     }
 

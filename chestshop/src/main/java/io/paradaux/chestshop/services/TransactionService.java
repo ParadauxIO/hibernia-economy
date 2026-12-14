@@ -36,6 +36,19 @@ public interface TransactionService {
      */
     PendingTransaction prepare(Sign sign, Player player, Action action);
 
+    /**
+     * As {@link #prepare(Sign, Player, Action)} for a click whose owner account was already resolved off the
+     * main thread, so the build reads no database. {@code selected} (a wildcard variation) and
+     * {@code requested} (an explicit item count) may be {@code null}.
+     */
+    PendingTransaction prepare(
+            io.paradaux.chestshop.model.Account owner,
+            Sign sign,
+            Player player,
+            Action action,
+            org.bukkit.inventory.ItemStack selected,
+            Integer requested);
+
     /** Prepare an explicitly selected wildcard variation; reject items outside the sign pattern. */
     PendingTransaction prepare(Sign sign, Player player, Action action, org.bukkit.inventory.ItemStack selected);
 

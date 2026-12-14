@@ -1,69 +1,116 @@
 package io.paradaux.chestshop.listeners;
 
-import static org.mockito.Mockito.*;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
 
-import io.paradaux.chestshop.model.PendingTransaction;
-import io.paradaux.chestshop.services.*;
+import io.paradaux.chestshop.services.AccountService;
+import io.paradaux.chestshop.services.AdminBypassService;
+import io.paradaux.chestshop.services.InfoService;
+import io.paradaux.chestshop.services.ItemService;
+import io.paradaux.chestshop.services.ProtectionService;
+import io.paradaux.chestshop.services.ShopBlockService;
+import io.paradaux.chestshop.services.ShopClickService;
+import io.paradaux.chestshop.services.SignService;
 import io.paradaux.chestshop.support.ServerTest;
 import io.paradaux.chestshop.support.TestConfigs;
-import io.paradaux.hibernia.framework.curator.MenuManager;
 import io.paradaux.hibernia.framework.i18n.Message;
 import org.bukkit.Material;
 import org.bukkit.block.Sign;
 import org.bukkit.event.block.Action;
 import org.bukkit.event.player.PlayerInteractEvent;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
+import org.junit.jupiter.params.provider.EnumSource;
 
+/**
+ * The listener decides only from the world: a click on a valid shop sign is cancelled at once and handed to
+ * {@link ShopClickService}, whatever the clicker turns out to be. It reads no ledger itself.
+ */
 class PlayerInteractPurchaseTest extends ServerTest {
-    @ParameterizedTest
-    @ValueSource(booleans = {false, true})
-    void ordinaryBuyIsSubmittedToTheStagedPipelineWithEitherButtonMapping(boolean reversed) {
-        var config = TestConfigs.defaults();
-        TestConfigs.with(config, "reverseButtons", reversed);
-        var transactions = mock(TransactionService.class);
-        var menus = mock(MenuManager.class);
-        var variants = mock(ShopVariantsService.class);
-        var signs = mock(SignService.class);
-        when(signs.isValid(any(Sign.class))).thenReturn(true);
-        var protection = mock(ProtectionService.class);
-        when(protection.canAccess(any(org.bukkit.block.Block.class), any(), eq(true)))
-                .thenReturn(true);
-        var listener = new PlayerInteractListener(
-                transactions,
+
+    private final AccountService accounts = mock(AccountService.class);
+    private final ShopClickService clicks = mock(ShopClickService.class);
+    private final SignService signs = mock(SignService.class);
+    private PlayerInteractListener listener;
+
+    private PlayerInteractListener listener(io.paradaux.chestshop.model.config.ChestShopConfiguration config) {
+        return new PlayerInteractListener(
                 mock(InfoService.class),
-                mock(AccountService.class),
+                accounts,
                 mock(ItemService.class),
                 mock(Message.class),
-                protection,
+                mock(ProtectionService.class),
                 config,
                 signs,
                 mock(ShopBlockService.class),
                 mock(AdminBypassService.class),
-                menus,
-                variants,
-                mock(io.paradaux.chestshop.services.EconomyService.class));
+                clicks);
+    }
+
+    private org.bukkit.block.Block shopSign() {
         var block = server.addSimpleWorld("shops").getBlockAt(0, 64, 0);
         block.getWorld().loadChunk(0, 0);
         block.setType(Material.OAK_SIGN);
         var sign = (Sign) block.getState();
         sign.setLine(3, "STONE");
         sign.update();
-        var buyer = player("Buyer");
-        var action = reversed ? Action.LEFT_CLICK_BLOCK : Action.RIGHT_CLICK_BLOCK;
-        var pending = mock(PendingTransaction.class);
-        when(transactions.prepare(any(Sign.class), eq(buyer), eq(action))).thenReturn(pending);
-        var event = mock(PlayerInteractEvent.class);
-        when(event.getClickedBlock()).thenReturn(block);
-        when(event.getPlayer()).thenReturn(buyer);
-        when(event.getAction()).thenReturn(action);
+        return block;
+    }
+
+    @ParameterizedTest
+    @EnumSource(
+            value = Action.class,
+            names = {"RIGHT_CLICK_BLOCK", "LEFT_CLICK_BLOCK"})
+    void aClickOnAShopSignIsCancelledAtOnceAndHandedToTheClickService(Action action) {
+        when(signs.isValid(any(Sign.class))).thenReturn(true);
+        listener = listener(TestConfigs.defaults());
+        var block = shopSign();
+        var player = player("Buyer");
+        var event = new PlayerInteractEvent(player, action, null, block, org.bukkit.block.BlockFace.NORTH);
+
         listener.onInteract(event);
-        var order = inOrder(transactions);
-        order.verify(transactions).prepare(any(Sign.class), eq(buyer), eq(action));
-        order.verify(transactions).submit(pending);
-        // Nothing is validated or settled on this thread: that is the pipeline's job, in stages.
-        verify(transactions, never()).validate(any());
-        verify(transactions, never()).process(any());
-        verifyNoInteractions(menus, variants);
+
+        org.assertj.core.api.Assertions.assertThat(event.isCancelled()).isTrue();
+        verify(clicks)
+                .click(
+                        org.mockito.ArgumentMatchers.eq(player),
+                        org.mockito.ArgumentMatchers.eq(block),
+                        any(),
+                        org.mockito.ArgumentMatchers.eq(action));
+        // The listener asks the ledger nothing: who the clicker is, is the service's to find out off-thread.
+        verifyNoInteractions(accounts);
+    }
+
+    @ParameterizedTest
+    @EnumSource(
+            value = Action.class,
+            names = {"RIGHT_CLICK_BLOCK", "LEFT_CLICK_BLOCK"})
+    void aSignThatIsNotAShopIsLeftAlone(Action action) {
+        when(signs.isValid(any(Sign.class))).thenReturn(false);
+        listener = listener(TestConfigs.defaults());
+        var block = shopSign();
+        var event = new PlayerInteractEvent(player("Buyer"), action, null, block, org.bukkit.block.BlockFace.NORTH);
+
+        listener.onInteract(event);
+
+        org.assertj.core.api.Assertions.assertThat(event.isCancelled()).isFalse();
+        verify(clicks, never()).click(any(), any(), any(), any());
+    }
+
+    @org.junit.jupiter.api.Test
+    void aBlockThatIsNotASignIsLeftAlone() {
+        listener = listener(TestConfigs.defaults());
+        var block = server.addSimpleWorld("plain").getBlockAt(0, 64, 0);
+        block.setType(Material.STONE);
+        var event = new PlayerInteractEvent(
+                player("Buyer"), Action.RIGHT_CLICK_BLOCK, null, block, org.bukkit.block.BlockFace.NORTH);
+
+        listener.onInteract(event);
+
+        org.assertj.core.api.Assertions.assertThat(event.isCancelled()).isFalse();
+        verifyNoInteractions(clicks);
     }
 }

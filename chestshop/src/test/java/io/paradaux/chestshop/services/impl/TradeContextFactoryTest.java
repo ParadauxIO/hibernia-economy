@@ -149,6 +149,36 @@ class TradeContextFactoryTest {
     // ═══════════════════════════ prepare ═══════════════════════════
 
     @Test
+    void prepare_withAResolvedOwner_readsNoAccountAndReportsAMissingOneAsUnknown() {
+        try (MockedStatic<SignService> ss = mockStatic(SignService.class)) {
+            Sign s = prepSign();
+            Player p = player("Notch", UUID.randomUUID());
+            assertThat(factory.prepare(null, s, p, Action.RIGHT_CLICK_BLOCK, null, null))
+                    .isNull();
+            verify(message).send(any(org.bukkit.command.CommandSender.class), eq("chestshop.PLAYER_NOT_FOUND"));
+            verify(accounts, org.mockito.Mockito.never()).resolveAccount(any());
+        }
+    }
+
+    @Test
+    void prepare_withAResolvedOwner_rejectsAnInvalidRequestedAmount() {
+        try (MockedStatic<SignService> ss = mockStatic(SignService.class)) {
+            Sign s = prepSign();
+            Player p = player("Notch", UUID.randomUUID());
+            Account owner = new Account("Seller", "Seller", UUID.randomUUID());
+            assertThat(factory.prepare(
+                            owner,
+                            s,
+                            p,
+                            Action.RIGHT_CLICK_BLOCK,
+                            new org.bukkit.inventory.ItemStack(org.bukkit.Material.STONE),
+                            0))
+                    .isNull();
+            verify(message).send(eq(p), eq("shop.quantity.invalid"), eq("max"), any());
+        }
+    }
+
+    @Test
     void prepare_playerNotFound_returnsNull() {
         try (MockedStatic<SignService> ss = mockStatic(SignService.class)) {
             Sign s = prepSign();

@@ -74,7 +74,7 @@ public final class PurchasePreviewMenu implements MenuHandler {
     public void confirm(@Model PurchasePreviewService.Offer offer, MenuFlow flow) {
         var player = flow.player();
         flow.close();
-        previews.confirm(offer, player);
+        var _ = previews.confirm(offer, player);
     }
 
     @Action("cancel")

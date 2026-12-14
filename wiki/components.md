@@ -347,11 +347,19 @@ Treasury and Business so a sale can pay a player or a firm.
   trade in flight, and a check holds no shop. `MarketServiceImpl.classify` reads a business
   account's firm through `BusinessAccountService.firmIdOfAccount` (the immutable account-to-firm
   link, cached) rather than querying Business each time.
-- **Main-thread database reads that remain (not staged).** Owner and access resolution at the sign
-  click (`AccountService.resolveAccount`/`isOwner`/`canAccess`, `BusinessAccountService`) still
-  reads Treasury and Business uncached on the main thread for business-owned shops, because the
-  click handler must decide synchronously whether to cancel the event and whether to open the
-  chest instead of trading; `canAccessBusinessAccount` is deliberately uncached. Local SQLite
+- **Shop-sign clicks are staged too.** `PlayerInteractListener` decides only from the world: for a valid
+  shop sign it cancels the event at once, in every case (including the owner's sign edit, dye, sneak and
+  left-click), then hands off to `ShopClickService`. On main it throttles and snapshots the sign lines,
+  held item, sneaking and game mode; on a worker it reads who owns the shop, access (live, never
+  cached), the closed-wallet flag and the owner account `prepare` needs; back on main, with the player
+  online, near and the sign unchanged, it reopens the sign editor, applies the dye, opens the chest,
+  refuses, or calls `prepare`/`submit`. Clicks run through their own `TradeFlights` (per player and per
+  shop) and a click leaves it only after its trade is queued, so trades reach the trade queue in click
+  order. `PurchasePreviewService.preview`/`confirm` read access the same way (`confirm` now returns a
+  future). Still synchronous on main: sign/chest break protection (`SignBreakService`,
+  `PhysicsBreakListener`, ...), which must decide at once, the auto-item-fill permission check
+  (`hasPermission`), and cold local SQLite lookups.
+- **Main-thread database reads that remain (not staged).** Local SQLite
   (`users.db`/`items.db`) lookups behind `AccountService` and `ItemCodeService` also run on
   the main thread on a cache miss. Command argument binding (`FirmPlayerResolver.resolve`)
   stays authoritative and queries on the command thread; only tab completion is served from memory.

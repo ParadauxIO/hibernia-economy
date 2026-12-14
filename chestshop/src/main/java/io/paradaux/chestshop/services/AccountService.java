@@ -98,6 +98,15 @@ public interface AccountService {
     /** Whether {@code player} may access (open/trade-with) the shop on {@code sign}. */
     boolean canAccess(Player player, Sign sign);
 
+    /**
+     * As {@link #isOwner(Player, Sign)} for an owner name already read off the sign, so it can be asked
+     * from a worker without touching the sign. Reads Treasury and Business live: never cache the answer.
+     */
+    boolean isOwnerName(Player player, String ownerName);
+
+    /** As {@link #canAccess(Player, Sign)} for an owner name already read off the sign; live, like {@link #isOwnerName}. */
+    boolean canAccessName(Player player, String ownerName);
+
     /** Whether {@code player} has muted shop sale/stock notifications (the {@code /chestshop notify} toggle). */
     boolean isIgnoring(OfflinePlayer player);
 
