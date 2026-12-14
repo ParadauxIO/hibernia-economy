@@ -96,13 +96,13 @@ class OwnerSignInteractionTest {
             owner.selectHotbarSlot(0);
             Barrier.sync(owner);
             assertThat(signData(shop, "color")).doesNotContain("\"red\"");
-            owner.useBlock(shop.signPos(), BlockFace.SOUTH);
+            shop.startBuyInPlace(owner, owner.getUsername()); // honours the click throttle, owners included
             Await.until("the sign to turn red", () -> signData(shop, "color"), c -> c.contains("\"red\""), TIMEOUT);
             Await.until("the dye to be consumed", () -> Inv.playerCount(owner.getUsername(), "RED_DYE"), n -> n == 0, TIMEOUT);
 
             owner.selectHotbarSlot(1);
             Barrier.sync(owner);
-            owner.useBlock(shop.signPos(), BlockFace.SOUTH);
+            shop.startBuyInPlace(owner, owner.getUsername());
             Await.until("the sign to glow", () -> signData(shop, "has_glowing_text"),
                     g -> g.contains("1b"), TIMEOUT);
             Await.until("the ink to be consumed", () -> Inv.playerCount(owner.getUsername(), "GLOW_INK_SAC"),
@@ -185,6 +185,37 @@ class OwnerSignInteractionTest {
             assertThat(BusinessLedger.firmDefaultBalance(firmId).orElseThrow()).isEqualByComparingTo("100");
             assertThat(Inv.playerCount(staff, "DIRT")).isEqualTo(5);
             assertThat(e.collectedMessages()).noneMatch(m -> m.contains(ACCESS_DENIAL));
+        }
+    }
+
+    @Test
+    void ownerBreaksTheirOwnShopSignByHandAndAnOutsiderCannot() {
+        String owner = Usernames.fresh("OwB"), outsider = Usernames.fresh("OwX");
+        try (MockPlayer o = MockPlayer.connectLocal(owner);
+                MockPlayer x = MockPlayer.connectLocal(outsider);
+                ChestShopFixture shop = ChestShopFixture.create()) {
+            Ledger.waitForPersonalBalance(o.getUuid(), STARTING, TIMEOUT);
+            Ledger.waitForPersonalBalance(x.getUuid(), STARTING, TIMEOUT);
+            shop.setupSellShop(owner, 5, 100, "dirt");
+            RconClient.send("diag warmname " + owner);
+            var sign = shop.signPos();
+            String check = "diag checksign world " + sign.x() + " " + sign.y() + " " + sign.z();
+
+            // A left-click is not cancelled, so mining proceeds: the outsider's dig is stopped by the
+            // break protection, the owner's goes through.
+            shop.positionClicker(x, outsider);
+            RconClient.send("gamemode creative " + outsider);
+            Barrier.sync(x);
+            shop.digBlock(x, sign);
+            assertThat(RconClient.send(check)).doesNotContain("type=AIR");
+
+            shop.positionClicker(o, owner);
+            RconClient.send("gamemode creative " + owner);
+            Barrier.sync(o);
+            shop.digBlock(o, sign);
+            Await.until("the owner's hand-break to remove the sign", () -> RconClient.send(check),
+                    r -> r.contains("type=AIR"), TIMEOUT);
+            assertThat(Ledger.personalBalance(o.getUuid()).orElseThrow()).isEqualByComparingTo(STARTING);
         }
     }
 

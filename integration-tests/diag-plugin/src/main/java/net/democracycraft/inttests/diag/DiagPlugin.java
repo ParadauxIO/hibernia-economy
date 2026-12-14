@@ -1088,10 +1088,23 @@ public final class DiagPlugin extends JavaPlugin implements Listener {
         org.bukkit.plugin.Plugin chestShop = Bukkit.getPluginManager().getPlugin("ChestShop");
         if (chestShop == null) return 0;
         Object injector = field(chestShop, "injector");
-        Class<?> serviceType = Class.forName(
-                "io.paradaux.chestshop.services.TransactionService", true, chestShop.getClass().getClassLoader());
-        Object service = getInstance(injector, serviceType);
-        return (int) call(field(service, "flights"), "inFlight");
+        ClassLoader loader = chestShop.getClass().getClassLoader();
+        int total = 0;
+        // The trades themselves, and (when present) the click stage that decides what a click is and
+        // hands the trade over: a click stays in flight until its trade is queued, so the sum has no gap.
+        for (String type : new String[] {
+            "io.paradaux.chestshop.services.TransactionService", "io.paradaux.chestshop.services.ShopClickService"
+        }) {
+            Class<?> serviceType;
+            try {
+                serviceType = Class.forName(type, true, loader);
+            } catch (ClassNotFoundException absent) {
+                continue;
+            }
+            Object service = getInstance(injector, serviceType);
+            total += (int) call(field(service, "flights"), "inFlight");
+        }
+        return total;
     }
 
     /**
