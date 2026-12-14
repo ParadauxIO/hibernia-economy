@@ -29,6 +29,7 @@ class PurchasePreviewServiceTest extends ServerTest {
     private ProtectionService protection;
     private io.paradaux.chestshop.model.config.ChestShopConfiguration config;
     private MaterialService materials;
+    private Message message;
     /** The trades the stubbed pipeline let through its gate, i.e. that would have gone on to settle. */
     private final java.util.List<PendingTransaction> settled = new java.util.ArrayList<>();
 
@@ -46,13 +47,14 @@ class PurchasePreviewServiceTest extends ServerTest {
         player = server.addPlayer("Buyer");
         player.teleport(sign.getLocation().clone());
         transactions = mock(TransactionService.class);
+        message = mock(Message.class);
         accounts = mock(AccountService.class);
         config = TestConfigs.defaults();
         protection = mock(ProtectionService.class);
         materials = new io.paradaux.chestshop.services.impl.MaterialServiceImpl(config);
         when(protection.canAccess(any(), any(), anyBoolean())).thenReturn(true);
         service = new PurchasePreviewService(
-                transactions, accounts, protection, new SignService(config), config, mock(Message.class), materials);
+                transactions, accounts, protection, new SignService(config), config, message, materials);
         trade = new PendingTransaction(
                 null,
                 player.getInventory(),
@@ -65,6 +67,11 @@ class PurchasePreviewServiceTest extends ServerTest {
                 true);
         when(transactions.prepare(any(), eq(player), eq(Action.RIGHT_CLICK_BLOCK)))
                 .thenAnswer(call -> trade);
+        // The staged validation reports the trade valid unless a test cancelled it, as the real one does.
+        when(transactions.validateStaged(any())).thenAnswer(call -> {
+            PendingTransaction checked = call.getArgument(0);
+            return java.util.concurrent.CompletableFuture.completedFuture(!checked.isCancelled());
+        });
         // The pipeline runs the gate on the main thread just before the goods would move.
         when(transactions.submit(any(), any())).thenAnswer(call -> {
             PendingTransaction submitted = call.getArgument(0);
@@ -76,7 +83,7 @@ class PurchasePreviewServiceTest extends ServerTest {
     }
 
     private PurchasePreviewService.Offer offer() {
-        var result = service.preview(sign, player, Action.RIGHT_CLICK_BLOCK);
+        var result = service.preview(sign, player, Action.RIGHT_CLICK_BLOCK).join();
         assertThat(result).isNotNull();
         return result;
     }
@@ -85,7 +92,7 @@ class PurchasePreviewServiceTest extends ServerTest {
     void fixedItemOfferCannotBeResizedButCanStillBeConfirmed() {
         var offer = offer();
         assertThat(offer.adjustable()).isFalse();
-        assertThat(service.resize(offer, player, 3)).isNull();
+        assertThat(service.resize(offer, player, 3).join()).isNull();
         assertThat(settled).isEmpty();
         assertThat(service.confirm(offer, player)).isTrue();
     }
@@ -104,14 +111,16 @@ class PurchasePreviewServiceTest extends ServerTest {
         player.teleport(sign.getLocation().clone().add(20, 0, 0));
         assertThat(service.confirm(offer, player)).isFalse();
         player.teleport(server.addSimpleWorld("other").getSpawnLocation());
-        assertThat(service.preview(sign, player, Action.RIGHT_CLICK_BLOCK)).isNull();
+        assertThat(service.preview(sign, player, Action.RIGHT_CLICK_BLOCK).join())
+                .isNull();
         assertThat(settled).isEmpty();
     }
 
     @Test
     void rejectsInvalidSignAndUnavailableTrade() {
         when(transactions.prepare(any(), any(), any())).thenReturn(null);
-        assertThat(service.preview(sign, player, Action.RIGHT_CLICK_BLOCK)).isNull();
+        assertThat(service.preview(sign, player, Action.RIGHT_CLICK_BLOCK).join())
+                .isNull();
         sign.setLine(1, "bad");
         assertThat(service.canUse(sign, player)).isFalse();
         assertThat(settled).isEmpty();
@@ -126,7 +135,8 @@ class PurchasePreviewServiceTest extends ServerTest {
         when(protection.canAccess(any(), any(), anyBoolean())).thenReturn(true);
         TestConfigs.with(config, "ignoreAccessPerms", true);
         when(accounts.canAccess(eq(player), any(Sign.class))).thenReturn(true);
-        assertThat(service.preview(sign, player, Action.RIGHT_CLICK_BLOCK)).isNull();
+        assertThat(service.preview(sign, player, Action.RIGHT_CLICK_BLOCK).join())
+                .isNull();
         assertThat(settled).isEmpty();
     }
 
@@ -138,7 +148,8 @@ class PurchasePreviewServiceTest extends ServerTest {
         player.getInventory().addItem(altered);
         assertThat(materials.equals(altered, new ItemStack(Material.DIAMOND, 2)))
                 .isTrue();
-        assertThat(service.preview(sign, player, Action.RIGHT_CLICK_BLOCK)).isNull();
+        assertThat(service.preview(sign, player, Action.RIGHT_CLICK_BLOCK).join())
+                .isNull();
         assertThat(settled).isEmpty();
     }
 
@@ -253,5 +264,260 @@ class PurchasePreviewServiceTest extends ServerTest {
                 .submit(any(), any());
         assertThat(service.confirm(offer, player)).isFalse();
         assertThat(settled).isEmpty();
+    }
+
+    // ── the offer, as shown ─────────────────────────────────────────────────────────────────────
+
+    @Test
+    void anOfferDescribesTheTradeItWasBuiltFrom() {
+        var offer = offer();
+
+        assertThat(offer.buying()).isTrue();
+        assertThat(offer.price()).isEqualByComparingTo("10");
+        assertThat(offer.bundleQuantity()).isEqualTo(2);
+        assertThat(offer.stock()).containsExactly(new ItemStack(Material.DIAMOND, 2));
+    }
+
+    @Test
+    void aSellingOfferIsMarkedAsNotBuying() {
+        trade = new PendingTransaction(
+                null,
+                player.getInventory(),
+                trade.getStock(),
+                trade.getExactPrice(),
+                player,
+                trade.getOwnerAccount(),
+                sign,
+                Transaction.TransactionType.SELL,
+                true);
+
+        assertThat(offer().buying()).isFalse();
+    }
+
+    @Test
+    void aRejectedValidationShowsNoOfferAndNeverReachesTheMetadataCheck() {
+        doReturn(java.util.concurrent.CompletableFuture.completedFuture(false))
+                .when(transactions)
+                .validateStaged(any());
+
+        assertThat(service.preview(sign, player, Action.RIGHT_CLICK_BLOCK).join())
+                .isNull();
+
+        verify(message, never()).send(any(Player.class), eq("shop.purchase.metadata-conflict"));
+    }
+
+    @Test
+    void theOfferWaitsForTheLedgerCheckBeforeItExists() {
+        var pending = new java.util.concurrent.CompletableFuture<Boolean>();
+        doReturn(pending).when(transactions).validateStaged(any());
+
+        var offer = service.preview(sign, player, Action.RIGHT_CLICK_BLOCK);
+
+        assertThat(offer).isNotDone();
+        pending.complete(true);
+        assertThat(offer.join()).isNotNull();
+    }
+
+    @Test
+    void anInventoryThatCouldBeConfusedWithTheOfferedItemIsRefusedAndExplained() {
+        TestConfigs.with(config, "excludedItemAttributesRaw", java.util.List.of("display-name"));
+        var altered = new ItemStack(Material.DIAMOND, 2);
+        altered.editMeta(meta -> meta.displayName(net.kyori.adventure.text.Component.text("Different")));
+        player.getInventory().addItem(altered);
+
+        assertThat(service.preview(sign, player, Action.RIGHT_CLICK_BLOCK).join())
+                .isNull();
+
+        verify(message).send(player, "shop.purchase.metadata-conflict");
+    }
+
+    @Test
+    void theShopsOwnChestIsCheckedForConfusableItemsUnlessTheShopIsUnlimited() {
+        TestConfigs.with(config, "excludedItemAttributesRaw", java.util.List.of("display-name"));
+        var chest = server.createInventory(null, 27);
+        var altered = new ItemStack(Material.DIAMOND, 2);
+        altered.editMeta(meta -> meta.displayName(net.kyori.adventure.text.Component.text("Different")));
+        chest.addItem(altered);
+        trade = new PendingTransaction(
+                chest,
+                player.getInventory(),
+                trade.getStock(),
+                trade.getExactPrice(),
+                player,
+                trade.getOwnerAccount(),
+                sign,
+                Transaction.TransactionType.BUY,
+                false);
+        assertThat(service.preview(sign, player, Action.RIGHT_CLICK_BLOCK).join())
+                .isNull();
+
+        trade = new PendingTransaction(
+                chest,
+                player.getInventory(),
+                trade.getStock(),
+                trade.getExactPrice(),
+                player,
+                trade.getOwnerAccount(),
+                sign,
+                Transaction.TransactionType.BUY,
+                true);
+        assertThat(service.preview(sign, player, Action.RIGHT_CLICK_BLOCK).join())
+                .isNotNull();
+    }
+
+    // ── who may look at and confirm an offer ────────────────────────────────────────────────────
+
+    @Test
+    void aPlayerExactlyEightBlocksAwayMayUseTheShopButNotFurther() {
+        player.teleport(sign.getLocation().clone().add(8, 0, 0));
+        assertThat(service.canUse(sign, player)).isTrue();
+
+        player.teleport(sign.getLocation().clone().add(8.1, 0, 0));
+        assertThat(service.canUse(sign, player)).isFalse();
+    }
+
+    @Test
+    void anOfflinePlayerCannotUseAShop() {
+        ((org.mockbukkit.mockbukkit.entity.PlayerMock) player).disconnect();
+
+        assertThat(service.canUse(sign, player)).isFalse();
+    }
+
+    @Test
+    void theOwnerMayNotTradeWithTheirOwnShopButAnAdminShopHasNoOwnerToExclude() {
+        when(accounts.isOwner(eq(player), any())).thenReturn(true);
+        assertThat(service.canUse(sign, player)).isFalse();
+
+        sign.setLine(0, config.getAdminShopName());
+        sign.update();
+        assertThat(service.canUse(sign, player)).isTrue();
+    }
+
+    @Test
+    void terrainProtectionIsOnlyConsultedWhenTheConfigAsksForIt() {
+        assertThat(service.canUse(sign, player)).isTrue();
+        verify(protection, never()).canAccess(any(), any(), anyBoolean());
+
+        TestConfigs.with(config, "checkAccessForShopUse", true);
+        assertThat(service.canUse(sign, player)).isTrue();
+        verify(protection).canAccess(sign.getBlock(), player, true);
+    }
+
+    @Test
+    void aFailedConfirmationConsumesTheOfferAndTellsThePlayerWhy() {
+        var offer = offer();
+        sign.setLine(2, "B 100");
+        sign.update();
+
+        assertThat(service.confirm(offer, player)).isFalse();
+        verify(message).send(player, "shop.purchase.changed");
+
+        sign.setLine(2, "B 10");
+        sign.update();
+        assertThat(service.confirm(offer, player)).isFalse(); // single use, even though it matches again
+        assertThat(settled).isEmpty();
+    }
+
+    @Test
+    void anotherPlayersConfirmationDoesNotUseUpTheOffer() {
+        var offer = offer();
+
+        assertThat(service.confirm(offer, server.addPlayer("Other"))).isFalse();
+
+        assertThat(service.confirm(offer, player)).isTrue();
+    }
+
+    @Test
+    void aConfirmationWhoseTradeCannotBeRebuiltSubmitsNothing() {
+        var offer = offer();
+        when(transactions.prepare(any(), eq(player), eq(Action.RIGHT_CLICK_BLOCK)))
+                .thenReturn(null);
+
+        assertThat(service.confirm(offer, player)).isFalse();
+
+        verify(transactions, never()).submit(any(), any());
+        verify(message, never()).send(any(Player.class), eq("shop.purchase.changed"));
+    }
+
+    @Test
+    void everyFieldOfTheSignMustStillMatchOrTheConfirmationIsRefused() {
+        for (int line : new int[] {0, 2, 3}) {
+            String before = sign.getLine(line);
+            var offer = offer();
+            sign.setLine(line, line == 0 ? "Someone" : line == 2 ? "B 11" : "EMERALD");
+            sign.update();
+
+            assertThat(service.confirm(offer, player))
+                    .as("line %d changed", line)
+                    .isFalse();
+
+            sign.setLine(line, before);
+            sign.update();
+        }
+        var quantity = offer();
+        sign.setLine(1, "3");
+        sign.update();
+        assertThat(service.confirm(quantity, player)).isFalse();
+        assertThat(settled).isEmpty();
+    }
+
+    // ── resizing an offer ───────────────────────────────────────────────────────────────────────
+
+    private PurchasePreviewService.Offer adjustableOffer() {
+        var chosen = new ItemStack(Material.DIAMOND, 1);
+        when(transactions.prepare(any(), eq(player), eq(Action.RIGHT_CLICK_BLOCK), any(ItemStack.class)))
+                .thenAnswer(call -> trade);
+        when(transactions.prepare(any(), eq(player), eq(Action.RIGHT_CLICK_BLOCK), any(ItemStack.class), anyInt()))
+                .thenAnswer(call -> trade);
+        var offer =
+                service.preview(sign, player, Action.RIGHT_CLICK_BLOCK, chosen).join();
+        assertThat(offer).isNotNull();
+        assertThat(offer.adjustable()).isTrue();
+        return offer;
+    }
+
+    @Test
+    void anAmountOutsideTheAllowedRangeIsRefusedWithoutUsingUpTheOffer() {
+        TestConfigs.with(config, "maxShopAmount", 64);
+        var offer = adjustableOffer();
+
+        for (int bad : new int[] {0, -1, 65}) {
+            assertThat(service.resize(offer, player, bad).join()).isNull();
+        }
+        verify(message, org.mockito.Mockito.times(3)).send(player, "shop.quantity.invalid", "max", 64);
+
+        assertThat(service.resize(offer, player, 64).join())
+                .as("the limit itself is allowed")
+                .isNotNull();
+    }
+
+    @Test
+    void theSmallestAmountIsAllowedAndAResizedOfferCannotBeResizedAgainFromTheOldOne() {
+        var offer = adjustableOffer();
+
+        assertThat(service.resize(offer, player, 1).join()).isNotNull();
+        assertThat(service.resize(offer, player, 2).join()).isNull();
+    }
+
+    @Test
+    void aSignThatChangedSinceTheOfferRefusesTheResizeAndTellsThePlayer() {
+        for (int line : new int[] {0, 2, 3}) {
+            String before = sign.getLine(line);
+            var offer = adjustableOffer();
+            sign.setLine(line, line == 0 ? "Someone" : line == 2 ? "B 11" : "EMERALD");
+            sign.update();
+
+            assertThat(service.resize(offer, player, 2).join())
+                    .as("line %d changed", line)
+                    .isNull();
+
+            sign.setLine(line, before);
+            sign.update();
+        }
+        var quantity = adjustableOffer();
+        sign.setLine(1, "3");
+        sign.update();
+        assertThat(service.resize(quantity, player, 2).join()).isNull();
+        verify(message, org.mockito.Mockito.times(4)).send(player, "shop.purchase.changed");
     }
 }

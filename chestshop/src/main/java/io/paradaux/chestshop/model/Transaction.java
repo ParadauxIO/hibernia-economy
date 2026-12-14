@@ -43,7 +43,7 @@ public class Transaction {
     // collapses it, while two distinct trades — even with identical buyer/price —
     // get different ids and are settled independently. (nanoTime, the previous
     // anchor, was unique on every call and so could never dedup a double-fire.)
-    private final UUID tradeId = UUID.randomUUID();
+    private final UUID tradeId;
 
     // Sales tax actually collected on this trade's money leg, set by the settle
     // step and read by the market-analytics recorder so the market dataset reflects
@@ -66,6 +66,15 @@ public class Transaction {
     private boolean cancelled = false;
 
     public Transaction(PendingTransaction event, Sign sign) {
+        this(event, sign, UUID.randomUUID());
+    }
+
+    /**
+     * As {@link #Transaction(PendingTransaction, Sign)} with a trade id chosen by the caller, for a
+     * staged trade that must be identifiable (in the recovery log) before its goods move.
+     */
+    public Transaction(PendingTransaction event, Sign sign, UUID tradeId) {
+        this.tradeId = tradeId;
         this.type = event.getTransactionType();
 
         this.ownerInventory = event.getOwnerInventory();

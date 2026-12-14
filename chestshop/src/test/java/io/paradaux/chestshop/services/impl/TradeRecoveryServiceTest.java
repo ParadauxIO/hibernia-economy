@@ -161,4 +161,117 @@ class TradeRecoveryServiceTest extends ServerTest {
                 .doesNotThrowAnyException();
         verify(mapper).insert(eq(trade.getTradeId().toString()), anyString(), contains("reverse failed"));
     }
+
+    private io.paradaux.chestshop.model.PendingTransaction pending() {
+        var pending = mock(io.paradaux.chestshop.model.PendingTransaction.class);
+        when(pending.getClient()).thenReturn(player("Buyer"));
+        when(pending.getOwnerAccount()).thenReturn(new Account("Owner", UUID.randomUUID()));
+        when(pending.getTransactionType()).thenReturn(Transaction.TransactionType.SELL);
+        when(pending.getExactPrice()).thenReturn(new BigDecimal("12.50"));
+        when(pending.isUnlimitedOwner()).thenReturn(true);
+        when(pending.getStock()).thenReturn(new ItemStack[] {item(Material.DIAMOND, 5)});
+        Sign sign = mock(Sign.class);
+        when(sign.getLocation()).thenReturn(new Location(server.addSimpleWorld("flight"), 3, 70, -9));
+        when(pending.getSign()).thenReturn(sign);
+        return pending;
+    }
+
+    @Test
+    void anInFlightTradeIsRecordedWithItsStateTradeIdAndTheLedgerDedupKeys() throws Exception {
+        TradeRecoveryMapper mapper = mock(TradeRecoveryMapper.class);
+        var pending = pending();
+        UUID tradeId = UUID.randomUUID();
+
+        new TradeRecoveryService(mapper)
+                .recordInFlight(tradeId, TradeRecoveryService.MONEY_IN_FLIGHT, true, false, pending, 77L);
+
+        var evidenceText = org.mockito.ArgumentCaptor.forClass(String.class);
+        var recordedAt = org.mockito.ArgumentCaptor.forClass(String.class);
+        verify(mapper).insert(eq(tradeId.toString()), recordedAt.capture(), evidenceText.capture());
+        assertThat(Instant.parse(recordedAt.getValue())).isBeforeOrEqualTo(Instant.now());
+        var evidence = new YamlConfiguration();
+        evidence.loadFromString(evidenceText.getValue());
+        assertThat(evidence.getString("reason")).isEqualTo("SHUTDOWN_TIMED_OUT_WITH_TRADE_IN_FLIGHT");
+        assertThat(evidence.getString("state")).isEqualTo("MONEY_IN_FLIGHT");
+        assertThat(evidence.getString("trade-id")).isEqualTo(tradeId.toString());
+        assertThat(evidence.getString("dedup-key")).isEqualTo("chestshop:settle:" + tradeId);
+        assertThat(evidence.getString("tax-dedup-key")).isEqualTo("chestshop:tax:" + tradeId);
+        assertThat(evidence.isBoolean("goods-moved")).isTrue();
+        assertThat(evidence.getBoolean("goods-moved")).isTrue();
+        assertThat(evidence.isBoolean("money-settled")).isTrue();
+        assertThat(evidence.getBoolean("money-settled")).isFalse();
+        assertThat(evidence.getLong("settlement-txn-id")).isEqualTo(77L);
+        assertThat(evidence.getString("player.name")).isEqualTo("Buyer");
+        assertThat(evidence.getString("owner.name")).isEqualTo("Owner");
+        assertThat(evidence.getString("direction")).isEqualTo("SELL");
+        assertThat(evidence.getBoolean("unlimited-owner")).isTrue();
+        assertThat(evidence.getString("price")).isEqualTo("12.50");
+        assertThat(evidence.getString("sign.world-name")).isEqualTo("flight");
+        assertThat(evidence.getInt("sign.x")).isEqualTo(3);
+        assertThat(evidence.getInt("sign.y")).isEqualTo(70);
+        assertThat(evidence.getInt("sign.z")).isEqualTo(-9);
+        assertThat(evidence.getList("items")).isEqualTo(java.util.Arrays.asList(pending.getStock()));
+    }
+
+    @Test
+    void anInFlightTradeWithNothingMovedSaysSoAndHasNoLedgerTransaction() throws Exception {
+        TradeRecoveryMapper mapper = mock(TradeRecoveryMapper.class);
+        var pending = pending();
+        when(pending.getSign()).thenReturn(null);
+        UUID tradeId = UUID.randomUUID();
+
+        new TradeRecoveryService(mapper)
+                .recordInFlight(tradeId, TradeRecoveryService.ECONOMY_CHECK, false, false, pending, null);
+
+        var evidenceText = org.mockito.ArgumentCaptor.forClass(String.class);
+        verify(mapper).insert(eq(tradeId.toString()), anyString(), evidenceText.capture());
+        var evidence = new YamlConfiguration();
+        evidence.loadFromString(evidenceText.getValue());
+        assertThat(evidence.getString("state")).isEqualTo("ECONOMY_CHECK");
+        assertThat(evidence.getBoolean("goods-moved", true)).isFalse();
+        assertThat(evidence.get("settlement-txn-id")).isNull();
+        assertThat(evidence.contains("sign")).isFalse();
+    }
+
+    @Test
+    void anInFlightRecordNeverThrowsEvenWhenTheDatabaseIsGone() {
+        TradeRecoveryMapper mapper = mock(TradeRecoveryMapper.class);
+        doThrow(new IllegalStateException("closed")).when(mapper).insert(anyString(), anyString(), anyString());
+
+        assertThatCode(() -> new TradeRecoveryService(mapper)
+                        .recordInFlight(
+                                UUID.randomUUID(), TradeRecoveryService.GOODS_PENDING, false, false, pending(), null))
+                .doesNotThrowAnyException();
+        verify(mapper).insert(anyString(), anyString(), contains("GOODS_PENDING"));
+    }
+
+    @Test
+    void anInFlightRecordSurvivesBeingWrittenFromAnotherThreadThanTheOneThatBuiltTheTrade() throws Exception {
+        var users = directory.resolve("users.db").toFile();
+        var injector = Guice.createInjector(
+                new DatabaseModule(users, directory.resolve("items.db").toFile()));
+        var service = new TradeRecoveryService(injector.getInstance(TradeRecoveryMapper.class));
+        var pending = pending();
+        UUID tradeId = UUID.randomUUID();
+        var failure = new java.util.concurrent.atomic.AtomicReference<Throwable>();
+
+        Thread disabling = new Thread(() -> {
+            try {
+                service.recordInFlight(tradeId, TradeRecoveryService.REACTIONS_PENDING, true, true, pending, 5L);
+            } catch (Throwable t) {
+                failure.set(t);
+            }
+        });
+        disabling.start();
+        disabling.join(10_000);
+        injector.getInstance(ChestShopDatabases.class).close();
+
+        assertThat(failure.get()).isNull();
+        try (var connection = DriverManager.getConnection("jdbc:sqlite:" + users);
+                var statement = connection.createStatement();
+                var rows = statement.executeQuery("SELECT trade_id FROM trade_recovery")) {
+            assertThat(rows.next()).isTrue();
+            assertThat(rows.getString("trade_id")).isEqualTo(tradeId.toString());
+        }
+    }
 }

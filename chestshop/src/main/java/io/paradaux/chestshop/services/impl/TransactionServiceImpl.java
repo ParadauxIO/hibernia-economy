@@ -17,8 +17,10 @@ import io.paradaux.chestshop.services.TradeSettlement;
 import io.paradaux.chestshop.services.TradeValidator;
 import io.paradaux.chestshop.services.TransactionService;
 import io.paradaux.hibernia.framework.i18n.Message;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Predicate;
 import lombok.extern.slf4j.Slf4j;
 import org.bukkit.block.Sign;
@@ -50,11 +52,17 @@ public class TransactionServiceImpl implements TransactionService {
         final UUID player;
         final TradeFlights.ShopKey shop;
 
+        /** Names the trade in the recovery log; becomes the {@link Transaction}'s id and so the ledger dedup key. */
+        final UUID tradeId = UUID.randomUUID();
+
+        /** Which stage the trade is waiting for or running, as a {@code TradeRecoveryService} state. */
+        volatile String state = TradeRecoveryService.ECONOMY_CHECK;
+
         MarketService.Owner marketOwner;
-        Transaction trade;
+        volatile Transaction trade;
         MarketSyncService.SaleCapture capture;
-        boolean goodsMoved;
-        boolean settled;
+        volatile boolean goodsMoved;
+        volatile boolean settled;
 
         Flight(PendingTransaction pending, Predicate<PendingTransaction> gate, TradeFlights.ShopKey shop) {
             this.pending = pending;
@@ -76,6 +84,10 @@ public class TransactionServiceImpl implements TransactionService {
     private final TradeScheduler scheduler;
     private final Message message;
     private final TradeFlights flights;
+    private final TradeRecoveryService recovery;
+
+    /** The trades between their first and last stage, so a shutdown that times out can account for them. */
+    private final Set<Flight> active = ConcurrentHashMap.newKeySet();
 
     @Inject
     public TransactionServiceImpl(
@@ -89,7 +101,8 @@ public class TransactionServiceImpl implements TransactionService {
             MetricsService metrics,
             SettledPurchasePublisher purchases,
             TradeScheduler scheduler,
-            Message message) {
+            Message message,
+            TradeRecoveryService recovery) {
         this.contextFactory = contextFactory;
         this.validator = validator;
         this.settlement = settlement;
@@ -101,6 +114,7 @@ public class TransactionServiceImpl implements TransactionService {
         this.purchases = purchases;
         this.scheduler = scheduler;
         this.message = message;
+        this.recovery = recovery;
         this.flights = new TradeFlights(scheduler);
     }
 
@@ -195,6 +209,7 @@ public class TransactionServiceImpl implements TransactionService {
         }
 
         Flight flight = new Flight(prepared, gate, shop);
+        active.add(flight);
         try {
             // Stage 1, main: the world checks.
             validator.validateWorld(prepared, true);
@@ -211,6 +226,64 @@ public class TransactionServiceImpl implements TransactionService {
         return flight.result;
     }
 
+    @Override
+    public CompletableFuture<Boolean> validateStaged(PendingTransaction prepared) {
+        Player client = prepared.getClient();
+        UUID player = client.getUniqueId();
+        switch (flights.tryBeginCheck(player)) {
+            case PLAYER_BUSY:
+                return CompletableFuture.completedFuture(false);
+            case CLOSED:
+                message.send(client, "chestshop.TRADE_FAILED");
+                return CompletableFuture.completedFuture(false);
+            default:
+                break;
+        }
+        CompletableFuture<Boolean> result = new CompletableFuture<>();
+        try {
+            validator.validateWorld(prepared, true);
+            if (prepared.isCancelled()) {
+                finishCheck(prepared, player, result);
+            } else {
+                flights.async(() -> checkEconomyStage(prepared, player, result));
+            }
+        } catch (RuntimeException failure) {
+            log.error("ChestShop could not start a trade check", failure);
+            prepared.setCancelled(PendingTransaction.TransactionOutcome.TRADE_FAILED);
+            finishCheck(prepared, player, result);
+        }
+        return result;
+    }
+
+    /** The async half of {@link #validateStaged}: the same ledger checks a trade makes. */
+    private void checkEconomyStage(PendingTransaction prepared, UUID player, CompletableFuture<Boolean> result) {
+        try {
+            validator.validateEconomy(prepared);
+        } catch (Throwable failure) {
+            log.warn("ChestShop trade check failed while checking the economy", failure);
+            prepared.setCancelled(PendingTransaction.TransactionOutcome.TRADE_FAILED);
+        }
+        flights.main(() -> finishCheck(prepared, player, result));
+    }
+
+    /** The last, main-thread, step of {@link #validateStaged}: report a rejection, release the player, answer. */
+    private void finishCheck(PendingTransaction prepared, UUID player, CompletableFuture<Boolean> result) {
+        boolean valid = false;
+        try {
+            if (prepared.isCancelled()) {
+                validator.reject(prepared);
+            } else {
+                // A player who left while the ledger was read has nobody to show the offer to.
+                valid = prepared.getClient().isOnline();
+            }
+        } catch (Throwable failure) {
+            log.error("ChestShop trade check failed while reporting its result", failure);
+        } finally {
+            flights.endCheck(player);
+            result.complete(valid);
+        }
+    }
+
     /** Stage 2, async: the ledger checks (owner account, funds) and the market's owner lookup. */
     private void economyStage(Flight flight) {
         try {
@@ -222,6 +295,7 @@ public class TransactionServiceImpl implements TransactionService {
             log.warn("ChestShop trade failed while checking the economy", failure);
             flight.pending.setCancelled(PendingTransaction.TransactionOutcome.TRADE_FAILED);
         }
+        flight.state = TradeRecoveryService.GOODS_PENDING;
         flights.main(() -> goodsStage(flight));
     }
 
@@ -250,7 +324,7 @@ public class TransactionServiceImpl implements TransactionService {
                 return;
             }
 
-            Transaction trade = new Transaction(pending, pending.getSign());
+            Transaction trade = new Transaction(pending, pending.getSign(), flight.tradeId);
             flight.trade = trade;
             if (!settlement.moveGoods(trade)) {
                 message.send(pending.getClient(), "chestshop.TRADE_FAILED");
@@ -258,6 +332,7 @@ public class TransactionServiceImpl implements TransactionService {
                 return;
             }
             flight.goodsMoved = true;
+            flight.state = TradeRecoveryService.MONEY_IN_FLIGHT;
 
             // Everything the money leg and the market record need from Bukkit is read now, so the
             // next stage can run off the main thread.
@@ -285,6 +360,7 @@ public class TransactionServiceImpl implements TransactionService {
             // money did not move, so the goods are reversed like any other failed settlement.
             log.error("ChestShop trade failed while settling the money", failure);
         }
+        flight.state = TradeRecoveryService.REACTIONS_PENDING;
         flights.main(() -> reactionStage(flight));
     }
 
@@ -317,8 +393,28 @@ public class TransactionServiceImpl implements TransactionService {
     }
 
     private void finish(Flight flight, boolean settled) {
+        active.remove(flight);
         flights.end(flight.player, flight.shop);
         flight.result.complete(settled);
+    }
+
+    /**
+     * Nothing will finish these trades, so leave the evidence behind: one recovery row per trade,
+     * naming the stage it stopped in and the ledger dedup key its money leg uses. Runs on the
+     * disabling thread, so a stage that is still running on a worker may move on while this reads it;
+     * the row then says where the trade was, which is all the reconciling staff member needs.
+     */
+    private void recordUnfinished() {
+        for (Flight flight : active) {
+            Transaction trade = flight.trade;
+            recovery.recordInFlight(
+                    flight.tradeId,
+                    flight.state,
+                    flight.goodsMoved,
+                    flight.settled,
+                    flight.pending,
+                    trade == null ? null : trade.getSettlementTxnId());
+        }
     }
 
     @Override
@@ -329,6 +425,7 @@ public class TransactionServiceImpl implements TransactionService {
                     "ChestShop shut down with {} trade(s) still in flight; their goods may have moved without"
                             + " their money settling. Check the shop log and the ledger for the affected players.",
                     flights.inFlight());
+            recordUnfinished();
         }
         scheduler.close();
         return drained;

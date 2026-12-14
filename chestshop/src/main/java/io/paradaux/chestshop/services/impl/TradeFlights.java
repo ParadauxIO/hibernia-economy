@@ -92,6 +92,29 @@ final class TradeFlights {
         return Admission.ADMITTED;
     }
 
+    /**
+     * Admit a read-only check (a purchase preview) for {@code player}. It takes no shop, since it
+     * moves nothing and must not hold a shop against someone who is trading there, but it counts as
+     * in flight so shutdown waits for it, and a player has at most one check or trade in flight.
+     */
+    Admission tryBeginCheck(UUID player) {
+        if (draining) {
+            return Admission.CLOSED;
+        }
+        if (!players.add(player)) {
+            return Admission.PLAYER_BUSY;
+        }
+        inFlight.incrementAndGet();
+        return Admission.ADMITTED;
+    }
+
+    /** The check admitted by {@link #tryBeginCheck} has finished: release its player. */
+    void endCheck(UUID player) {
+        players.remove(player);
+        inFlight.decrementAndGet();
+        signal();
+    }
+
     /** The trade has finished (settled, rejected or reversed): release its player and shop. */
     void end(UUID player, ShopKey shop) {
         players.remove(player);

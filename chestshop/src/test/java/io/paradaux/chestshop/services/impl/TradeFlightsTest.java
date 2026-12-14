@@ -181,4 +181,156 @@ class TradeFlightsTest {
 
         assertThat(ran).containsExactly("inline");
     }
+
+    @Test
+    void aCheckCountsAsInFlightButHoldsNoShop() {
+        assertThat(flights.tryBeginCheck(alice)).isEqualTo(Admission.ADMITTED);
+
+        assertThat(flights.inFlight()).isEqualTo(1);
+        // Someone else can trade at, and check, the very shop alice is only looking at.
+        assertThat(flights.tryBegin(bob, shopA)).isEqualTo(Admission.ADMITTED);
+        assertThat(flights.inFlight()).isEqualTo(2);
+    }
+
+    @Test
+    void aPlayerHasOneCheckOrTradeInFlightWhicheverComesFirst() {
+        flights.tryBeginCheck(alice);
+        assertThat(flights.tryBeginCheck(alice)).isEqualTo(Admission.PLAYER_BUSY);
+        assertThat(flights.tryBegin(alice, shopA)).isEqualTo(Admission.PLAYER_BUSY);
+        assertThat(flights.inFlight()).isEqualTo(1);
+
+        flights.endCheck(alice);
+        assertThat(flights.tryBegin(alice, shopA)).isEqualTo(Admission.ADMITTED);
+        assertThat(flights.tryBeginCheck(alice)).isEqualTo(Admission.PLAYER_BUSY);
+    }
+
+    @Test
+    void endingACheckFreesItsPlayerAndTheCount() {
+        flights.tryBeginCheck(alice);
+
+        flights.endCheck(alice);
+
+        assertThat(flights.inFlight()).isZero();
+        assertThat(flights.tryBeginCheck(alice)).isEqualTo(Admission.ADMITTED);
+    }
+
+    @Test
+    void checksAreRefusedOnceShutdownHasBegun() {
+        flights.drain(10);
+
+        assertThat(flights.tryBeginCheck(alice)).isEqualTo(Admission.CLOSED);
+        assertThat(flights.inFlight()).isZero();
+    }
+
+    @Test
+    void drainWaitsForACheckInFlightAndEndsWhenItFinishes() {
+        flights.tryBeginCheck(alice);
+        assertThat(flights.drain(30)).isFalse();
+
+        flights.endCheck(alice);
+
+        assertThat(flights.drain(30)).isTrue();
+    }
+
+    @Test
+    void drainWaitsOutAWorkerThatIsStillBusyInsteadOfGivingUpAtOnce() throws Exception {
+        ManualTradeScheduler withWorker = ManualTradeScheduler.withWorker();
+        TradeFlights real = new TradeFlights(withWorker);
+        withWorker.disableMain();
+        java.util.concurrent.CountDownLatch release = new java.util.concurrent.CountDownLatch(1);
+        List<String> ran = new java.util.concurrent.CopyOnWriteArrayList<>();
+        real.tryBegin(alice, shopA);
+        real.async(() -> {
+            try {
+                release.await(20, java.util.concurrent.TimeUnit.SECONDS);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+            real.main(() -> {
+                ran.add("reaction");
+                real.end(alice, shopA);
+            });
+        });
+        Thread later = new Thread(() -> {
+            try {
+                Thread.sleep(100);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+            release.countDown();
+        });
+        later.start();
+
+        // The worker only finishes after the drain has started waiting; a drain whose time budget is
+        // mis-scaled would already have given up.
+        assertThat(real.drain(20_000)).isTrue();
+
+        assertThat(ran).containsExactly("reaction");
+        later.join();
+        withWorker.close();
+    }
+
+    @Test
+    void drainReportsFailureAfterRoughlyTheTimeItWasGivenNotBefore() {
+        flights.tryBegin(alice, shopA);
+        long start = System.nanoTime();
+
+        boolean drained = flights.drain(200);
+
+        assertThat(drained).isFalse();
+        // Polling in whole milliseconds may end it a hair early; a mis-scaled budget would end it at once.
+        assertThat(System.nanoTime() - start).isGreaterThanOrEqualTo(150L * 1_000_000L);
+    }
+
+    @Test
+    void onceShutdownHasBegunMainThreadStagesNoLongerGoToTheScheduler() {
+        flights.tryBegin(alice, shopA);
+        flights.drain(1); // times out, but from now on the scheduler is off limits
+        List<String> ran = new ArrayList<>();
+
+        flights.main(() -> {
+            ran.add("late");
+            flights.end(alice, shopA);
+        });
+
+        assertThat(scheduler.pendingMain()).isZero();
+        assertThat(ran).isEmpty();
+        assertThat(flights.drain(1_000)).isTrue();
+        assertThat(ran).containsExactly("late");
+    }
+
+    @Test
+    void aStageThatThrowsDoesNotStopTheDrainRunningTheOthers() {
+        List<String> ran = new ArrayList<>();
+        scheduler.disableMain();
+        flights.tryBegin(alice, shopA);
+        flights.tryBegin(bob, shopB);
+        flights.main(() -> {
+            throw new IllegalStateException("stage blew up");
+        });
+        flights.main(() -> {
+            ran.add("second");
+            flights.end(alice, shopA);
+            flights.end(bob, shopB);
+        });
+
+        assertThat(flights.drain(1_000)).isTrue();
+
+        assertThat(ran).containsExactly("second");
+    }
+
+    @Test
+    void aStageThatWasAlreadyRunByTheTickIsNotRunAgainByTheDrain() {
+        List<String> ran = new ArrayList<>();
+        flights.tryBegin(alice, shopA);
+        flights.main(() -> {
+            ran.add("once");
+            flights.end(alice, shopA);
+        });
+        scheduler.runMain(); // the tick got there first
+
+        assertThat(flights.drain(1_000)).isTrue();
+
+        assertThat(ran).containsExactly("once");
+    }
 }

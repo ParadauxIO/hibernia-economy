@@ -8,6 +8,7 @@ import io.paradaux.chestshop.model.config.ChestShopConfiguration;
 import io.paradaux.hibernia.framework.i18n.Message;
 import java.util.Arrays;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import org.bukkit.block.Block;
 import org.bukkit.block.Sign;
 import org.bukkit.entity.Player;
@@ -94,41 +95,51 @@ public final class PurchasePreviewService {
         }
     }
 
-    public Offer preview(Sign sign, Player player, Action action) {
+    /**
+     * Build an offer. The ledger part of the validation runs off the main thread (as in
+     * {@link TransactionService#submit}), so the offer arrives later: the future completes on the main
+     * thread with the offer, or {@code null} when the player cannot trade here or the trade was
+     * rejected (they have been told why).
+     */
+    public CompletableFuture<Offer> preview(Sign sign, Player player, Action action) {
         return preview(sign, player, action, null);
     }
 
-    public Offer preview(Sign sign, Player player, Action action, ItemStack selected) {
+    public CompletableFuture<Offer> preview(Sign sign, Player player, Action action, ItemStack selected) {
         return preview(sign, player, action, selected, null);
     }
 
-    private Offer preview(Sign sign, Player player, Action action, ItemStack selected, Integer requested) {
-        if (!canUse(sign, player)) return null;
+    private CompletableFuture<Offer> preview(
+            Sign sign, Player player, Action action, ItemStack selected, Integer requested) {
+        if (!canUse(sign, player)) return CompletableFuture.completedFuture(null);
         PendingTransaction trade = requested != null
                 ? transactions.prepare(sign, player, action, selected, requested)
                 : selected == null
                         ? transactions.prepare(sign, player, action)
                         : transactions.prepare(sign, player, action, selected);
-        if (trade == null) return null;
-        transactions.validate(trade);
-        if (trade.isCancelled()) return null;
-        if (!exactInventoryItems(trade)) {
-            message.send(player, "shop.purchase.metadata-conflict");
-            return null;
-        }
-        return new Offer(trade, action, selected, requested);
+        if (trade == null) return CompletableFuture.completedFuture(null);
+        return transactions.validateStaged(trade).thenApply(valid -> {
+            if (!valid) return null;
+            if (!exactInventoryItems(trade)) {
+                message.send(player, "shop.purchase.metadata-conflict");
+                return null;
+            }
+            return new Offer(trade, action, selected, requested);
+        });
     }
 
-    public Offer resize(Offer offer, Player player, int amount) {
-        if (offer.consumed || !offer.player.equals(player.getUniqueId()) || !offer.adjustable()) return null;
+    /** As {@link #preview}: the resized offer arrives on the main thread once the ledger has been checked. */
+    public CompletableFuture<Offer> resize(Offer offer, Player player, int amount) {
+        if (offer.consumed || !offer.player.equals(player.getUniqueId()) || !offer.adjustable())
+            return CompletableFuture.completedFuture(null);
         if (amount < 1 || amount > config.getMaxShopAmount()) {
             message.send(player, "shop.quantity.invalid", "max", config.getMaxShopAmount());
-            return null;
+            return CompletableFuture.completedFuture(null);
         }
         offer.consumed = true;
         if (!(offer.block.getState() instanceof Sign sign) || !unchanged(offer, sign)) {
             changed(player);
-            return null;
+            return CompletableFuture.completedFuture(null);
         }
         return preview(sign, player, offer.action, offer.selected, amount);
     }

@@ -90,7 +90,8 @@ class ShopVariantsMenuTest extends ServerTest {
         var offer = mock(PurchasePreviewService.Offer.class);
         when(offer.stock()).thenReturn(new ItemStack[] {choices.getLast()});
         when(offer.price()).thenReturn(BigDecimal.TEN);
-        when(variants.preview(eq(selection), eq(player), eq(choices.getLast()))).thenReturn(offer);
+        when(variants.preview(eq(selection), eq(player), eq(choices.getLast())))
+                .thenReturn(java.util.concurrent.CompletableFuture.completedFuture(offer));
         var manager = manager(variants, previews);
         manager.open(player, ShopVariantsMenu.class, selection);
         for (int page = 0; page <= (count - 1) / 45; page++) {

@@ -49,6 +49,22 @@ public interface TransactionService {
      */
     void validate(PendingTransaction ctx);
 
+    /**
+     * The validation of {@link #validate}, staged like {@link #submit} so the ledger is never read on
+     * the main thread: the world checks run now (main), the ledger checks on a worker, and the
+     * result is delivered back on the main thread. Nothing moves. If the trade is rejected the
+     * player is told why, exactly as {@link #validate} does. Call on the main thread with the result of
+     * {@code prepare}; {@code prepared} is mutated (a partial fill resizes it) and is only safe to read
+     * once the future completes.
+     *
+     * <p>Counts as in flight for shutdown, and a player has at most one check or trade in flight:
+     * a call that would overlap another is dropped.
+     *
+     * @return completes on the main thread: {@code true} if the trade is valid and its client still
+     *     online, {@code false} if it was rejected (and reported), dropped or never ran
+     */
+    CompletableFuture<Boolean> validateStaged(PendingTransaction prepared);
+
     /** Drop a player's notification-cooldown rows (called from PlayerConnectListener on quit). */
     void clearNotificationCooldowns(UUID playerUuid);
 
@@ -71,7 +87,8 @@ public interface TransactionService {
      * flight and so does a shop; a click that would overlap one is dropped (the shop case tells the
      * player). A player who quits before the goods move ends the trade quietly; one who quits while
      * the money is in flight is not reversed into (their inventory is already saved), the trade is
-     * recorded for staff instead ({@code TradeRecoveryService}).
+     * recorded for staff instead ({@code TradeRecoveryService}). So is every trade that is still
+     * between its stages when {@link #shutdown} gives up waiting.
      *
      * @return completes on the main thread once the trade has finished: {@code true} if it settled,
      *     {@code false} if it was rejected, dropped or reversed
@@ -92,6 +109,9 @@ public interface TransactionService {
      * Plugin disable, on the main thread: refuse new trades and wait up to {@code timeoutMillis} for
      * those in flight, running their main-thread stages inline (the scheduler can no longer be
      * used), then release the workers.
+     *
+     * <p>If the time runs out, every trade still in flight gets a {@code TradeRecoveryService} row
+     * (its state, trade id and ledger dedup key) so staff can reconcile it by hand.
      *
      * @return whether every trade finished in time
      */

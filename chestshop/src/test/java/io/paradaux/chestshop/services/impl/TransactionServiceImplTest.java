@@ -83,7 +83,8 @@ class TransactionServiceImplTest {
                 metrics,
                 purchases,
                 io.paradaux.chestshop.support.ManualTradeScheduler.inline(),
-                mock(io.paradaux.hibernia.framework.i18n.Message.class));
+                mock(io.paradaux.hibernia.framework.i18n.Message.class),
+                mock(TradeRecoveryService.class));
     }
 
     // ── builders ──────────────────────────────────────────────────────────────
