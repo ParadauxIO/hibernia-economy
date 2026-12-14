@@ -27,46 +27,140 @@ class TradeFlightsTest {
         flights = new TradeFlights(scheduler);
     }
 
-    @Test
-    void aPlayerHasAtMostOneTradeInFlight() {
-        assertThat(flights.tryBegin(alice, shopA)).isEqualTo(Admission.ADMITTED);
+    /** Accept a click that does nothing when started; returns whether it was accepted. */
+    private static Admission begin(TradeFlights f, UUID player, ShopKey shop) {
+        return f.enqueue(player, shop, () -> {}, () -> {});
+    }
 
-        assertThat(flights.tryBegin(alice, shopB)).isEqualTo(Admission.PLAYER_BUSY);
+    private final List<String> log = new ArrayList<>();
+
+    private Admission click(UUID player, ShopKey shop, String name) {
+        return flights.enqueue(player, shop, () -> log.add("start " + name), () -> log.add("cancel " + name));
+    }
+
+    @Test
+    void aPlayersClicksRunOneAtATimeInClickOrderEvenAtDifferentShops() {
+        assertThat(click(alice, shopA, "1")).isEqualTo(Admission.ADMITTED);
+        assertThat(click(alice, shopB, "2")).isEqualTo(Admission.ADMITTED);
+        assertThat(click(alice, shopA, "3")).isEqualTo(Admission.ADMITTED);
+
+        assertThat(log).containsExactly("start 1");
+        assertThat(flights.inFlight()).isEqualTo(1);
+        flights.end(alice, shopA);
+        assertThat(log).containsExactly("start 1", "start 2");
+        flights.end(alice, shopB);
+        assertThat(log).containsExactly("start 1", "start 2", "start 3");
+        flights.end(alice, shopA);
+        assertThat(flights.inFlight()).isZero();
+    }
+
+    @Test
+    void playersAtOneShopRunOneAtATimeInClickOrder() {
+        click(alice, shopA, "alice");
+        click(bob, shopA, "bob");
+
+        assertThat(log).containsExactly("start alice");
+        flights.end(alice, shopA);
+        assertThat(log).containsExactly("start alice", "start bob");
         assertThat(flights.inFlight()).isEqualTo(1);
     }
 
     @Test
-    void aShopHasAtMostOneTradeInFlight() {
-        assertThat(flights.tryBegin(alice, shopA)).isEqualTo(Admission.ADMITTED);
+    void aTradeWaitsForBothItsShopAndItsPlayerAheadOfIt() {
+        UUID carol = UUID.randomUUID();
+        click(alice, shopA, "a1");
+        click(bob, shopB, "b1");
+        click(bob, shopA, "b2"); // behind bob's own b1 and alice's a1
+        click(carol, shopB, "c1"); // behind bob's b1 at shop B
 
-        assertThat(flights.tryBegin(bob, shopA)).isEqualTo(Admission.SHOP_BUSY);
-        assertThat(flights.inFlight()).isEqualTo(1);
+        assertThat(log).containsExactly("start a1", "start b1");
+        flights.end(alice, shopA); // shop A is free but bob is still trading at B
+        assertThat(log).containsExactly("start a1", "start b1");
+        flights.end(bob, shopB);
+        assertThat(log).containsExactly("start a1", "start b1", "start b2", "start c1");
     }
 
     @Test
-    void aRefusedClickDoesNotHoldThePlayerItWasRefusedFor() {
-        flights.tryBegin(alice, shopA);
-        flights.tryBegin(bob, shopA); // refused: shop busy
+    void unrelatedPlayersAndShopsTradeInParallel() {
+        click(alice, shopA, "a");
+        click(bob, shopB, "b");
 
-        // Bob was never admitted, so he is free to trade elsewhere.
-        assertThat(flights.tryBegin(bob, shopB)).isEqualTo(Admission.ADMITTED);
-    }
-
-    @Test
-    void differentPlayersAtDifferentShopsTradeInParallel() {
-        assertThat(flights.tryBegin(alice, shopA)).isEqualTo(Admission.ADMITTED);
-        assertThat(flights.tryBegin(bob, shopB)).isEqualTo(Admission.ADMITTED);
+        assertThat(log).containsExactly("start a", "start b");
         assertThat(flights.inFlight()).isEqualTo(2);
     }
 
     @Test
-    void endingATradeFreesItsPlayerAndItsShop() {
-        flights.tryBegin(alice, shopA);
+    void aPlayerMayHaveEightTradesWaitingOrRunningAndTheNinthIsDropped() {
+        for (int i = 0; i < TradeFlights.MAX_PER_PLAYER; i++) {
+            assertThat(click(alice, shopA, "n" + i)).isEqualTo(Admission.ADMITTED);
+        }
+        assertThat(click(alice, shopA, "extra")).isEqualTo(Admission.QUEUE_FULL);
+        assertThat(log).doesNotContain("start extra", "cancel extra");
+        // Another player is not held to alice's allowance, and a finished trade makes room again.
+        assertThat(click(bob, shopB, "bob")).isEqualTo(Admission.ADMITTED);
+        flights.end(alice, shopA);
+        assertThat(click(alice, shopA, "again")).isEqualTo(Admission.ADMITTED);
+    }
+
+    @Test
+    void endingTheLastTradeFreesTheShopAndThePlayerCompletely() {
+        click(alice, shopA, "a");
         flights.end(alice, shopA);
 
         assertThat(flights.inFlight()).isZero();
-        assertThat(flights.tryBegin(bob, shopA)).isEqualTo(Admission.ADMITTED);
-        assertThat(flights.tryBegin(alice, shopB)).isEqualTo(Admission.ADMITTED);
+        assertThat(click(bob, shopA, "b")).isEqualTo(Admission.ADMITTED);
+        assertThat(click(alice, shopB, "a2")).isEqualTo(Admission.ADMITTED);
+        assertThat(log).containsExactly("start a", "start b", "start a2");
+    }
+
+    @Test
+    void aQuitDropsTheWaitingTradesButNotTheRunningOneOrOtherPlayers() {
+        click(alice, shopA, "a1");
+        click(alice, shopA, "a2");
+        click(alice, shopB, "a3");
+        click(bob, shopA, "b1"); // behind alice's a1 and a2 at shop A
+
+        flights.cancelQueued(alice);
+
+        assertThat(log).containsExactly("start a1", "cancel a2", "cancel a3");
+        flights.end(alice, shopA);
+        assertThat(log).contains("start b1");
+        assertThat(flights.inFlight()).isEqualTo(1);
+    }
+
+    @Test
+    void shutdownCancelsEveryTradeThatNeverStartedAndWaitsForTheRunningOnes() {
+        click(alice, shopA, "a1");
+        click(bob, shopA, "b1");
+        click(alice, shopB, "a2");
+
+        assertThat(flights.drain(20)).isFalse(); // a1 is still running
+
+        assertThat(log).containsExactlyInAnyOrder("start a1", "cancel b1", "cancel a2");
+        assertThat(flights.inFlight()).isEqualTo(1);
+        assertThat(click(bob, shopA, "late")).isEqualTo(Admission.CLOSED);
+        flights.end(alice, shopA);
+        assertThat(log).doesNotContain("start b1", "start a2");
+        assertThat(flights.drain(20)).isTrue();
+    }
+
+    @Test
+    void aTradeThatEndsInsideItsOwnStartStartsTheNextOneWithoutRecursionTrouble() {
+        List<String> order = new ArrayList<>();
+        for (int i = 0; i < TradeFlights.MAX_PER_PLAYER; i++) {
+            int n = i;
+            flights.enqueue(
+                    alice,
+                    shopA,
+                    () -> {
+                        order.add("start " + n);
+                        flights.end(alice, shopA); // a trade rejected at stage 1 ends at once
+                    },
+                    () -> {});
+        }
+
+        assertThat(order).hasSize(TradeFlights.MAX_PER_PLAYER).isSorted();
+        assertThat(flights.inFlight()).isZero();
     }
 
     @Test
@@ -82,7 +176,7 @@ class TradeFlightsTest {
     @Test
     void drainRunsAPendingMainThreadStageItselfAndTheSchedulersLaterCopyIsANoOp() {
         List<String> ran = new ArrayList<>();
-        flights.tryBegin(alice, shopA);
+        begin(flights, alice, shopA);
         flights.main(() -> {
             ran.add("goods");
             flights.end(alice, shopA);
@@ -100,7 +194,7 @@ class TradeFlightsTest {
     void whenTheSchedulerCannotReachTheMainThreadAStageWaitsForTheDrain() {
         List<String> ran = new ArrayList<>();
         scheduler.disableMain();
-        flights.tryBegin(alice, shopA);
+        begin(flights, alice, shopA);
         flights.main(() -> {
             ran.add("reaction");
             flights.end(alice, shopA);
@@ -116,7 +210,7 @@ class TradeFlightsTest {
     void drainRunsAChainOfStagesThatEachScheduleTheNext() {
         List<String> ran = new ArrayList<>();
         scheduler.disableMain();
-        flights.tryBegin(alice, shopA);
+        begin(flights, alice, shopA);
         flights.main(() -> {
             ran.add("first");
             flights.main(() -> {
@@ -134,13 +228,13 @@ class TradeFlightsTest {
     void drainRefusesNewTradesFromTheMomentItStarts() {
         flights.drain(10);
 
-        assertThat(flights.tryBegin(alice, shopA)).isEqualTo(Admission.CLOSED);
+        assertThat(begin(flights, alice, shopA)).isEqualTo(Admission.CLOSED);
         assertThat(flights.inFlight()).isZero();
     }
 
     @Test
     void drainGivesUpAndReportsATradeThatNeverFinishes() {
-        flights.tryBegin(alice, shopA); // no stage will ever end it
+        begin(flights, alice, shopA); // no stage will ever end it
 
         assertThat(flights.drain(50)).isFalse();
         assertThat(flights.inFlight()).isEqualTo(1);
@@ -157,7 +251,7 @@ class TradeFlightsTest {
         TradeFlights real = new TradeFlights(withWorker);
         withWorker.disableMain();
         List<String> ran = new java.util.concurrent.CopyOnWriteArrayList<>();
-        real.tryBegin(alice, shopA);
+        begin(real, alice, shopA);
         real.async(() -> {
             ran.add("ledger@" + (Thread.currentThread().getName().equals("test-trade-worker") ? "worker" : "other"));
             real.main(() -> {
@@ -188,20 +282,19 @@ class TradeFlightsTest {
 
         assertThat(flights.inFlight()).isEqualTo(1);
         // Someone else can trade at, and check, the very shop alice is only looking at.
-        assertThat(flights.tryBegin(bob, shopA)).isEqualTo(Admission.ADMITTED);
+        assertThat(begin(flights, bob, shopA)).isEqualTo(Admission.ADMITTED);
         assertThat(flights.inFlight()).isEqualTo(2);
     }
 
     @Test
-    void aPlayerHasOneCheckOrTradeInFlightWhicheverComesFirst() {
+    void aPlayerHasOneCheckInFlightAndChecksAreIndependentOfQueuedTrades() {
         flights.tryBeginCheck(alice);
         assertThat(flights.tryBeginCheck(alice)).isEqualTo(Admission.PLAYER_BUSY);
-        assertThat(flights.tryBegin(alice, shopA)).isEqualTo(Admission.PLAYER_BUSY);
-        assertThat(flights.inFlight()).isEqualTo(1);
+        assertThat(begin(flights, alice, shopA)).isEqualTo(Admission.ADMITTED);
+        assertThat(flights.inFlight()).isEqualTo(2);
 
         flights.endCheck(alice);
-        assertThat(flights.tryBegin(alice, shopA)).isEqualTo(Admission.ADMITTED);
-        assertThat(flights.tryBeginCheck(alice)).isEqualTo(Admission.PLAYER_BUSY);
+        assertThat(flights.tryBeginCheck(alice)).isEqualTo(Admission.ADMITTED);
     }
 
     @Test
@@ -239,7 +332,7 @@ class TradeFlightsTest {
         withWorker.disableMain();
         java.util.concurrent.CountDownLatch release = new java.util.concurrent.CountDownLatch(1);
         List<String> ran = new java.util.concurrent.CopyOnWriteArrayList<>();
-        real.tryBegin(alice, shopA);
+        begin(real, alice, shopA);
         real.async(() -> {
             try {
                 release.await(20, java.util.concurrent.TimeUnit.SECONDS);
@@ -272,7 +365,7 @@ class TradeFlightsTest {
 
     @Test
     void drainReportsFailureAfterRoughlyTheTimeItWasGivenNotBefore() {
-        flights.tryBegin(alice, shopA);
+        begin(flights, alice, shopA);
         long start = System.nanoTime();
 
         boolean drained = flights.drain(200);
@@ -284,7 +377,7 @@ class TradeFlightsTest {
 
     @Test
     void onceShutdownHasBegunMainThreadStagesNoLongerGoToTheScheduler() {
-        flights.tryBegin(alice, shopA);
+        begin(flights, alice, shopA);
         flights.drain(1); // times out, but from now on the scheduler is off limits
         List<String> ran = new ArrayList<>();
 
@@ -303,8 +396,8 @@ class TradeFlightsTest {
     void aStageThatThrowsDoesNotStopTheDrainRunningTheOthers() {
         List<String> ran = new ArrayList<>();
         scheduler.disableMain();
-        flights.tryBegin(alice, shopA);
-        flights.tryBegin(bob, shopB);
+        begin(flights, alice, shopA);
+        begin(flights, bob, shopB);
         flights.main(() -> {
             throw new IllegalStateException("stage blew up");
         });
@@ -322,7 +415,7 @@ class TradeFlightsTest {
     @Test
     void aStageThatWasAlreadyRunByTheTickIsNotRunAgainByTheDrain() {
         List<String> ran = new ArrayList<>();
-        flights.tryBegin(alice, shopA);
+        begin(flights, alice, shopA);
         flights.main(() -> {
             ran.add("once");
             flights.end(alice, shopA);
@@ -332,5 +425,17 @@ class TradeFlightsTest {
         assertThat(flights.drain(1_000)).isTrue();
 
         assertThat(ran).containsExactly("once");
+    }
+
+    @Test
+    void anInterruptedDrainStopsWaitingReportsFailureAndKeepsTheInterruptFlag() {
+        begin(flights, alice, shopA); // never ends
+        Thread.currentThread().interrupt();
+        try {
+            assertThat(flights.drain(20_000)).isFalse();
+            assertThat(Thread.currentThread().isInterrupted()).isTrue();
+        } finally {
+            Thread.interrupted(); // leave the test thread clean
+        }
     }
 }

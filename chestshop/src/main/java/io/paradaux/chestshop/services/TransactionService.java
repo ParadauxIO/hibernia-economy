@@ -65,6 +65,9 @@ public interface TransactionService {
      */
     CompletableFuture<Boolean> validateStaged(PendingTransaction prepared);
 
+    /** A player quit: drop their trades that are queued but have not started (the running one finishes). */
+    void cancelQueuedTrades(UUID playerUuid);
+
     /** Drop a player's notification-cooldown rows (called from PlayerConnectListener on quit). */
     void clearNotificationCooldowns(UUID playerUuid);
 
@@ -83,9 +86,10 @@ public interface TransactionService {
      *       reactions run in the order {@link #process} runs them.
      * </ol>
      *
-     * Money never moves without goods, nor goods without money. A player has at most one trade in
-     * flight and so does a shop; a click that would overlap one is dropped (the shop case tells the
-     * player). A player who quits before the goods move ends the trade quietly; one who quits while
+     * Money never moves without goods, nor goods without money. Each accepted click is its own trade,
+     * queued and run strictly in click order per shop and per player, so a trade validates against the
+     * state its predecessors left; unrelated shops and players run in parallel. A player may have
+     * {@code 8} trades waiting or running, a click beyond that is dropped silently like a throttled click. A player who quits before the goods move ends the trade quietly; one who quits while
      * the money is in flight is not reversed into (their inventory is already saved), the trade is
      * recorded for staff instead ({@code TradeRecoveryService}). So is every trade that is still
      * between its stages when {@link #shutdown} gives up waiting.

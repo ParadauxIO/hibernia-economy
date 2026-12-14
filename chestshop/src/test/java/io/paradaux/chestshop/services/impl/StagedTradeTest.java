@@ -494,33 +494,88 @@ class StagedTradeTest extends ServerTest {
 
     // ── concurrency ────────────────────────────────────────────────────────────────────────────
 
-    @Test
-    void aSecondPlayerClickingTheSameShopWhileATradeIsInFlightIsToldToWait() {
-        Player other = server.addPlayer("Other");
-        other.teleport(sign.getLocation().clone());
-        CompletableFuture<Boolean> first = transactions.submit(buy());
-
-        CompletableFuture<Boolean> second = transactions.submit(buy(other, sign));
-
-        assertThat(second).isCompletedWithValue(false);
-        verify(message).send(eq((CommandSender) other), eq("chestshop.TRADE_IN_PROGRESS"));
-        assertThat(scheduler.pendingAsync()).isEqualTo(1); // only the first trade is moving
-
+    /** Run one queued trade through all four hand-offs. */
+    private void runTradeToTheEnd() {
         worker();
         tick();
         worker();
         tick();
-        assertThat(first).isCompletedWithValue(true);
-        assertThat(count(buyer.getInventory(), can)).isEqualTo(2);
-        assertThat(count(other.getInventory(), can)).isZero();
+    }
 
-        // The shop is free again.
-        CompletableFuture<Boolean> third = transactions.submit(buy(other, sign));
-        assertThat(third).isNotDone();
+    private void stockTheChestWith(int cans) {
+        chest.clear();
+        ItemStack stock = can.clone();
+        stock.setAmount(cans);
+        chest.addItem(stock);
     }
 
     @Test
-    void theSamePlayerClickingAgainWhileATradeIsInFlightIsIgnoredSilently() {
+    void rapidClicksByOnePlayerAreSequentialTradesWithExactTotals() {
+        stockTheChestWith(8);
+        List<CompletableFuture<Boolean>> results = new java.util.ArrayList<>();
+        for (int click = 0; click < 4; click++) results.add(transactions.submit(buy()));
+
+        // Only the first click is running; the others wait their turn instead of being dropped.
+        assertThat(scheduler.pendingAsync()).isEqualTo(1);
+        assertThat(results).allSatisfy(r -> assertThat(r).isNotDone());
+        for (int trade = 0; trade < 4; trade++) {
+            assertThat(calls.stream().filter(c -> c.startsWith("settle")).count())
+                    .isEqualTo(trade);
+            assertThat(scheduler.pendingAsync()).isEqualTo(1);
+            runTradeToTheEnd();
+            assertThat(results.get(trade)).isCompletedWithValue(true);
+            assertThat(count(buyer.getInventory(), can)).isEqualTo(2 * (trade + 1));
+        }
+
+        assertThat(count(chest, can)).isZero();
+        assertThat(calls.stream().filter(c -> c.startsWith("settle")).count()).isEqualTo(4);
+        verify(message, never()).send(any(CommandSender.class), anyString());
+    }
+
+    @Test
+    void twoPlayersAtOneShopSettleInClickOrderAndTheLaterOneNeverOversells() {
+        TestConfigs.with(config, "allowPartialTransactions", false); // the second click is not shrunk to fit
+        Player other = server.addPlayer("Other");
+        other.teleport(sign.getLocation().clone());
+        stockTheChestWith(3);
+
+        CompletableFuture<Boolean> first = transactions.submit(buy());
+        CompletableFuture<Boolean> second = transactions.submit(buy(other, sign));
+        assertThat(scheduler.pendingAsync()).isEqualTo(1); // only the first trade is moving
+
+        runTradeToTheEnd();
+        assertThat(first).isCompletedWithValue(true);
+        // The second trade now checks the shop as the first left it: one can, not the two it wants.
+        assertThat(scheduler.pendingAsync()).isZero();
+        assertThat(second).isCompletedWithValue(false);
+        verify(message).send(eq((CommandSender) other), eq("chestshop.NOT_ENOUGH_STOCK"));
+        assertThat(count(buyer.getInventory(), can)).isEqualTo(2);
+        assertThat(count(other.getInventory(), can)).isZero();
+        assertThat(count(chest, can)).isEqualTo(1);
+    }
+
+    @Test
+    void twoPlayersAtOneShopWithEnoughStockBothSettleInOrder() {
+        Player other = server.addPlayer("Other");
+        other.teleport(sign.getLocation().clone());
+        stockTheChestWith(4);
+
+        CompletableFuture<Boolean> first = transactions.submit(buy());
+        CompletableFuture<Boolean> second = transactions.submit(buy(other, sign));
+        runTradeToTheEnd();
+        assertThat(first).isCompletedWithValue(true);
+        assertThat(second).isNotDone();
+        runTradeToTheEnd();
+
+        assertThat(second).isCompletedWithValue(true);
+        assertThat(count(buyer.getInventory(), can)).isEqualTo(2);
+        assertThat(count(other.getInventory(), can)).isEqualTo(2);
+        assertThat(count(chest, can)).isZero();
+    }
+
+    @Test
+    void tradesAtUnrelatedShopsByDifferentPlayersRunInParallel() {
+        Player other = server.addPlayer("Other");
         var otherBlock = sign.getWorld().getBlockAt(0, 64, 2);
         otherBlock.setType(Material.OAK_SIGN);
         var otherSign = (Sign) otherBlock.getState();
@@ -529,22 +584,99 @@ class StagedTradeTest extends ServerTest {
         otherSign.setLine(2, "B 10:S 6");
         otherSign.setLine(3, "carlton_dry*");
         otherSign.update();
-        CompletableFuture<Boolean> first = transactions.submit(buy());
+        other.teleport(otherSign.getLocation().clone());
 
-        CompletableFuture<Boolean> again = transactions.submit(buy(buyer, otherSign));
+        var first = transactions.submit(buy());
+        var second = transactions.submit(buy(other, otherSign));
 
-        assertThat(again).isCompletedWithValue(false);
+        assertThat(scheduler.pendingAsync()).isEqualTo(2);
+        assertThat(first).isNotDone();
+        assertThat(second).isNotDone();
+    }
+
+    @Test
+    void aPlayerCannotQueueMoreThanEightTradesAndTheExtraClickIsDroppedSilently() {
+        List<CompletableFuture<Boolean>> queued = new java.util.ArrayList<>();
+        for (int click = 0; click < 8; click++) queued.add(transactions.submit(buy()));
+
+        CompletableFuture<Boolean> ninth = transactions.submit(buy());
+
+        assertThat(ninth).isCompletedWithValue(false);
+        assertThat(queued).allSatisfy(r -> assertThat(r).isNotDone());
         verify(message, never()).send(any(CommandSender.class), anyString());
-        assertThat(scheduler.pendingAsync()).isEqualTo(1);
+    }
 
+    @Test
+    void aPlayerWhoQuitsLosesTheirQueuedTradesButTheRunningOneFinishesQuietly() {
+        var first = transactions.submit(buy());
+        var second = transactions.submit(buy());
+        var third = transactions.submit(buy());
+        buyer.disconnect();
+
+        transactions.cancelQueuedTrades(buyer.getUniqueId());
+
+        assertThat(second).isCompletedWithValue(false);
+        assertThat(third).isCompletedWithValue(false);
+        assertThat(first).isNotDone();
         worker();
         tick();
+        assertThat(first).isCompletedWithValue(false); // they left while the ledger was read
+        assertThat(count(buyer.getInventory(), can)).isZero();
+        assertThat(count(chest, can)).isEqualTo(5);
+        assertThat(scheduler.pendingAsync()).isZero();
+        verify(message, never()).send(any(CommandSender.class), anyString());
+    }
+
+    @Test
+    void aQueuedTradeWhoseClientLeftBeforeItsTurnEndsWithoutTouchingAnything() {
+        var first = transactions.submit(buy());
+        var second = transactions.submit(buy());
+        buyer.disconnect(); // no cancelQueuedTrades: the quit event was missed
         worker();
         tick();
-        assertThat(first).isCompletedWithValue(true);
-        assertThat(count(buyer.getInventory(), can)).isEqualTo(2); // not 4
-        // Released: the same player can trade again.
-        assertThat(transactions.submit(buy(buyer, otherSign))).isNotDone();
+
+        assertThat(first).isCompletedWithValue(false);
+        assertThat(second).isCompletedWithValue(false);
+        assertThat(count(chest, can)).isEqualTo(5);
+        assertThat(calls).noneMatch(call -> call.startsWith("settle"));
+    }
+
+    @Test
+    void shutdownCancelsQueuedTradesTellingThePlayerAndOnlyTheRunningOneIsRecorded() {
+        var running = transactions.submit(buy()); // stuck in its ledger check
+        var queuedOne = transactions.submit(buy());
+        var queuedTwo = transactions.submit(buy());
+
+        assertThat(transactions.shutdown(50)).isFalse();
+
+        assertThat(running).isNotDone();
+        assertThat(queuedOne).isCompletedWithValue(false);
+        assertThat(queuedTwo).isCompletedWithValue(false);
+        verify(message, org.mockito.Mockito.times(2)).send(eq((CommandSender) buyer), eq("chestshop.TRADE_FAILED"));
+        verify(recovery, org.mockito.Mockito.times(1))
+                .recordInFlight(any(), anyString(), anyBoolean(), anyBoolean(), any(), any());
+        assertThat(count(chest, can)).isEqualTo(5);
+    }
+
+    @Test
+    void aTradeSubmittedWhileOthersAreQueuedStillWaitsItsTurnAfterAShopFreesUp() {
+        Player other = server.addPlayer("Other");
+        other.teleport(sign.getLocation().clone());
+        stockTheChestWith(8);
+        var a1 = transactions.submit(buy());
+        var b1 = transactions.submit(buy(other, sign));
+        var a2 = transactions.submit(buy());
+
+        runTradeToTheEnd();
+        assertThat(a1).isCompletedWithValue(true);
+        runTradeToTheEnd();
+        assertThat(b1).isCompletedWithValue(true);
+        assertThat(a2).isNotDone();
+        runTradeToTheEnd();
+
+        assertThat(a2).isCompletedWithValue(true);
+        assertThat(count(buyer.getInventory(), can)).isEqualTo(4);
+        assertThat(count(other.getInventory(), can)).isEqualTo(2);
     }
 
     @Test
@@ -1058,12 +1190,9 @@ class StagedTradeTest extends ServerTest {
         // The same player again: dropped silently.
         assertThat(transactions.validateStaged(buy())).isCompletedWithValue(false);
         verify(message, never()).send(any(CommandSender.class), anyString());
-        // The same player cannot start a trade either while the offer is being checked.
-        assertThat(transactions.submit(buy())).isCompletedWithValue(false);
         // Someone else can still look at, and trade at, the same shop.
         CompletableFuture<Boolean> theirs = transactions.validateStaged(buy(other, sign));
         assertThat(theirs).isNotDone();
-        assertThat(transactions.submit(buy(other, sign))).isCompletedWithValue(false); // their own check is in flight
         assertThat(scheduler.pendingAsync()).isEqualTo(2);
 
         worker();

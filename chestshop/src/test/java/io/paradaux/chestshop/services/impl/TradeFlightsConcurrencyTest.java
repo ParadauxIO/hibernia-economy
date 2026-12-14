@@ -68,37 +68,45 @@ class TradeFlightsConcurrencyTest {
         return new ShopKey("world", n, 64, 0);
     }
 
+    private static Admission begin(TradeFlights f, UUID player, ShopKey shop) {
+        return f.enqueue(player, shop, () -> {}, () -> {});
+    }
+
     @Test
-    void ofManyClicksByOnePlayerExactlyOneIsAdmitted() throws Exception {
+    void ofManyClicksByOnePlayerOnlyTheAllowanceIsQueuedAndExactlyOneRuns() throws Exception {
         TradeFlights flights = new TradeFlights(ManualTradeScheduler.manual());
         UUID player = UUID.randomUUID();
         List<Admission> results = new CopyOnWriteArrayList<>();
+        AtomicInteger started = new AtomicInteger();
 
-        race(THREADS, i -> results.add(flights.tryBegin(player, shop(i))));
+        race(THREADS, i -> results.add(flights.enqueue(player, shop(i), started::incrementAndGet, () -> {})));
 
-        assertThat(results).filteredOn(a -> a == Admission.ADMITTED).hasSize(1);
-        assertThat(results).filteredOn(a -> a == Admission.PLAYER_BUSY).hasSize(THREADS - 1);
+        assertThat(results).filteredOn(a -> a == Admission.ADMITTED).hasSize(TradeFlights.MAX_PER_PLAYER);
+        assertThat(results).filteredOn(a -> a == Admission.QUEUE_FULL).hasSize(THREADS - TradeFlights.MAX_PER_PLAYER);
+        assertThat(started.get()).as("only the head of the player's queue runs").isEqualTo(1);
         assertThat(flights.inFlight()).isEqualTo(1);
     }
 
     @Test
-    void ofManyPlayersAtOneShopExactlyOneIsAdmittedAndTheRefusedAreFreeToTradeElsewhere() throws Exception {
+    void manyPlayersAtOneShopAllRunInTurnNeverTwoAtOnceAndEachExactlyOnce() throws Exception {
         TradeFlights flights = new TradeFlights(ManualTradeScheduler.manual());
         UUID[] players = new UUID[THREADS];
         for (int i = 0; i < THREADS; i++) players[i] = UUID.randomUUID();
-        List<Admission> results = new CopyOnWriteArrayList<>();
+        List<Integer> started = new CopyOnWriteArrayList<>();
 
-        race(THREADS, i -> results.add(flights.tryBegin(players[i], shop(0))));
+        race(THREADS, i -> {
+            Admission admission = flights.enqueue(players[i], shop(0), () -> started.add(i), () -> {});
+            assertThat(admission).isEqualTo(Admission.ADMITTED);
+        });
 
-        assertThat(results).filteredOn(a -> a == Admission.ADMITTED).hasSize(1);
-        assertThat(results).filteredOn(a -> a == Admission.SHOP_BUSY).hasSize(THREADS - 1);
-        assertThat(flights.inFlight()).isEqualTo(1);
-        // A refused click must not leave its player marked busy (the rollback is atomic with the refusal).
-        int admitted = 0;
-        for (int i = 0; i < THREADS; i++) {
-            if (flights.tryBegin(players[i], shop(100 + i)) == Admission.ADMITTED) admitted++;
+        // One runs; finishing it starts exactly one more, until every trade has run once.
+        for (int finished = 0; finished < THREADS; finished++) {
+            assertThat(started).as("exactly one trade is running").hasSize(finished + 1);
+            assertThat(flights.inFlight()).isEqualTo(1);
+            flights.end(players[started.get(finished)], shop(0));
         }
-        assertThat(admitted).isEqualTo(THREADS - 1); // everyone but the one still trading at shop 0
+        assertThat(started).hasSize(THREADS).doesNotHaveDuplicates();
+        assertThat(flights.inFlight()).isZero();
     }
 
     @Test
@@ -110,7 +118,7 @@ class TradeFlightsConcurrencyTest {
 
         race(THREADS, i -> {
             for (int round = 0; round < 200; round++) {
-                if (flights.tryBegin(players[i], shop(i)) == Admission.ADMITTED) {
+                if (begin(flights, players[i], shop(i)) == Admission.ADMITTED) {
                     admitted.incrementAndGet();
                     flights.end(players[i], shop(i));
                 }
@@ -122,7 +130,7 @@ class TradeFlightsConcurrencyTest {
                 .isEqualTo(THREADS * 200);
         assertThat(flights.inFlight()).isZero();
         for (int i = 0; i < THREADS; i++) {
-            assertThat(flights.tryBegin(players[i], shop(i))).isEqualTo(Admission.ADMITTED);
+            assertThat(begin(flights, players[i], shop(i))).isEqualTo(Admission.ADMITTED);
         }
     }
 
@@ -136,7 +144,7 @@ class TradeFlightsConcurrencyTest {
             runs[i] = new AtomicInteger();
             UUID player = UUID.randomUUID();
             ShopKey shop = shop(i);
-            flights.tryBegin(player, shop);
+            begin(flights, player, shop);
             AtomicInteger counter = runs[i];
             flights.main(() -> {
                 counter.incrementAndGet();
@@ -174,7 +182,7 @@ class TradeFlightsConcurrencyTest {
         for (int i = 0; i < trades; i++) {
             UUID player = UUID.randomUUID();
             ShopKey shop = shop(i);
-            flights.tryBegin(player, shop);
+            begin(flights, player, shop);
             flights.async(() -> flights.main(() -> {
                 ranOn.add(Thread.currentThread() == drainThread ? "drain" : "other");
                 flights.end(player, shop);
@@ -209,7 +217,7 @@ class TradeFlightsConcurrencyTest {
         race(THREADS, i -> {
             if (i == 0) started.countDown();
             for (int round = 0; round < 100; round++) {
-                if (flights.tryBegin(players[i], shop(i * 1_000 + round)) == Admission.ADMITTED) {
+                if (begin(flights, players[i], shop(i * 1_000 + round)) == Admission.ADMITTED) {
                     admitted.incrementAndGet();
                     // Never ended: it is still "in flight" when the plugin shuts down.
                     return;
@@ -221,16 +229,16 @@ class TradeFlightsConcurrencyTest {
         assertThat(flights.inFlight())
                 .as("an admitted trade is never lost to the drain")
                 .isEqualTo(admitted.get());
-        assertThat(flights.tryBegin(UUID.randomUUID(), shop(-1))).isEqualTo(Admission.CLOSED);
+        assertThat(begin(flights, UUID.randomUUID(), shop(-1))).isEqualTo(Admission.CLOSED);
     }
 
     @Test
-    void validationsAndTradesShareOnePerPlayerGuardAndBothCountAsInFlight() throws Exception {
+    void ofManyChecksByOnePlayerExactlyOneIsAdmitted() throws Exception {
         TradeFlights flights = new TradeFlights(ManualTradeScheduler.manual());
         UUID player = UUID.randomUUID();
         List<Admission> results = new CopyOnWriteArrayList<>();
 
-        race(THREADS, i -> results.add(i % 2 == 0 ? flights.tryBeginCheck(player) : flights.tryBegin(player, shop(i))));
+        race(THREADS, i -> results.add(flights.tryBeginCheck(player)));
 
         assertThat(results).filteredOn(a -> a == Admission.ADMITTED).hasSize(1);
         assertThat(flights.inFlight()).isEqualTo(1);

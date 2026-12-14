@@ -193,25 +193,30 @@ public class TransactionServiceImpl implements TransactionService {
     public CompletableFuture<Boolean> submit(PendingTransaction prepared, Predicate<PendingTransaction> gate) {
         Player client = prepared.getClient();
         TradeFlights.ShopKey shop = TradeFlights.ShopKey.of(prepared.getSign().getLocation());
-        switch (flights.tryBegin(client.getUniqueId(), shop)) {
-            case PLAYER_BUSY:
-                // The same player's earlier click is still being settled: drop this one silently,
-                // as the click throttle does.
-                return CompletableFuture.completedFuture(false);
-            case SHOP_BUSY:
-                message.send(client, "chestshop.TRADE_IN_PROGRESS");
+        Flight flight = new Flight(prepared, gate, shop);
+        // Every accepted click is a trade of its own, run in click order per shop and per player (see
+        // TradeFlights.enqueue); a player's clicks beyond TradeFlights.MAX_PER_PLAYER are dropped silently,
+        // like the click throttle drops them.
+        switch (flights.enqueue(client.getUniqueId(), shop, () -> begin(flight), () -> cancelBeforeStart(flight))) {
+            case QUEUE_FULL:
                 return CompletableFuture.completedFuture(false);
             case CLOSED:
                 message.send(client, "chestshop.TRADE_FAILED");
                 return CompletableFuture.completedFuture(false);
             default:
-                break;
+                return flight.result;
         }
+    }
 
-        Flight flight = new Flight(prepared, gate, shop);
+    /** Stage 1, main: the world checks, once every earlier trade of this player and shop has ended. */
+    private void begin(Flight flight) {
+        PendingTransaction prepared = flight.pending;
         active.add(flight);
         try {
-            // Stage 1, main: the world checks.
+            if (!prepared.getClient().isOnline()) {
+                finish(flight, false); // left while queued: nothing has moved
+                return;
+            }
             validator.validateWorld(prepared, true);
             if (prepared.isCancelled()) {
                 validator.reject(prepared);
@@ -223,7 +228,20 @@ public class TransactionServiceImpl implements TransactionService {
             log.error("ChestShop could not start a trade", failure);
             finish(flight, false);
         }
-        return flight.result;
+    }
+
+    /** A queued trade dropped before it started (shutdown, or its player quit): nothing moved. */
+    private void cancelBeforeStart(Flight flight) {
+        Player client = flight.pending.getClient();
+        if (client.isOnline()) {
+            message.send(client, "chestshop.TRADE_FAILED");
+        }
+        flight.result.complete(false);
+    }
+
+    @Override
+    public void cancelQueuedTrades(UUID playerUuid) {
+        flights.cancelQueued(playerUuid);
     }
 
     @Override

@@ -322,16 +322,39 @@ Treasury and Business so a sale can pay a player or a firm.
 
   Money never moves without goods or the reverse: the goods move before the money and are
   reversed if it fails; the ledger enforces funds atomically under a row lock, so the stage-2
-  funds check is a courtesy, not the guarantee. A player has at most one trade in flight and a
-  shop (sign location) has at most one; a click that would overlap is dropped, and the shop case
-  tells the player. A player who quits before the goods move ends the trade quietly. One who
+  funds check is a courtesy, not the guarantee. Every accepted click is its own trade, queued and run strictly in click order per shop (sign
+  location) and per player: a trade starts its world checks only when every earlier trade of that
+  player and of that shop has ended, so it sees the state they left (two buyers at one shop never
+  oversell; the later one gets the normal out-of-stock message). Unrelated shops and players run in
+  parallel. A player may have 8 trades waiting or running; a click beyond that is dropped silently,
+  like the click throttle drops it. A player who quits drops their queued trades, and one who quits before the goods move ends the trade quietly. On shutdown, trades that never started are cancelled (the player is told) and in-flight ones drain. One who
   quits while the money is in flight is never reversed into (their inventory is already saved
   with the goods): the trade is written to `trade_recovery` for staff instead. On disable,
   `TransactionService.shutdown` refuses new trades and waits (bounded) for those in flight,
   running their main-thread stages on the disabling thread because the Bukkit scheduler is
-  gone. `process`/`execute` remain as the synchronous form of the same trade.
+  gone. If the wait times out, every trade still in flight is written to `trade_recovery`
+  (`TradeRecoveryService.recordInFlight`: state, trade id, whether the goods moved or the money
+  settled, the ledger txn id if one was reported, and the `chestshop:settle:<tradeId>` /
+  `chestshop:tax:<tradeId>` dedup keys to look the legs up by). The trade id is chosen when the
+  trade starts, so that row and the ledger name the same trade. `process`/`execute` remain as the
+  synchronous form of the same trade.
   Treasury's `MarketApiImpl.recordSale` fires its synchronous `ChestShopSaleEvent` on the main
   thread even when called from a worker.
+- **Previews validate through the same stages.** `PurchasePreviewService.preview`/`resize` use
+  `TransactionService.validateStaged` (world checks on main, ledger checks on a worker, answer on
+  main) and return a future the menus open from, so the confirm preview never reads the ledger on
+  the main thread. A check counts as in flight for shutdown, a player has at most one check or
+  trade in flight, and a check holds no shop. `MarketServiceImpl.classify` reads a business
+  account's firm through `BusinessAccountService.firmIdOfAccount` (the immutable account-to-firm
+  link, cached) rather than querying Business each time.
+- **Main-thread database reads that remain (not staged).** Owner and access resolution at the sign
+  click (`AccountService.resolveAccount`/`isOwner`/`canAccess`, `BusinessAccountService`) still
+  reads Treasury and Business uncached on the main thread for business-owned shops, because the
+  click handler must decide synchronously whether to cancel the event and whether to open the
+  chest instead of trading; `canAccessBusinessAccount` is deliberately uncached. Local SQLite
+  (`users.db`/`items.db`) lookups behind `AccountService` and `ItemCodeService` also run on
+  the main thread on a cache miss. Command argument binding (`FirmPlayerResolver.resolve`)
+  stays authoritative and queries on the command thread; only tab completion is served from memory.
 
 ---
 
