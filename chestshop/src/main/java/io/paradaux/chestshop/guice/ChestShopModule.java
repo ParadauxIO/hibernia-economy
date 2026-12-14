@@ -117,6 +117,9 @@ public class ChestShopModule extends AbstractModule {
         bind(PartialFillCalculator.class)
                 .to(io.paradaux.chestshop.services.impl.PartialFillCalculatorImpl.class)
                 .in(Singleton.class);
+        bind(io.paradaux.chestshop.services.TradeScheduler.class)
+                .to(io.paradaux.chestshop.services.impl.BukkitTradeScheduler.class)
+                .in(Singleton.class);
         bind(TradeSettlement.class)
                 .to(io.paradaux.chestshop.services.impl.TradeSettlementImpl.class)
                 .in(Singleton.class);

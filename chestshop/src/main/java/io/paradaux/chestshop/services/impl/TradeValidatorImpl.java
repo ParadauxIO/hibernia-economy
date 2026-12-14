@@ -9,9 +9,12 @@ import static io.paradaux.chestshop.model.PendingTransaction.TransactionOutcome.
 import static io.paradaux.chestshop.model.PendingTransaction.TransactionOutcome.NOT_ENOUGH_SPACE_IN_INVENTORY;
 import static io.paradaux.chestshop.model.PendingTransaction.TransactionOutcome.NOT_ENOUGH_STOCK_IN_CHEST;
 import static io.paradaux.chestshop.model.PendingTransaction.TransactionOutcome.NOT_ENOUGH_STOCK_IN_INVENTORY;
+import static io.paradaux.chestshop.model.PendingTransaction.TransactionOutcome.NO_ECONOMY_ACCOUNT;
+import static io.paradaux.chestshop.model.PendingTransaction.TransactionOutcome.SHOP_ACCOUNT_CLOSED;
 import static io.paradaux.chestshop.model.PendingTransaction.TransactionOutcome.SHOP_DOES_NOT_BUY_THIS_ITEM;
 import static io.paradaux.chestshop.model.PendingTransaction.TransactionOutcome.SHOP_DOES_NOT_HAVE_ENOUGH_MONEY;
 import static io.paradaux.chestshop.model.PendingTransaction.TransactionOutcome.SHOP_DOES_NOT_SELL_THIS_ITEM;
+import static io.paradaux.chestshop.model.PendingTransaction.TransactionOutcome.TRADE_FAILED;
 import static io.paradaux.chestshop.model.Transaction.TransactionType.BUY;
 import static io.paradaux.chestshop.utils.PriceUtil.NO_PRICE;
 
@@ -30,10 +33,12 @@ import io.paradaux.chestshop.services.InventoryService;
 import io.paradaux.chestshop.services.ItemService;
 import io.paradaux.chestshop.services.PartialFillCalculator;
 import io.paradaux.chestshop.services.RestrictedSignService;
+import io.paradaux.chestshop.services.ShopBlockService;
 import io.paradaux.chestshop.services.SignBreakService;
 import io.paradaux.chestshop.services.SignService;
 import io.paradaux.chestshop.services.TradeValidator;
 import io.paradaux.chestshop.services.WildcardItems;
+import io.paradaux.chestshop.utils.BlockUtil;
 import io.paradaux.chestshop.utils.MessageUtil;
 import io.paradaux.chestshop.utils.Permissions;
 import io.paradaux.chestshop.utils.PriceUtil;
@@ -46,6 +51,7 @@ import java.util.regex.Pattern;
 import org.bukkit.Bukkit;
 import org.bukkit.GameMode;
 import org.bukkit.Location;
+import org.bukkit.block.Container;
 import org.bukkit.block.Sign;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
@@ -58,6 +64,7 @@ import org.bukkit.inventory.ItemStack;
  * (chestshop/structure/0001). Partial fills are resized by {@link PartialFillCalculator}.
  */
 @Singleton
+@lombok.extern.slf4j.Slf4j
 public class TradeValidatorImpl implements TradeValidator {
 
     /** Cooldown table for owner out-of-stock / full-shop notifications: (owner, msgKey) → last-sent ms. */
@@ -79,6 +86,7 @@ public class TradeValidatorImpl implements TradeValidator {
     private final AdminBypassService adminBypass;
     private final RestrictedSignService restrictedSign;
     private final PartialFillCalculator partialFill;
+    private final ShopBlockService shopBlocks;
 
     /** Wall-clock source for the notification cooldown; injectable so tests drive it deterministically. */
     private final LongSupplier clock;
@@ -95,7 +103,8 @@ public class TradeValidatorImpl implements TradeValidator {
             InventoryService inventoryService,
             AdminBypassService adminBypass,
             RestrictedSignService restrictedSign,
-            PartialFillCalculator partialFill) {
+            PartialFillCalculator partialFill,
+            ShopBlockService shopBlocks) {
         this(
                 economy,
                 accounts,
@@ -108,6 +117,7 @@ public class TradeValidatorImpl implements TradeValidator {
                 adminBypass,
                 restrictedSign,
                 partialFill,
+                shopBlocks,
                 System::currentTimeMillis);
     }
 
@@ -124,6 +134,7 @@ public class TradeValidatorImpl implements TradeValidator {
             AdminBypassService adminBypass,
             RestrictedSignService restrictedSign,
             PartialFillCalculator partialFill,
+            ShopBlockService shopBlocks,
             LongSupplier clock) {
         this.economy = economy;
         this.accounts = accounts;
@@ -136,11 +147,13 @@ public class TradeValidatorImpl implements TradeValidator {
         this.adminBypass = adminBypass;
         this.restrictedSign = restrictedSign;
         this.partialFill = partialFill;
+        this.shopBlocks = shopBlocks;
         this.clock = clock;
     }
 
     @Override
     public void validate(PendingTransaction ctx) {
+        rejectUnusableOwnerAccount(ctx);
         rejectInvalidClientName(ctx);
         rejectCreativeMode(ctx);
         flagFreeShop(ctx);
@@ -165,6 +178,68 @@ public class TradeValidatorImpl implements TradeValidator {
         checkPermissions(ctx);
         checkStockFits(ctx);
 
+        reject(ctx);
+    }
+
+    /**
+     * The checks that read the live world (the sign, the containers, the client's inventory and
+     * permissions). Main thread only, and never messages: the caller reports through {@link #reject}.
+     */
+    @Override
+    public void validateWorld(PendingTransaction ctx, boolean firstPass) {
+        rejectInvalidClientName(ctx);
+        rejectCreativeMode(ctx);
+        flagFreeShop(ctx);
+        rejectMissingPrice(ctx);
+        rejectInvalidShop(ctx);
+        if (!firstPass) {
+            // Time has passed since the first pass: the shop must still be the one that was checked.
+            rejectChangedShop(ctx);
+        }
+
+        // External item normalization and trade gates run once, before stock/space checks.
+        if (firstPass) {
+            io.paradaux.chestshop.integration.LegacyCompatibility.beforeTrade(ctx);
+        }
+
+        if (config.isAllowPartialTransactions()) {
+            partialFill.adjustBuyWorld(ctx);
+            partialFill.adjustSellWorld(ctx);
+        }
+
+        restrictedSign.onPreTransaction(ctx);
+
+        if (!config.isAllowPartialTransactions() && !ctx.isCancelled()) {
+            checkStock(ctx);
+        }
+        checkPermissions(ctx);
+        checkStockFits(ctx);
+    }
+
+    /**
+     * The checks that need the ledger (the owner's account, both sides' funds). They read no Bukkit
+     * state, so they run off the main thread. A failure to reach the ledger rejects the trade
+     * rather than guessing; the ledger itself enforces funds again when the money moves.
+     */
+    @Override
+    public void validateEconomy(PendingTransaction ctx) {
+        try {
+            rejectUnusableOwnerAccount(ctx);
+            if (config.isAllowPartialTransactions()) {
+                partialFill.adjustBuyEconomy(ctx);
+                partialFill.adjustSellEconomy(ctx);
+            } else if (!ctx.isCancelled()) {
+                checkFunds(ctx);
+            }
+        } catch (RuntimeException e) {
+            log.warn("ChestShop could not check the economy for a trade", e);
+            ctx.setCancelled(TRADE_FAILED);
+        }
+    }
+
+    /** Message the client (and owner) why the trade was cancelled, then remove a flagged free shop. */
+    @Override
+    public void reject(PendingTransaction ctx) {
         sendErrorMessage(ctx);
 
         // Side effects run only after validation has fully concluded: a legacy free shop
@@ -188,6 +263,55 @@ public class TradeValidatorImpl implements TradeValidator {
             cachedPlayernameRegexp = regexp;
         }
         return cachedPlayernamePattern;
+    }
+
+    /**
+     * A shop whose firm wallet was archived must not trade: the payment would land in an account the
+     * firm can no longer use (PAR-584). A non-admin shop's owner must also exist in the ledger.
+     * Both are ledger reads, so this is an economy check.
+     */
+    private void rejectUnusableOwnerAccount(PendingTransaction ctx) {
+        if (ctx.isCancelled()) {
+            return;
+        }
+        UUID owner = ctx.getOwnerAccount().getUuid();
+        if (economy.isClosedBusinessAccount(owner)) {
+            ctx.setCancelled(SHOP_ACCOUNT_CLOSED);
+            return;
+        }
+        if (!signService.isAdminShop(ctx.getSign()) && !economy.hasAccount(owner)) {
+            ctx.setCancelled(NO_ECONOMY_ACCOUNT);
+        }
+    }
+
+    /** Cancel if the shop's sign or container is no longer what the trade was priced against. */
+    private void rejectChangedShop(PendingTransaction ctx) {
+        if (ctx.isCancelled()) {
+            return;
+        }
+        Sign before = ctx.getSign();
+        if (!(BlockUtil.getState(before.getBlock(), false) instanceof Sign live)) {
+            ctx.setCancelled(INVALID_SHOP);
+            return;
+        }
+        try {
+            if (!SignService.getOwner(before).equals(SignService.getOwner(live))
+                    || !SignService.getPrice(before).equals(SignService.getPrice(live))
+                    || !SignService.getItem(before).equals(SignService.getItem(live))
+                    || SignService.getQuantity(before) != SignService.getQuantity(live)) {
+                ctx.setCancelled(INVALID_SHOP);
+                return;
+            }
+        } catch (RuntimeException unreadable) {
+            ctx.setCancelled(INVALID_SHOP);
+            return;
+        }
+        if (ctx.getOwnerInventory() != null) {
+            Container container = shopBlocks.findConnectedContainer(live);
+            if (container == null || !container.getInventory().equals(ctx.getOwnerInventory())) {
+                ctx.setCancelled(INVALID_SHOP);
+            }
+        }
     }
 
     /** Block trades by an admin-shop name or a client whose name fails the valid-name regex. */
@@ -287,22 +411,31 @@ public class TradeValidatorImpl implements TradeValidator {
 
     /** Whole-amount funds + stock check (used when partial transactions are disabled). */
     private void checkFundsAndStock(PendingTransaction ctx) {
+        checkFunds(ctx);
+        if (!ctx.isCancelled()) {
+            checkStock(ctx);
+        }
+    }
+
+    /** Whole-amount funds check: the buyer on a BUY, the shop owner on a SELL. A ledger read. */
+    private void checkFunds(PendingTransaction ctx) {
         if (ctx.getTransactionType() == BUY) {
             if (!economy.hasFunds(ctx.getClient().getUniqueId(), ctx.getExactPrice())) {
                 ctx.setCancelled(CLIENT_DOES_NOT_HAVE_ENOUGH_MONEY);
-                return;
             }
+        } else if (!economy.hasFunds(ctx.getOwnerAccount().getUuid(), ctx.getExactPrice())) {
+            ctx.setCancelled(SHOP_DOES_NOT_HAVE_ENOUGH_MONEY);
+        }
+    }
+
+    /** Whole-amount stock check: the shop's chest on a BUY, the seller's inventory on a SELL. */
+    private void checkStock(PendingTransaction ctx) {
+        if (ctx.getTransactionType() == BUY) {
             if (!ctx.isUnlimitedOwner() && !inventoryService.hasItems(ctx.getStock(), ctx.getOwnerInventory())) {
                 ctx.setCancelled(NOT_ENOUGH_STOCK_IN_CHEST);
             }
-        } else {
-            if (!economy.hasFunds(ctx.getOwnerAccount().getUuid(), ctx.getExactPrice())) {
-                ctx.setCancelled(SHOP_DOES_NOT_HAVE_ENOUGH_MONEY);
-                return;
-            }
-            if (!inventoryService.hasItems(ctx.getStock(), ctx.getClientInventory())) {
-                ctx.setCancelled(NOT_ENOUGH_STOCK_IN_INVENTORY);
-            }
+        } else if (!inventoryService.hasItems(ctx.getStock(), ctx.getClientInventory())) {
+            ctx.setCancelled(NOT_ENOUGH_STOCK_IN_INVENTORY);
         }
     }
 
@@ -398,6 +531,9 @@ public class TradeValidatorImpl implements TradeValidator {
                 }
                 messageKey = "chestshop.NOT_ENOUGH_STOCK";
             }
+            case SHOP_ACCOUNT_CLOSED -> messageKey = "chestshop.SHOP_ACCOUNT_CLOSED";
+            case NO_ECONOMY_ACCOUNT -> messageKey = "chestshop.NO_ECONOMY_ACCOUNT";
+            case TRADE_FAILED -> messageKey = "chestshop.TRADE_FAILED";
             case CLIENT_DEPOSIT_FAILED -> messageKey = "chestshop.CLIENT_DEPOSIT_FAILED";
             case SHOP_DEPOSIT_FAILED -> {
                 sendMessageToOwner(ctx.getOwnerAccount(), "chestshop.SHOP_DEPOSIT_FAILED_OWNER", new String[0]);

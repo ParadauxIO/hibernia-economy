@@ -307,6 +307,31 @@ Treasury and Business so a sale can pay a player or a firm.
   is how `EXCLUDED_ITEM_ATTRIBUTES` (e.g. `repair-cost`) widens it. A new game version's
   potion or enchantment needs a table entry; until then it falls back to its `#code`,
   and `ShorthandItemCodecTest` fails on the missing name.
+- **Trades run in stages, off the main thread (PAR-590).** A sign click is a main-thread
+  event, but a trade's account resolution, funds check, ledger transfer, sales tax and
+  market-sale write are database round-trips, so `TransactionService.submit` hands the trade
+  back and forth instead of doing them inline:
+
+  | Stage | Thread | Work |
+  |---|---|---|
+  | 1 | main | `prepare`, then the world checks (`TradeValidator.validateWorld`): sign, container, stock, space, permissions |
+  | 2 | worker | the ledger checks (`validateEconomy`): owner wallet closed/missing, funds; the market's owner lookup |
+  | 3 | main | the world checks again (the world moves on while stage 2 runs, and the shop must still match what was priced), the preview-confirmation gate, then the atomic goods move (`GoodsTransfer`); everything the money leg and the market row need from Bukkit is read here |
+  | 4 | worker | `settleMoney` (transfer and sales tax), then the market sale write |
+  | 5 | main | if the money failed, `GoodsTransfer.reverse`; otherwise the post-trade reactions in the order `process` always ran them |
+
+  Money never moves without goods or the reverse: the goods move before the money and are
+  reversed if it fails; the ledger enforces funds atomically under a row lock, so the stage-2
+  funds check is a courtesy, not the guarantee. A player has at most one trade in flight and a
+  shop (sign location) has at most one; a click that would overlap is dropped, and the shop case
+  tells the player. A player who quits before the goods move ends the trade quietly. One who
+  quits while the money is in flight is never reversed into (their inventory is already saved
+  with the goods): the trade is written to `trade_recovery` for staff instead. On disable,
+  `TransactionService.shutdown` refuses new trades and waits (bounded) for those in flight,
+  running their main-thread stages on the disabling thread because the Bukkit scheduler is
+  gone. `process`/`execute` remain as the synchronous form of the same trade.
+  Treasury's `MarketApiImpl.recordSale` fires its synchronous `ChestShopSaleEvent` on the main
+  thread even when called from a worker.
 
 ---
 

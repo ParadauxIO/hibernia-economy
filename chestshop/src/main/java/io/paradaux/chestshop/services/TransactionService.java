@@ -1,9 +1,10 @@
 package io.paradaux.chestshop.services;
 
-import io.paradaux.chestshop.ChestShop;
 import io.paradaux.chestshop.model.PendingTransaction;
 import io.paradaux.chestshop.model.Transaction;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.function.Predicate;
 import org.bukkit.block.Sign;
 import org.bukkit.entity.Player;
 import org.bukkit.event.block.Action;
@@ -17,9 +18,10 @@ import org.bukkit.event.block.Action;
  * service whose steps are ordinary, ordered private methods (PAR-282). It is the
  * atomicity guarantee ADT-4 asked for, readable and unit-testable in one place.
  *
- * <p>The money leg settles directly through {@link ChestShop#economy()} (a single
+ * <p>The money leg settles directly through the Treasury ledger (a single
  * buyer→seller {@code TreasuryApi} transfer); the goods are reversed if it fails, so a
- * trade is all-or-nothing. The genuine cross-cutting hooks (market-DB sync,
+ * trade is all-or-nothing. Real clicks run through {@link #submit}, which keeps every database
+ * call off the main thread (PAR-590). The genuine cross-cutting hooks (market-DB sync,
  * stock counter) and the cross-plugin {@code RestrictedSignService} access gate stay.
  */
 public interface TransactionService {
@@ -38,7 +40,7 @@ public interface TransactionService {
     PendingTransaction prepare(Sign sign, Player player, Action action, org.bukkit.inventory.ItemStack selected);
 
     /**
-     * Run a shop interaction through the pre-transaction validation steps, mutating the
+     * Run a shop interaction through the pre-transaction validation steps, synchronously, mutating the
      * {@link PendingTransaction} context (cancelling it, or adjusting its stock/price)
      * as needed. The steps run in the exact order the former priority-ordered validators
      * fired; each self-guards on {@code isCancelled} where the original did.
@@ -51,25 +53,61 @@ public interface TransactionService {
     void clearNotificationCooldowns(UUID playerUuid);
 
     /**
+     * Run a prepared trade through every stage, keeping the database off the main thread. Call on the
+     * main thread with the result of {@code prepare}; the trade is validated here, so do not
+     * {@link #validate} it first.
+     *
+     * <ol>
+     *   <li><b>main</b>: the world checks (sign, container, stock, space, permissions);
+     *   <li><b>async</b>: the ledger checks (owner account, funds);
+     *   <li><b>main</b>: the world checks again, since the world moves on while the ledger is
+     *       read, then the goods move atomically ({@link GoodsTransfer});
+     *   <li><b>async</b>: the money settles (transfer and sales tax) and the sale is recorded;
+     *   <li><b>main</b>: if the money failed the goods are reversed, otherwise the post-trade
+     *       reactions run in the order {@link #process} runs them.
+     * </ol>
+     *
+     * Money never moves without goods, nor goods without money. A player has at most one trade in
+     * flight and so does a shop; a click that would overlap one is dropped (the shop case tells the
+     * player). A player who quits before the goods move ends the trade quietly; one who quits while
+     * the money is in flight is not reversed into (their inventory is already saved), the trade is
+     * recorded for staff instead ({@code TradeRecoveryService}).
+     *
+     * @return completes on the main thread once the trade has finished: {@code true} if it settled,
+     *     {@code false} if it was rejected, dropped or reversed
+     */
+    default CompletableFuture<Boolean> submit(PendingTransaction prepared) {
+        return submit(prepared, trade -> true);
+    }
+
+    /**
+     * As {@link #submit(PendingTransaction)}, with a {@code gate} that runs on the main thread after
+     * the second world check and before the goods move, seeing the trade as it will settle (a
+     * partial fill may have resized it). If it returns {@code false} nothing moves and the future
+     * completes {@code false}; the gate reports to the player itself.
+     */
+    CompletableFuture<Boolean> submit(PendingTransaction prepared, Predicate<PendingTransaction> gate);
+
+    /**
+     * Plugin disable, on the main thread: refuse new trades and wait up to {@code timeoutMillis} for
+     * those in flight, running their main-thread stages inline (the scheduler can no longer be
+     * used), then release the workers.
+     *
+     * @return whether every trade finished in time
+     */
+    boolean shutdown(long timeoutMillis);
+
+    /**
      * Run the post-transaction pipeline for a validated trade, in the former priority +
      * registration order: {@link #execute} the goods+money legs atomically (may cancel);
      * the stock counter refreshes regardless; then, only if the trade settled, the empty
      * shop is removed and the MONITOR reactions (legacy-sign migration, market sync, log,
      * messages, metrics) run.
      *
-     * <p><b>Main-thread contract (ADT-131).</b> This runs synchronously on the Bukkit main
-     * thread from the {@code PlayerInteractListener} handler, and most of it must: goods move via
-     * the main-thread-only inventory API, and the money legs are settled inline so the
-     * goods can be reversed if settlement fails ({@link #execute}) — a trade is all-or-nothing.
-     * That makes the per-click {@code TreasuryApi.transfer} (one MariaDB write, two with tax)
-     * a synchronous cost; settlement is fast-fail (no retries, see {@code EconomyService.settle})
-     * and benefits from a warm Treasury connection pool, but it cannot be moved off-thread
-     * without breaking the goods/money atomicity. The market sync ({@code market.onTransaction})
-     * also stays on-thread because {@code MarketApi.recordSale} fires a synchronous Bukkit
-     * event ({@code ChestShopSaleEvent}), which Paper forbids from an async context. Registry updates use the ordered background writer, and
-     * shop-log file writes are dispatched async in {@link #logTransaction}.
-     * A fuller async redesign would need a goods-move → async-settle → main-thread-reverse
-     * handshake and is deliberately out of scope here (tail-latency, not a correctness bug).
+     * <p><b>Synchronous.</b> This does the ledger transfer and the market write on the calling
+     * thread, which is the main thread for every real caller, so shop trades go through
+     * {@link #submit} instead. It remains for callers that need the whole trade done when the call
+     * returns.
      */
     void process(Transaction event);
 

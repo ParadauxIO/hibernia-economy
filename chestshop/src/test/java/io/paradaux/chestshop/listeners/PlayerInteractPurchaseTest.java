@@ -3,7 +3,6 @@ package io.paradaux.chestshop.listeners;
 import static org.mockito.Mockito.*;
 
 import io.paradaux.chestshop.model.PendingTransaction;
-import io.paradaux.chestshop.model.Transaction;
 import io.paradaux.chestshop.services.*;
 import io.paradaux.chestshop.support.ServerTest;
 import io.paradaux.chestshop.support.TestConfigs;
@@ -19,7 +18,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 class PlayerInteractPurchaseTest extends ServerTest {
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
-    void ordinaryBuyProcessesImmediatelyWithEitherButtonMapping(boolean reversed) {
+    void ordinaryBuyIsSubmittedToTheStagedPipelineWithEitherButtonMapping(boolean reversed) {
         var config = TestConfigs.defaults();
         TestConfigs.with(config, "reverseButtons", reversed);
         var transactions = mock(TransactionService.class);
@@ -61,8 +60,10 @@ class PlayerInteractPurchaseTest extends ServerTest {
         listener.onInteract(event);
         var order = inOrder(transactions);
         order.verify(transactions).prepare(any(Sign.class), eq(buyer), eq(action));
-        order.verify(transactions).validate(pending);
-        order.verify(transactions).process(any(Transaction.class));
+        order.verify(transactions).submit(pending);
+        // Nothing is validated or settled on this thread: that is the pipeline's job, in stages.
+        verify(transactions, never()).validate(any());
+        verify(transactions, never()).process(any());
         verifyNoInteractions(menus, variants);
     }
 }

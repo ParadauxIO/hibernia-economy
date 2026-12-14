@@ -66,56 +66,107 @@ public class PartialFillCalculatorImpl implements PartialFillCalculator {
         if (itemCount <= 0) {
             return;
         }
+        BigDecimal pricePerItem = unitPrice(ctx, itemCount);
+        buyFunds(ctx, pricePerItem, itemCount);
+        buyStock(ctx, pricePerItem);
+        buySpace(ctx, pricePerItem);
+    }
+
+    @Override
+    public void adjustBuyEconomy(PendingTransaction ctx) {
+        if (ctx.isCancelled() || ctx.getTransactionType() != BUY) {
+            return;
+        }
+        int itemCount = InventoryUtil.countItems(ctx.getStock());
+        if (itemCount <= 0) {
+            return;
+        }
+        buyFunds(ctx, unitPrice(ctx, itemCount), itemCount);
+    }
+
+    @Override
+    public void adjustBuyWorld(PendingTransaction ctx) {
+        if (ctx.isCancelled() || ctx.getTransactionType() != BUY) {
+            return;
+        }
+        int itemCount = InventoryUtil.countItems(ctx.getStock());
+        if (itemCount <= 0) {
+            return;
+        }
+        BigDecimal pricePerItem = unitPrice(ctx, itemCount);
+        buyStock(ctx, pricePerItem);
+        buySpace(ctx, pricePerItem);
+    }
+
+    /** The per-item price every partial-fill step scales from: fixed once per trade, never re-derived. */
+    private static BigDecimal unitPrice(PendingTransaction ctx, int itemCount) {
+        BigDecimal fixed = ctx.getPartialUnitPrice();
+        if (fixed != null) {
+            return fixed;
+        }
+        BigDecimal derived = ctx.getExactPrice().divide(BigDecimal.valueOf(itemCount), MathContext.DECIMAL128);
+        ctx.setPartialUnitPrice(derived);
+        return derived;
+    }
+
+    private void buyFunds(PendingTransaction ctx, BigDecimal pricePerItem, int itemCount) {
         Player client = ctx.getClient();
-        BigDecimal pricePerItem = ctx.getExactPrice().divide(BigDecimal.valueOf(itemCount), MathContext.DECIMAL128);
+        if (economy.hasFunds(client.getUniqueId(), ctx.getExactPrice())) {
+            return;
+        }
         BigDecimal walletMoney = economy.getBalance(client.getUniqueId());
-
-        if (!economy.hasFunds(client.getUniqueId(), ctx.getExactPrice())) {
-            int amountAffordable = getAmountOfAffordableItems(walletMoney, pricePerItem, itemCount);
-            if (amountAffordable < 1) {
-                ctx.setCancelled(CLIENT_DOES_NOT_HAVE_ENOUGH_MONEY);
-                return;
-            }
-            BigDecimal scaled = scalePrice(pricePerItem, amountAffordable);
-            if (roundedToZero(pricePerItem, scaled)) {
-                ctx.setCancelled(CLIENT_DOES_NOT_HAVE_ENOUGH_MONEY);
-                return;
-            }
-            ctx.setExactPrice(scaled);
-            ctx.setStock(getCountedItemStack(ctx.getStock(), amountAffordable));
+        int amountAffordable = getAmountOfAffordableItems(walletMoney, pricePerItem, itemCount);
+        if (amountAffordable < 1) {
+            ctx.setCancelled(CLIENT_DOES_NOT_HAVE_ENOUGH_MONEY);
+            return;
         }
-
-        if (!ctx.isUnlimitedOwner() && !inventoryService.hasItems(ctx.getStock(), ctx.getOwnerInventory())) {
-            ItemStack[] itemsHad = getItems(ctx.getStock(), ctx.getOwnerInventory());
-            int possessed = InventoryUtil.countItems(itemsHad);
-            if (possessed <= 0) {
-                ctx.setCancelled(NOT_ENOUGH_STOCK_IN_CHEST);
-                return;
-            }
-            BigDecimal scaled = scalePrice(pricePerItem, possessed);
-            if (roundedToZero(pricePerItem, scaled)) {
-                ctx.setCancelled(NOT_ENOUGH_STOCK_IN_CHEST);
-                return;
-            }
-            ctx.setExactPrice(scaled);
-            ctx.setStock(itemsHad);
+        BigDecimal scaled = scalePrice(pricePerItem, amountAffordable);
+        if (roundedToZero(pricePerItem, scaled)) {
+            ctx.setCancelled(CLIENT_DOES_NOT_HAVE_ENOUGH_MONEY);
+            return;
         }
+        ctx.setExactPrice(scaled);
+        ctx.setStock(getCountedItemStack(ctx.getStock(), amountAffordable));
+    }
 
-        if (!inventoryService.fits(ctx.getStock(), ctx.getClientInventory())) {
-            ItemStack[] itemsFit = getItemsThatFit(ctx.getStock(), ctx.getClientInventory());
-            int possessed = InventoryUtil.countItems(itemsFit);
-            if (possessed <= 0) {
-                ctx.setCancelled(NOT_ENOUGH_SPACE_IN_INVENTORY);
-                return;
-            }
-            BigDecimal scaled = scalePrice(pricePerItem, possessed);
-            if (roundedToZero(pricePerItem, scaled)) {
-                ctx.setCancelled(NOT_ENOUGH_SPACE_IN_INVENTORY);
-                return;
-            }
-            ctx.setExactPrice(scaled);
-            ctx.setStock(itemsFit);
+    private void buyStock(PendingTransaction ctx, BigDecimal pricePerItem) {
+        if (ctx.isCancelled()
+                || ctx.isUnlimitedOwner()
+                || inventoryService.hasItems(ctx.getStock(), ctx.getOwnerInventory())) {
+            return;
         }
+        ItemStack[] itemsHad = getItems(ctx.getStock(), ctx.getOwnerInventory());
+        int possessed = InventoryUtil.countItems(itemsHad);
+        if (possessed <= 0) {
+            ctx.setCancelled(NOT_ENOUGH_STOCK_IN_CHEST);
+            return;
+        }
+        BigDecimal scaled = scalePrice(pricePerItem, possessed);
+        if (roundedToZero(pricePerItem, scaled)) {
+            ctx.setCancelled(NOT_ENOUGH_STOCK_IN_CHEST);
+            return;
+        }
+        ctx.setExactPrice(scaled);
+        ctx.setStock(itemsHad);
+    }
+
+    private void buySpace(PendingTransaction ctx, BigDecimal pricePerItem) {
+        if (ctx.isCancelled() || inventoryService.fits(ctx.getStock(), ctx.getClientInventory())) {
+            return;
+        }
+        ItemStack[] itemsFit = getItemsThatFit(ctx.getStock(), ctx.getClientInventory());
+        int possessed = InventoryUtil.countItems(itemsFit);
+        if (possessed <= 0) {
+            ctx.setCancelled(NOT_ENOUGH_SPACE_IN_INVENTORY);
+            return;
+        }
+        BigDecimal scaled = scalePrice(pricePerItem, possessed);
+        if (roundedToZero(pricePerItem, scaled)) {
+            ctx.setCancelled(NOT_ENOUGH_SPACE_IN_INVENTORY);
+            return;
+        }
+        ctx.setExactPrice(scaled);
+        ctx.setStock(itemsFit);
     }
 
     @Override
@@ -127,57 +178,97 @@ public class PartialFillCalculatorImpl implements PartialFillCalculator {
         if (itemCount <= 0) {
             return;
         }
+        BigDecimal pricePerItem = unitPrice(ctx, itemCount);
+        sellFunds(ctx, pricePerItem, itemCount);
+        sellStock(ctx, pricePerItem);
+        sellSpace(ctx, pricePerItem);
+    }
+
+    @Override
+    public void adjustSellEconomy(PendingTransaction ctx) {
+        if (ctx.isCancelled() || ctx.getTransactionType() != SELL) {
+            return;
+        }
+        int itemCount = InventoryUtil.countItems(ctx.getStock());
+        if (itemCount <= 0) {
+            return;
+        }
+        sellFunds(ctx, unitPrice(ctx, itemCount), itemCount);
+    }
+
+    @Override
+    public void adjustSellWorld(PendingTransaction ctx) {
+        if (ctx.isCancelled() || ctx.getTransactionType() != SELL) {
+            return;
+        }
+        int itemCount = InventoryUtil.countItems(ctx.getStock());
+        if (itemCount <= 0) {
+            return;
+        }
+        BigDecimal pricePerItem = unitPrice(ctx, itemCount);
+        sellStock(ctx, pricePerItem);
+        sellSpace(ctx, pricePerItem);
+    }
+
+    private void sellFunds(PendingTransaction ctx, BigDecimal pricePerItem, int itemCount) {
         UUID owner = ctx.getOwnerAccount().getUuid();
-        BigDecimal pricePerItem = ctx.getExactPrice().divide(BigDecimal.valueOf(itemCount), MathContext.DECIMAL128);
-
-        if (economy.isOwnerEconomicallyActive(ctx.isUnlimitedOwner())
-                && !economy.hasFunds(owner, ctx.getExactPrice())) {
-            BigDecimal walletMoney = economy.getBalance(owner);
-            int amountAffordable = getAmountOfAffordableItems(walletMoney, pricePerItem, itemCount);
-            if (amountAffordable < 1) {
-                ctx.setCancelled(SHOP_DOES_NOT_HAVE_ENOUGH_MONEY);
-                return;
-            }
-            BigDecimal scaled = scalePrice(pricePerItem, amountAffordable);
-            if (roundedToZero(pricePerItem, scaled)) {
-                ctx.setCancelled(SHOP_DOES_NOT_HAVE_ENOUGH_MONEY);
-                return;
-            }
-            ctx.setExactPrice(scaled);
-            ctx.setStock(getCountedItemStack(ctx.getStock(), amountAffordable));
+        if (!economy.isOwnerEconomicallyActive(ctx.isUnlimitedOwner())
+                || economy.hasFunds(owner, ctx.getExactPrice())) {
+            return;
         }
-
-        if (!inventoryService.hasItems(ctx.getStock(), ctx.getClientInventory())) {
-            ItemStack[] itemsHad = getItems(ctx.getStock(), ctx.getClientInventory());
-            int possessed = InventoryUtil.countItems(itemsHad);
-            if (possessed <= 0) {
-                ctx.setCancelled(NOT_ENOUGH_STOCK_IN_INVENTORY);
-                return;
-            }
-            BigDecimal scaled = scalePrice(pricePerItem, possessed);
-            if (roundedToZero(pricePerItem, scaled)) {
-                ctx.setCancelled(NOT_ENOUGH_STOCK_IN_INVENTORY);
-                return;
-            }
-            ctx.setExactPrice(scaled);
-            ctx.setStock(itemsHad);
+        BigDecimal walletMoney = economy.getBalance(owner);
+        int amountAffordable = getAmountOfAffordableItems(walletMoney, pricePerItem, itemCount);
+        if (amountAffordable < 1) {
+            ctx.setCancelled(SHOP_DOES_NOT_HAVE_ENOUGH_MONEY);
+            return;
         }
-
-        if (!ctx.isUnlimitedOwner() && !inventoryService.fits(ctx.getStock(), ctx.getOwnerInventory())) {
-            ItemStack[] itemsFit = getItemsThatFit(ctx.getStock(), ctx.getOwnerInventory());
-            int possessed = InventoryUtil.countItems(itemsFit);
-            if (possessed <= 0) {
-                ctx.setCancelled(NOT_ENOUGH_SPACE_IN_CHEST);
-                return;
-            }
-            BigDecimal scaled = scalePrice(pricePerItem, possessed);
-            if (roundedToZero(pricePerItem, scaled)) {
-                ctx.setCancelled(NOT_ENOUGH_SPACE_IN_CHEST);
-                return;
-            }
-            ctx.setExactPrice(scaled);
-            ctx.setStock(itemsFit);
+        BigDecimal scaled = scalePrice(pricePerItem, amountAffordable);
+        if (roundedToZero(pricePerItem, scaled)) {
+            ctx.setCancelled(SHOP_DOES_NOT_HAVE_ENOUGH_MONEY);
+            return;
         }
+        ctx.setExactPrice(scaled);
+        ctx.setStock(getCountedItemStack(ctx.getStock(), amountAffordable));
+    }
+
+    private void sellStock(PendingTransaction ctx, BigDecimal pricePerItem) {
+        if (ctx.isCancelled() || inventoryService.hasItems(ctx.getStock(), ctx.getClientInventory())) {
+            return;
+        }
+        ItemStack[] itemsHad = getItems(ctx.getStock(), ctx.getClientInventory());
+        int possessed = InventoryUtil.countItems(itemsHad);
+        if (possessed <= 0) {
+            ctx.setCancelled(NOT_ENOUGH_STOCK_IN_INVENTORY);
+            return;
+        }
+        BigDecimal scaled = scalePrice(pricePerItem, possessed);
+        if (roundedToZero(pricePerItem, scaled)) {
+            ctx.setCancelled(NOT_ENOUGH_STOCK_IN_INVENTORY);
+            return;
+        }
+        ctx.setExactPrice(scaled);
+        ctx.setStock(itemsHad);
+    }
+
+    private void sellSpace(PendingTransaction ctx, BigDecimal pricePerItem) {
+        if (ctx.isCancelled()
+                || ctx.isUnlimitedOwner()
+                || inventoryService.fits(ctx.getStock(), ctx.getOwnerInventory())) {
+            return;
+        }
+        ItemStack[] itemsFit = getItemsThatFit(ctx.getStock(), ctx.getOwnerInventory());
+        int possessed = InventoryUtil.countItems(itemsFit);
+        if (possessed <= 0) {
+            ctx.setCancelled(NOT_ENOUGH_SPACE_IN_CHEST);
+            return;
+        }
+        BigDecimal scaled = scalePrice(pricePerItem, possessed);
+        if (roundedToZero(pricePerItem, scaled)) {
+            ctx.setCancelled(NOT_ENOUGH_SPACE_IN_CHEST);
+            return;
+        }
+        ctx.setExactPrice(scaled);
+        ctx.setStock(itemsFit);
     }
 
     BigDecimal scalePrice(BigDecimal pricePerItem, int count) {

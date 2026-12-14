@@ -181,6 +181,7 @@ class GoodsTransferTest extends ServerTest {
         when(event.getClientInventory()).thenReturn(client);
         when(event.getStock()).thenReturn(new ItemStack[] {item(Material.DIAMOND, 5)});
         when(event.getSign()).thenReturn(sign);
+        when(event.getClient()).thenReturn(player("Client"));
         transfer.reverse(event); // fails -> logs sign.getLocation() (getSign() != null branch)
         assertThat(count(client, Material.DIAMOND)).isZero();
     }
@@ -282,6 +283,25 @@ class GoodsTransferTest extends ServerTest {
         when(t.getClientInventory()).thenReturn(client);
         when(t.getStock()).thenReturn(stock);
         when(t.getSign()).thenReturn(null);
+        when(t.getClient()).thenReturn(player("Client"));
         return t;
+    }
+
+    @Test
+    void reverse_offlineClient_recordsEvidenceAndLeavesBothInventoriesAlone() {
+        // The player quit while the money leg was in flight: their saved inventory already holds the
+        // goods, so reversing into the leftover in-memory one would duplicate or destroy items.
+        Inventory owner = chest(9);
+        Inventory client = chestWith(9, item(Material.DIAMOND, 5));
+        Transaction event = txn(BUY, false, owner, client, item(Material.DIAMOND, 5));
+        org.bukkit.entity.Player gone = Mockito.mock(org.bukkit.entity.Player.class);
+        when(gone.isOnline()).thenReturn(false);
+        when(event.getClient()).thenReturn(gone);
+
+        transfer.reverse(event);
+
+        Mockito.verify(recovery).record(event, null);
+        assertThat(count(client, Material.DIAMOND)).isEqualTo(5);
+        assertThat(count(owner, Material.DIAMOND)).isZero();
     }
 }

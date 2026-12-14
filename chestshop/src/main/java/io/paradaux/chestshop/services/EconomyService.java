@@ -86,6 +86,13 @@ public interface EconomyService {
     }
 
     /**
+     * Capture, on the main thread, what {@link #settle} needs from Bukkit state (the client's tax
+     * exemption, the ledger memo's item name) so the settlement itself can run off the main thread.
+     * Optional: a trade settled without it reads them live.
+     */
+    default void prepareSettlement(Transaction txn) {}
+
+    /**
      * Settle the money leg of a trade: move {@code amount} from the buyer to the
      * seller. {@code initiator} is the player who clicked the shop and {@code partner}
      * the shop-owner account; {@code buy} selects the direction (a buy pays the owner,
@@ -100,11 +107,13 @@ public interface EconomyService {
      * server-economy account when there is one. Replaces {@code CurrencyTransferEvent}
      * + {@code TreasuryIntegration.onCurrencyTransfer} + {@code ServerAccountCorrector}.
      *
-     * <p>Runs synchronously on the main thread (see {@link TransactionService#process}) and is
-     * fast-fail by contract (ADT-131): the primary transfer is a single attempt — any failure
-     * is caught and returns {@code false} immediately (no retries, no backoff), so a slow or
-     * failing ledger degrades to a cancelled trade rather than a held tick. The sales-tax leg
-     * is best-effort and runs only after the primary has already committed.
+     * <p>Touches only the ledger, so a trade settles it off the main thread (see
+     * {@link TransactionService#submit}) after calling {@link #prepareSettlement} on it; the legacy
+     * synchronous {@link TransactionService#process} still runs it inline. It is fast-fail by
+     * contract (ADT-131): the primary transfer is a single attempt — any failure is caught and
+     * returns {@code false} immediately (no retries, no backoff). The ledger enforces funds
+     * atomically under a row lock, so an earlier {@link #hasFunds} check is a courtesy, not the
+     * guarantee. The sales-tax leg is best-effort and runs only after the primary has committed.
      */
     boolean settle(BigDecimal amount, Player initiator, UUID partner, Transaction txn);
 

@@ -49,6 +49,9 @@ public class ChestShop extends JavaPlugin {
     private static ChestShop plugin;
     private static Server server;
     private static PluginDescriptionFile description;
+    /** How long disable waits for in-flight trades to finish their stages. */
+    private static final long TRADE_DRAIN_MILLIS = 10_000;
+
     private static final ExecutorService executorService = Executors.newCachedThreadPool();
 
     // Instance references the plugin main class resolves at enable for its own
@@ -243,6 +246,13 @@ public class ChestShop extends JavaPlugin {
     }
 
     public void onDisable() {
+        // First: trades still between their stages hold goods that moved but money that may not have.
+        // Finish them (their main-thread stages run here, as the scheduler no longer can) before the
+        // services they react through are closed below.
+        if (injector != null) {
+            injector.getInstance(io.paradaux.chestshop.services.TransactionService.class)
+                    .shutdown(TRADE_DRAIN_MILLIS);
+        }
         io.paradaux.chestshop.integration.LegacyCompatibility.clear();
         executorService.shutdown();
         try {

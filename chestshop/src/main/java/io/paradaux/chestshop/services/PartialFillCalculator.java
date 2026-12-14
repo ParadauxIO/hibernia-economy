@@ -14,4 +14,19 @@ public interface PartialFillCalculator {
 
     /** Scale a SELL down to what the shop can afford / the buyer can stock / the shop can hold. */
     void adjustSell(PendingTransaction ctx);
+
+    /**
+     * Only the money half of {@link #adjustBuy}: scale a BUY down to what the buyer can afford.
+     * Reads the ledger and nothing from the world, so it may run off the main thread.
+     */
+    void adjustBuyEconomy(PendingTransaction ctx);
+
+    /** Only the world half of {@link #adjustBuy}: what the shop can stock and the buyer can hold. Main thread. */
+    void adjustBuyWorld(PendingTransaction ctx);
+
+    /** Only the money half of {@link #adjustSell}: scale a SELL down to what the shop can afford. */
+    void adjustSellEconomy(PendingTransaction ctx);
+
+    /** Only the world half of {@link #adjustSell}: what the seller has and the shop can hold. Main thread. */
+    void adjustSellWorld(PendingTransaction ctx);
 }

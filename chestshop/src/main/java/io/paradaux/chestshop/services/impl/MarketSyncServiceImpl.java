@@ -5,6 +5,7 @@ import com.google.inject.Singleton;
 import io.paradaux.chestshop.model.Account;
 import io.paradaux.chestshop.model.CreatedShop;
 import io.paradaux.chestshop.model.DestroyedShop;
+import io.paradaux.chestshop.model.PendingTransaction;
 import io.paradaux.chestshop.model.Transaction;
 import io.paradaux.chestshop.services.AccountService;
 import io.paradaux.chestshop.services.InventorySnapshot;
@@ -19,6 +20,7 @@ import io.paradaux.chestshop.services.WildcardItems;
 import io.paradaux.chestshop.utils.PriceUtil;
 import io.paradaux.chestshop.utils.SignText;
 import io.paradaux.treasury.api.MarketApi;
+import io.paradaux.treasury.api.market.ChestShopSaleRecord;
 import io.paradaux.treasury.api.market.ChestShopShopRecord;
 import java.util.List;
 import java.util.UUID;
@@ -114,6 +116,103 @@ public class MarketSyncServiceImpl implements MarketSyncService {
         } catch (Throwable t) {
             log.debug("market analytics hook failed (non-fatal)", t);
             // analytics only
+        }
+    }
+
+    @Override
+    public MarketService.Owner resolveOwner(PendingTransaction trade) {
+        if (!marketService.enabled()) return null;
+        try {
+            UUID ownerUuid =
+                    trade.getOwnerAccount() != null ? trade.getOwnerAccount().getUuid() : null;
+            return marketService.ownerFromUuid(ownerUuid, signService.isAdminShop(trade.getSign()));
+        } catch (Throwable t) {
+            log.debug("market analytics owner lookup failed (non-fatal)", t);
+            return null;
+        }
+    }
+
+    @Override
+    public SaleCapture captureSale(Transaction event, MarketService.Owner owner) {
+        if (owner == null || !marketService.enabled()) return null;
+        try {
+            ItemStack[] stock = event.getStock();
+            if (stock == null || stock.length == 0 || stock[0] == null) return null;
+            ItemStack item = stock[0];
+            int quantity = marketService.totalAmount(stock);
+            Sign sign = event.getSign();
+            boolean admin = signService.isAdminShop(sign);
+            String direction = event.getTransactionType() == Transaction.TransactionType.BUY ? "BUY" : "SELL";
+            Integer shopStock = admin ? null : marketService.stockOf(item, event.getOwnerInventory());
+            Integer capacity = admin ? null : marketService.capacityOf(item, event.getOwnerInventory());
+            // Tax and txn id are not known until the money settles; recordSale fills them in.
+            ChestShopSaleRecord sale = marketService.sale(
+                    sign,
+                    item,
+                    quantity,
+                    event.getClient().getUniqueId(),
+                    owner,
+                    event.getExactPrice(),
+                    java.math.BigDecimal.ZERO,
+                    direction,
+                    shopStock,
+                    null);
+            boolean hidden = WildcardItems.isPattern(SignService.getItem(sign));
+            ChestShopShopRecord shop = hidden ? null : marketService.shop(sign, item, owner, shopStock, capacity);
+            return new SaleCapture(sale, shop, sign.getLocation(), shopStock, capacity, hidden);
+        } catch (Throwable t) {
+            log.debug("market analytics hook failed (non-fatal)", t);
+            return null;
+        }
+    }
+
+    @Override
+    public void recordSale(SaleCapture capture, Transaction event) {
+        if (capture == null) return;
+        try {
+            ChestShopSaleRecord s = capture.sale();
+            marketService
+                    .market()
+                    .recordSale(new ChestShopSaleRecord(
+                            event.getSettlementTxnId(),
+                            s.direction(),
+                            s.customerUuid(),
+                            s.shopAccountId(),
+                            s.shopAccountType(),
+                            s.shopFirmId(),
+                            s.shopOwnerUuid(),
+                            s.adminShop(),
+                            s.material(),
+                            s.itemKey(),
+                            s.itemName(),
+                            s.itemCustom(),
+                            s.itemData(),
+                            s.quantity(),
+                            s.unitPrice(),
+                            s.totalPrice(),
+                            event.getSalesTax(),
+                            s.world(),
+                            s.signX(),
+                            s.signY(),
+                            s.signZ(),
+                            s.shopStock()));
+        } catch (Throwable t) {
+            log.debug("market analytics hook failed (non-fatal)", t);
+        }
+    }
+
+    @Override
+    public void publishShop(SaleCapture capture) {
+        if (capture == null) return;
+        try {
+            if (capture.hiddenWildcard()) {
+                hideWildcardAt(capture.sign());
+                return;
+            }
+            marketService.market().upsertShop(capture.shop());
+            stockPublisher.recorded(capture.sign(), capture.stock(), capture.capacity());
+        } catch (Throwable t) {
+            log.debug("market analytics hook failed (non-fatal)", t);
         }
     }
 
@@ -320,11 +419,14 @@ public class MarketSyncServiceImpl implements MarketSyncService {
 
     private boolean hideWildcard(Sign sign, String itemCode) {
         if (!WildcardItems.isPattern(itemCode)) return false;
-        Location l = sign.getLocation();
+        hideWildcardAt(sign.getLocation());
+        return true;
+    }
+
+    private void hideWildcardAt(Location l) {
         previews.destroy(worldName(l), l.getBlockX(), l.getBlockY(), l.getBlockZ());
         marketService.market().deactivateShop(worldName(l), l.getBlockX(), l.getBlockY(), l.getBlockZ());
         stockPublisher.forget(l);
-        return true;
     }
 
     private static String worldName(Location l) {

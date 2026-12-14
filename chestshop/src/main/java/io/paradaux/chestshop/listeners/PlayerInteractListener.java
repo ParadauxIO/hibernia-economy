@@ -11,7 +11,6 @@ import com.google.inject.Inject;
 import io.paradaux.chestshop.dialogs.ShopVariantsMenu;
 import io.paradaux.chestshop.model.Account;
 import io.paradaux.chestshop.model.PendingTransaction;
-import io.paradaux.chestshop.model.Transaction;
 import io.paradaux.chestshop.model.config.ChestShopConfiguration;
 import io.paradaux.chestshop.services.AccountService;
 import io.paradaux.chestshop.services.AdminBypassService;
@@ -254,11 +253,9 @@ public class PlayerInteractListener implements Listener {
         PendingTransaction pEvent = transactions.prepare(sign, player, action);
         if (pEvent == null) return;
 
-        transactions.validate(pEvent);
-        if (pEvent.isCancelled()) return;
-
-        Transaction tEvent = new Transaction(pEvent, sign);
-        transactions.process(tEvent);
+        // Validates, moves the goods and settles the money in stages, keeping the database off this
+        // (main) thread; any rejection is messaged from there.
+        var _ = transactions.submit(pEvent);
     }
 
     private boolean isClosedShop(Sign sign) {

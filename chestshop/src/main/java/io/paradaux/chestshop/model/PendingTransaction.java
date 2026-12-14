@@ -1,14 +1,13 @@
 package io.paradaux.chestshop.model;
 
+import static io.paradaux.chestshop.model.PendingTransaction.TransactionOutcome.TRANSACTION_SUCCESSFUL;
+import static io.paradaux.chestshop.model.Transaction.TransactionType;
+
+import java.math.BigDecimal;
 import org.bukkit.block.Sign;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.ItemStack;
-
-import java.math.BigDecimal;
-
-import static io.paradaux.chestshop.model.PendingTransaction.TransactionOutcome.TRANSACTION_SUCCESSFUL;
-import static io.paradaux.chestshop.model.Transaction.TransactionType;
 
 /**
  * Carrier threaded through the ordered pre-transaction validation steps run by
@@ -46,7 +45,21 @@ public class PendingTransaction {
     // rather than mutating the world mid-validation (ADT-139).
     private boolean rejectedAsFreeShop = false;
 
-    public PendingTransaction(Inventory ownerInventory, Inventory clientInventory, ItemStack[] items, BigDecimal exactPrice, Player client, Account ownerAccount, Sign sign, TransactionType type, boolean unlimitedOwner) {
+    // Unrounded per-item price, fixed the first time a partial fill is sized. The world and economy
+    // halves of a partial fill run at different times (and the world half may re-run), so scaling
+    // from the already-rounded total would drift by a cent; they all scale from this one value.
+    private BigDecimal partialUnitPrice;
+
+    public PendingTransaction(
+            Inventory ownerInventory,
+            Inventory clientInventory,
+            ItemStack[] items,
+            BigDecimal exactPrice,
+            Player client,
+            Account ownerAccount,
+            Sign sign,
+            TransactionType type,
+            boolean unlimitedOwner) {
         this.ownerInventory = ownerInventory;
         this.clientInventory = (clientInventory == null ? client.getInventory() : clientInventory);
 
@@ -67,6 +80,15 @@ public class PendingTransaction {
      */
     public boolean isUnlimitedOwner() {
         return unlimitedOwner;
+    }
+
+    /** @return the unrounded per-item price a partial fill scales from, or null before one is sized. */
+    public BigDecimal getPartialUnitPrice() {
+        return partialUnitPrice;
+    }
+
+    public void setPartialUnitPrice(BigDecimal partialUnitPrice) {
+        this.partialUnitPrice = partialUnitPrice;
     }
 
     /** @return whether this trade was rejected because it is a legacy free (price-0) shop (ADT-139). */
@@ -198,11 +220,18 @@ public class PendingTransaction {
         INVALID_SHOP,
         INVALID_CLIENT_NAME,
 
+        /** The shop owner's firm wallet was archived, so payment would be stranded (PAR-584). */
+        SHOP_ACCOUNT_CLOSED,
+        /** The shop owner has no ledger account to pay into or draw from. */
+        NO_ECONOMY_ACCOUNT,
+        /** An unexpected failure while checking the trade; nothing was exchanged. */
+        TRADE_FAILED,
+
         SPAM_CLICKING_PROTECTION,
         CREATIVE_MODE_PROTECTION,
         SHOP_IS_RESTRICTED,
 
-        OTHER, //For plugin use!
+        OTHER, // For plugin use!
 
         TRANSACTION_SUCCESSFUL
     }
