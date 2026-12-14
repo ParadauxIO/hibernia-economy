@@ -120,6 +120,57 @@ class BusinessAccountServiceImplCachingTest {
         assertThat(service.resolveBusinessAccount("B:1A").getName()).isEqualTo("Acme");
     }
 
+    // ---- account -> firm id as data (market owner classification) --------------
+
+    @Test
+    void firmIdOfAccountIsLoadedOnceAndThenServedFromMemoryWhateverTheThread() {
+        when(firms.getFirmByAccountId(ACCOUNT)).thenReturn(firm("Acme"));
+
+        assertThat(service.firmIdOfAccount(ACCOUNT)).isEqualTo(FIRM); // cold: loads on the caller
+        mainThread.set(true);
+        now.addAndGet(24L * 3_600_000L);
+        assertThat(service.firmIdOfAccount(ACCOUNT)).isEqualTo(FIRM);
+
+        verify(firms, times(1)).getFirmByAccountId(ACCOUNT);
+    }
+
+    @Test
+    void firmIdOfAnAccountNoFirmOwnsIsNullAndRetriedOnlyAfterTheNegativeTtl() {
+        when(firms.getFirmByAccountId(ACCOUNT)).thenReturn(null);
+
+        assertThat(service.firmIdOfAccount(ACCOUNT)).isNull();
+        assertThat(service.firmIdOfAccount(ACCOUNT)).isNull();
+        verify(firms, times(1)).getFirmByAccountId(ACCOUNT);
+
+        when(firms.getFirmByAccountId(ACCOUNT)).thenReturn(firm("Acme"));
+        now.addAndGet(BusinessAccountServiceImpl.NEGATIVE_TTL_MS);
+        assertThat(service.firmIdOfAccount(ACCOUNT)).isEqualTo(FIRM);
+    }
+
+    @Test
+    void firmIdOfAccountWithoutTheBusinessPluginIsNullAndAsksNothing() {
+        BusinessAccountServiceImpl noBusiness = new BusinessAccountServiceImpl(manual, mainThread::get, now::get);
+        noBusiness.bind(treasury, null);
+
+        assertThat(noBusiness.firmIdOfAccount(ACCOUNT)).isNull();
+
+        verifyNoInteractions(firms);
+    }
+
+    @Test
+    void rebindingForgetsTheFirmsOfTheOldBusinessApi() {
+        when(firms.getFirmByAccountId(ACCOUNT)).thenReturn(firm("Acme"));
+        assertThat(service.firmIdOfAccount(ACCOUNT)).isEqualTo(FIRM);
+
+        BusinessApi other = mock(BusinessApi.class);
+        FirmApi otherFirms = mock(FirmApi.class);
+        when(other.firms()).thenReturn(otherFirms);
+        when(otherFirms.getFirmByAccountId(ACCOUNT)).thenReturn(null);
+        service.bind(treasury, other);
+
+        assertThat(service.firmIdOfAccount(ACCOUNT)).isNull();
+    }
+
     // ---- main thread: no Business query for the display name -------------------
 
     @Test

@@ -36,6 +36,9 @@ class PreviewListenerTest {
     private JavaPlugin plugin;
     private PreviewService previews;
     private PreviewListener listener;
+    private MarketService market;
+    private FindPresentation presentation;
+    private MarketResyncService resync;
     private Player player;
     private World world;
     private Chunk chunk;
@@ -49,15 +52,14 @@ class PreviewListenerTest {
         when(plugin.isEnabled()).thenReturn(true);
         when(server.getScheduler()).thenReturn(scheduler);
         previews = mock(PreviewService.class);
-        listener = new PreviewListener(
-                plugin,
-                previews,
-                mock(MarketService.class),
-                mock(FindPresentation.class),
-                mock(MarketResyncService.class));
+        market = mock(MarketService.class);
+        presentation = mock(FindPresentation.class);
+        resync = mock(MarketResyncService.class);
+        listener = new PreviewListener(plugin, previews, market, presentation, resync);
         player = mock(Player.class);
         world = mock(World.class);
         chunk = mock(Chunk.class);
+        when(world.getName()).thenReturn("shops");
         when(chunk.getWorld()).thenReturn(world);
         when(chunk.getX()).thenReturn(3);
         when(chunk.getZ()).thenReturn(-4);
@@ -137,6 +139,116 @@ class PreviewListenerTest {
         when(plugin.isEnabled()).thenReturn(false);
 
         listener.onPlayerChunkLoad(load());
+
+        verifyNoInteractions(scheduler);
+        verifyNoInteractions(previews);
+    }
+
+    @Test
+    void aLoadedChunkRendersItsPreviewsAndIsQueuedForShopDiscovery() {
+        listener.onChunkLoad(new org.bukkit.event.world.ChunkLoadEvent(chunk, false));
+
+        verify(previews).loadChunk("shops", 3, -4);
+        verify(resync).discoverChunk(chunk);
+    }
+
+    @Test
+    void anUnloadedChunkDropsItsPreviews() {
+        listener.onChunkUnload(new org.bukkit.event.world.ChunkUnloadEvent(chunk, false));
+
+        verify(previews).destroyChunk("shops", 3, -4);
+        verifyNoInteractions(resync);
+    }
+
+    @Test
+    void leavingAWorldForgetsThePreviewsHeldInTheWorldTheyLeft() {
+        World from = mock(World.class);
+
+        listener.onChangedWorld(new org.bukkit.event.player.PlayerChangedWorldEvent(player, from));
+
+        verify(previews).playerLeftWorld(player, from);
+    }
+
+    @Test
+    void aRespawnRetracksThePlayerAndAQuitForgetsThem() {
+        listener.onRespawn(new org.bukkit.event.player.PlayerRespawnEvent(
+                player, new org.bukkit.Location(world, 0, 64, 0), false));
+        verify(previews).playerRespawned(player);
+        verify(previews, never()).playerQuit(any());
+
+        listener.onQuit(new org.bukkit.event.player.PlayerQuitEvent(
+                player,
+                net.kyori.adventure.text.Component.empty(),
+                org.bukkit.event.player.PlayerQuitEvent.QuitReason.DISCONNECTED));
+        verify(previews).playerQuit(player);
+    }
+
+    private org.bukkit.event.player.PlayerJoinEvent join() {
+        return new org.bukkit.event.player.PlayerJoinEvent(player, net.kyori.adventure.text.Component.empty());
+    }
+
+    private Runnable asyncJoinTask() {
+        ArgumentCaptor<Runnable> task = ArgumentCaptor.forClass(Runnable.class);
+        verify(scheduler).runTaskAsynchronously(eq(plugin), task.capture());
+        return task.getValue();
+    }
+
+    @Test
+    void aJoinerSeesPreviewsOnlyAfterTheirStoredPreferenceHasBeenReadOffTheMainThread() {
+        java.util.UUID id = java.util.UUID.randomUUID();
+        when(player.getUniqueId()).thenReturn(id);
+        when(player.isOnline()).thenReturn(true);
+        io.paradaux.treasury.api.ShopQueryApi query = mock(io.paradaux.treasury.api.ShopQueryApi.class);
+        when(market.searchEnabled()).thenReturn(true);
+        when(market.shopQuery()).thenReturn(query);
+        when(presentation.defaultVisible()).thenReturn(true);
+        when(query.previewVisible(id, true)).thenReturn(false);
+
+        listener.onJoin(join());
+
+        verifyNoInteractions(query); // nothing is read on the joining (main) thread
+        verifyNoInteractions(previews);
+        asyncJoinTask().run();
+        org.mockito.InOrder order = org.mockito.Mockito.inOrder(market, query);
+        order.verify(market).awaitWrites(); // a toggle just written must be visible to the read
+        order.verify(query).previewVisible(id, true);
+        verifyNoInteractions(previews); // applying touches live entities: back on the main thread
+        scheduled().run();
+        verify(previews).applyPreference(player, false);
+    }
+
+    @Test
+    void aPlayerWhoLeftBeforeThePreferenceArrivedIsNotApplied() {
+        when(player.getUniqueId()).thenReturn(java.util.UUID.randomUUID());
+        when(player.isOnline()).thenReturn(false);
+        when(market.searchEnabled()).thenReturn(true);
+        when(market.shopQuery()).thenReturn(mock(io.paradaux.treasury.api.ShopQueryApi.class));
+
+        listener.onJoin(join());
+        asyncJoinTask().run();
+        scheduled().run();
+
+        verify(previews, never()).applyPreference(any(), org.mockito.ArgumentMatchers.anyBoolean());
+    }
+
+    @Test
+    void aFailedPreferenceReadLeavesThePlayerWithTheDefaultAndSchedulesNothing() {
+        when(player.getUniqueId()).thenReturn(java.util.UUID.randomUUID());
+        when(market.searchEnabled()).thenReturn(true);
+        when(market.shopQuery()).thenThrow(new IllegalStateException("db down"));
+
+        listener.onJoin(join());
+        asyncJoinTask().run();
+
+        verify(scheduler, never()).runTask(eq(plugin), any(Runnable.class));
+        verifyNoInteractions(previews);
+    }
+
+    @Test
+    void withoutTheSearchApiAJoinReadsNothing() {
+        when(market.searchEnabled()).thenReturn(false);
+
+        listener.onJoin(join());
 
         verifyNoInteractions(scheduler);
         verifyNoInteractions(previews);

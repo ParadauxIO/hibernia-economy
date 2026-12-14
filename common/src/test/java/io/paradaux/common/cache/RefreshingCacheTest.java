@@ -286,4 +286,34 @@ class RefreshingCacheTest {
                 IllegalArgumentException.class,
                 () -> new RefreshingCache<String, String>(k -> k, executor, now::get, 5, 2, 1, 4, errors::add));
     }
+
+    @Test
+    void theSmallestLegalCacheHoldsOneEntryAndASoftTtlEqualToTheHardTtlIsAllowed() {
+        RefreshingCache<String, String> c =
+                new RefreshingCache<>(k -> "v-" + k, executor, now::get, 50, 50, 10, 1, errors::add);
+
+        c.put("a", "1");
+        c.put("b", "2");
+
+        assertEquals(1, c.size());
+        assertNull(c.peek("a"));
+        assertEquals("2", c.peek("b"));
+        // Equal TTLs: the value is served until exactly that age, then neither served nor refreshed from.
+        now.addAndGet(49);
+        assertEquals("2", c.peek("b"));
+        now.addAndGet(1);
+        assertNull(c.peek("b"));
+    }
+
+    @Test
+    void putSeedsAnEntryThatIsServedWithoutAnyLoad() {
+        RefreshingCache<String, String> c = cache(8);
+
+        c.put("k", "seeded");
+
+        assertEquals("seeded", c.getAsync("k", "fb"));
+        assertEquals("seeded", c.getBlocking("k"));
+        assertEquals(0, loads.get());
+        assertEquals(0, executor.queue.size());
+    }
 }

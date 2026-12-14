@@ -930,4 +930,64 @@ class PreviewServiceImplTest {
         preview.loadAll();
         assertThat(sender.sent).containsExactly("spawn:p:500");
     }
+
+    // ── the service tells the renderer about the player's client and about shutdown ─────────────
+
+    private io.paradaux.chestshop.services.preview.PreviewRenderer rendererMock() {
+        var renderer = mock(io.paradaux.chestshop.services.preview.PreviewRenderer.class);
+        preview = new PreviewServiceImpl(
+                plugin,
+                marketService,
+                new io.paradaux.chestshop.services.ShopDisplayService(
+                        plugin, new io.paradaux.chestshop.model.config.ChestShopConfiguration()),
+                new io.paradaux.chestshop.services.FindPresentation(),
+                renderer);
+        return renderer;
+    }
+
+    @Test
+    void whatTheClientIsToldAboutChunksWorldsRespawnsAndQuitsReachesTheRenderer() {
+        var renderer = rendererMock();
+        Player player = mock(Player.class);
+
+        preview.playerChunkLoaded(player, world, 3, -4);
+        preview.playerChunkUnloaded(player, world, 5, 6);
+        preview.playerLeftWorld(player, world);
+        preview.playerRespawned(player);
+        preview.playerQuit(player);
+        preview.applyPreference(player, false);
+
+        verify(renderer).chunkSent(player, world, 3, -4);
+        verify(renderer).chunkForgotten(player, world, 5, 6);
+        verify(renderer).worldLeft(player, world);
+        verify(renderer).forgetPlayer(player);
+        verify(renderer).playerQuit(player);
+        verify(renderer).applyPreference(player, false);
+        verify(renderer, never()).clear();
+    }
+
+    @Test
+    void destroyAllClearsTheRendererAndForgetsEveryPreviewItTracked() {
+        var renderer = rendererMock();
+        var handle = mock(io.paradaux.chestshop.services.preview.PreviewRenderer.Handle.class);
+        when(renderer.show(
+                        any(),
+                        eq(world),
+                        anyInt(),
+                        anyInt(),
+                        anyInt(),
+                        any(),
+                        any(),
+                        org.mockito.ArgumentMatchers.anyFloat()))
+                .thenReturn(handle);
+        when(renderer.isValid(handle)).thenReturn(true);
+        preview.render("world", 1, 64, 3, new ItemStack(Material.DIAMOND));
+
+        preview.destroyAll();
+
+        verify(renderer).clear();
+        // Nothing is tracked any more, so destroying the old position hides nothing a second time.
+        preview.destroy("world", 1, 64, 3);
+        verify(renderer, never()).hide(handle);
+    }
 }

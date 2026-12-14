@@ -245,4 +245,135 @@ class PartialFillSplitTest extends ServerTest {
         assertThat(ctx.getStock()[0].getAmount()).isEqualTo(3);
         assertThat(ctx.getExactPrice()).isEqualByComparingTo("30");
     }
+
+    private PendingTransaction sell(Inventory shop, int amount, String price, boolean unlimited) {
+        return new PendingTransaction(
+                shop,
+                client.getInventory(),
+                new ItemStack[] {new ItemStack(Material.STONE, amount)},
+                new BigDecimal(price),
+                client,
+                owner,
+                null,
+                SELL,
+                unlimited);
+    }
+
+    @Test
+    void aTradeAnEarlierCheckAlreadyCancelledIsLeftExactlyAsItWasByEveryHalf() {
+        balances("100", "100");
+        PendingTransaction aBuy = buy(chestWith(27, new ItemStack(Material.STONE, 1)), 4, "40");
+        PendingTransaction aSell = sell(chest(27), 4, "40", false);
+        aBuy.setCancelled(TransactionOutcome.INVALID_SHOP);
+        aSell.setCancelled(TransactionOutcome.INVALID_SHOP);
+
+        calc.adjustBuyEconomy(aBuy);
+        calc.adjustBuyWorld(aBuy);
+        calc.adjustBuy(aBuy);
+        calc.adjustSellEconomy(aSell);
+        calc.adjustSellWorld(aSell);
+        calc.adjustSell(aSell);
+
+        assertThat(aBuy.getTransactionOutcome()).isEqualTo(TransactionOutcome.INVALID_SHOP);
+        assertThat(aSell.getTransactionOutcome()).isEqualTo(TransactionOutcome.INVALID_SHOP);
+        assertThat(aBuy.getStock()[0].getAmount()).isEqualTo(4);
+        assertThat(aSell.getStock()[0].getAmount()).isEqualTo(4);
+        assertThat(aBuy.getExactPrice()).isEqualByComparingTo("40");
+        assertThat(aSell.getExactPrice()).isEqualByComparingTo("40");
+        verifyNoInteractions(economy);
+    }
+
+    @Test
+    void theLedgerHalfScalesASellToWhatTheShopCanAffordAndCancelsWhenItCanAffordNothing() {
+        balances("0", "25");
+        PendingTransaction affordsHalf = sell(chest(27), 4, "40", false);
+        calc.adjustSellEconomy(affordsHalf);
+        assertThat(affordsHalf.getStock()[0].getAmount()).isEqualTo(2);
+        assertThat(affordsHalf.getExactPrice()).isEqualByComparingTo("20");
+
+        balances("0", "5");
+        PendingTransaction broke = sell(chest(27), 4, "40", false);
+        calc.adjustSellEconomy(broke);
+        assertThat(broke.getTransactionOutcome()).isEqualTo(TransactionOutcome.SHOP_DOES_NOT_HAVE_ENOUGH_MONEY);
+    }
+
+    @Test
+    void anUnlimitedAdminShopIsNeverSizedByItsOwnBalance() {
+        balances("0", "0");
+        when(economy.isOwnerEconomicallyActive(true)).thenReturn(false);
+        PendingTransaction ctx = sell(null, 4, "40", true);
+
+        calc.adjustSellEconomy(ctx);
+
+        assertThat(ctx.isCancelled()).isFalse();
+        assertThat(ctx.getStock()[0].getAmount()).isEqualTo(4);
+    }
+
+    @Test
+    void theWorldHalfOfASellScalesToTheClientsStockAndTheShopsSpace() {
+        balances("0", "0");
+        client.getInventory().addItem(new ItemStack(Material.STONE, 3));
+        PendingTransaction short_ = sell(chest(27), 4, "40", false);
+        calc.adjustSellWorld(short_);
+        assertThat(short_.getStock()[0].getAmount()).isEqualTo(3);
+        assertThat(short_.getExactPrice()).isEqualByComparingTo("30");
+
+        PendingTransaction none = sell(chest(27), 4, "40", false);
+        client.getInventory().clear();
+        calc.adjustSellWorld(none);
+        assertThat(none.getTransactionOutcome()).isEqualTo(TransactionOutcome.NOT_ENOUGH_STOCK_IN_INVENTORY);
+
+        client.getInventory().addItem(new ItemStack(Material.STONE, 4));
+        Inventory nearlyFull = server.createInventory(null, 9);
+        for (int i = 0; i < 9; i++) nearlyFull.setItem(i, new ItemStack(Material.DIRT, 64));
+        nearlyFull.setItem(0, new ItemStack(Material.STONE, 63));
+        PendingTransaction oneFits = sell(nearlyFull, 4, "40", false);
+        calc.adjustSellWorld(oneFits);
+        assertThat(oneFits.getStock()[0].getAmount()).isEqualTo(1);
+        assertThat(oneFits.getExactPrice()).isEqualByComparingTo("10");
+
+        Inventory full = server.createInventory(null, 9);
+        for (int i = 0; i < 9; i++) full.setItem(i, new ItemStack(Material.DIRT, 64));
+        PendingTransaction noRoom = sell(full, 4, "40", false);
+        calc.adjustSellWorld(noRoom);
+        assertThat(noRoom.getTransactionOutcome()).isEqualTo(TransactionOutcome.NOT_ENOUGH_SPACE_IN_CHEST);
+        verifyNoInteractions(economy);
+    }
+
+    @Test
+    void anUnlimitedShopHasNoChestSpaceOrStockToSizeAgainst() {
+        balances("0", "0");
+        client.getInventory().addItem(new ItemStack(Material.STONE, 4));
+        PendingTransaction sellToUnlimited = sell(null, 4, "40", true);
+        calc.adjustSellWorld(sellToUnlimited);
+        assertThat(sellToUnlimited.isCancelled()).isFalse();
+        assertThat(sellToUnlimited.getStock()[0].getAmount()).isEqualTo(4);
+
+        PendingTransaction buyFromUnlimited = new PendingTransaction(
+                null,
+                client.getInventory(),
+                new ItemStack[] {new ItemStack(Material.STONE, 4)},
+                new BigDecimal("40"),
+                client,
+                owner,
+                null,
+                BUY,
+                true);
+        calc.adjustBuyWorld(buyFromUnlimited);
+        assertThat(buyFromUnlimited.isCancelled()).isFalse();
+        assertThat(buyFromUnlimited.getStock()[0].getAmount()).isEqualTo(4);
+    }
+
+    @Test
+    void theWorldHalfOfABuyCancelsWhenTheShopHasNoStockOrTheBuyerHasNoRoom() {
+        balances("100", "0");
+        PendingTransaction outOfStock = buy(chest(27), 4, "40");
+        calc.adjustBuyWorld(outOfStock);
+        assertThat(outOfStock.getTransactionOutcome()).isEqualTo(TransactionOutcome.NOT_ENOUGH_STOCK_IN_CHEST);
+
+        for (int i = 0; i < 36; i++) client.getInventory().setItem(i, new ItemStack(Material.DIRT, 64));
+        PendingTransaction noRoom = buy(chestWith(27, new ItemStack(Material.STONE, 4)), 4, "40");
+        calc.adjustBuyWorld(noRoom);
+        assertThat(noRoom.getTransactionOutcome()).isEqualTo(TransactionOutcome.NOT_ENOUGH_SPACE_IN_INVENTORY);
+    }
 }

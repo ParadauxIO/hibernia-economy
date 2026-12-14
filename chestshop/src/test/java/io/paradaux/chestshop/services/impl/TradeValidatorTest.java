@@ -1425,6 +1425,216 @@ class TradeValidatorTest {
         verify(partialFill, never()).adjustSellEconomy(ctx);
     }
 
+    // ── every world check runs in the world half, not only in the legacy one-shot validate ──────
+
+    private PendingTransaction worldTrade(Transaction.TransactionType type, Player client) {
+        setupWholeTradeConfig();
+        lenient().when(inventoryService.hasItems(any(), any())).thenReturn(true);
+        return wholeTradeCtx(type, client);
+    }
+
+    @Test
+    void validateWorld_rejectsAnAdminShopNameAndAMalformedClientName() {
+        Player admin = player("Server", UUID.randomUUID());
+        when(signService.isAdminShop("Server")).thenReturn(true);
+        PendingTransaction viaAdminName = worldTrade(BUY, admin);
+        validator.validateWorld(viaAdminName, true);
+        assertThat(viaAdminName.getTransactionOutcome()).isEqualTo(TransactionOutcome.INVALID_CLIENT_NAME);
+
+        PendingTransaction viaRegex = worldTrade(BUY, player("bad name!", UUID.randomUUID()));
+        validator.validateWorld(viaRegex, true);
+        assertThat(viaRegex.getTransactionOutcome()).isEqualTo(TransactionOutcome.INVALID_CLIENT_NAME);
+    }
+
+    @Test
+    void validateWorld_rejectsCreativeModeOnlyWhenConfigured() {
+        Player client = player("Notch", UUID.randomUUID());
+        when(client.getGameMode()).thenReturn(GameMode.CREATIVE);
+        PendingTransaction allowed = worldTrade(BUY, client);
+        validator.validateWorld(allowed, true);
+        assertThat(allowed.getTransactionOutcome()).isNotEqualTo(TransactionOutcome.CREATIVE_MODE_PROTECTION);
+
+        when(config.isIgnoreCreativeMode()).thenReturn(true);
+        PendingTransaction blocked = worldTrade(BUY, client);
+        validator.validateWorld(blocked, true);
+        assertThat(blocked.getTransactionOutcome()).isEqualTo(TransactionOutcome.CREATIVE_MODE_PROTECTION);
+    }
+
+    @Test
+    void validateWorld_flagsALegacyFreeShopForRemovalAfterRejection() {
+        Player client = player("Notch", UUID.randomUUID());
+        PendingTransaction ctx = worldTrade(BUY, client);
+        when(config.isAllowFreeShops()).thenReturn(false);
+        Block block = mock(Block.class);
+        when(ctx.getSign().getBlock()).thenReturn(block);
+        try (MockedStatic<SignService> ss = mockStatic(SignService.class)) {
+            ss.when(() -> SignService.getPrice(ctx.getSign())).thenReturn("b0");
+
+            validator.validateWorld(ctx, true);
+
+            assertThat(ctx.getTransactionOutcome()).isEqualTo(TransactionOutcome.INVALID_SHOP);
+            assertThat(ctx.isRejectedAsFreeShop()).isTrue();
+            verify(block, never()).breakNaturally(); // removal waits for the caller's reject()
+            validator.reject(ctx);
+            verify(block).breakNaturally();
+        }
+    }
+
+    @Test
+    void validateWorld_rejectsADirectionTheShopDoesNotOffer() {
+        PendingTransaction buy = worldTrade(BUY, player("Notch", UUID.randomUUID()));
+        buy.setExactPrice(io.paradaux.chestshop.utils.PriceUtil.NO_PRICE);
+        validator.validateWorld(buy, true);
+        assertThat(buy.getTransactionOutcome()).isEqualTo(TransactionOutcome.SHOP_DOES_NOT_SELL_THIS_ITEM);
+
+        PendingTransaction sell = worldTrade(SELL, player("Notch", UUID.randomUUID()));
+        sell.setExactPrice(io.paradaux.chestshop.utils.PriceUtil.NO_PRICE);
+        validator.validateWorld(sell, true);
+        assertThat(sell.getTransactionOutcome()).isEqualTo(TransactionOutcome.SHOP_DOES_NOT_BUY_THIS_ITEM);
+    }
+
+    @Test
+    void validateWorld_rejectsAShopWithNoStockOrNoContainer() {
+        PendingTransaction noStock = worldTrade(BUY, player("Notch", UUID.randomUUID()));
+        noStock.setStock(new ItemStack[] {null});
+        validator.validateWorld(noStock, true);
+        assertThat(noStock.getTransactionOutcome()).isEqualTo(TransactionOutcome.INVALID_SHOP);
+
+        Sign s = sign(location(mock(World.class)));
+        PendingTransaction noContainer = pending(
+                BUY,
+                false,
+                s,
+                player("Notch", UUID.randomUUID()),
+                owner(),
+                null,
+                new ItemStack[] {item(Material.STONE, 1)},
+                new BigDecimal("5"));
+        validator.validateWorld(noContainer, true);
+        assertThat(noContainer.getTransactionOutcome()).isEqualTo(TransactionOutcome.INVALID_SHOP);
+    }
+
+    @Test
+    void validateWorld_checksPermissionsAndSpaceAndStockOfTheRightSide() {
+        try (MockedStatic<SignService> ss = mockStatic(SignService.class)) {
+            ss.when(() -> SignService.getItem(any(Sign.class))).thenReturn("STONE");
+
+            PendingTransaction noPermission = worldTrade(BUY, player("Notch", UUID.randomUUID()));
+            when(adminBypass.has(any(), any())).thenReturn(false);
+            validator.validateWorld(noPermission, true);
+            assertThat(noPermission.getTransactionOutcome())
+                    .isEqualTo(TransactionOutcome.CLIENT_DOES_NOT_HAVE_PERMISSION);
+
+            when(adminBypass.has(any(), any())).thenReturn(true);
+            PendingTransaction buyerFull = worldTrade(BUY, player("Notch", UUID.randomUUID()));
+            when(inventoryService.fits(any(ItemStack[].class), any())).thenReturn(false);
+            validator.validateWorld(buyerFull, true);
+            assertThat(buyerFull.getTransactionOutcome()).isEqualTo(TransactionOutcome.NOT_ENOUGH_SPACE_IN_INVENTORY);
+
+            PendingTransaction chestFull = worldTrade(SELL, player("Notch", UUID.randomUUID()));
+            when(inventoryService.fits(any(ItemStack[].class), any())).thenReturn(false);
+            validator.validateWorld(chestFull, true);
+            assertThat(chestFull.getTransactionOutcome()).isEqualTo(TransactionOutcome.NOT_ENOUGH_SPACE_IN_CHEST);
+
+            when(inventoryService.fits(any(ItemStack[].class), any())).thenReturn(true);
+            PendingTransaction sellerEmpty = worldTrade(SELL, player("Notch", UUID.randomUUID()));
+            when(inventoryService.hasItems(any(), any())).thenReturn(false);
+            validator.validateWorld(sellerEmpty, true);
+            assertThat(sellerEmpty.getTransactionOutcome()).isEqualTo(TransactionOutcome.NOT_ENOUGH_STOCK_IN_INVENTORY);
+        }
+    }
+
+    @Test
+    void validateWorld_aWildcardShopChecksThePermissionOfTheVariationActuallyChosen() {
+        for (Transaction.TransactionType type : new Transaction.TransactionType[] {BUY, SELL}) {
+            try (MockedStatic<SignService> ss = mockStatic(SignService.class)) {
+                ss.when(() -> SignService.getItem(any(Sign.class))).thenReturn("drink*");
+                Player client = player("Notch", UUID.randomUUID());
+                PendingTransaction ctx = worldTrade(type, client);
+                when(adminBypass.has(any(), any())).thenReturn(true);
+                when(items.getName(any(ItemStack.class))).thenReturn("carlton_dry_can");
+                String node = (type == BUY
+                                ? io.paradaux.chestshop.utils.Permissions.BUY_ID
+                                : io.paradaux.chestshop.utils.Permissions.SELL_ID)
+                        + "carlton_dry_can";
+                when(client.isPermissionSet(node)).thenReturn(true);
+                when(client.hasPermission(node)).thenReturn(false);
+
+                validator.validateWorld(ctx, true);
+
+                assertThat(ctx.getTransactionOutcome())
+                        .as(type.name())
+                        .isEqualTo(TransactionOutcome.CLIENT_DOES_NOT_HAVE_PERMISSION);
+            }
+        }
+    }
+
+    @Test
+    void validateWorld_aWildcardVariationWithNoNameOrNoDenialIsAllowed() {
+        try (MockedStatic<SignService> ss = mockStatic(SignService.class)) {
+            ss.when(() -> SignService.getItem(any(Sign.class))).thenReturn("drink*");
+            PendingTransaction unnamed = worldTrade(BUY, player("Notch", UUID.randomUUID()));
+            when(adminBypass.has(any(), any())).thenReturn(true);
+            when(items.getName(any(ItemStack.class))).thenReturn(null);
+            validator.validateWorld(unnamed, true);
+            assertThat(unnamed.isCancelled()).isFalse();
+
+            PendingTransaction named = worldTrade(BUY, player("Notch", UUID.randomUUID()));
+            when(items.getName(any(ItemStack.class))).thenReturn("carlton_dry_can");
+            validator.validateWorld(named, true);
+            assertThat(named.isCancelled()).isFalse();
+        }
+    }
+
+    @Test
+    void validateWorld_firstPass_firesTheLegacyHookAndAsksTheRestrictedSignGate() {
+        try (MockedStatic<io.paradaux.chestshop.integration.LegacyCompatibility> legacy =
+                mockStatic(io.paradaux.chestshop.integration.LegacyCompatibility.class)) {
+            PendingTransaction ctx = worldTrade(BUY, player("Notch", UUID.randomUUID()));
+
+            validator.validateWorld(ctx, true);
+
+            verify(restrictedSign).onPreTransaction(ctx);
+            legacy.verify(() -> io.paradaux.chestshop.integration.LegacyCompatibility.beforeTrade(ctx));
+        }
+    }
+
+    @Test
+    void validateWorld_secondPass_doesNotFireTheLegacyHookAgainButStillAsksTheGate() {
+        try (MockedStatic<io.paradaux.chestshop.integration.LegacyCompatibility> legacy =
+                        mockStatic(io.paradaux.chestshop.integration.LegacyCompatibility.class);
+                MockedStatic<SignService> ss = mockStatic(SignService.class)) {
+            Player client = player("Notch", UUID.randomUUID());
+            PendingTransaction ctx = worldTrade(BUY, client);
+            Sign live = liveSignOf(ctx, ss, "b5", "b5");
+            Container container = mock(Container.class);
+            when(container.getInventory()).thenReturn(ctx.getOwnerInventory());
+            when(shopBlocks.findConnectedContainer(live)).thenReturn(container);
+
+            validator.validateWorld(ctx, false);
+
+            assertThat(ctx.isCancelled()).isFalse();
+            verify(restrictedSign).onPreTransaction(ctx);
+            legacy.verify(() -> io.paradaux.chestshop.integration.LegacyCompatibility.beforeTrade(any()), never());
+        }
+    }
+
+    @Test
+    void validate_refusesAnArchivedFirmWalletAndRunsBothPartialFillDirections() {
+        PendingTransaction closed = worldTrade(BUY, player("Notch", UUID.randomUUID()));
+        economy.closedBusinessAccount = true;
+        validator.validate(closed);
+        assertThat(closed.getTransactionOutcome()).isEqualTo(TransactionOutcome.SHOP_ACCOUNT_CLOSED);
+
+        economy.closedBusinessAccount = false;
+        PendingTransaction partial = worldTrade(BUY, player("Notch", UUID.randomUUID()));
+        when(config.isAllowPartialTransactions()).thenReturn(true);
+        validator.validate(partial);
+        verify(partialFill).adjustBuy(partial);
+        verify(partialFill).adjustSell(partial);
+        verify(restrictedSign).onPreTransaction(partial);
+    }
+
     @Test
     void validateWorld_secondPass_acceptsAShopThatIsStillTheSame() {
         try (MockedStatic<SignService> ss = mockStatic(SignService.class)) {
@@ -1449,7 +1659,8 @@ class TradeValidatorTest {
             Player client = player("Notch", UUID.randomUUID());
             setupWholeTradeConfig();
             PendingTransaction ctx = wholeTradeCtx(BUY, client);
-            liveSignOf(ctx, ss, "b5", "b1");
+            Sign live = liveSignOf(ctx, ss, "b5", "b1");
+            sameChestBehind(live, ctx); // so only the new price can be what rejects it
 
             validator.validateWorld(ctx, false);
 
@@ -1513,6 +1724,7 @@ class TradeValidatorTest {
                 setupWholeTradeConfig();
                 PendingTransaction ctx = wholeTradeCtx(BUY, client);
                 Sign live = liveSignOf(ctx, ss, "b5", "b5");
+                sameChestBehind(live, ctx); // so only the changed sign line can be what rejects it
                 switch (changed) {
                     case "owner" -> ss.when(() -> SignService.getOwner(live)).thenReturn("Mallory");
                     case "item" -> ss.when(() -> SignService.getItem(live)).thenReturn("DIRT");
@@ -1580,6 +1792,13 @@ class TradeValidatorTest {
     }
 
     /** Makes the block under {@code ctx}'s sign a live sign whose price line differs, or not. */
+    /** The shop's chest is still the one the trade was priced against. */
+    private void sameChestBehind(Sign live, PendingTransaction ctx) {
+        Container container = mock(Container.class);
+        when(container.getInventory()).thenReturn(ctx.getOwnerInventory());
+        when(shopBlocks.findConnectedContainer(live)).thenReturn(container);
+    }
+
     private Sign liveSignOf(PendingTransaction ctx, MockedStatic<SignService> ss, String pricedAt, String nowPriced) {
         Sign before = ctx.getSign();
         Sign live = mock(Sign.class);
