@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { redis, tenantKey } from '@/lib/redis';
+import { redis, tenantKey, waitForRedisReady } from '@/lib/redis';
 
 // Anonymous card renders put balances on an image anyone can fetch. To stop
 // that being harvested (fetch every card, OCR it), the number of *distinct*
@@ -48,8 +48,15 @@ export async function claimUnfurlCard(
   const member = createHash('sha256').update(page).digest('hex');
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
+    // The shared client is created on first use and fails commands while it
+    // connects (no offline queue), so the first card on a fresh pod would
+    // otherwise always be data-free. Wait for it within the same 2 s budget.
+    const claim = async () => {
+      if (options.store === undefined) await waitForRedisReady();
+      return store.eval(UNFURL_BUDGET_SCRIPT, 1, tenantKey('unfurl-cards'), member, limit, DAY_MS);
+    };
     const result = await Promise.race([
-      store.eval(UNFURL_BUDGET_SCRIPT, 1, tenantKey('unfurl-cards'), member, limit, DAY_MS),
+      claim(),
       new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new Error('Unfurl budget timeout')), 2000); }),
     ]);
     if (!Array.isArray(result) || result.length !== 2) throw new Error('Invalid unfurl budget response');

@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
-vi.mock('@/lib/redis', () => ({ redis: () => null, tenantKey: (k: string) => `t:${k}` }));
+const shared = vi.hoisted(() => ({ store: null as unknown, ready: vi.fn(async () => {}) }));
+vi.mock('@/lib/redis', () => ({ redis: () => shared.store, tenantKey: (k: string) => `t:${k}`, waitForRedisReady: shared.ready }));
 import { claimUnfurlCard } from '@/lib/unfurlBudget';
 
 /** Runs the budget script's semantics against an in-memory set. */
@@ -44,6 +45,31 @@ describe('claimUnfurlCard', () => {
     ['an unknown outcome', { store: { eval: async () => [7, 1] } }],
   ])('fails closed with %s', async (_, options) => {
     expect(await claimUnfurlCard('/players/Alice', options)).toMatchObject({ allowed: false, outcome: 'unavailable', used: null });
+  });
+
+  it('waits for the shared client to connect before the first claim', async () => {
+    // Like ioredis with enableOfflineQueue off: commands fail until connected.
+    let connected = false;
+    const { store } = fakeStore();
+    const eval_ = store.eval;
+    shared.store = { eval: (...args: Parameters<typeof eval_>) => (connected ? eval_(...args) : Promise.reject(new Error('Stream not writeable'))) };
+    shared.ready.mockImplementationOnce(async () => { connected = true; });
+    try {
+      expect(await claimUnfurlCard('/players/Alice', { limit: '2' })).toMatchObject({ allowed: true, outcome: 'new' });
+      expect(shared.ready).toHaveBeenCalledOnce();
+    } finally {
+      shared.store = null;
+    }
+  });
+
+  it('fails closed when the shared client never connects', async () => {
+    shared.store = fakeStore().store;
+    shared.ready.mockRejectedValueOnce(new Error('Redis unavailable'));
+    try {
+      expect(await claimUnfurlCard('/players/Alice', { limit: '2' })).toMatchObject({ allowed: false, outcome: 'unavailable' });
+    } finally {
+      shared.store = null;
+    }
   });
 
   it('fails closed when the store hangs', async () => {
