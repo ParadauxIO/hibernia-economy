@@ -490,7 +490,7 @@ class InfoServiceImplTest extends ServerTest {
         io.paradaux.business.api.FirmApi firms = mock(io.paradaux.business.api.FirmApi.class);
         when(business.firms()).thenReturn(firms);
         io.paradaux.business.model.Firm firm =
-                new io.paradaux.business.model.Firm(null, "Acme Hardware", null, null, null, 99, null, null, null);
+                new io.paradaux.business.model.Firm(7, "Acme Hardware", null, null, null, 99, null, null, null);
         io.paradaux.treasury.model.economy.Account wallet = io.paradaux.treasury.model.economy.Account.builder()
                 .accountId(46)
                 .displayName("ChestShops")

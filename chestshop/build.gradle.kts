@@ -114,6 +114,8 @@ dependencies {
     // --- HiberniaFramework: Guice DI, the annotation-driven Configurator,
     //     Commander, and i18n. Bundled (and relocated below) like treasury/business.
     implementation(libs.hibernia.framework)
+    // Shared pure-JVM utilities (RefreshingCache for off-main-thread Business lookups, PAR-592).
+    implementation(project(":common"))
     implementation(libs.guice)
     implementation(libs.reflections)
 
