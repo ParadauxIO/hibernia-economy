@@ -3,6 +3,7 @@ version: '${version}'
 main: io.paradaux.treasury.Treasury
 api-version: '26.3'
 softdepend:
+  - PlaceholderAPI
   - Vault
   - LuckPerms
 commands:

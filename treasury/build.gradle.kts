@@ -19,7 +19,16 @@ plugins {
 // defaults, and dev-server staging come from io.paradaux.paper-server-conventions.
 description = "Treasury"
 
+repositories {
+    maven("https://repo.extendedclip.com/releases/") {
+        content { includeGroup("me.clip") }
+    }
+}
+
 dependencies {
+    compileOnly("me.clip:placeholderapi:2.12.3") { isTransitive = false }
+    testImplementation("me.clip:placeholderapi:2.12.3") { isTransitive = false }
+
     // Paper API (provided by server)
     compileOnly(libs.paper.api)
 
@@ -155,14 +164,27 @@ val coverageExcludes = listOf(
     "io/paradaux/treasury/mappers/**",
 )
 
+val testWithoutPlaceholderApi = tasks.register<Test>("testWithoutPlaceholderApi") {
+    description = "Verifies Treasury can load without optional PlaceholderAPI."
+    group = "verification"
+    testClassesDirs = sourceSets.test.get().output.classesDirs
+    classpath = sourceSets.test.get().runtimeClasspath.filter { !it.name.startsWith("placeholderapi-") }
+    useJUnitPlatform()
+    include("**/integration/TreasuryWithoutPlaceholderApiTest.class")
+    shouldRunAfter(tasks.test)
+}
+
+
 tasks {
     test {
+        useJUnitPlatform { excludeTags("placeholderapi-absent") }
         dependsOn(shadowJar)
         systemProperty("treasury.pluginJar", shadowJar.get().archiveFile.get().asFile.absolutePath)
         finalizedBy(jacocoTestReport)
     }
 
     check {
+        dependsOn(testWithoutPlaceholderApi)
         dependsOn(jacocoTestCoverageVerification)
     }
 
@@ -237,6 +259,8 @@ jacoco {
 // public API impls (Treasury/Tax/Market), the Vault adapter's money paths and the
 // Money/dedup utilities — never the command/listener/Guice glue.
 pitest {
+    // These tests intentionally run with the optional API removed from the classpath.
+    excludedGroups.set(listOf("placeholderapi-absent"))
     // PIT launches its own test JVMs and does not inherit the Test task's properties.
     jvmArgs.add(
         tasks.named<ShadowJar>("shadowJar")

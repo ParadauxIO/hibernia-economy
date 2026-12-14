@@ -739,3 +739,34 @@ persisted scope. Transfers and webhooks use that account; transaction reads must
 not fall back to issuer membership. Public reads retain their existing policy.
 Rotation retains scope and revocation is terminal. Per-key transfer limits remain
 future work; existing transfer guards still apply.
+
+## Cached balance displays (PAR-595)
+
+Treasury provides `%treasury_balance%` (e.g. `1234.50`) and
+`%treasury_balance_commas%` (`1,234.50`) when PlaceholderAPI is installed.
+Both use the same UUID-keyed display cache and preserve Vault's government
+redirect and name-collision rules. They never perform SQL or wait for a worker,
+including on cold requests. An unloaded balance renders blank; a successfully
+loaded missing account renders `0.00`. These are display values, not payment checks.
+
+A background pump runs each second, refreshing requested entries after five
+seconds. Balance reads are batched in groups of at most 256; account resolution
+still performs the existing collision checks per player on the worker. Errors
+retain previous values and retry after five seconds. Entries expire after a
+minute without requests; capacity is 2,048 UUIDs. Requests beyond capacity return
+blank until space becomes available. Shutdown cancels the pump and clears state.
+
+Plugins such as ChestShop can obtain the same cache via Bukkit's service manager:
+`load(BalanceDisplayApi.class)`, then `getCachedBalance(uuid)`. The nullable result
+means no snapshot is available yet. Treasury registers this service even without
+PlaceholderAPI. Existing Treasury/Vault transaction APIs remain live.
+
+Business already supplies `%business_firm_balance_<name>%`, with its existing
+30-second background-refresh cache.
+
+Apply `ops/placeholder-balances/par-595-display-config.patch` from the server
+root together with the new Treasury jar. It changes TAB and CustomNameplates
+balance displays only. DeluxeMenus and MyCommand payment conditions continue to
+use their existing values. Preview with `git apply --check <patch-path>`; revert
+with `git apply -R <patch-path>` if rolling the plugin back. Do not reload these
+configs before installing the matching Treasury jar.
