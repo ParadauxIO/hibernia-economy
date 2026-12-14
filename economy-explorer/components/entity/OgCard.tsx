@@ -1,10 +1,11 @@
 import { ImageResponse } from 'next/og';
 
-// The link-unfurl card for entity pages (spec §9.5): Discord and other chats
-// show it when an account, player or firm link is pasted. Only public facts go
-// on it: name, type, server brand, and a balance only where the page shows one
-// to a logged-out visitor. Rendered without remote images so it never depends
-// on a third party being up.
+// The link-unfurl card (spec §9.5): Discord and other chats show it when an
+// explorer link is pasted. It carries only what any linked account sees on
+// the page: names, types, balances, market and economy headlines. Crawlers
+// get it without signing in, within the proxy's daily card budget
+// (lib/unfurlBudget), as an invitation to sign in. Rendered without remote
+// images so it never depends on a third party being up.
 
 export const OG_SIZE = { width: 1200, height: 630 };
 
@@ -22,12 +23,14 @@ export interface OgCardProps {
   eyebrow: string;
   title: string;
   subtitle?: string | null;
-  /** A public figure: "$84,210.55", with its label. */
-  figure?: { label: string; value: string } | null;
+  /** Up to three headline figures, e.g. { label: 'Balance', value: '$84,210.55' }. */
+  figures?: { label: string; value: string }[] | null;
 }
 
-export function ogCard({ theme, server, eyebrow, title, subtitle, figure }: OgCardProps): ImageResponse {
+export function ogCard({ theme, server, eyebrow, title, subtitle, figures }: OgCardProps): ImageResponse {
   const c = PALETTE[theme];
+  const shown = (figures ?? []).slice(0, 3);
+  const valueSize = shown.length > 1 ? 44 : 52;
   return new ImageResponse(
     <div style={{ width: '100%', height: '100%', display: 'flex', flexDirection: 'column', justifyContent: 'space-between', background: c.bg, color: c.fg, padding: 72, fontFamily: 'sans-serif' }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 16, fontSize: 30, color: c.muted }}>
@@ -40,13 +43,13 @@ export function ogCard({ theme, server, eyebrow, title, subtitle, figure }: OgCa
         <div style={{ fontSize: title.length > 28 ? 64 : 84, fontWeight: 700, lineHeight: 1.05, letterSpacing: -1 }}>{title}</div>
         {subtitle ? <div style={{ fontSize: 34, color: c.muted }}>{subtitle}</div> : null}
       </div>
-      <div style={{ display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between' }}>
-        {figure ? (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 6, background: c.panel, borderRadius: 16, padding: '20px 28px' }}>
-            <span style={{ fontSize: 26, color: c.muted }}>{figure.label}</span>
-            <span style={{ fontSize: 52, fontWeight: 700 }}>{figure.value}</span>
+      <div style={{ display: 'flex', alignItems: 'flex-end', gap: 20 }}>
+        {shown.map((f) => (
+          <div key={f.label} style={{ display: 'flex', flexDirection: 'column', gap: 6, background: c.panel, borderRadius: 16, padding: '20px 28px' }}>
+            <span style={{ fontSize: 26, color: c.muted }}>{f.label}</span>
+            <span style={{ fontSize: valueSize, fontWeight: 700 }}>{f.value}</span>
           </div>
-        ) : <div style={{ display: 'flex' }} />}
+        ))}
       </div>
     </div>,
     OG_SIZE,

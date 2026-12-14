@@ -21,6 +21,6 @@ export default async function Image({ params }: { params: Promise<{ name: string
   return ogCard({
     theme, server: id.name, eyebrow: 'Player', title: playerName(resolved.player?.name, resolved.uuid),
     subtitle: roles.length ? roles.join(' · ') : null,
-    figure: personal ? { label: 'Personal account', value: formatMoney(personal.balance) } : null,
+    figures: personal ? [{ label: 'Personal account', value: formatMoney(personal.balance) }] : null,
   });
 }

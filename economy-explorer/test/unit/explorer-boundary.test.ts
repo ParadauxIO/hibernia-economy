@@ -12,7 +12,7 @@ function request(path: string, auth: Record<string, unknown> | null = null, head
 }
 const event = {} as NextFetchEvent;
 beforeEach(() => { vi.clearAllMocks(); limit.mockResolvedValue(null); identity.mockResolvedValue(null); delete process.env.E2E_TEST_AUTH; });
-const dataPaths = ['/market', '/market/activity', '/chestshop', '/chestshop/items/DIAMOND?compare=IRON_INGOT', '/chestshop/shops', '/accounts/1', '/firms/Acme', '/players/Alice', '/economy/wealth', '/transactions', '/search?q=a', '/api/search/preview?q=al', '/api/preview/player/Alice', '/api/preview/item/DIAMOND', '/api/export/accounts', '/accounts/1/opengraph-image', '/_next/image?url=%2Faccounts%2F1'];
+const dataPaths = ['/market', '/market/activity', '/chestshop', '/chestshop/items/DIAMOND?compare=IRON_INGOT', '/chestshop/shops', '/accounts/1', '/firms/Acme', '/players/Alice', '/economy/wealth', '/transactions', '/search?q=a', '/api/search/preview?q=al', '/api/preview/player/Alice', '/api/preview/item/DIAMOND', '/api/export/accounts', '/_next/image?url=%2Faccounts%2F1'];
 it.each(dataPaths)('rejects anonymous HTML/RSC/data requests before identity or economy reads: %s', async path => {
   const response = await proxy(request(path, null, { RSC: '1', 'Next-Router-Prefetch': '1' }), event);
   expect(response?.status).toBe(path.startsWith('/api/') ? 401 : 307);
