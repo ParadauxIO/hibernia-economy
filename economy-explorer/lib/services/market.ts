@@ -11,7 +11,7 @@ import {
 import { itemDays, rollupCoverage, type ItemDay, type RangeCoverage } from '@/lib/services/rollup';
 import { itemsTable, type ItemsTableState } from '@/lib/tables/items';
 import { shopsTable, type ShopsTableState } from '@/lib/tables/shops';
-import { isQuickActive, quickFilters, serializeTableState, type EntityOption } from '@/lib/tables/core';
+import { isQuickActive, parseTableState, quickFilters, serializeTableState, type EntityOption } from '@/lib/tables/core';
 
 // Market pages (spec §7.4) on the item rollup (explorer_rollup_item_day): no
 // request reads sale history except the staff-only recent-sales list, which is
@@ -62,6 +62,16 @@ function sumDays(days: MarketDayRow[], items: number): { trades: number; volume:
 /** The /market landing: movers, most traded and newest listings. Cached for five minutes. */
 export async function getMarketOverview(): Promise<MarketOverview> {
   await requireLinkedViewer();
+  return unguardedMarketOverview();
+}
+
+// The unguarded* loaders below skip the linked-viewer check, for link-unfurl
+// cards only: those are drawn for anonymous crawlers, and the proxy limits
+// them with the daily card budget (lib/unfurlBudget). Pages call the guarded
+// get* wrappers. test/unit/unfurlCards.test.ts enforces who may import them.
+
+/** getMarketOverview without the viewer check. Unfurl cards only. */
+export function unguardedMarketOverview(): Promise<MarketOverview> {
   return memo('market-overview:v1', FIVE_MINUTES, async () => {
     const today = utcDay();
     const from = addDays(today, -6);
@@ -102,6 +112,11 @@ export async function getMarketOverview(): Promise<MarketOverview> {
 /** Market-wide totals per day for a range (/market/activity). */
 export async function getMarketActivity(range: DayRange): Promise<{ days: MarketDayRow[]; coverage: RangeCoverage; top: (ItemWindowRow & { identity: Identity | null })[] }> {
   await requireLinkedViewer();
+  return unguardedMarketActivity(range);
+}
+
+/** getMarketActivity without the viewer check. Unfurl cards only. */
+export function unguardedMarketActivity(range: DayRange): Promise<{ days: MarketDayRow[]; coverage: RangeCoverage; top: (ItemWindowRow & { identity: Identity | null })[] }> {
   return memo(`market-activity:v1:${range.from}:${range.to}`, FIVE_MINUTES, async () => {
     const [coverage, days, top] = await Promise.all([
       itemCoverage(range), selectMarketDays(range.from, range.to), selectItemWindow(range.from, range.to, 10, 'volume'),
@@ -146,6 +161,11 @@ export async function getShopDirectory(state: ShopsTableState): Promise<{ rows: 
   return cacheable(state, shopsTable) ? memo(`shop-dir:v1:${serializeTableState(state, shopsTable)}`, 60_000, fetch) : fetch();
 }
 
+/** How many shops the unfiltered shop finder lists. Unfurl cards only. */
+export function unguardedShopCount(): Promise<number> {
+  return memo('shop-count:v1', 60_000, () => countShopDirectory(parseTableState({}, shopsTable)));
+}
+
 export interface ItemPage {
   identity: Identity | null;
   days: ItemDay[];
@@ -156,6 +176,11 @@ export interface ItemPage {
 /** One item's (and up to three comparison items') daily candles for a range. Cached for five minutes. */
 export async function getItemPage(itemKey: string, compareKeys: readonly string[], range: DayRange): Promise<ItemPage> {
   await requireLinkedViewer(`/chestshop/items/${encodeURIComponent(itemKey)}`);
+  return unguardedItemPage(itemKey, compareKeys, range);
+}
+
+/** getItemPage without the viewer check. Unfurl cards only. */
+export function unguardedItemPage(itemKey: string, compareKeys: readonly string[], range: DayRange): Promise<ItemPage> {
   const keys = [itemKey, ...compareKeys.filter((k) => k !== itemKey).slice(0, 3)];
   return memo(`item-page:v1:${keys.join('|')}:${range.from}:${range.to}`, FIVE_MINUTES, async () => {
     const [{ data, coverage }, ids] = await Promise.all([itemDays(keys, range), identities(keys)]);
@@ -171,6 +196,11 @@ export async function getItemPage(itemKey: string, compareKeys: readonly string[
 /** Live offers for one item, both sides. Cached for a minute. */
 export async function getItemOffers(itemKey: string): Promise<{ buy: MarketShopRow[]; sell: MarketShopRow[]; buyCount: number; sellCount: number }> {
   await requireLinkedViewer(`/chestshop/items/${encodeURIComponent(itemKey)}`);
+  return unguardedItemOffers(itemKey);
+}
+
+/** getItemOffers without the viewer check. Unfurl cards only. */
+export function unguardedItemOffers(itemKey: string): Promise<{ buy: MarketShopRow[]; sell: MarketShopRow[]; buyCount: number; sellCount: number }> {
   return memo(`item-offers:v1:${itemKey}`, 60_000, async () => {
     const base = { itemKey, material: null, firmId: null, ownerUuid: null, buyable: false, inStock: false, search: null } as const;
     const [buy, sell, buyCount, sellCount] = await Promise.all([

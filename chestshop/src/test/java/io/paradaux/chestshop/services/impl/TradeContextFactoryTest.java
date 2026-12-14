@@ -37,6 +37,8 @@ import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.PlayerInventory;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.MockedStatic;
 import org.mockito.stubbing.Answer;
 
@@ -271,6 +273,41 @@ class TradeContextFactoryTest {
             assertThat(ctx.getExactPrice()).isEqualByComparingTo("5");
             assertThat(ctx.getStock()).hasSize(1);
             assertThat(ctx.getStock()[0].getAmount()).isEqualTo(1);
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"b0.125:s3", "b5:s0.001"})
+    void prepare_subCentSignPrice_refusesTradeInsteadOfFailingSettlement(String prices) {
+        try (MockedStatic<SignService> ss = mockStatic(SignService.class)) {
+            Sign s = prepSign();
+            prepBasics(ss, s, "Alice", prices, false);
+            when(items.parse("STONE")).thenReturn(item(Material.STONE, 1));
+            when(shopBlockService.findConnectedContainer(s)).thenReturn(mock(Container.class));
+            Action action = prices.startsWith("b0") ? Action.RIGHT_CLICK_BLOCK : Action.LEFT_CLICK_BLOCK;
+
+            assertThat(factory.prepare(s, player("Notch", UUID.randomUUID()), action))
+                    .isNull();
+            verify(message).send(any(org.bukkit.command.CommandSender.class), eq("chestshop.INVALID_SHOP_PRICE"));
+        }
+    }
+
+    @Test
+    void prepare_centSignPrice_stillTrades() {
+        try (MockedStatic<SignService> ss = mockStatic(SignService.class)) {
+            Sign s = prepSign();
+            prepBasics(ss, s, "Alice", "b0.130:s3", false);
+            ItemStack parsed = item(Material.STONE, 1);
+            when(items.parse("STONE")).thenReturn(parsed);
+            Container container = mock(Container.class);
+            when(container.getInventory()).thenReturn(mock(Inventory.class));
+            when(shopBlockService.findConnectedContainer(s)).thenReturn(container);
+            when(inventoryService.getItemsStacked(parsed)).thenReturn(new ItemStack[] {parsed});
+
+            PendingTransaction ctx = factory.prepare(s, player("Notch", UUID.randomUUID()), Action.RIGHT_CLICK_BLOCK);
+
+            assertThat(ctx).isNotNull();
+            assertThat(ctx.getExactPrice()).isEqualByComparingTo("0.13");
         }
     }
 
