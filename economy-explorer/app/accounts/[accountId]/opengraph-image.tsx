@@ -23,6 +23,6 @@ export default async function Image({ params }: { params: Promise<{ accountId: s
     : account.account_type === 'PERSONAL' && account.owner_uuid ? `Personal account of ${playerName(account.owner_name, account.owner_uuid)}` : null;
   return ogCard({
     theme, server: id.name, eyebrow: `${type} account · #${account.account_id}`, title: accountLabel(account), subtitle: holder,
-    figure: { label: 'Balance', value: formatMoney(account.balance) },
+    figures: [{ label: 'Balance', value: formatMoney(account.balance) }],
   });
 }

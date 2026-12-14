@@ -469,6 +469,9 @@ baseline is `economy-explorer/ops/perf-baseline.md`.
 | `explorer_cache_requests_total`, `explorer_cache_refresh_seconds` | `key_prefix`, `result` | `memo()` in `lib/cache.ts` |
 | `explorer_render_seconds`, `explorer_render_db_queries` | `route` (pattern), `kind` (`document`, `rsc`, `prefetch`) | HTTP server hook in `lib/requestTiming.ts` |
 | `explorer_request_errors_total` | `route`, `type` | `onRequestError` |
+| `explorer_unfurl_cards_total` | `page`, `agent`, `outcome` (`new`, `repeat`, `exhausted`, `unavailable`) | `recordCard` in `proxy.ts`; see link unfurls below |
+| `explorer_unfurl_pages_total` | `page`, `agent` | `anonymousUnfurl` in `proxy.ts` |
+| `explorer_unfurl_budget_used`, `explorer_unfurl_budget_limit` | none | gauges set from the budget's Redis reply |
 
 - **Query labels.** `fn` is the name of the function that called `.execute*()`,
   taken from the call stack. Server output is therefore built unminified
@@ -489,6 +492,45 @@ baseline is `economy-explorer/ops/perf-baseline.md`.
     `explorer_render_db_queries`, which are measured to the last byte.
   - `db;dur` is the sum of query times, so it can be larger than `total` when
     queries run in parallel.
+
+### Explorer link unfurls
+
+Pasting an explorer link into Discord (or another chat) shows a preview card,
+as bait to sign in. Crawlers can't sign in, so `proxy.ts` treats them apart.
+
+- **Tag page.** An anonymous `GET` from a known crawler (`lib/unfurl.ts`) for a
+  page any linked account can see gets a bare page of Open Graph tags instead of
+  the `/access` redirect. Every string on it comes from the URL, so it holds no
+  machine-readable data. Browsers, and gated pages (transactions, sales, firm
+  financials and members, `/me`, `/admin`, `/gov`), still redirect.
+- **Card.** The tags point at the page's `opengraph-image`, which draws what a
+  linked account would see: balances, account types, prices, economy headlines.
+  Any anonymous client may fetch it. The market cards use the `unguarded*`
+  loaders in `lib/services/market.ts`; `test/unit/unfurlCards.test.ts` fails if
+  anything other than a card imports them.
+- **Budget.** `lib/unfurlBudget.ts` caps how many *distinct* pages get a live
+  card per day per tenant (`UNFURL_CARDS_PER_DAY`, default 200, one Redis set).
+  Fetching a page already carded that day is free. Past the cap, or with Redis
+  down, the proxy serves `/unfurl/card`, which shows only the name from the URL.
+
+**Spotting bulk generation.** Every anonymous card request is counted and logged
+(`kind: "unfurl-card"`, with `page`, `outcome`, `used`, `limit`, `ua` and `ip`).
+The Grafana row *Link unfurls* charts outcomes, clients and budget use. Alerts
+are in gitops, `apps/economy-explorer/overlays/production/prometheusrule.yaml`
+(group `economy-explorer-unfurl`, routed to Discord with `team: economy`):
+
+| Alert | Fires when |
+|---|---|
+| `EconomyExplorerUnfurlBudgetHigh` | over 80% of the day's budget is spent (real unfurls use a handful of slots) |
+| `EconomyExplorerUnfurlBudgetExhausted` | a card was refused in the last 15 minutes |
+| `EconomyExplorerUnfurlUnknownClient` | over 20 new pages' cards in an hour went to a client that isn't a known crawler |
+| `EconomyExplorerUnfurlBudgetUnavailable` | the budget couldn't be checked for 15 minutes, so every card is data-free |
+
+To find the client: production doesn't set `BLOCK_TRUST_ENVOY`, so the app's
+`ip` field is empty there. The request gateway logs the client IP for every
+request:
+`sum by (ip) (count_over_time({namespace="production", app="economy-explorer-request-gateway"} | json | kind="request_gateway" | path=~".*/opengraph-image" [1h]))`.
+Block an offender in gitops `scraper-block.yaml`.
 
 ### Explorer tables, search and filter chips (PAR-534)
 
