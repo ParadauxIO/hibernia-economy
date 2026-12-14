@@ -67,13 +67,31 @@ public final class PreviewListener implements Listener {
     @EventHandler
     public void onPlayerChunkLoad(PlayerChunkLoadEvent event) {
         Chunk chunk = event.getChunk();
-        previews.playerChunkLoaded(event.getPlayer(), chunk.getWorld(), chunk.getX(), chunk.getZ());
+        Player player = event.getPlayer();
+        onMainThread(player, () -> previews.playerChunkLoaded(player, chunk.getWorld(), chunk.getX(), chunk.getZ()));
     }
 
     @EventHandler
     public void onPlayerChunkUnload(PlayerChunkUnloadEvent event) {
         Chunk chunk = event.getChunk();
-        previews.playerChunkUnloaded(event.getPlayer(), chunk.getWorld(), chunk.getX(), chunk.getZ());
+        Player player = event.getPlayer();
+        onMainThread(player, () -> previews.playerChunkUnloaded(player, chunk.getWorld(), chunk.getX(), chunk.getZ()));
+    }
+
+    /**
+     * Paper fires the player-chunk events from the main thread, but forks with async chunk sending
+     * or tracking (prod runs UniverseSpigot) may not. The preview registry is main-thread only, so
+     * hop over when needed; the scheduler is FIFO, so a load and its later unload keep their order.
+     * A deferred event for a player who has since quit is dropped, so it can't re-track them.
+     */
+    private void onMainThread(Player player, Runnable task) {
+        if (plugin.getServer().isPrimaryThread()) {
+            task.run();
+        } else if (plugin.isEnabled()) {
+            plugin.getServer().getScheduler().runTask(plugin, () -> {
+                if (player.isOnline()) task.run();
+            });
+        }
     }
 
     @EventHandler
