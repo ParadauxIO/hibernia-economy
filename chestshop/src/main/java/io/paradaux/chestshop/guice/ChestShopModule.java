@@ -151,4 +151,12 @@ public class ChestShopModule extends AbstractModule {
         integrations.addBinding().to(GriefPreventionIntegration.class);
         integrations.addBinding().to(NexoIntegration.class);
     }
+
+    /** Packet-entity previews when PacketEvents is running, real entities otherwise (PAR-591). */
+    @com.google.inject.Provides
+    @Singleton
+    io.paradaux.chestshop.services.preview.PreviewRenderer providePreviewRenderer(
+            org.bukkit.plugin.java.JavaPlugin plugin) {
+        return io.paradaux.chestshop.services.preview.PreviewRenderers.create(plugin);
+    }
 }

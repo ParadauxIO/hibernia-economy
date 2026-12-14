@@ -5,7 +5,7 @@ author: Acrobot
 authors: ['https://github.com/ChestShop-authors/ChestShop-3/contributors']
 description: A chest shop for economy plugins.
 depend: [Treasury]
-softdepend: [ Business, WorldEdit, FastAsyncWorldEdit, WorldGuard, GriefPrevention, Nexo, floodgate, Geyser-Spigot]
+softdepend: [ Business, WorldEdit, FastAsyncWorldEdit, WorldGuard, GriefPrevention, Nexo, floodgate, Geyser-Spigot, packetevents]
 api-version: '26.3'
 # Not Folia-ready: scheduling uses a plain ExecutorService and synchronous
 # callEvent, and shared singleton state (AccountService caches, MetricsModule counters)
