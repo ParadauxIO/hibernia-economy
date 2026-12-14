@@ -9,6 +9,8 @@ import io.paradaux.treasury.mappers.ChestShopMarketMapper;
 import java.util.HashMap;
 import java.util.Map;
 import org.bukkit.Bukkit;
+import org.bukkit.plugin.Plugin;
+import org.bukkit.plugin.java.JavaPlugin;
 import org.mybatis.guice.transactional.Transactional;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -60,17 +62,36 @@ public class MarketApiImpl implements MarketApi {
             p.put("shopStock", s.shopStock());
             mapper.insertSale(p);
             // Signal listeners (Business drives firm sale notifications, PAR-179)
-            // after the sale is persisted. Synchronous — recordSale runs on the
-            // main thread from the trade handler. Guarded separately so a listener
-            // error or thread violation logs distinctly and never looks like the
-            // sale itself failed.
-            try {
-                Bukkit.getPluginManager().callEvent(new ChestShopSaleEvent(s));
-            } catch (RuntimeException ev) {
-                log.debug("ChestShopSaleEvent dispatch failed (ignored): {}", ev.toString());
-            }
+            // after the sale is persisted.
+            dispatchSaleEvent(s);
         } catch (RuntimeException e) {
             log.warn("recordSale failed (ignored): {}", e.toString());
+        }
+    }
+
+    /**
+     * The sale event is synchronous, so it must fire on the main thread: Paper refuses a synchronous
+     * event raised from another one, and its listeners (Business buffers firm sale notifications)
+     * assume the main thread. ChestShop records sales from an asynchronous stage of the trade, so
+     * off the main thread the dispatch is handed to the next tick. Guarded separately so a listener
+     * error or thread violation logs distinctly and never looks like the sale itself failed.
+     */
+    private void dispatchSaleEvent(ChestShopSaleRecord s) {
+        try {
+            if (Bukkit.isPrimaryThread()) {
+                Bukkit.getPluginManager().callEvent(new ChestShopSaleEvent(s));
+                return;
+            }
+            Plugin owner = JavaPlugin.getProvidingPlugin(MarketApiImpl.class);
+            Bukkit.getScheduler().runTask(owner, () -> {
+                try {
+                    Bukkit.getPluginManager().callEvent(new ChestShopSaleEvent(s));
+                } catch (RuntimeException ev) {
+                    log.debug("ChestShopSaleEvent dispatch failed (ignored): {}", ev.toString());
+                }
+            });
+        } catch (RuntimeException ev) {
+            log.debug("ChestShopSaleEvent dispatch failed (ignored): {}", ev.toString());
         }
     }
 

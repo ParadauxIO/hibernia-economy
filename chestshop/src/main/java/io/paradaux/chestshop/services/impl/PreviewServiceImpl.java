@@ -7,6 +7,8 @@ import io.paradaux.chestshop.model.ShopItemCache;
 import io.paradaux.chestshop.services.MarketService;
 import io.paradaux.chestshop.services.PreviewService;
 import io.paradaux.chestshop.services.ShopDisplayService;
+import io.paradaux.chestshop.services.preview.EntityPreviewRenderer;
+import io.paradaux.chestshop.services.preview.PreviewRenderer;
 import io.paradaux.treasury.api.market.ShopResult;
 import java.util.ArrayDeque;
 import java.util.Deque;
@@ -18,23 +20,23 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import org.bukkit.Chunk;
-import org.bukkit.Location;
 import org.bukkit.World;
-import org.bukkit.entity.Display;
-import org.bukkit.entity.ItemDisplay;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.plugin.java.JavaPlugin;
 import org.bukkit.scheduler.BukkitScheduler;
-import org.bukkit.util.Transformation;
-import org.joml.Vector3f;
 
 /**
  * Floating item previews above shop signs — a port of the legacy chestshop-database
- * holograms. One non-persistent {@link ItemDisplay} per shop, a block above the
- * sign, indexed by chunk so the {@code PreviewListener} can load/unload them with
- * the chunk. Per-player visibility is honoured with {@code hideEntity}: a player
- * who turns previews off has every display hidden for them only.
+ * holograms. One preview per shop, a block above the sign, indexed by chunk so the
+ * {@code PreviewListener} can load/unload them with the chunk. How a preview reaches players is
+ * the {@link PreviewRenderer}'s business: client-side packet entities when PacketEvents is present,
+ * real {@code ItemDisplay} entities otherwise. Per-player visibility (previews toggled off) and the
+ * per-player chunk tracking the packet renderer needs are forwarded to it.
+ *
+ * <p>Threading: the registry ({@code byChunk}, the validation queue, the lookup queue) and the
+ * renderer are main-thread only. Only the registry lookups and item decoding run on the async
+ * thread, and they hand their results back through the scheduler.
  *
  * <p>Registry lookups go through Treasury's shared connection pool, so they are funnelled
  * through one in-flight async task at a time: a burst of chunk loads queues up behind it
@@ -56,18 +58,34 @@ public class PreviewServiceImpl implements PreviewService {
     // chunkKey -> (posKey -> display)
     private final Map<String, Map<String, TrackedPreview>> byChunk = new ConcurrentHashMap<>();
 
-    // Main-thread-only round robin. At 20 TPS each preview is checked once per 25 seconds.
-    // Above 50,000 previews the hard cap extends the cycle rather than stalling a tick.
+    // Main-thread-only round robin. At 20 TPS each preview is visited once per 25 seconds, and a visit
+    // reads the live block only if someone can currently see the preview (an unseen one has nothing to
+    // reconcile yet and is rotated past for free). Above 50,000 previews the per-tick caps extend the
+    // cycle rather than stalling a tick.
     private static final int CLEANUP_CYCLE_TICKS = 500;
     private static final int MAX_CHECKS_PER_TICK = 100;
+    private static final int MAX_VISITS_PER_TICK = 500;
     private final LinkedHashSet<TrackedPreview> validationQueue = new LinkedHashSet<>();
     private long validationCredit;
 
+    private final PreviewRenderer renderer;
+
     private record TrackedPreview(
-            ItemDisplay display, World world, int x, int y, int z, List<String> lines, String name) {
+            PreviewRenderer.Handle handle,
+            World world,
+            int x,
+            int y,
+            int z,
+            List<String> lines,
+            ItemStack item,
+            String name) {
         boolean current() {
             if (!world.isChunkLoaded(x >> 4, z >> 4)) return false;
-            return world.getBlockAt(x, y, z).getState(false) instanceof org.bukkit.block.Sign sign
+            org.bukkit.block.Block block = world.getBlockAt(x, y, z);
+            // The block type is a cheap read; only a block that is still a sign pays for the
+            // tile-entity state and the line deserialisation below.
+            return org.bukkit.Tag.SIGNS.isTagged(block.getType())
+                    && block.getState(false) instanceof org.bukkit.block.Sign sign
                     && lines.equals(java.util.Arrays.asList(sign.getLines()));
         }
     }
@@ -81,10 +99,18 @@ public class PreviewServiceImpl implements PreviewService {
             return;
         }
         validationCredit += validationQueue.size();
-        int checks = (int) Math.min(MAX_CHECKS_PER_TICK, validationCredit / CLEANUP_CYCLE_TICKS);
+        int visits = (int) Math.min(MAX_VISITS_PER_TICK, validationCredit / CLEANUP_CYCLE_TICKS);
         validationCredit %= CLEANUP_CYCLE_TICKS;
-        for (int i = 0; i < checks; i++) {
+        int checked = 0;
+        for (int visited = 0;
+                visited < visits && checked < MAX_CHECKS_PER_TICK && !validationQueue.isEmpty();
+                visited++) {
             TrackedPreview preview = validationQueue.removeFirst();
+            if (!renderer.isObserved(preview.handle())) {
+                validationQueue.add(preview); // nobody sees it: nothing to reconcile yet
+                continue;
+            }
+            checked++;
             if (preview.current()) {
                 validationQueue.add(preview);
             } else {
@@ -93,8 +119,6 @@ public class PreviewServiceImpl implements PreviewService {
         }
     }
 
-    // players who have previews turned off (hidden for them only)
-    private final Set<UUID> previewHidden = ConcurrentHashMap.newKeySet();
     // lookups waiting on the in-flight query; both are touched on the main thread only
     private final Deque<Lookup> pending = new ArrayDeque<>();
     private boolean lookupInFlight;
@@ -103,12 +127,22 @@ public class PreviewServiceImpl implements PreviewService {
         this(plugin, marketService, displays, new io.paradaux.chestshop.services.FindPresentation());
     }
 
-    @Inject
     public PreviewServiceImpl(
             JavaPlugin plugin,
             MarketService marketService,
             ShopDisplayService displays,
             io.paradaux.chestshop.services.FindPresentation presentation) {
+        this(plugin, marketService, displays, presentation, new EntityPreviewRenderer(plugin));
+    }
+
+    @Inject
+    public PreviewServiceImpl(
+            JavaPlugin plugin,
+            MarketService marketService,
+            ShopDisplayService displays,
+            io.paradaux.chestshop.services.FindPresentation presentation,
+            PreviewRenderer renderer) {
+        this.renderer = renderer;
         this.presentation = presentation;
         this.displays = displays;
         this.plugin = plugin;
@@ -157,56 +191,27 @@ public class PreviewServiceImpl implements PreviewService {
             cleanupTask = plugin.getServer().getScheduler().runTaskTimer(plugin, this::pruneInvalid, 1L, 1L);
         }
 
-        Location loc = new Location(world, x + 0.5, y + 1, z + 0.5);
         String name = displays.previewName(worldName, x, y, z);
         String chunkId = chunkKey(worldName, x >> 4, z >> 4);
         String position = posKey(x, y, z);
         TrackedPreview existing = byChunk.getOrDefault(chunkId, Map.of()).get(position);
-        if (existing != null
-                && (existing.world() != world || !existing.display().isValid())) {
+        if (existing != null && (existing.world() != world || !renderer.isValid(existing.handle()))) {
             destroy(worldName, x, y, z);
             existing = null;
         }
         if (existing != null
                 && existing.lines().equals(lines)
-                && item.equals(existing.display().getItemStack())
+                && item.equals(existing.item())
                 && existing.name().equals(name)) {
             return;
         }
-        java.util.function.Consumer<ItemDisplay> configure = d -> {
-            d.setItemStack(item);
-            d.customName(net.kyori.adventure.text.Component.text(name));
-            d.setCustomNameVisible(!name.isEmpty());
-            d.setBillboard(Display.Billboard.CENTER);
-            d.setItemDisplayTransform(ItemDisplay.ItemDisplayTransform.GROUND);
-            Transformation tr = d.getTransformation();
-            d.setTransformation(new Transformation(
-                    tr.getTranslation(),
-                    tr.getLeftRotation(),
-                    new Vector3f(presentation.previewScale()),
-                    tr.getRightRotation()));
-            d.setPersistent(false);
-            d.setVisibleByDefault(true);
-        };
-        ItemDisplay display;
-        if (existing == null) {
-            display = world.spawn(loc, ItemDisplay.class, configure);
-        } else {
-            display = existing.display();
-            configure.accept(display);
+        PreviewRenderer.Handle handle = renderer.show(
+                existing == null ? null : existing.handle(), world, x, y, z, item, name, presentation.previewScale());
+        if (existing != null) {
             validationQueue.remove(existing);
         }
-
-        // Honour players who have previews turned off.
-        for (UUID id : previewHidden) {
-            Player p = plugin.getServer().getPlayer(id);
-            if (p != null) {
-                p.hideEntity(plugin, display);
-            }
-        }
-        TrackedPreview preview = new TrackedPreview(display, world, x, y, z, lines, name);
-        byChunk.computeIfAbsent(chunkKey(worldName, x >> 4, z >> 4), k -> new ConcurrentHashMap<>())
-                .put(posKey(x, y, z), preview);
+        TrackedPreview preview = new TrackedPreview(handle, world, x, y, z, lines, item.clone(), name);
+        byChunk.computeIfAbsent(chunkId, k -> new ConcurrentHashMap<>()).put(position, preview);
         validationQueue.add(preview);
     }
 
@@ -223,7 +228,7 @@ public class PreviewServiceImpl implements PreviewService {
         TrackedPreview preview = chunk.remove(posKey);
         if (preview != null) {
             validationQueue.remove(preview);
-            preview.display().remove();
+            renderer.hide(preview.handle());
         }
         if (chunk.isEmpty()) byChunk.remove(chunkKey);
     }
@@ -234,14 +239,14 @@ public class PreviewServiceImpl implements PreviewService {
         if (chunk != null) {
             chunk.values().forEach(preview -> {
                 validationQueue.remove(preview);
-                preview.display().remove();
+                renderer.hide(preview.handle());
             });
         }
     }
 
     @Override
     public void destroyAll() {
-        forEachDisplay(ItemDisplay::remove);
+        renderer.clear();
         byChunk.clear();
         itemCache.clear();
         validationQueue.clear();
@@ -259,6 +264,10 @@ public class PreviewServiceImpl implements PreviewService {
 
     @Override
     public void loadAll() {
+        // Players already online were sent their chunks before we started listening.
+        for (Player player : plugin.getServer().getOnlinePlayers()) {
+            renderer.seedPlayer(player);
+        }
         for (World world : plugin.getServer().getWorlds()) {
             for (Chunk chunk : world.getLoadedChunks()) {
                 loadChunk(world.getName(), chunk.getX(), chunk.getZ());
@@ -355,31 +364,40 @@ public class PreviewServiceImpl implements PreviewService {
 
     @Override
     public void resize() {
-        forEachDisplay(display -> {
-            Transformation tr = display.getTransformation();
-            display.setTransformation(new Transformation(
-                    tr.getTranslation(),
-                    tr.getLeftRotation(),
-                    new Vector3f(presentation.previewScale()),
-                    tr.getRightRotation()));
-        });
+        float scale = presentation.previewScale();
+        for (Map<String, TrackedPreview> chunk : byChunk.values()) {
+            chunk.values().forEach(preview -> renderer.resize(preview.handle(), scale));
+        }
     }
 
     @Override
     public void applyPreference(Player player, boolean visible) {
-        if (visible) {
-            previewHidden.remove(player.getUniqueId());
-            forEachDisplay(d -> player.showEntity(plugin, d));
-        } else {
-            previewHidden.add(player.getUniqueId());
-            forEachDisplay(d -> player.hideEntity(plugin, d));
-        }
+        renderer.applyPreference(player, visible);
     }
 
-    private void forEachDisplay(java.util.function.Consumer<ItemDisplay> action) {
-        for (Map<String, TrackedPreview> chunk : byChunk.values()) {
-            chunk.values().forEach(preview -> action.accept(preview.display()));
-        }
+    @Override
+    public void playerChunkLoaded(Player player, World world, int chunkX, int chunkZ) {
+        renderer.chunkSent(player, world, chunkX, chunkZ);
+    }
+
+    @Override
+    public void playerChunkUnloaded(Player player, World world, int chunkX, int chunkZ) {
+        renderer.chunkForgotten(player, world, chunkX, chunkZ);
+    }
+
+    @Override
+    public void playerLeftWorld(Player player, World world) {
+        renderer.worldLeft(player, world);
+    }
+
+    @Override
+    public void playerRespawned(Player player) {
+        renderer.forgetPlayer(player);
+    }
+
+    @Override
+    public void playerQuit(Player player) {
+        renderer.playerQuit(player);
     }
 
     /** Reconstruct the display item: the ItemStack if stored, else the base material. */

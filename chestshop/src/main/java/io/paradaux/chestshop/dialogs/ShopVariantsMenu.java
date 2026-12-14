@@ -47,13 +47,13 @@ public final class ShopVariantsMenu implements MenuHandler {
 
     @Action("choose")
     public void choose(MenuContext click, @Model ShopVariantsService.Selection selection, MenuFlow flow) {
-        var offer = variants.preview(selection, click.player(), click.payload(ItemStack.class));
-        if (offer == null) {
-            flow.close();
-            return;
-        }
+        var player = click.player();
+        var pending = variants.preview(selection, player, click.payload(ItemStack.class));
         flow.close();
-        menus.get().open(click.player(), PurchasePreviewMenu.class, offer);
+        // The ledger is read off the main thread, so the preview opens when it is ready.
+        var _ = pending.thenAccept(offer -> {
+            if (offer != null && player.isOnline()) menus.get().open(player, PurchasePreviewMenu.class, offer);
+        });
     }
 
     @Action("cancel")

@@ -66,6 +66,9 @@ try (MockPlayer alice = MockPlayer.connectLocal("Alice")) {
 | | `updateSign(pos, lines[4], frontText)` | Set sign text. Sign block must already exist. |
 | **Containers** | `quickMoveContainerSlot(containerId, stateId, slot, changedSlots)` | Shift-click using IDs from actual server contents and explicit predicted slot changes; vanilla `HashedStack` values are supplied by the test. |
 | | `closeContainer(containerId)` | Close the actual window and trigger normal inventory-close handling. |
+| **Entities** | `entities(type)` / `entity(id)` | The entity table the client would hold, built from the spawn, entity-data, remove and respawn packets: type, spawn position and the latest value of every metadata index. `entities(null)` lists all. |
+| | `entityEventMark()` / `entityEventsSince(mark)` | Arrival-ordered log of `SPAWN` / `DATA` / `REMOVE` changes, so a test can assert that something was (or was not) sent after a point. |
+| **Suggestions** | `suggest(commandLine, timeout)` | Send the tab-completion request the chat box sends (`ServerboundCommandSuggestionPacket`) and return the matches from the server's `ClientboundCommandSuggestionsPacket`. |
 | **Generic** | `awaitClientbound(class, predicate, timeout)` | Wait for any clientbound packet of a given type. Escape hatch when the higher-level helpers don't cover what you need. |
 | | `awaitClientboundAfter(trigger, class, predicate, timeout)` | Same, but listens *before* running `trigger`, so an immediate answer can't be missed. |
 | | `collectClientboundDuring(action, class, timeout)` | Capture packets from synchronous gameplay through a packet barrier, including an empty result for denied window opening. Does not cover async commands. |
@@ -163,6 +166,10 @@ tests/src/test/java/net/democracycraft/inttests/
 └── support/
     ├── Await.java            — the one polling primitive (failure names the last value seen)
     ├── Barrier.java          — positive barriers before "nothing changed" assertions
+    ├── Trades.java           — ChestShop's staged trades: in-flight count, wait-until-settled (PAR-590)
+    ├── DbGate.java           — parks a trade between stages by making the database wait (injected latency)
+    ├── PaperRestart.java     — stop/restart of the runner-owned Paper for shutdown tests
+    ├── Previews.java         — what a client sees of ChestShop previews (item_display spawn + metadata)
     ├── Perms.java            — LuckPerms grants that are live when the call returns
     ├── Ops.java              — op + admin grants around an action
     ├── ChestShopFixture.java — shop placement and self-verifying clicks
@@ -187,8 +194,15 @@ whenever the server is slow.
     shares Paper's FIFO packet queue with the interaction. `ChestShopFixture.clickBuy` /
     `clickSell` already end with it, and also check (via DcDiag's `PlayerInteractEvent`
     counter) that the click reached Bukkit at all, so a dropped packet can't fake a
-    rejection. ChestShop settles a trade synchronously in the click handler, so after the
-    click returns balances and stock are final.
+    rejection. ChestShop settles a trade in stages across the main thread and its own
+    worker pool (PAR-590), so the barrier proves only that the click was *admitted*: the
+    fixture then waits for the trade to leave flight (`Trades.awaitSettled`, backed by
+    DcDiag's `/diag tradeflights`; `Barrier.settle` includes it), after which balances and
+    stock are final. Raw `useBlock` clicks that do not go through the fixture need
+    `Trades.awaitSettled()` before asserting the result.
+  - A trade that is already in flight is invisible to a "nothing changed" assertion, so tests
+    that act *between* stages park it with `DbGate` (a gate on the ledger's debit posting, or
+    on balance reads) instead of racing it: `startBuy`, `gate.awaitParked`, act, `gate.release`.
   - After slash-commands: `Barrier.settle()` — each connected player's `/dcsync` echo
     proves its commands were dispatched, `/diag asyncidle` proves no economy-plugin
     scheduler task is still queued or running, and a final `sync` delivers their chat.

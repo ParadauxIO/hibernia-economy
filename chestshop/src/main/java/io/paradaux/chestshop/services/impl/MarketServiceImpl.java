@@ -3,7 +3,7 @@ package io.paradaux.chestshop.services.impl;
 import com.google.inject.Inject;
 import com.google.inject.Singleton;
 import io.paradaux.business.api.BusinessApi;
-import io.paradaux.business.model.Firm;
+import io.paradaux.chestshop.services.BusinessAccountService;
 import io.paradaux.chestshop.services.InventoryService;
 import io.paradaux.chestshop.services.InventorySnapshot;
 import io.paradaux.chestshop.services.ItemCodeService;
@@ -54,6 +54,7 @@ public class MarketServiceImpl implements MarketService {
     private final ItemService items;
     private final ItemCodeService itemCodes;
     private final InventoryService inventoryService;
+    private final BusinessAccountService businessAccounts;
 
     private volatile MarketApi market;
     private volatile ShopQueryApi shopQuery;
@@ -61,10 +62,15 @@ public class MarketServiceImpl implements MarketService {
     private volatile BusinessApi business;
 
     @Inject
-    public MarketServiceImpl(ItemService items, ItemCodeService itemCodes, InventoryService inventoryService) {
+    public MarketServiceImpl(
+            ItemService items,
+            ItemCodeService itemCodes,
+            InventoryService inventoryService,
+            BusinessAccountService businessAccounts) {
         this.items = items;
         this.itemCodes = itemCodes;
         this.inventoryService = inventoryService;
+        this.businessAccounts = businessAccounts;
     }
 
     @Override
@@ -176,10 +182,9 @@ public class MarketServiceImpl implements MarketService {
         UUID ownerUuid = "PERSONAL".equals(type) ? acc.getOwnerUuid() : null;
         Integer firmId = null;
         if ("BUSINESS".equals(type) && business != null) {
-            Firm firm = business.firms().getFirmByAccountId(accountId);
-            if (firm != null) {
-                firmId = firm.getFirmId();
-            }
+            // The firm link never changes, so this is served from memory after the first lookup
+            // instead of reading Business on whichever thread classifies the owner.
+            firmId = businessAccounts.firmIdOfAccount(accountId);
         }
         return new Owner(accountId, type, firmId, ownerUuid, false);
     }

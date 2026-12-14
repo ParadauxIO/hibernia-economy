@@ -225,6 +225,12 @@ public class EconomyServiceImpl implements EconomyService {
     }
 
     @Override
+    public void prepareSettlement(Transaction txn) {
+        txn.setSettlementMemo(buildTransferMessage(txn));
+        txn.setTaxExempt(adminBypass.has(txn.getClient(), Permissions.NO_BUY_TAX));
+    }
+
+    @Override
     public boolean settle(BigDecimal amount, Player initiator, UUID partner, Transaction txn) {
         // A free trade (ALLOW_FREE_SHOPS, e.g. "B 0") is goods-only: Treasury rejects non-positive
         // amounts, so no transfer and no tax leg is posted and the sale is recorded without a
@@ -246,7 +252,7 @@ public class EconomyServiceImpl implements EconomyService {
         boolean senderIsAdmin = accounts.isAdminShop(sender);
         boolean receiverIsAdmin = accounts.isAdminShop(receiver);
 
-        String memo = buildTransferMessage(txn);
+        String memo = txn.getSettlementMemo() != null ? txn.getSettlementMemo() : buildTransferMessage(txn);
 
         UUID tradeId = txn.getTradeId();
         int receiverAccountId = -1;
@@ -290,8 +296,8 @@ public class EconomyServiceImpl implements EconomyService {
         if (taxApi != null && !receiverIsAdmin && receiverAccountId > 0) {
             // Record the tax actually collected on the event so the market-analytics
             // recorder logs the real figure instead of zero (ADT-130).
-            txn.setSalesTax(
-                    collectSalesTax(receiverAccountId, receiver, amount, resolvedPartner, initiator, memo, tradeId));
+            txn.setSalesTax(collectSalesTax(
+                    receiverAccountId, receiver, amount, resolvedPartner, initiator, txn, memo, tradeId));
         }
         return true;
     }
@@ -317,13 +323,18 @@ public class EconomyServiceImpl implements EconomyService {
             BigDecimal amount,
             UUID partner,
             Player initiator,
+            Transaction txn,
             String memo,
             UUID tradeId) {
         BigDecimal rate = resolveTaxRate(partner);
         if (rate.compareTo(BigDecimal.ZERO) <= 0) {
             return BigDecimal.ZERO;
         }
-        if (initiator != null && adminBypass.has(initiator, Permissions.NO_BUY_TAX)) {
+        // Read ahead of settlement when the trade was prepared for an off-thread money leg.
+        boolean exempt = txn.isTaxExemptCaptured()
+                ? txn.isTaxExempt()
+                : initiator != null && adminBypass.has(initiator, Permissions.NO_BUY_TAX);
+        if (exempt) {
             return BigDecimal.ZERO;
         }
         try {

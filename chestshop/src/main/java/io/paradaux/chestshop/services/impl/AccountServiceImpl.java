@@ -375,9 +375,12 @@ public class AccountServiceImpl implements AccountService {
     @Override
     public boolean isOwner(Player player, Sign sign) {
         if (player == null || sign == null) return false;
+        return isOwnerName(player, SignService.getOwner(sign));
+    }
 
-        String name = SignService.getOwner(sign);
-        if (name == null || name.isEmpty()) return false;
+    @Override
+    public boolean isOwnerName(Player player, String name) {
+        if (player == null || name == null || name.isEmpty()) return false;
 
         Account account = resolveAccount(name);
         if (account == null) {
@@ -397,6 +400,13 @@ public class AccountServiceImpl implements AccountService {
     @Override
     public boolean canAccess(Player player, Sign sign) {
         return hasPermission(player, Permissions.OTHER_NAME_ACCESS, sign);
+    }
+
+    @Override
+    public boolean canAccessName(Player player, String ownerName) {
+        if (player == null) return false;
+        if (ownerName == null || ownerName.isEmpty()) return true;
+        return canUseName(player, Permissions.OTHER_NAME_ACCESS, ownerName);
     }
 
     /** Whether {@code player} has muted shop sale/stock notifications (the {@code /chestshop notify} toggle). */

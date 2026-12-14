@@ -86,8 +86,11 @@ public final class PurchaseQuantityDialog implements DialogHandler {
         if (amount < 1 || amount > config.getMaxShopAmount())
             throw new BadCommandException("shop.quantity.invalid", "max", config.getMaxShopAmount());
         var player = flow.player();
-        var updated = previews.resize(offer, player, (int) amount);
+        var pending = previews.resize(offer, player, (int) amount);
         flow.close();
-        if (updated != null) menus.open(player, PurchasePreviewMenu.class, updated);
+        // The ledger is read off the main thread, so the fresh preview opens when it is ready.
+        var _ = pending.thenAccept(updated -> {
+            if (updated != null && player.isOnline()) menus.open(player, PurchasePreviewMenu.class, updated);
+        });
     }
 }

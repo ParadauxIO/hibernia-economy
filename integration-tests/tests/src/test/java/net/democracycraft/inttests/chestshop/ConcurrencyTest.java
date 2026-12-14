@@ -100,6 +100,8 @@ class ConcurrencyTest {
 
             // Every direct buy has passed its packet barrier; read the settled result.
             Barrier.sync(mocks);
+            // The clicks were admitted; the trades settle in stages off the main thread (PAR-590).
+            net.democracycraft.inttests.support.Trades.awaitSettled();
 
             BigDecimal sellerBalance = Ledger.personalBalance(s.getUuid()).orElseThrow();
             int chestLeft = Inv.chestCount(shop.chestPos(), "DIRT");

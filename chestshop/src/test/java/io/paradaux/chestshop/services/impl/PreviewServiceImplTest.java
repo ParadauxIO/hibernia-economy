@@ -120,6 +120,7 @@ class PreviewServiceImplTest {
         var liveSign = mock(org.bukkit.block.Sign.class);
         lenient().when(world.isChunkLoaded(anyInt(), anyInt())).thenReturn(true);
         lenient().when(world.getBlockAt(anyInt(), anyInt(), anyInt())).thenReturn(signBlock);
+        lenient().when(signBlock.getType()).thenReturn(Material.OAK_SIGN);
         lenient().when(signBlock.getState(false)).thenReturn(liveSign);
         lenient().when(liveSign.getLines()).thenReturn(new String[] {"Seller", "1", "B 5", "Diamond"});
         preview = new PreviewServiceImpl(
@@ -794,5 +795,199 @@ class PreviewServiceImplTest {
         when(world.getUID()).thenReturn(java.util.UUID.randomUUID());
         mainTasks.remove().run();
         verify(world, never()).spawn(any(Location.class), eq(ItemDisplay.class), any(Consumer.class));
+    }
+
+    // ── packet-entity mode (PAR-591) ──────────────────────────────────────────
+
+    private final io.paradaux.chestshop.services.preview.RecordingSender sender =
+            new io.paradaux.chestshop.services.preview.RecordingSender();
+    private final java.util.concurrent.atomic.AtomicInteger entityIds =
+            new java.util.concurrent.atomic.AtomicInteger(500);
+
+    private Player viewer(String name) {
+        Player p = mock(Player.class);
+        when(p.getName()).thenReturn(name);
+        when(p.getUniqueId()).thenReturn(UUID.randomUUID());
+        return p;
+    }
+
+    private void packetMode() {
+        when(world.getUID()).thenReturn(UUID.randomUUID());
+        preview = new PreviewServiceImpl(
+                plugin,
+                marketService,
+                new io.paradaux.chestshop.services.ShopDisplayService(
+                        plugin, new io.paradaux.chestshop.model.config.ChestShopConfiguration()),
+                new io.paradaux.chestshop.services.FindPresentation(),
+                new io.paradaux.chestshop.services.preview.PacketPreviewRenderer(
+                        sender, w -> entityIds.getAndIncrement()));
+    }
+
+    @Test
+    void packetMode_createUpdateRemoveReachOnlyPlayersViewingTheChunk() {
+        packetMode();
+        Player near = viewer("near");
+        Player far = viewer("far");
+        preview.playerChunkLoaded(near, world, 1, 2);
+        preview.playerChunkLoaded(far, world, 9, 9);
+
+        preview.render("world", 16, 64, 32, new ItemStack(Material.DIAMOND));
+        assertThat(sender.sent).containsExactly("spawn:near:500");
+        verify(world, never()).spawn(any(Location.class), eq(ItemDisplay.class), any(Consumer.class));
+
+        sender.clear();
+        preview.render("world", 16, 64, 32, new ItemStack(Material.DIAMOND)); // unchanged: nothing sent
+        preview.render("world", 16, 64, 32, new ItemStack(Material.EMERALD));
+        assertThat(sender.sent).containsExactly("update:near:500");
+
+        sender.clear();
+        preview.destroy("world", 16, 64, 32);
+        assertThat(sender.sent).containsExactly("destroy:near:500");
+    }
+
+    @Test
+    void packetMode_chunkSentLaterGetsExistingPreviews_andUnloadForgetsThem() {
+        packetMode();
+        preview.render("world", 16, 64, 32, new ItemStack(Material.DIAMOND));
+        Player p = viewer("p");
+        preview.playerChunkLoaded(p, world, 1, 2);
+        assertThat(sender.sent).containsExactly("spawn:p:500");
+        sender.clear();
+        preview.playerChunkUnloaded(p, world, 1, 2);
+        assertThat(sender.sent).containsExactly("destroy:p:500");
+    }
+
+    @Test
+    void packetMode_toggleQuitRespawnWorldChangeAndDisable() {
+        packetMode();
+        Player p = viewer("p");
+        preview.playerChunkLoaded(p, world, 1, 2);
+        preview.render("world", 16, 64, 32, new ItemStack(Material.DIAMOND));
+        sender.clear();
+
+        preview.applyPreference(p, false);
+        assertThat(sender.sent).containsExactly("destroy:p:500");
+        sender.clear();
+        preview.applyPreference(p, true);
+        assertThat(sender.sent).containsExactly("spawn:p:500");
+
+        sender.clear();
+        preview.playerRespawned(p);
+        preview.playerLeftWorld(p, world);
+        preview.destroyChunk("world", 1, 2);
+        assertThat(sender.sent).isEmpty(); // nothing tracked for p any more
+
+        preview.playerChunkLoaded(p, world, 1, 2);
+        preview.render("world", 16, 64, 32, new ItemStack(Material.DIAMOND));
+        sender.clear();
+        preview.destroyAll();
+        assertThat(sender.sent).containsExactly("destroy:p:501");
+
+        preview.playerChunkLoaded(p, world, 1, 2);
+        preview.playerQuit(p);
+        sender.clear();
+        preview.render("world", 16, 64, 32, new ItemStack(Material.DIAMOND));
+        assertThat(sender.sent).isEmpty();
+    }
+
+    @Test
+    void packetMode_sweepSkipsPreviewsNobodyCanSeeAndChecksWhenAPlayerArrives() {
+        packetMode();
+        for (int x = 0; x < 1000; x++) {
+            preview.render("world", x, 64, 0, new ItemStack(Material.DIAMOND));
+        }
+        org.mockito.Mockito.clearInvocations(world);
+        advanceCleanup(500);
+        verify(world, never()).getBlockAt(anyInt(), anyInt(), anyInt());
+
+        preview.playerChunkLoaded(viewer("p"), world, 0, 0); // chunk x 0..15 -> 16 previews are observed
+        advanceCleanup(500);
+        verify(world, times(16)).getBlockAt(anyInt(), anyInt(), anyInt());
+    }
+
+    @Test
+    void packetMode_sweepRemovesPreviewWhoseSignWasReplacedWithoutAnyReadOfItsText() {
+        packetMode();
+        preview.playerChunkLoaded(viewer("p"), world, 1, 2);
+        preview.render("world", 16, 64, 32, new ItemStack(Material.DIAMOND));
+        sender.clear();
+        when(world.getBlockAt(16, 64, 32).getType()).thenReturn(Material.STONE);
+        org.mockito.Mockito.clearInvocations(world.getBlockAt(16, 64, 32));
+        advanceCleanup(500);
+        assertThat(sender.sent).containsExactly("destroy:p:500");
+        verify(world.getBlockAt(16, 64, 32), never()).getState(false);
+    }
+
+    @Test
+    void packetMode_loadAllSeedsPlayersAlreadyOnline() {
+        packetMode();
+        Player p = viewer("p");
+        when(p.getWorld()).thenReturn(world);
+        when(p.getSentChunkKeys()).thenReturn(java.util.Set.of((1L & 0xFFFFFFFFL) | (2L << 32)));
+        when(server.getOnlinePlayers()).thenAnswer(inv -> List.of(p));
+        when(server.getWorlds()).thenReturn(List.of());
+        preview.render("world", 16, 64, 32, new ItemStack(Material.DIAMOND));
+        preview.loadAll();
+        assertThat(sender.sent).containsExactly("spawn:p:500");
+    }
+
+    // ── the service tells the renderer about the player's client and about shutdown ─────────────
+
+    private io.paradaux.chestshop.services.preview.PreviewRenderer rendererMock() {
+        var renderer = mock(io.paradaux.chestshop.services.preview.PreviewRenderer.class);
+        preview = new PreviewServiceImpl(
+                plugin,
+                marketService,
+                new io.paradaux.chestshop.services.ShopDisplayService(
+                        plugin, new io.paradaux.chestshop.model.config.ChestShopConfiguration()),
+                new io.paradaux.chestshop.services.FindPresentation(),
+                renderer);
+        return renderer;
+    }
+
+    @Test
+    void whatTheClientIsToldAboutChunksWorldsRespawnsAndQuitsReachesTheRenderer() {
+        var renderer = rendererMock();
+        Player player = mock(Player.class);
+
+        preview.playerChunkLoaded(player, world, 3, -4);
+        preview.playerChunkUnloaded(player, world, 5, 6);
+        preview.playerLeftWorld(player, world);
+        preview.playerRespawned(player);
+        preview.playerQuit(player);
+        preview.applyPreference(player, false);
+
+        verify(renderer).chunkSent(player, world, 3, -4);
+        verify(renderer).chunkForgotten(player, world, 5, 6);
+        verify(renderer).worldLeft(player, world);
+        verify(renderer).forgetPlayer(player);
+        verify(renderer).playerQuit(player);
+        verify(renderer).applyPreference(player, false);
+        verify(renderer, never()).clear();
+    }
+
+    @Test
+    void destroyAllClearsTheRendererAndForgetsEveryPreviewItTracked() {
+        var renderer = rendererMock();
+        var handle = mock(io.paradaux.chestshop.services.preview.PreviewRenderer.Handle.class);
+        when(renderer.show(
+                        any(),
+                        eq(world),
+                        anyInt(),
+                        anyInt(),
+                        anyInt(),
+                        any(),
+                        any(),
+                        org.mockito.ArgumentMatchers.anyFloat()))
+                .thenReturn(handle);
+        when(renderer.isValid(handle)).thenReturn(true);
+        preview.render("world", 1, 64, 3, new ItemStack(Material.DIAMOND));
+
+        preview.destroyAll();
+
+        verify(renderer).clear();
+        // Nothing is tracked any more, so destroying the old position hides nothing a second time.
+        preview.destroy("world", 1, 64, 3);
+        verify(renderer, never()).hide(handle);
     }
 }

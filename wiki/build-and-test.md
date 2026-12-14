@@ -269,7 +269,8 @@ ops/integration/run.sh --keep                          # leave the stack up
 ```
 
 It builds the plugin jars and the REST API, downloads Paper, LuckPerms, WorldEdit,
-WorldGuard and GriefPrevention (cached in `~/.cache/hibernia-it`), migrates an empty
+WorldGuard, GriefPrevention and PacketEvents (cached in `~/.cache/hibernia-it`; every pinned
+download is verified by SHA-256), migrates an empty
 database with `economy-flyway`, starts Paper (offline mode, RCON) and the REST API,
 runs the tests and tears everything down. Work files and logs go to
 `build/integration/`.
@@ -279,13 +280,19 @@ runs the tests and tears everything down. Work files and logs go to
   a running server whose `IT_DB_NAME` database may be dropped.
 - **Ports:** 25565 (game), 25575 (RCON), 8080 (REST) and 8099 (the tests' webhook
   receiver) by default; override with `IT_MC_PORT`, `IT_RCON_PORT`, `IT_REST_PORT`,
-  `IT_WEBHOOK_PORT`, `IT_DB_PORT` to run several stacks side by side, each with its
-  own `IT_WORK_DIR`.
+  `IT_WEBHOOK_PORT`, `IT_BYTEBIN_PORT`, `IT_DB_PORT` to run several stacks side by side, each
+  with its own `IT_WORK_DIR` (keep that path short: MariaDB's UNIX socket path has a length limit).
 - **Webhooks:** the REST API is started with
   `--treasury.webhook.insecure-test-targets=127.0.0.1:<IT_WEBHOOK_PORT>`, which lets
   it deliver to the receiver the tests run on that port. Only that exact `host:port`
   skips the SSRF guard, and the API refuses to start with the setting under the
   `prod` or `uat` profile.
+- **PacketEvents:** `packetevents-spigot` 2.14.0 (the version prod runs) is installed by
+  default, so ChestShop previews are client-side packet entities as in prod. The
+  `no-packetevents` profile (`ops/integration/run.sh --profile no-packetevents`) leaves it out
+  and runs the preview and trade tests against the real-`ItemDisplay` fallback renderer.
+  The runner exports `IT_PACKETEVENTS` and the preflight fails if the server disagrees.
+  PacketEvents-only tests skip themselves in the other mode.
 - **Iterating:** `IT_SKIP_BUILD=1` reuses the jars from the last run;
   `IT_GRADLE_ARGS` passes extra arguments to the plugin build (for example
   `-PuseMavenLocal` to test against a locally published hibernia-framework).

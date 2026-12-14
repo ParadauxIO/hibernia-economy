@@ -43,6 +43,13 @@ repositories {
     maven("https://repo.paradaux.io/releases")
     maven("https://repo.paradaux.io/snapshots")
     maven("https://repo.nexomc.com/releases") // Nexo (custom-item integration)
+    // PacketEvents is only published here. Pin its group to this repo so Gradle never asks Maven
+    // Central (or the other repos above) for it: a 429 from Central fails the build instead of
+    // falling through to the next repository.
+    exclusiveContent {
+        forRepository { maven("https://repo.codemc.io/repository/maven-releases/") }
+        filter { includeGroup("com.github.retrooper") }
+    }
 }
 // plugin.yml's ${bukkit.plugin.version} token resolves to the plain monorepo
 // version. (The old Jenkins/manual build-number + timestamp suffix was removed.)
@@ -103,6 +110,12 @@ dependencies {
     compileOnly("com.sk89q.worldguard:worldguard-bukkit:7.0.20") { isTransitive = false }
     compileOnly("com.github.TechFortress:GriefPrevention:16.12.0") { isTransitive = false }
     compileOnly("com.nexomc:nexo:1.15.0") { isTransitive = false }
+    // PacketEvents (soft-depend, server-provided, never shaded): shop previews are sent as client-side
+    // entities through it when present (PAR-591). Non-transitive so its adventure/gson closure does not
+    // fight Paper's; only the classes in PacketEventsPreviewSender touch it.
+    compileOnly("com.github.retrooper:packetevents-api:2.14.0") { isTransitive = false }
+    compileOnly("com.github.retrooper:packetevents-spigot:2.14.0") { isTransitive = false }
+    compileOnly("com.github.retrooper:packetevents-netty-common:2.14.0") { isTransitive = false }
     // Direct project dependencies on the in-repo API modules (ADT stale-chestshop-substitution-comment):
     // this is a single Gradle build (settings.gradle.kts include(...)), NOT a composite with
     // includeBuild substitution, so there is no version pin to manage. compileOnly because
@@ -114,6 +127,8 @@ dependencies {
     // --- HiberniaFramework: Guice DI, the annotation-driven Configurator,
     //     Commander, and i18n. Bundled (and relocated below) like treasury/business.
     implementation(libs.hibernia.framework)
+    // Shared pure-JVM utilities (RefreshingCache for off-main-thread Business lookups, PAR-592).
+    implementation(project(":common"))
     implementation(libs.guice)
     implementation(libs.reflections)
 
@@ -210,6 +225,9 @@ val jacocoExcludes = listOf(
     "io/paradaux/chestshop/integration/**",
     "io/paradaux/chestshop/guice/**",
     "io/paradaux/chestshop/mappers/**",
+    // The PacketEvents wire format and renderer selection need a live server with PacketEvents.
+    "io/paradaux/chestshop/services/preview/PacketEventsPreviewSender.class",
+    "io/paradaux/chestshop/services/preview/PreviewRenderers.class",
 )
 
 tasks.jacocoTestReport {

@@ -3,13 +3,13 @@ package io.paradaux.chestshop.services.impl;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import io.paradaux.business.api.BusinessApi;
-import io.paradaux.business.api.FirmApi;
-import io.paradaux.business.model.Firm;
 import io.paradaux.chestshop.services.InventoryService;
 import io.paradaux.chestshop.services.ItemCodeService;
 import io.paradaux.chestshop.services.ItemService;
@@ -49,6 +49,7 @@ class MarketServiceImplTest extends ServerTest {
     private ItemService items;
     private ItemCodeService itemCodes;
     private InventoryService inventoryService;
+    private io.paradaux.chestshop.services.BusinessAccountService businessAccounts;
     private MarketServiceImpl market;
     private Plugin plugin;
     private WorldMock world;
@@ -58,7 +59,8 @@ class MarketServiceImplTest extends ServerTest {
         items = mock(ItemService.class);
         itemCodes = mock(ItemCodeService.class);
         inventoryService = mock(InventoryService.class);
-        market = new MarketServiceImpl(items, itemCodes, inventoryService);
+        businessAccounts = mock(io.paradaux.chestshop.services.BusinessAccountService.class);
+        market = new MarketServiceImpl(items, itemCodes, inventoryService, businessAccounts);
         plugin = org.mockbukkit.mockbukkit.MockBukkit.createMockPlugin("Market");
         world = server.addSimpleWorld("world");
     }
@@ -138,7 +140,7 @@ class MarketServiceImplTest extends ServerTest {
     void init_withoutAServer_swallowsAndStaysDisabled() {
         org.mockbukkit.mockbukkit.MockBukkit.unmock(); // Bukkit statics now throw -> load() catch
         try {
-            MarketServiceImpl m = new MarketServiceImpl(items, itemCodes, inventoryService);
+            MarketServiceImpl m = new MarketServiceImpl(items, itemCodes, inventoryService, businessAccounts);
             m.init();
             assertThat(m.enabled()).isFalse();
             assertThat(m.searchEnabled()).isFalse();
@@ -219,11 +221,7 @@ class MarketServiceImplTest extends ServerTest {
         TreasuryApi treasury = mock(TreasuryApi.class);
         when(treasury.getAccountById(13)).thenReturn(acc(13, AccountType.BUSINESS, null));
         BusinessApi business = mock(BusinessApi.class);
-        FirmApi firms = mock(FirmApi.class);
-        Firm firm = mock(Firm.class);
-        when(firm.getFirmId()).thenReturn(42);
-        when(firms.getFirmByAccountId(13)).thenReturn(firm);
-        when(business.firms()).thenReturn(firms);
+        when(businessAccounts.firmIdOfAccount(13)).thenReturn(42);
         register(TreasuryApi.class, treasury);
         org.mockbukkit.mockbukkit.MockBukkit.createMockPlugin("Business");
         register(BusinessApi.class, business);
@@ -233,6 +231,9 @@ class MarketServiceImplTest extends ServerTest {
         MarketService.Owner owner = market.ownerFromUuid(businessUuid, false);
         assertThat(owner.type()).isEqualTo("BUSINESS");
         assertThat(owner.firmId()).isEqualTo(42);
+        // The firm comes from the cached account-to-firm lookup, never straight from Business: the
+        // owner is classified on whichever thread asks, and that may be the server thread.
+        verify(business, never()).firms();
     }
 
     @Test
@@ -240,9 +241,7 @@ class MarketServiceImplTest extends ServerTest {
         TreasuryApi treasury = mock(TreasuryApi.class);
         when(treasury.getAccountById(14)).thenReturn(acc(14, AccountType.BUSINESS, null));
         BusinessApi business = mock(BusinessApi.class);
-        FirmApi firms = mock(FirmApi.class);
-        when(firms.getFirmByAccountId(14)).thenReturn(null);
-        when(business.firms()).thenReturn(firms);
+        when(businessAccounts.firmIdOfAccount(14)).thenReturn(null);
         register(TreasuryApi.class, treasury);
         org.mockbukkit.mockbukkit.MockBukkit.createMockPlugin("Business");
         register(BusinessApi.class, business);
@@ -263,6 +262,7 @@ class MarketServiceImplTest extends ServerTest {
         MarketService.Owner owner = market.ownerFromUuid(new UUID(MarketServiceImpl.BUSINESS_UUID_MSB, 15L), false);
         assertThat(owner.type()).isEqualTo("BUSINESS");
         assertThat(owner.firmId()).isNull();
+        verifyNoInteractions(businessAccounts);
     }
 
     @Test

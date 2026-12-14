@@ -5,9 +5,11 @@ import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import io.paradaux.business.internal.model.FirmPlayer;
+import io.paradaux.business.services.FirmPlayerNameIndex;
 import io.paradaux.business.services.FirmPlayerService;
 import java.util.List;
 import java.util.Optional;
@@ -28,8 +30,11 @@ class FirmPlayerResolverTest {
     @Mock
     FirmPlayerService players;
 
+    @Mock
+    FirmPlayerNameIndex nameIndex;
+
     private FirmPlayerResolver resolver() {
-        return new FirmPlayerResolver(players);
+        return new FirmPlayerResolver(players, nameIndex);
     }
 
     private static FirmPlayer player(UUID uuid, String name) {
@@ -111,20 +116,20 @@ class FirmPlayerResolverTest {
     // ---- suggestions ----------------------------------------------------------
 
     @Test
-    void suggestions_returnDistinctCurrentNamesFromPrefixSearch() {
-        when(players.searchByPrefix("a", 20))
-                .thenReturn(List.of(
-                        player(UUID.randomUUID(), "Alice"),
-                        player(UUID.randomUUID(), "Alice"), // duplicate name → collapsed
-                        player(UUID.randomUUID(), "Anna")));
+    void suggestions_areServedFromTheNameIndexAndNeverQueryThePlayerService() {
+        when(nameIndex.suggest("a", 20)).thenReturn(List.of("Alice", "Anna"));
 
         assertThat(resolver().suggestions("a", null)).containsExactly("Alice", "Anna");
+        verifyNoInteractions(players);
     }
 
     @Test
-    void suggestions_nullPrefix_searchesEmptyString() {
-        when(players.searchByPrefix("", 20)).thenReturn(List.of(player(UUID.randomUUID(), "Eve")));
+    void suggestions_trimsPrefix_andTreatsNullAsEmpty() {
+        when(nameIndex.suggest("al", 20)).thenReturn(List.of("Alice"));
+        when(nameIndex.suggest("", 20)).thenReturn(List.of("Eve"));
 
+        assertThat(resolver().suggestions("  al ", null)).containsExactly("Alice");
         assertThat(resolver().suggestions(null, null)).containsExactly("Eve");
+        verifyNoInteractions(players);
     }
 }

@@ -50,7 +50,7 @@ class PurchasePreviewMenuTest extends ServerTest {
         var original = player.getOpenInventory().getTopInventory();
         doAnswer(call -> {
                     assertThat(player.getOpenInventory().getTopInventory()).isNotSameAs(original);
-                    return true;
+                    return java.util.concurrent.CompletableFuture.completedFuture(true);
                 })
                 .when(service)
                 .confirm(offer, player);

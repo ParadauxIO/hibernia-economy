@@ -42,7 +42,8 @@ class MarketCreationSnapshotTest extends ServerTest {
         items = mock(ItemService.class);
         itemCodes = mock(ItemCodeService.class);
         inventoryService = mock(InventoryService.class);
-        market = new MarketServiceImpl(items, itemCodes, inventoryService);
+        market = new MarketServiceImpl(
+                items, itemCodes, inventoryService, mock(io.paradaux.chestshop.services.BusinessAccountService.class));
         plugin = org.mockbukkit.mockbukkit.MockBukkit.createMockPlugin("Market");
         world = server.addSimpleWorld("world");
     }

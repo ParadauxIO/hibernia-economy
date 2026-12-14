@@ -9,8 +9,9 @@ import org.bukkit.event.HandlerList;
  * ({@code MarketApi.recordSale}). Consuming plugins (e.g. Business) listen for it
  * to drive real-time sale notifications without polling the DB.
  *
- * <p><b>Thread safety:</b> synchronous — fired on the main server thread from the
- * trade handler, so handlers must be fast (buffer, don't block). Best-effort: a
+ * <p><b>Thread safety:</b> synchronous — always fired on the main server thread (the sale
+ * may be recorded from a worker; Treasury then fires it on the next tick), so handlers must
+ * be fast (buffer, don't block). Best-effort: a
  * handler throwing never breaks sale recording (the caller is fail-soft).
  */
 public class ChestShopSaleEvent extends Event {

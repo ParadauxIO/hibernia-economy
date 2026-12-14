@@ -1,16 +1,15 @@
 package io.paradaux.chestshop.listeners;
 
 import com.google.inject.Inject;
+import io.paradaux.chestshop.ChestShop;
+import io.paradaux.chestshop.model.PlayerSnapshot;
+import io.paradaux.chestshop.services.AccountService;
+import io.paradaux.chestshop.services.TransactionService;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
-
-import io.paradaux.chestshop.ChestShop;
-import io.paradaux.chestshop.model.PlayerSnapshot;
-import io.paradaux.chestshop.services.AccountService;
-import io.paradaux.chestshop.services.TransactionService;
 
 /**
  * @author Acrobot
@@ -47,5 +46,6 @@ public class PlayerConnectListener implements Listener {
         // Drop the player's notification-cooldown rows (owned by TransactionService since
         // the pre-transaction validators were folded into it).
         transactions.clearNotificationCooldowns(event.getPlayer().getUniqueId());
+        transactions.cancelQueuedTrades(event.getPlayer().getUniqueId());
     }
 }

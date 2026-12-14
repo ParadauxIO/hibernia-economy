@@ -1,16 +1,17 @@
 package io.paradaux.chestshop.services;
 
 import io.paradaux.treasury.api.market.ShopResult;
-import org.bukkit.entity.ItemDisplay;
+import org.bukkit.World;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
 
 /**
  * Floating item previews above shop signs — a port of the legacy chestshop-database
- * holograms. One non-persistent {@link ItemDisplay} per shop, a block above the
- * sign, indexed by chunk so the {@code PreviewListener} can load/unload them with
- * the chunk. Per-player visibility is honoured with {@code hideEntity}: a player
- * who turns previews off has every display hidden for them only.
+ * holograms. One preview per shop, a block above the sign, indexed by chunk so the
+ * {@code PreviewListener} can load/unload them with the chunk. Previews are client-side packet
+ * entities when PacketEvents is installed (tracked per player via {@link #playerChunkLoaded}
+ * and friends), real non-persistent {@code ItemDisplay} entities otherwise. A player who turns
+ * previews off sees none of them.
  */
 public interface PreviewService {
 
@@ -49,4 +50,19 @@ public interface PreviewService {
 
     /** Set whether a player sees previews, updating live displays (does not persist). */
     void applyPreference(Player player, boolean visible);
+
+    /** The server sent a chunk to a player: show them the previews in it. Main thread. */
+    void playerChunkLoaded(Player player, World world, int chunkX, int chunkZ);
+
+    /** The server told a player to forget a chunk: forget its previews for them. Main thread. */
+    void playerChunkUnloaded(Player player, World world, int chunkX, int chunkZ);
+
+    /** A player left a world: forget the chunks they held there. Main thread. */
+    void playerLeftWorld(Player player, World world);
+
+    /** A player respawned: their client dropped its entities, and the chunks will be sent again. Main thread. */
+    void playerRespawned(Player player);
+
+    /** A player quit: forget everything tracked for them. Main thread. */
+    void playerQuit(Player player);
 }

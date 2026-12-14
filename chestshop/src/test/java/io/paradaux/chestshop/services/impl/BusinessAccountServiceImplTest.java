@@ -34,6 +34,7 @@ class BusinessAccountServiceImplTest {
     private FirmApi firms;
     private StaffApi staff;
     private BusinessAccountServiceImpl service;
+    private final java.util.concurrent.atomic.AtomicLong now = new java.util.concurrent.atomic.AtomicLong(1_000);
 
     @BeforeEach
     void setUp() {
@@ -43,7 +44,7 @@ class BusinessAccountServiceImplTest {
         staff = mock(StaffApi.class);
         lenient().when(business.firms()).thenReturn(firms);
         lenient().when(business.staff()).thenReturn(staff);
-        service = new BusinessAccountServiceImpl();
+        service = new BusinessAccountServiceImpl(Runnable::run, () -> false, now::get);
     }
 
     private static io.paradaux.treasury.model.economy.Account treasuryAccount(int id, String display) {
@@ -187,7 +188,7 @@ class BusinessAccountServiceImplTest {
     void resolve_nativeBusinessShowsFirmRatherThanWalletLabel() {
         service.bind(treasury, business);
         when(treasury.getAccountById(46)).thenReturn(treasuryAccount(46, "ChestShops"));
-        Firm firm = new Firm(null, "Acme Hardware", null, null, null, 99, null, null, null);
+        Firm firm = new Firm(7, "Acme Hardware", null, null, null, 99, null, null, null);
         when(firms.getFirmByAccountId(46)).thenReturn(firm);
 
         Account account = service.resolveBusinessAccount("B:1A");
@@ -195,8 +196,11 @@ class BusinessAccountServiceImplTest {
         assertThat(account.getName()).isEqualTo("Acme Hardware");
         assertThat(account.getShortName()).isEqualTo("B:1A");
         assertThat(account.getUuid()).isEqualTo(BusinessAccountUtil.toBusinessUuid(46));
-        when(firms.getFirmByAccountId(46))
-                .thenReturn(new Firm(null, "Acme Renamed", null, null, null, 99, null, null, null));
+        // A rename is picked up by the background refresh once the short TTL has passed: the first
+        // lookup after it still serves the old name, the next one the new name.
+        when(firms.getFirmById(7)).thenReturn(new Firm(7, "Acme Renamed", null, null, null, 99, null, null, null));
+        now.addAndGet(BusinessAccountServiceImpl.DISPLAY_NAME_REFRESH_MS);
+        assertThat(service.resolveBusinessAccount("B:1A").getName()).isEqualTo("Acme Hardware");
         assertThat(service.resolveBusinessAccount("B:1A").getName()).isEqualTo("Acme Renamed");
     }
 
@@ -205,7 +209,7 @@ class BusinessAccountServiceImplTest {
         service.bind(treasury, business);
         when(firms.resolveShopAlias("acme")).thenReturn(46);
         when(treasury.getAccountById(46)).thenReturn(treasuryAccount(46, "ChestShops"));
-        Firm firm = new Firm(null, "Acme Hardware", null, null, null, 99, null, null, null);
+        Firm firm = new Firm(7, "Acme Hardware", null, null, null, 99, null, null, null);
         when(firms.getFirmByAccountId(46)).thenReturn(firm);
 
         Account account = service.resolveBusinessAccount("A:acme");
@@ -218,7 +222,7 @@ class BusinessAccountServiceImplTest {
     @Test
     void resolve_legacyBusinessShowsFirmRatherThanWalletLabel() {
         service.bind(treasury, business);
-        Firm firm = new Firm(null, "Acme Hardware", null, null, null, 46, null, null, null);
+        Firm firm = new Firm(7, "Acme Hardware", null, null, null, 46, null, null, null);
         when(firms.getFirm("Old Shop")).thenReturn(firm);
         when(firms.getFirmByAccountId(46)).thenReturn(firm);
         when(treasury.getAccountById(46)).thenReturn(treasuryAccount(46, "ChestShops"));

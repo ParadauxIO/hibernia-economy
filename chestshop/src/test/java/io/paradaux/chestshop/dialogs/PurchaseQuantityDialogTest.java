@@ -32,7 +32,9 @@ class PurchaseQuantityDialogTest {
         var player = mock(Player.class);
         var updated = mock(PurchasePreviewService.Offer.class);
         when(flow.player()).thenReturn(player);
-        when(previews.resize(offer, player, 17)).thenReturn(updated);
+        when(player.isOnline()).thenReturn(true);
+        when(previews.resize(offer, player, 17))
+                .thenReturn(java.util.concurrent.CompletableFuture.completedFuture(updated));
         dialog.custom(" 17 ", offer, flow);
         verify(flow).close();
         verify(menus).open(player, PurchasePreviewMenu.class, updated);
@@ -43,9 +45,49 @@ class PurchaseQuantityDialogTest {
     void shortcutMultipliesSignQuantity() {
         var player = mock(Player.class);
         when(flow.player()).thenReturn(player);
+        when(player.isOnline()).thenReturn(true);
         when(offer.bundleQuantity()).thenReturn(3);
+        when(previews.resize(offer, player, 24))
+                .thenReturn(java.util.concurrent.CompletableFuture.completedFuture(null));
         dialog.eight(offer, flow);
         verify(previews).resize(offer, player, 24);
+        verifyNoInteractions(menus);
+    }
+
+    @Test
+    void thePreviewOpensOnlyOnceTheLedgerCheckHasFinished() {
+        var player = mock(Player.class);
+        var updated = mock(PurchasePreviewService.Offer.class);
+        var pending = new java.util.concurrent.CompletableFuture<PurchasePreviewService.Offer>();
+        when(flow.player()).thenReturn(player);
+        when(player.isOnline()).thenReturn(true);
+        when(previews.resize(offer, player, 17)).thenReturn(pending);
+
+        dialog.custom("17", offer, flow);
+
+        verify(flow).close(); // the quantity form is gone straight away...
+        verifyNoInteractions(menus); // ...but the offer is not shown until the ledger has been read
+        pending.complete(updated);
+        verify(menus).open(player, PurchasePreviewMenu.class, updated);
+    }
+
+    @Test
+    void aRejectedResizeOrAPlayerWhoLeftOpensNothing() {
+        var player = mock(Player.class);
+        when(flow.player()).thenReturn(player);
+        when(player.isOnline()).thenReturn(true);
+        when(previews.resize(offer, player, 5))
+                .thenReturn(java.util.concurrent.CompletableFuture.completedFuture(null));
+        dialog.custom("5", offer, flow);
+
+        var gone = mock(Player.class);
+        var updated = mock(PurchasePreviewService.Offer.class);
+        when(flow.player()).thenReturn(gone);
+        when(gone.isOnline()).thenReturn(false);
+        when(previews.resize(offer, gone, 6))
+                .thenReturn(java.util.concurrent.CompletableFuture.completedFuture(updated));
+        dialog.custom("6", offer, flow);
+
         verifyNoInteractions(menus);
     }
 }

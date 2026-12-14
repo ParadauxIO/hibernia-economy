@@ -34,6 +34,9 @@ RESTART_ENABLED=false
 GROUPS_PROFILE=false
 TAX_PROFILE=false
 WEBHOOK_FAILURE_PROFILE=false
+# PacketEvents is installed by default (prod runs it, and ChestShop previews are packet entities
+# then); the no-packetevents profile leaves it out so the real-entity fallback renderer runs.
+PACKETEVENTS=true
 REST_PROFILE_ARGS=()
 GRADLE_TASKS=(:tests:preflight :tests:test)
 TEST_ARGS=()
@@ -41,7 +44,7 @@ while [ $# -gt 0 ]; do
   case "$1" in
     --tests-dir) TESTS_DIR="$2"; shift 2 ;;   # a different copy of the suite
     --keep) KEEP=1; shift ;;          # leave the stack running after the tests
-    --profile) PROFILE="$2"; shift 2 ;; # core or protection (startup-only shop hooks)
+    --profile) PROFILE="$2"; shift 2 ;; # core, no-packetevents, protection (startup-only shop hooks), ...
     --) shift; TEST_ARGS=("$@"); break ;;
     -h|--help) sed -n '2,25p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) echo "unknown argument: $1" >&2; exit 2 ;;
@@ -153,13 +156,22 @@ case "$PROFILE" in
   restart|crash)
     PROFILE_ARGS=()
     RESTART_ENABLED=true
-    if [ "${#TEST_ARGS[@]}" -eq 0 ]; then TEST_ARGS=(--tests '*ServerRestartTest'); fi
+    if [ "${#TEST_ARGS[@]}" -eq 0 ]; then TEST_ARGS=(--tests '*ServerRestartTest' --tests '*TradeShutdownDrainTest'); fi
+    ;;
+  no-packetevents)
+    # The fallback preview renderer (real ItemDisplay entities) and the trade paths, without PacketEvents.
+    PROFILE_ARGS=()
+    PACKETEVENTS=false
+    if [ "${#TEST_ARGS[@]}" -eq 0 ]; then
+      TEST_ARGS=(--tests '*PurchasePreviewE2ETest' --tests '*PreviewPreferenceCommandTest'
+        --tests '*EntityPreviewFallbackTest' --tests '*PacketPreviewTest' --tests '*AsyncTrade*')
+    fi
     ;;
   protection)
     PROFILE_ARGS=(-Dchestshop.integrations=true)
     if [ "${#TEST_ARGS[@]}" -eq 0 ]; then TEST_ARGS=(--tests '*ProtectionIntegrationCreationTest'); fi
     ;;
-  *) echo "unknown acceptance profile: $PROFILE (expected core, hopper, hopper-bench, protection, restart, crash, rest-restart, tax, groups, nexo, providers, realty, webhook-failure or explorer)" >&2; exit 2 ;;
+  *) echo "unknown acceptance profile: $PROFILE (expected core, no-packetevents, hopper, hopper-bench, protection, restart, crash, rest-restart, tax, groups, nexo, providers, realty, webhook-failure or explorer)" >&2; exit 2 ;;
 esac
 TESTS_DIR="$(cd "$TESTS_DIR" && pwd)"
 
@@ -225,6 +237,12 @@ WE_URL="https://cdn.modrinth.com/data/1u6JkXh5/versions/YFnqiUlL/$WE_JAR"
 WG_JAR="worldguard-bukkit-7.0.20.jar"
 WG_URL="https://cdn.modrinth.com/data/DKY9btbd/versions/9YdeGXiK/$WG_JAR"
 
+# PacketEvents 2.14.0 is the version prod runs. The jar's SHA-256 is pinned here; the same file's
+# SHA-512 (18a942cb55f64783...) is published by Modrinth, which is the provenance of the pin.
+PE_JAR="packetevents-spigot-2.14.0.jar"
+PE_URL="https://cdn.modrinth.com/data/HYKaKraK/versions/m78nFxYg/$PE_JAR"
+PE_SHA256="060087c58ec268eae7dd0eb1f17ac3bea1eaadda1693414141ff64e506091bd7"
+
 log() { printf '\n==> %s\n' "$*"; }
 
 fetch() { # fetch <url> <file> [sha256]
@@ -273,6 +291,7 @@ fetch "$LUCKPERMS_URL" "$LUCKPERMS_JAR"
 fetch "$GP_URL" "$GP_JAR"
 fetch "$WE_URL" "$WE_JAR"
 fetch "$WG_URL" "$WG_JAR"
+if [ "$PACKETEVENTS" = true ]; then fetch "$PE_URL" "$PE_JAR" "$PE_SHA256"; fi
 
 # ── Build ────────────────────────────────────────────────────────────────────
 if [ "${IT_SKIP_BUILD:-0}" = 1 ]; then
@@ -340,6 +359,7 @@ log "Assembling the Paper server in $SERVER"
 cp "$ROOT"/release/*.jar "$SERVER/plugins/"
 cp "$CACHE/$LUCKPERMS_JAR" "$CACHE/$GP_JAR" "$CACHE/$WE_JAR" "$CACHE/$WG_JAR" "$SERVER/plugins/"
 cp "$TESTS_DIR/diag-plugin/build/libs/DcDiag.jar" "$SERVER/plugins/"
+if [ "$PACKETEVENTS" = true ]; then cp "$CACHE/$PE_JAR" "$SERVER/plugins/"; fi
 if [ "$PROFILE" = realty ]; then
   sql -e 'CREATE DATABASE realty_acceptance;'
   cp "$IT_REALTY_JAR" "$SERVER/plugins/Realty.jar"
@@ -554,7 +574,7 @@ PAPER_PID="${PIDS[-1]}"
 wait_for_port "$RCON_PORT" 300 Paper "$PAPER_PID"
 
 # A plugin that failed to enable leaves the server up but the suite meaningless.
-for plugin in Treasury Business TreasuryAPI ChestShop LuckPerms DcDiag; do
+for plugin in Treasury Business TreasuryAPI ChestShop LuckPerms DcDiag $([ "$PACKETEVENTS" = true ] && echo packetevents); do
   if grep -qE "Error occurred while enabling $plugin |Could not load .*$plugin" "$WORK/server.log"; then
     echo "$plugin failed to enable — see $WORK/server.log" >&2
     exit 1
@@ -577,7 +597,7 @@ log "Running the integration tests"
 (cd "$ROOT" && RESTAPI_BASE="http://127.0.0.1:$REST_PORT/api/v1" RESTAPI_JWT_SECRET="$JWT_SECRET" \
     BYTEBIN_URL="http://127.0.0.1:$BYTEBIN_PORT/" WEBHOOK_RECEIVER_PORT="$WEBHOOK_PORT" IT_SERVER_DIR="$SERVER" IT_EXPLORER_FIXTURE="$WORK/explorer-fixture.json" \
     IT_REST_RESTART_ENABLED="$([ "$PROFILE" = rest-restart ] && echo true || echo false)" IT_REST_PID="$REST_PID" IT_REST_JAR="${REST_JARS[0]}" IT_CRASH_RECOVERY="$([ "$PROFILE" = crash ] && echo true || echo false)" \
-    IT_KEYCLOAK_PROFILE="$([ "$PROFILE" = explorer-keycloak ] && echo true || echo false)" IT_REALTY_PROFILE="$([ "$PROFILE" = realty ] && echo true || echo false)" IT_PROVIDERS_PROFILE="$([ "$PROFILE" = providers ] && echo true || echo false)" IT_NEXO_PROFILE="$([ "$PROFILE" = nexo ] || [ "$PROFILE" = providers ] && echo true || echo false)" IT_GROUPS_PROFILE="$GROUPS_PROFILE" IT_WEBHOOK_FAILURE_PROFILE="$WEBHOOK_FAILURE_PROFILE" IT_TAX_PROFILE="$TAX_PROFILE" IT_RESTART_ENABLED="$RESTART_ENABLED" IT_PAPER_PID="$PAPER_PID" IT_PAPER_JAR="$CACHE/$PAPER_JAR" \
+    IT_KEYCLOAK_PROFILE="$([ "$PROFILE" = explorer-keycloak ] && echo true || echo false)" IT_REALTY_PROFILE="$([ "$PROFILE" = realty ] && echo true || echo false)" IT_PROVIDERS_PROFILE="$([ "$PROFILE" = providers ] && echo true || echo false)" IT_NEXO_PROFILE="$([ "$PROFILE" = nexo ] || [ "$PROFILE" = providers ] && echo true || echo false)" IT_GROUPS_PROFILE="$GROUPS_PROFILE" IT_WEBHOOK_FAILURE_PROFILE="$WEBHOOK_FAILURE_PROFILE" IT_TAX_PROFILE="$TAX_PROFILE" IT_PACKETEVENTS="$PACKETEVENTS" IT_RESTART_ENABLED="$RESTART_ENABLED" IT_PAPER_PID="$PAPER_PID" IT_PAPER_JAR="$CACHE/$PAPER_JAR" \
     sh ./gradlew -p "$TESTS_DIR" --console=plain "${GRADLE_TASKS[@]}" \
     -PgriefPreventionJar="$CACHE/$GP_JAR" \
     -Dmockclient.host=127.0.0.1 -Dmockclient.port="$MC_PORT" \

@@ -31,6 +31,17 @@ public final class CapabilityPreflight {
                 System.out.println(name + ": " + capability);
             }
         }
+        // PacketEvents decides which preview renderer ChestShop uses (PAR-591). The runner declares
+        // what it installed; the server must agree, so a profile cannot silently run the other renderer.
+        String declared = System.getenv("IT_PACKETEVENTS");
+        String packetEvents = RconClient.send("diag plugin packetevents").trim();
+        boolean installed = packetEvents.startsWith("enabled=true");
+        if (declared != null) {
+            require(installed == Boolean.parseBoolean(declared),
+                    "runner declared IT_PACKETEVENTS=" + declared + " but the server reports packetevents: " + packetEvents);
+        }
+        System.out.println("PacketEvents: " + (installed ? packetEvents + " (previews are client-side packet entities)"
+                : "absent (previews fall back to real ItemDisplay entities)"));
         String nexo = RconClient.send("diag plugin Nexo");
         require(realNexo != nexo.contains("-stub"),
                 "Nexo runtime does not match selected real/stub profile: " + nexo);

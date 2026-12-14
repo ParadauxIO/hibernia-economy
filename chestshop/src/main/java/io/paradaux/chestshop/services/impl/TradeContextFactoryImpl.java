@@ -12,7 +12,6 @@ import io.paradaux.chestshop.model.PendingTransaction;
 import io.paradaux.chestshop.model.Transaction.TransactionType;
 import io.paradaux.chestshop.model.config.ChestShopConfiguration;
 import io.paradaux.chestshop.services.AccountService;
-import io.paradaux.chestshop.services.EconomyService;
 import io.paradaux.chestshop.services.InventoryService;
 import io.paradaux.chestshop.services.ItemService;
 import io.paradaux.chestshop.services.ShopBlockService;
@@ -43,7 +42,6 @@ public class TradeContextFactoryImpl implements TradeContextFactory {
     /** The Treasury ledger stores cents; a finer price can never settle. */
     private static final int LEDGER_SCALE = 2;
 
-    private final EconomyService economy;
     private final AccountService accounts;
     private final Message message;
     private final ItemService items;
@@ -54,7 +52,6 @@ public class TradeContextFactoryImpl implements TradeContextFactory {
 
     @Inject
     TradeContextFactoryImpl(
-            EconomyService economy,
             AccountService accounts,
             Message message,
             ItemService items,
@@ -62,7 +59,6 @@ public class TradeContextFactoryImpl implements TradeContextFactory {
             SignService signService,
             ShopBlockService shopBlockService,
             InventoryService inventoryService) {
-        this.economy = economy;
         this.accounts = accounts;
         this.message = message;
         this.items = items;
@@ -79,45 +75,53 @@ public class TradeContextFactoryImpl implements TradeContextFactory {
 
     @Override
     public PendingTransaction prepare(Sign sign, Player player, Action action, ItemStack selected) {
-        return prepareQuantity(sign, player, action, selected, null);
+        return prepareQuantity(resolveOwner(sign), sign, player, action, selected, null);
     }
 
     @Override
     public PendingTransaction prepare(Sign sign, Player player, Action action, ItemStack selected, int amount) {
-        if (selected == null || amount < 1 || amount > config.getMaxShopAmount()) {
-            message.send(player, "shop.quantity.invalid", "max", config.getMaxShopAmount());
-            return null;
+        if (invalidRequest(selected, amount)) {
+            return rejectQuantity(player);
         }
-        return prepareQuantity(sign, player, action, selected, amount);
+        return prepareQuantity(resolveOwner(sign), sign, player, action, selected, amount);
+    }
+
+    @Override
+    public PendingTransaction prepare(
+            Account owner, Sign sign, Player player, Action action, ItemStack selected, Integer requested) {
+        if (requested != null && invalidRequest(selected, requested)) {
+            return rejectQuantity(player);
+        }
+        return prepareQuantity(owner, sign, player, action, selected, requested);
+    }
+
+    private boolean invalidRequest(ItemStack selected, int amount) {
+        return selected == null || amount < 1 || amount > config.getMaxShopAmount();
+    }
+
+    private PendingTransaction rejectQuantity(Player player) {
+        message.send(player, "shop.quantity.invalid", "max", config.getMaxShopAmount());
+        return null;
+    }
+
+    /** Resolves the owner on the calling thread: for callers that are not on a click's path (tests, tools). */
+    private Account resolveOwner(Sign sign) {
+        return accounts.resolveAccount(SignService.getOwner(sign));
     }
 
     private PendingTransaction prepareQuantity(
-            Sign sign, Player player, Action action, ItemStack selected, Integer requested) {
-        String name = SignService.getOwner(sign);
+            Account account, Sign sign, Player player, Action action, ItemStack selected, Integer requested) {
         String prices = SignService.getPrice(sign);
         String material = SignService.getItem(sign);
 
-        Account account = accounts.resolveAccount(name);
         if (account == null) {
             message.send(player, "chestshop.PLAYER_NOT_FOUND");
             return null;
         }
 
-        // A shop whose firm wallet was archived must not trade: the payment would land in an
-        // account the firm can no longer use (PAR-584). Checked explicitly rather than relying on
-        // the access rules that happen to refuse it today.
-        if (economy.isClosedBusinessAccount(account.getUuid())) {
-            message.send(player, "chestshop.SHOP_ACCOUNT_CLOSED");
-            return null;
-        }
-
+        // A closed firm wallet or a missing ledger account is checked with the rest of the economy
+        // checks (TradeValidator#validateEconomy): they are ledger reads, and this runs on the main thread.
         boolean adminShop = signService.isAdminShop(sign);
-
-        // check if player exists in economy
-        if (!adminShop && !economy.hasAccount(account.getUuid())) {
-            message.send(player, "chestshop.NO_ECONOMY_ACCOUNT");
-            return null;
-        }
 
         Action buy = config.isReverseButtons() ? LEFT_CLICK_BLOCK : RIGHT_CLICK_BLOCK;
         BigDecimal price = (action == buy ? PriceUtil.getExactBuyPrice(prices) : PriceUtil.getExactSellPrice(prices));

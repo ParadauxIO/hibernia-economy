@@ -613,6 +613,27 @@ class AccountServiceImplTest {
     // ═══════════════════ hasPermission / isOwner / canAccess(sign) ═══════════════════
 
     @Test
+    void canAccessName_nullPlayerFalse_blankNameTrue_otherwiseTheNamePermission() {
+        assertThat(service.canAccessName(null, "Notch")).isFalse();
+        Player p = player("Notch", UUID.randomUUID());
+        assertThat(service.canAccessName(p, "")).isTrue();
+        assertThat(service.canAccessName(p, null)).isTrue();
+        Account acc = new Account("Notch", "Notch", p.getUniqueId());
+        when(signService.isAdminShop("Notch")).thenReturn(false);
+        when(adminBypass.otherName(eq(p), anyString(), eq("Notch"))).thenReturn(false);
+        when(mapper.findByShortName("Notch")).thenReturn(acc);
+        when(mapper.findLatestByUuid(p.getUniqueId())).thenReturn(acc);
+        assertThat(service.canAccessName(p, "Notch")).isTrue();
+    }
+
+    @Test
+    void isOwnerName_blankOrNullIsNobody() {
+        Player p = player("Notch", UUID.randomUUID());
+        assertThat(service.isOwnerName(p, null)).isFalse();
+        assertThat(service.isOwnerName(null, "Notch")).isFalse();
+    }
+
+    @Test
     void hasPermission_nullPlayer_false() {
         assertThat(service.hasPermission(null, Permissions.OTHER_NAME, signOwned("Notch")))
                 .isFalse();
@@ -1126,6 +1147,11 @@ class AccountServiceImplTest {
         @Override
         public io.paradaux.chestshop.model.Account resolveBusinessAccount(String name) {
             return resolve.apply(name);
+        }
+
+        @Override
+        public Integer firmIdOfAccount(int accountId) {
+            return null;
         }
 
         @Override

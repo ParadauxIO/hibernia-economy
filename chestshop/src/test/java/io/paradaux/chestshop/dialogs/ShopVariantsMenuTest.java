@@ -46,7 +46,7 @@ class ShopVariantsMenuTest extends ServerTest {
         var container = mock(org.bukkit.block.Container.class);
         when(container.getInventory()).thenReturn(stock);
         when(shops.findConnectedContainer(any(Sign.class))).thenReturn(container);
-        when(previews.canUse(sign, player)).thenReturn(true);
+        when(previews.canUseWorld(sign, player)).thenReturn(true);
         var buy = reversed ? Action.LEFT_CLICK_BLOCK : Action.RIGHT_CLICK_BLOCK;
         var sell = reversed ? Action.RIGHT_CLICK_BLOCK : Action.LEFT_CLICK_BLOCK;
         var selection = variants.choices(sign, player, buying ? buy : sell);
@@ -69,7 +69,7 @@ class ShopVariantsMenuTest extends ServerTest {
         assertThat(player.getOpenInventory().getTopInventory()).isNotSameAs(top);
         assertThat(snapshot(player.getInventory())).containsExactly(playerBefore);
         assertThat(snapshot(stock)).containsExactly(stockBefore);
-        verify(previews).canUse(sign, player);
+        verify(previews).canUseWorld(sign, player);
         verifyNoMoreInteractions(previews);
     }
 
@@ -90,7 +90,8 @@ class ShopVariantsMenuTest extends ServerTest {
         var offer = mock(PurchasePreviewService.Offer.class);
         when(offer.stock()).thenReturn(new ItemStack[] {choices.getLast()});
         when(offer.price()).thenReturn(BigDecimal.TEN);
-        when(variants.preview(eq(selection), eq(player), eq(choices.getLast()))).thenReturn(offer);
+        when(variants.preview(eq(selection), eq(player), eq(choices.getLast())))
+                .thenReturn(java.util.concurrent.CompletableFuture.completedFuture(offer));
         var manager = manager(variants, previews);
         manager.open(player, ShopVariantsMenu.class, selection);
         for (int page = 0; page <= (count - 1) / 45; page++) {

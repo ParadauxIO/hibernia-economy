@@ -84,7 +84,7 @@ class TradeContextFactoryTest {
                 .thenReturn(net.kyori.adventure.text.Component.empty());
 
         factory = new TradeContextFactoryImpl(
-                economy, accounts, message, items, config, signService, shopBlockService, inventoryService);
+                accounts, message, items, config, signService, shopBlockService, inventoryService);
     }
 
     // ── builders ──────────────────────────────────────────────────────────────
@@ -151,6 +151,36 @@ class TradeContextFactoryTest {
     // ═══════════════════════════ prepare ═══════════════════════════
 
     @Test
+    void prepare_withAResolvedOwner_readsNoAccountAndReportsAMissingOneAsUnknown() {
+        try (MockedStatic<SignService> ss = mockStatic(SignService.class)) {
+            Sign s = prepSign();
+            Player p = player("Notch", UUID.randomUUID());
+            assertThat(factory.prepare(null, s, p, Action.RIGHT_CLICK_BLOCK, null, null))
+                    .isNull();
+            verify(message).send(any(org.bukkit.command.CommandSender.class), eq("chestshop.PLAYER_NOT_FOUND"));
+            verify(accounts, org.mockito.Mockito.never()).resolveAccount(any());
+        }
+    }
+
+    @Test
+    void prepare_withAResolvedOwner_rejectsAnInvalidRequestedAmount() {
+        try (MockedStatic<SignService> ss = mockStatic(SignService.class)) {
+            Sign s = prepSign();
+            Player p = player("Notch", UUID.randomUUID());
+            Account owner = new Account("Seller", "Seller", UUID.randomUUID());
+            assertThat(factory.prepare(
+                            owner,
+                            s,
+                            p,
+                            Action.RIGHT_CLICK_BLOCK,
+                            new org.bukkit.inventory.ItemStack(org.bukkit.Material.STONE),
+                            0))
+                    .isNull();
+            verify(message).send(eq(p), eq("shop.quantity.invalid"), eq("max"), any());
+        }
+    }
+
+    @Test
     void prepare_playerNotFound_returnsNull() {
         try (MockedStatic<SignService> ss = mockStatic(SignService.class)) {
             Sign s = prepSign();
@@ -159,35 +189,6 @@ class TradeContextFactoryTest {
             assertThat(factory.prepare(s, player("Notch", UUID.randomUUID()), Action.RIGHT_CLICK_BLOCK))
                     .isNull();
             verify(message).send(any(org.bukkit.command.CommandSender.class), eq("chestshop.PLAYER_NOT_FOUND"));
-        }
-    }
-
-    @Test
-    void prepare_noEconomyAccount_returnsNull() {
-        try (MockedStatic<SignService> ss = mockStatic(SignService.class)) {
-            Sign s = prepSign();
-            ss.when(() -> SignService.getOwner(s)).thenReturn("Alice");
-            Account acc = new Account("Alice", "Alice", UUID.randomUUID());
-            when(accounts.resolveAccount("Alice")).thenReturn(acc);
-            when(signService.isAdminShop(s)).thenReturn(false);
-            economy.hasAccount = false;
-            assertThat(factory.prepare(s, player("Notch", UUID.randomUUID()), Action.RIGHT_CLICK_BLOCK))
-                    .isNull();
-            verify(message).send(any(org.bukkit.command.CommandSender.class), eq("chestshop.NO_ECONOMY_ACCOUNT"));
-        }
-    }
-
-    @Test
-    void prepare_archivedBusinessAccount_refusesTrade() {
-        try (MockedStatic<SignService> ss = mockStatic(SignService.class)) {
-            Sign s = prepSign();
-            ss.when(() -> SignService.getOwner(s)).thenReturn("B:9");
-            Account acc = new Account("Firm", "B:9", UUID.randomUUID());
-            when(accounts.resolveAccount("B:9")).thenReturn(acc);
-            economy.closedBusinessAccount = true;
-            assertThat(factory.prepare(s, player("Notch", UUID.randomUUID()), Action.RIGHT_CLICK_BLOCK))
-                    .isNull();
-            verify(message).send(any(org.bukkit.command.CommandSender.class), eq("chestshop.SHOP_ACCOUNT_CLOSED"));
         }
     }
 

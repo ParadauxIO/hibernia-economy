@@ -73,7 +73,18 @@ class TransactionServiceImplTest {
         purchases = mock(SettledPurchasePublisher.class);
 
         service = new TransactionServiceImpl(
-                contextFactory, validator, settlement, postTrade, economy, stockCounter, market, metrics, purchases);
+                contextFactory,
+                validator,
+                settlement,
+                postTrade,
+                economy,
+                stockCounter,
+                market,
+                metrics,
+                purchases,
+                io.paradaux.chestshop.support.ManualTradeScheduler.inline(),
+                mock(io.paradaux.hibernia.framework.i18n.Message.class),
+                mock(TradeRecoveryService.class));
     }
 
     // ── builders ──────────────────────────────────────────────────────────────

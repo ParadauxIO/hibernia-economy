@@ -2,16 +2,20 @@ package io.paradaux.treasury.commands.resolvers;
 
 import com.google.inject.Inject;
 import com.google.inject.Singleton;
+import io.paradaux.common.cache.RefreshingCache;
 import io.paradaux.hibernia.framework.commander.spi.ParameterResolver;
+import io.paradaux.treasury.Treasury;
 import io.paradaux.treasury.model.economy.Account;
 import io.paradaux.treasury.services.AccountService;
 import io.paradaux.treasury.services.cache.OnlinePlayerRoster;
-import org.bukkit.command.CommandSender;
-
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
+import java.util.concurrent.Executor;
+import java.util.function.LongSupplier;
+import org.bukkit.Bukkit;
+import org.bukkit.command.CommandSender;
 
 /**
  * Suggestion + binding resolver for {@code /pay <target>}. Suggests the two
@@ -23,7 +27,7 @@ import java.util.Optional;
  * ({@code Bukkit.getOnlinePlayers()} et al). Online player names come from
  * {@link OnlinePlayerRoster} — a lock-free, UUID-keyed mirror maintained on the main
  * thread by {@code OnlinePlayerRosterListener} — and government names from a small
- * TTL cache. Both are safe to read off-thread.
+ * in-memory cache refreshed off-thread. Both are safe to read off-thread.
  *
  * <p>{@link #resolve} never returns empty so the framework does not short-circuit
  * with its generic "Invalid target" — {@code PayCommand} distinguishes
@@ -35,26 +39,47 @@ public class PayTargetResolver implements ParameterResolver<PayTarget> {
     private static final int MAX_SUGGESTIONS = 20;
 
     /**
-     * Government accounts change rarely (created/archived via {@code /gov}), so
-     * their names are cached to keep tab-completion — which runs inline on the
-     * suggestion thread, per keystroke — off the database.
+     * Government accounts change rarely (created/archived via {@code /gov}). Their names are
+     * served from memory: a stale or missing pool schedules a single-flight async refresh and the
+     * caller gets the last-known names (none before the first load lands), so tab-completion —
+     * which runs per keystroke — never queries the database on the calling thread (PAR-592).
      */
-    private static final long GOV_CACHE_TTL_MS = 60_000L;
+    private static final long GOV_REFRESH_MS = 60_000L;
 
-    private final AccountService accountService;
+    private static final long GOV_HARD_TTL_MS = 600_000L;
+
+    private static final Object GOV_KEY = new Object();
+
     private final OnlinePlayerRoster onlineRoster;
-    /** {@code -1} means "never loaded" — distinct from a real timestamp so the first
-     *  call always warms. (A {@code Long.MIN_VALUE} sentinel would overflow the
-     *  {@code now - cachedAt} subtraction and wrongly report the cache as fresh.) */
-    private static final long NEVER_LOADED = -1L;
-
-    private volatile List<String> govNamesCache = List.of();
-    private volatile long govNamesCachedAt = NEVER_LOADED;
+    private final RefreshingCache<Object, List<String>> govNames;
 
     @Inject
-    public PayTargetResolver(AccountService accountService, OnlinePlayerRoster onlineRoster) {
-        this.accountService = accountService;
+    public PayTargetResolver(AccountService accountService, OnlinePlayerRoster onlineRoster, Treasury plugin) {
+        this(
+                accountService,
+                onlineRoster,
+                task -> Bukkit.getScheduler().runTaskAsynchronously(plugin, task),
+                System::currentTimeMillis);
+    }
+
+    public PayTargetResolver(
+            AccountService accountService, OnlinePlayerRoster onlineRoster, Executor executor, LongSupplier clock) {
         this.onlineRoster = onlineRoster;
+        this.govNames = new RefreshingCache<>(
+                ignored -> {
+                    List<String> names = new ArrayList<>();
+                    for (Account a : accountService.listGovernmentAccounts()) {
+                        if (!a.isArchived() && a.getDisplayName() != null) names.add(a.getDisplayName());
+                    }
+                    return List.copyOf(names);
+                },
+                executor,
+                clock,
+                GOV_REFRESH_MS,
+                GOV_HARD_TTL_MS,
+                GOV_REFRESH_MS,
+                1,
+                e -> {});
     }
 
     @Override
@@ -78,15 +103,7 @@ public class PayTargetResolver implements ParameterResolver<PayTarget> {
     }
 
     private List<String> governmentNames() {
-        long now = System.currentTimeMillis();
-        if (govNamesCachedAt == NEVER_LOADED || now - govNamesCachedAt > GOV_CACHE_TTL_MS) {
-            List<String> names = new ArrayList<>();
-            for (Account a : accountService.listGovernmentAccounts()) {
-                if (!a.isArchived() && a.getDisplayName() != null) names.add(a.getDisplayName());
-            }
-            govNamesCache = List.copyOf(names);
-            govNamesCachedAt = now;
-        }
-        return govNamesCache;
+        List<String> names = govNames.getAsync(GOV_KEY, List.of());
+        return names == null ? List.of() : names;
     }
 }
