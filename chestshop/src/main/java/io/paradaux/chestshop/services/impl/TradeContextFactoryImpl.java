@@ -12,7 +12,6 @@ import io.paradaux.chestshop.model.PendingTransaction;
 import io.paradaux.chestshop.model.Transaction.TransactionType;
 import io.paradaux.chestshop.model.config.ChestShopConfiguration;
 import io.paradaux.chestshop.services.AccountService;
-import io.paradaux.chestshop.services.EconomyService;
 import io.paradaux.chestshop.services.InventoryService;
 import io.paradaux.chestshop.services.ItemService;
 import io.paradaux.chestshop.services.ShopBlockService;
@@ -40,7 +39,6 @@ import org.bukkit.inventory.ItemStack;
 @Singleton
 public class TradeContextFactoryImpl implements TradeContextFactory {
 
-    private final EconomyService economy;
     private final AccountService accounts;
     private final Message message;
     private final ItemService items;
@@ -51,7 +49,6 @@ public class TradeContextFactoryImpl implements TradeContextFactory {
 
     @Inject
     TradeContextFactoryImpl(
-            EconomyService economy,
             AccountService accounts,
             Message message,
             ItemService items,
@@ -59,7 +56,6 @@ public class TradeContextFactoryImpl implements TradeContextFactory {
             SignService signService,
             ShopBlockService shopBlockService,
             InventoryService inventoryService) {
-        this.economy = economy;
         this.accounts = accounts;
         this.message = message;
         this.items = items;
@@ -100,21 +96,9 @@ public class TradeContextFactoryImpl implements TradeContextFactory {
             return null;
         }
 
-        // A shop whose firm wallet was archived must not trade: the payment would land in an
-        // account the firm can no longer use (PAR-584). Checked explicitly rather than relying on
-        // the access rules that happen to refuse it today.
-        if (economy.isClosedBusinessAccount(account.getUuid())) {
-            message.send(player, "chestshop.SHOP_ACCOUNT_CLOSED");
-            return null;
-        }
-
+        // A closed firm wallet or a missing ledger account is checked with the rest of the economy
+        // checks (TradeValidator#validateEconomy): they are ledger reads, and this runs on the main thread.
         boolean adminShop = signService.isAdminShop(sign);
-
-        // check if player exists in economy
-        if (!adminShop && !economy.hasAccount(account.getUuid())) {
-            message.send(player, "chestshop.NO_ECONOMY_ACCOUNT");
-            return null;
-        }
 
         Action buy = config.isReverseButtons() ? LEFT_CLICK_BLOCK : RIGHT_CLICK_BLOCK;
         BigDecimal price = (action == buy ? PriceUtil.getExactBuyPrice(prices) : PriceUtil.getExactSellPrice(prices));

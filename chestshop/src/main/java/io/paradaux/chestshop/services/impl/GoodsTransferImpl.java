@@ -1,5 +1,7 @@
 package io.paradaux.chestshop.services.impl;
 
+import static io.paradaux.chestshop.model.Transaction.TransactionType.BUY;
+
 import com.google.inject.Inject;
 import com.google.inject.Singleton;
 import io.paradaux.chestshop.model.Transaction;
@@ -13,8 +15,6 @@ import org.bukkit.entity.Player;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.InventoryHolder;
 import org.bukkit.inventory.ItemStack;
-
-import static io.paradaux.chestshop.model.Transaction.TransactionType.BUY;
 
 /**
  * The goods leg of a trade, moved atomically: both inventories are snapshotted first and restored
@@ -74,7 +74,9 @@ public class GoodsTransferImpl implements GoodsTransfer {
         int leftOver = 0;
         for (ItemStack item : items) {
             leftOver += add
-                    ? (config.isStackTo64() ? inventoryService.add(item, client, 64) : inventoryService.add(item, client))
+                    ? (config.isStackTo64()
+                            ? inventoryService.add(item, client, 64)
+                            : inventoryService.add(item, client))
                     : inventoryService.remove(item, client);
         }
 
@@ -90,6 +92,14 @@ public class GoodsTransferImpl implements GoodsTransfer {
     /** Reverse a completed goods move after a failed money leg, keeping the trade atomic. */
     @Override
     public void reverse(Transaction event) {
+        // A client who left while the money leg was in flight has already been saved with the goods
+        // as they stood: reversing into the leftover in-memory inventory would restore the shop's
+        // side while the saved player keeps theirs, duplicating or destroying the goods. Leave
+        // both sides as they are and record the evidence for staff to reconcile.
+        if (!event.getClient().isOnline()) {
+            recovery.record(event, null);
+            return;
+        }
         try {
             boolean buy = event.getTransactionType() == BUY;
             boolean reversed = event.isUnlimitedOwner()

@@ -157,17 +157,20 @@ public final class PurchasePreviewService {
                         ? transactions.prepare(sign, player, offer.action)
                         : transactions.prepare(sign, player, offer.action, offer.selected);
         if (trade == null) return false;
-        transactions.validate(trade);
-        if (trade.isCancelled()) return false;
-        if ((trade.getTransactionType() == Transaction.TransactionType.BUY) != offer.buying
-                || trade.getExactPrice().compareTo(offer.price) != 0
-                || !Arrays.equals(trade.getStock(), offer.stock)) {
-            return changed(player);
-        }
-        if (!exactInventoryItems(trade)) return changed(player);
-        Transaction transaction = new Transaction(trade, sign);
-        transactions.process(transaction);
-        return !transaction.isCancelled();
+        // Validation, the goods and the money run in stages off the main thread; this check runs on the
+        // main thread once validation has finished, so it sees the trade as it will settle, partial
+        // fill included, and refuses it if it is no longer the one the player was shown.
+        var result = transactions.submit(trade, validated -> {
+            if ((validated.getTransactionType() == Transaction.TransactionType.BUY) != offer.buying
+                    || validated.getExactPrice().compareTo(offer.price) != 0
+                    || !Arrays.equals(validated.getStock(), offer.stock)
+                    || !exactInventoryItems(validated)) {
+                return changed(player);
+            }
+            return true;
+        });
+        // Done already (rejected up front, or run inline) means we know; otherwise it was accepted.
+        return !result.isDone() || result.join();
     }
 
     // Configured ignored attributes can make the legacy transfer combine different metadata.

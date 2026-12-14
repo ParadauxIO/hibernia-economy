@@ -76,7 +76,7 @@ class WildcardPurchaseTest extends ServerTest {
         var inventory = new InventoryServiceImpl(config, materials);
         var admin = mock(AdminBypassService.class);
         when(admin.has(any(), anyString())).thenReturn(true);
-        var factory = new TradeContextFactoryImpl(economy, accounts, message, items, config, signs, shops, inventory);
+        var factory = new TradeContextFactoryImpl(accounts, message, items, config, signs, shops, inventory);
         var validator = new TradeValidatorImpl(
                 economy,
                 accounts,
@@ -88,7 +88,8 @@ class WildcardPurchaseTest extends ServerTest {
                 inventory,
                 admin,
                 mock(RestrictedSignService.class),
-                new PartialFillCalculatorImpl(economy, inventory, materials, config));
+                new PartialFillCalculatorImpl(economy, inventory, materials, config),
+                shops);
         var goods = new GoodsTransferImpl(inventory, config, mock(TradeRecoveryService.class));
         transactions = new TransactionServiceImpl(
                 factory,
@@ -99,7 +100,9 @@ class WildcardPurchaseTest extends ServerTest {
                 mock(StockCounterService.class),
                 mock(MarketSyncService.class),
                 mock(MetricsService.class),
-                mock(SettledPurchasePublisher.class));
+                mock(SettledPurchasePublisher.class),
+                io.paradaux.chestshop.support.ManualTradeScheduler.inline(),
+                message);
         var protection = mock(ProtectionService.class);
         when(protection.canAccess(any(), any(), anyBoolean())).thenReturn(true);
         previews = new PurchasePreviewService(transactions, accounts, protection, signs, config, message, materials);

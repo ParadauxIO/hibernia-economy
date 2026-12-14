@@ -82,7 +82,7 @@ class TradeContextFactoryTest {
                 .thenReturn(net.kyori.adventure.text.Component.empty());
 
         factory = new TradeContextFactoryImpl(
-                economy, accounts, message, items, config, signService, shopBlockService, inventoryService);
+                accounts, message, items, config, signService, shopBlockService, inventoryService);
     }
 
     // ── builders ──────────────────────────────────────────────────────────────
@@ -157,35 +157,6 @@ class TradeContextFactoryTest {
             assertThat(factory.prepare(s, player("Notch", UUID.randomUUID()), Action.RIGHT_CLICK_BLOCK))
                     .isNull();
             verify(message).send(any(org.bukkit.command.CommandSender.class), eq("chestshop.PLAYER_NOT_FOUND"));
-        }
-    }
-
-    @Test
-    void prepare_noEconomyAccount_returnsNull() {
-        try (MockedStatic<SignService> ss = mockStatic(SignService.class)) {
-            Sign s = prepSign();
-            ss.when(() -> SignService.getOwner(s)).thenReturn("Alice");
-            Account acc = new Account("Alice", "Alice", UUID.randomUUID());
-            when(accounts.resolveAccount("Alice")).thenReturn(acc);
-            when(signService.isAdminShop(s)).thenReturn(false);
-            economy.hasAccount = false;
-            assertThat(factory.prepare(s, player("Notch", UUID.randomUUID()), Action.RIGHT_CLICK_BLOCK))
-                    .isNull();
-            verify(message).send(any(org.bukkit.command.CommandSender.class), eq("chestshop.NO_ECONOMY_ACCOUNT"));
-        }
-    }
-
-    @Test
-    void prepare_archivedBusinessAccount_refusesTrade() {
-        try (MockedStatic<SignService> ss = mockStatic(SignService.class)) {
-            Sign s = prepSign();
-            ss.when(() -> SignService.getOwner(s)).thenReturn("B:9");
-            Account acc = new Account("Firm", "B:9", UUID.randomUUID());
-            when(accounts.resolveAccount("B:9")).thenReturn(acc);
-            economy.closedBusinessAccount = true;
-            assertThat(factory.prepare(s, player("Notch", UUID.randomUUID()), Action.RIGHT_CLICK_BLOCK))
-                    .isNull();
-            verify(message).send(any(org.bukkit.command.CommandSender.class), eq("chestshop.SHOP_ACCOUNT_CLOSED"));
         }
     }
 

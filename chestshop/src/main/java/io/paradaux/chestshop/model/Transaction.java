@@ -1,12 +1,11 @@
 package io.paradaux.chestshop.model;
 
+import java.math.BigDecimal;
+import java.util.UUID;
 import org.bukkit.block.Sign;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.ItemStack;
-
-import java.math.BigDecimal;
-import java.util.UUID;
 
 /**
  * The mutable carrier for a completed shop trade, threaded through the
@@ -57,6 +56,13 @@ public class Transaction {
     // (PAR-234). Null when nothing moved (both sides admin) or settlement failed.
     private Long settlementTxnId;
 
+    // Facts the money leg needs that can only be read on the main thread (the client's permission
+    // set, item display names). Captured once the goods have moved, so the settlement can run off
+    // the main thread without touching Bukkit; null means "not captured, read them live".
+    private boolean taxExemptCaptured;
+    private boolean taxExempt;
+    private String settlementMemo;
+
     private boolean cancelled = false;
 
     public Transaction(PendingTransaction event, Sign sign) {
@@ -95,6 +101,30 @@ public class Transaction {
 
     public void setSettlementTxnId(Long settlementTxnId) {
         this.settlementTxnId = settlementTxnId;
+    }
+
+    /** @return whether {@link #isTaxExempt} was read ahead of settlement (else settlement reads it live). */
+    public boolean isTaxExemptCaptured() {
+        return taxExemptCaptured;
+    }
+
+    /** @return whether the client is exempt from sales tax; meaningful only once captured. */
+    public boolean isTaxExempt() {
+        return taxExempt;
+    }
+
+    public void setTaxExempt(boolean taxExempt) {
+        this.taxExempt = taxExempt;
+        this.taxExemptCaptured = true;
+    }
+
+    /** @return the ledger memo for the money leg, or null if not captured ahead of settlement. */
+    public String getSettlementMemo() {
+        return settlementMemo;
+    }
+
+    public void setSettlementMemo(String settlementMemo) {
+        this.settlementMemo = settlementMemo;
     }
 
     public void setSalesTax(BigDecimal salesTax) {

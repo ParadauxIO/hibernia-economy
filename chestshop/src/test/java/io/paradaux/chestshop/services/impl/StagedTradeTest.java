@@ -1,0 +1,672 @@
+package io.paradaux.chestshop.services.impl;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+import io.paradaux.chestshop.model.Account;
+import io.paradaux.chestshop.model.PendingTransaction;
+import io.paradaux.chestshop.model.Transaction;
+import io.paradaux.chestshop.model.config.ChestShopConfiguration;
+import io.paradaux.chestshop.services.AccountService;
+import io.paradaux.chestshop.services.AdminBypassService;
+import io.paradaux.chestshop.services.EconomyService;
+import io.paradaux.chestshop.services.ItemService;
+import io.paradaux.chestshop.services.MarketSyncService;
+import io.paradaux.chestshop.services.MetricsService;
+import io.paradaux.chestshop.services.PostTradeReactions;
+import io.paradaux.chestshop.services.RestrictedSignService;
+import io.paradaux.chestshop.services.SettledPurchasePublisher;
+import io.paradaux.chestshop.services.ShopBlockService;
+import io.paradaux.chestshop.services.SignBreakService;
+import io.paradaux.chestshop.services.SignService;
+import io.paradaux.chestshop.services.StockCounterService;
+import io.paradaux.chestshop.services.TransactionService;
+import io.paradaux.chestshop.support.ManualTradeScheduler;
+import io.paradaux.chestshop.support.ServerTest;
+import io.paradaux.chestshop.support.TestConfigs;
+import io.paradaux.hibernia.framework.i18n.Message;
+import java.math.BigDecimal;
+import java.util.List;
+import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import net.kyori.adventure.text.Component;
+import org.bukkit.Material;
+import org.bukkit.block.Container;
+import org.bukkit.block.Sign;
+import org.bukkit.command.CommandSender;
+import org.bukkit.entity.Player;
+import org.bukkit.event.block.Action;
+import org.bukkit.inventory.Inventory;
+import org.bukkit.inventory.ItemStack;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+
+/**
+ * The staged trade pipeline end to end: real preparation, validation, goods movement, partial-fill
+ * sizing and settlement over MockBukkit inventories, with the ledger, market and post-trade
+ * reactions as mocks, and a {@link ManualTradeScheduler} so the test decides when each stage runs.
+ * Every ledger call is tagged with the stage it ran in, which is how the main-thread / worker split
+ * is checked without any real threads or sleeps.
+ */
+class StagedTradeTest extends ServerTest {
+
+    private ChestShopConfiguration config;
+    private Sign sign;
+    private org.mockbukkit.mockbukkit.entity.PlayerMock buyer;
+    private Inventory chest;
+    private ItemStack can;
+    private EconomyService economy;
+    private AccountService accounts;
+    private ShopBlockService shops;
+    private Message message;
+    private TradeRecoveryService recovery;
+    private PostTradeReactions postTrade;
+    private StockCounterService stockCounter;
+    private MarketSyncService market;
+    private ManualTradeScheduler scheduler;
+    private TransactionService transactions;
+    private TradeContextFactoryImpl factory;
+    private TradeValidatorImpl validator;
+    private SettledPurchasePublisher purchases;
+    private MetricsService metrics;
+    private GoodsTransferImpl goods;
+
+    /** Where the test currently is: "main" by default, "async" while it runs a worker stage. */
+    private volatile String running = "main";
+
+    /** Every ledger / market call, as {@code name@stage}. */
+    private final List<String> calls = new java.util.concurrent.CopyOnWriteArrayList<>();
+
+    private final Thread testThread = Thread.currentThread();
+
+    @BeforeEach
+    void wire() {
+        config = TestConfigs.defaults();
+        var world = server.addSimpleWorld("staged");
+        var block = world.getBlockAt(0, 64, 0);
+        block.setType(Material.OAK_SIGN);
+        sign = (Sign) block.getState();
+        sign.setLine(0, "Seller");
+        sign.setLine(1, "2");
+        sign.setLine(2, "B 10:S 6");
+        sign.setLine(3, "carlton_dry*");
+        sign.update();
+        buyer = server.addPlayer("Buyer");
+        buyer.teleport(sign.getLocation().clone());
+        can = item(Material.PAPER, 5);
+        can.editMeta(meta -> meta.displayName(Component.text("Can")));
+        chest = chestWith(27, can.clone());
+
+        var container = mock(Container.class);
+        when(container.getInventory()).thenReturn(chest);
+        shops = mock(ShopBlockService.class);
+        when(shops.findConnectedContainer(any(Sign.class))).thenReturn(container);
+        accounts = mock(AccountService.class);
+        when(accounts.resolveAccount("Seller")).thenReturn(new Account("Seller", "Seller", UUID.randomUUID()));
+
+        economy = mock(EconomyService.class);
+        when(economy.isOwnerEconomicallyActive(anyBoolean())).thenReturn(true);
+        when(economy.hasAccount(any())).thenAnswer(call -> record("hasAccount"));
+        when(economy.hasFunds(any(), any())).thenAnswer(call -> record("hasFunds"));
+        when(economy.getBalance(any())).thenReturn(new BigDecimal("1000"));
+        when(economy.settle(any(), any(), any(), any())).thenAnswer(call -> record("settle"));
+        doAnswer(call -> record("prepareSettlement")).when(economy).prepareSettlement(any());
+
+        message = mock(Message.class);
+        var items = mock(ItemService.class);
+        when(items.wildcardName(any())).thenReturn("carlton_dry_can");
+        var signs = new SignService(config);
+        var materials = new MaterialServiceImpl(config);
+        var inventory = new InventoryServiceImpl(config, materials);
+        var admin = mock(AdminBypassService.class);
+        when(admin.has(any(), anyString())).thenReturn(true);
+        recovery = mock(TradeRecoveryService.class);
+        postTrade = mock(PostTradeReactions.class);
+        stockCounter = mock(StockCounterService.class);
+        market = mock(MarketSyncService.class);
+        when(market.captureSale(any(), any())).thenAnswer(call -> {
+            record("captureSale");
+            return new MarketSyncService.SaleCapture(null, null, null, null, null, false);
+        });
+        doAnswer(call -> record("recordSale")).when(market).recordSale(any(), any());
+        doAnswer(call -> record("publishShop")).when(market).publishShop(any());
+
+        factory = new TradeContextFactoryImpl(accounts, message, items, config, signs, shops, inventory);
+        var validator = new TradeValidatorImpl(
+                economy,
+                accounts,
+                mock(SignBreakService.class),
+                message,
+                items,
+                config,
+                signs,
+                inventory,
+                admin,
+                mock(RestrictedSignService.class),
+                new PartialFillCalculatorImpl(economy, inventory, materials, config),
+                shops);
+        purchases = mock(SettledPurchasePublisher.class);
+        metrics = mock(MetricsService.class);
+        goods = new GoodsTransferImpl(inventory, config, recovery);
+        this.validator = validator;
+        scheduler = ManualTradeScheduler.manual();
+        transactions = rewire(scheduler);
+    }
+
+    private TransactionService rewire(ManualTradeScheduler withScheduler) {
+        return new TransactionServiceImpl(
+                factory,
+                validator,
+                new TradeSettlementImpl(economy, goods),
+                postTrade,
+                economy,
+                stockCounter,
+                market,
+                metrics,
+                purchases,
+                withScheduler,
+                message);
+    }
+
+    private boolean record(String name) {
+        calls.add(name + "@" + (Thread.currentThread() == testThread ? running : "async"));
+        return true;
+    }
+
+    private void worker() {
+        running = "async";
+        try {
+            assertThat(scheduler.runAsync()).as("a worker stage was queued").isTrue();
+        } finally {
+            running = "main";
+        }
+    }
+
+    private void tick() {
+        assertThat(scheduler.runMain()).as("a main-thread stage was queued").isTrue();
+    }
+
+    private PendingTransaction buy() {
+        return buy(buyer, sign);
+    }
+
+    private PendingTransaction buy(Player who, Sign at) {
+        var trade = factory.prepare(at, who, Action.RIGHT_CLICK_BLOCK, can, 2);
+        assertThat(trade).isNotNull();
+        return trade;
+    }
+
+    private PendingTransaction sell() {
+        var trade = factory.prepare(sign, buyer, Action.LEFT_CLICK_BLOCK, can, 2);
+        assertThat(trade).isNotNull();
+        return trade;
+    }
+
+    private static int count(Inventory inventory, ItemStack sample) {
+        int count = 0;
+        for (ItemStack item : inventory.getStorageContents()) {
+            if (item != null && item.isSimilar(sample)) count += item.getAmount();
+        }
+        return count;
+    }
+
+    // ── happy paths ────────────────────────────────────────────────────────────────────────────
+
+    @Test
+    void aBuyReadsTheLedgerOnAWorkerMovesGoodsOnTheMainThreadAndSettlesOnAWorker() {
+        CompletableFuture<Boolean> result = transactions.submit(buy());
+
+        // Stage 1 (main): only the world was looked at. Nothing has touched the ledger or the goods.
+        assertThat(calls).isEmpty();
+        assertThat(result).isNotDone();
+        assertThat(scheduler.pendingAsync()).isEqualTo(1);
+        assertThat(count(buyer.getInventory(), can)).isZero();
+
+        // Stage 2 (async): the ledger checks.
+        worker();
+        assertThat(calls).containsExactly("hasAccount@async", "hasFunds@async");
+        assertThat(count(buyer.getInventory(), can)).isZero();
+        assertThat(result).isNotDone();
+
+        // Stage 3 (main): the goods move; the money has not.
+        tick();
+        assertThat(count(buyer.getInventory(), can)).isEqualTo(2);
+        assertThat(count(chest, can)).isEqualTo(3);
+        assertThat(calls).doesNotContain("settle@async").doesNotContain("settle@main");
+        assertThat(calls).contains("prepareSettlement@main", "captureSale@main");
+
+        // Stage 4 (async): the money settles and the sale is recorded.
+        worker();
+        assertThat(calls).contains("settle@async", "recordSale@async");
+        assertThat(result).isNotDone();
+
+        // Stage 5 (main): the reactions.
+        tick();
+        assertThat(result).isCompletedWithValue(true);
+        assertThat(calls).contains("publishShop@main");
+        verify(postTrade).sendTransactionMessages(any(Transaction.class));
+        verify(stockCounter).onTransaction(any(Transaction.class));
+        assertThat(calls).noneMatch(call -> call.startsWith("settle@main") || call.startsWith("recordSale@main"));
+        assertThat(scheduler.pendingAsync() + scheduler.pendingMain()).isZero();
+    }
+
+    @Test
+    void aSellAlsoKeepsTheLedgerOffTheMainThread() {
+        buyer.getInventory().addItem(can.clone());
+
+        CompletableFuture<Boolean> result = transactions.submit(sell());
+        worker();
+        tick();
+        assertThat(count(buyer.getInventory(), can)).isEqualTo(3);
+        assertThat(count(chest, can)).isEqualTo(7);
+        worker();
+        tick();
+
+        assertThat(result).isCompletedWithValue(true);
+        assertThat(calls).contains("hasFunds@async", "settle@async", "recordSale@async");
+        assertThat(calls).noneMatch(call -> call.endsWith("@main") && call.startsWith("has"));
+        assertThat(calls).noneMatch(call -> call.startsWith("settle") && call.endsWith("@main"));
+    }
+
+    @Test
+    void thePostTradeReactionsRunInTheOrderTheSynchronousPipelineRunsThem() {
+        CompletableFuture<Boolean> result = transactions.submit(buy());
+        worker();
+        tick();
+        worker();
+        tick();
+
+        assertThat(result).isCompletedWithValue(true);
+        var order = org.mockito.Mockito.inOrder(stockCounter, purchases, postTrade, economy, market, metrics);
+        order.verify(stockCounter).onTransaction(any(Transaction.class));
+        order.verify(purchases).publish(any(Transaction.class));
+        order.verify(postTrade).deleteEmptyShop(any(Transaction.class));
+        order.verify(economy).migrateLegacyBusinessSign(any(Transaction.class));
+        order.verify(market).publishShop(any());
+        order.verify(postTrade).logTransaction(any(Transaction.class));
+        order.verify(postTrade).sendTransactionMessages(any(Transaction.class));
+        order.verify(metrics).onTransaction(any(Transaction.class));
+    }
+
+    @Test
+    void aFailingStockCounterOrObserverDoesNotHideTheSettledTradeFromTheRestOfTheReactions() {
+        org.mockito.Mockito.doThrow(new IllegalStateException("counter"))
+                .when(stockCounter)
+                .onTransaction(any());
+        org.mockito.Mockito.doThrow(new IllegalStateException("observer"))
+                .when(purchases)
+                .publish(any());
+        CompletableFuture<Boolean> result = transactions.submit(buy());
+        worker();
+        tick();
+        worker();
+        tick();
+
+        assertThat(result).isCompletedWithValue(true);
+        verify(postTrade).sendTransactionMessages(any(Transaction.class));
+        verify(metrics).onTransaction(any(Transaction.class));
+    }
+
+    // ── failures ───────────────────────────────────────────────────────────────────────────────
+
+    @Test
+    void aFailedMoneyLegPutsTheGoodsBackOnTheMainThread() {
+        when(economy.settle(any(), any(), any(), any())).thenAnswer(call -> {
+            record("settle");
+            return false;
+        });
+        CompletableFuture<Boolean> result = transactions.submit(buy());
+        worker();
+        tick();
+        assertThat(count(buyer.getInventory(), can)).isEqualTo(2);
+        worker();
+        assertThat(result).isNotDone();
+        tick();
+
+        assertThat(result).isCompletedWithValue(false);
+        assertThat(count(buyer.getInventory(), can)).isZero();
+        assertThat(count(chest, can)).isEqualTo(5);
+        verify(recovery, never()).record(any(), any());
+        assertThat(calls).doesNotContain("recordSale@async");
+        verify(postTrade, never()).sendTransactionMessages(any());
+        verify(message).send(eq((CommandSender) buyer), eq("chestshop.TRADE_FAILED"));
+    }
+
+    @Test
+    void aReversalThatCannotCompleteIsRecordedForStaffNotDropped() {
+        when(economy.settle(any(), any(), any(), any())).thenAnswer(call -> {
+            record("settle");
+            return false;
+        });
+        CompletableFuture<Boolean> result = transactions.submit(buy());
+        worker();
+        tick();
+        worker();
+        // While the money was in flight the shop filled up, so the goods have nowhere to go back to.
+        chest.clear();
+        chest.addItem(new ItemStack(Material.DIAMOND, 64 * 27));
+        tick();
+
+        assertThat(result).isCompletedWithValue(false);
+        var failed = org.mockito.ArgumentCaptor.forClass(Transaction.class);
+        verify(recovery).record(failed.capture(), org.mockito.ArgumentMatchers.isNull());
+        assertThat(failed.getValue().getStock()[0].getAmount()).isEqualTo(2);
+        assertThat(failed.getValue().isCancelled()).isTrue();
+    }
+
+    @Test
+    void stockThatVanishesBetweenTheStagesAbortsBeforeAnyMoneyOrGoodsMove() {
+        CompletableFuture<Boolean> result = transactions.submit(buy());
+        worker();
+        // Someone emptied the shop while the ledger was being read.
+        chest.clear();
+        tick();
+
+        assertThat(result).isCompletedWithValue(false);
+        assertThat(count(buyer.getInventory(), can)).isZero();
+        assertThat(calls).noneMatch(call -> call.startsWith("settle"));
+        assertThat(calls).doesNotContain("prepareSettlement@main");
+        verify(message).send(eq((CommandSender) buyer), eq("chestshop.NOT_ENOUGH_STOCK"));
+        assertThat(scheduler.pendingAsync()).isZero();
+    }
+
+    @Test
+    void aSignBrokenBetweenTheStagesEndsTheTradeBeforeAnythingMoves() {
+        CompletableFuture<Boolean> result = transactions.submit(buy());
+        worker();
+        sign.getBlock().setType(Material.AIR);
+        tick();
+
+        assertThat(result).isCompletedWithValue(false);
+        assertThat(count(buyer.getInventory(), can)).isZero();
+        assertThat(count(chest, can)).isEqualTo(5);
+        assertThat(calls).noneMatch(call -> call.startsWith("settle"));
+        verify(message).send(eq((CommandSender) buyer), eq("chestshop.INVALID_SHOP_DETECTED"));
+    }
+
+    @Test
+    void goodsThatCannotMoveInFullEndTheTradeBeforeAnyMoneyMoves() {
+        var settlement = org.mockito.Mockito.spy(new TradeSettlementImpl(economy, goods));
+        org.mockito.Mockito.doReturn(false).when(settlement).moveGoods(any());
+        transactions = new TransactionServiceImpl(
+                factory,
+                validator,
+                settlement,
+                postTrade,
+                economy,
+                stockCounter,
+                market,
+                metrics,
+                purchases,
+                scheduler,
+                message);
+        CompletableFuture<Boolean> result = transactions.submit(buy());
+        worker();
+        tick();
+
+        assertThat(result).isCompletedWithValue(false);
+        assertThat(calls).noneMatch(call -> call.startsWith("settle"));
+        verify(message).send(eq((CommandSender) buyer), eq("chestshop.TRADE_FAILED"));
+    }
+
+    @Test
+    void aFailureAfterTheGoodsMovedPutsThemBackInsteadOfLeavingThemHalfTraded() {
+        doAnswer(call -> {
+                    throw new IllegalStateException("could not read the item name");
+                })
+                .when(economy)
+                .prepareSettlement(any());
+        CompletableFuture<Boolean> result = transactions.submit(buy());
+        worker();
+        tick();
+
+        assertThat(result).isCompletedWithValue(false);
+        assertThat(count(buyer.getInventory(), can)).isZero();
+        assertThat(count(chest, can)).isEqualTo(5);
+        assertThat(calls).noneMatch(call -> call.startsWith("settle"));
+    }
+
+    @Test
+    void aMoneyStageThatThrowsIsTreatedAsAFailedSettlementAndTheGoodsAreReversed() {
+        when(economy.settle(any(), any(), any(), any())).thenThrow(new IllegalStateException("db down"));
+        CompletableFuture<Boolean> result = transactions.submit(buy());
+        worker();
+        tick();
+        worker();
+        tick();
+
+        assertThat(result).isCompletedWithValue(false);
+        assertThat(count(buyer.getInventory(), can)).isZero();
+        assertThat(count(chest, can)).isEqualTo(5);
+    }
+
+    @Test
+    void aBuyerWhoCannotAffordItIsToldAfterTheLedgerCheckAndNothingMoves() {
+        when(economy.hasFunds(any(), any())).thenAnswer(call -> {
+            record("hasFunds");
+            return false;
+        });
+        when(economy.getBalance(any())).thenReturn(BigDecimal.ZERO);
+        CompletableFuture<Boolean> result = transactions.submit(buy());
+        worker();
+        assertThat(calls).contains("hasFunds@async");
+        assertThat(result).isNotDone();
+        tick();
+
+        assertThat(result).isCompletedWithValue(false);
+        assertThat(count(buyer.getInventory(), can)).isZero();
+        verify(message).send(eq((CommandSender) buyer), eq("chestshop.NOT_ENOUGH_MONEY"));
+    }
+
+    @Test
+    void aLedgerThatCannotBeReachedRejectsTheTradeInsteadOfGuessing() {
+        when(economy.hasFunds(any(), any())).thenThrow(new IllegalStateException("db down"));
+        CompletableFuture<Boolean> result = transactions.submit(buy());
+        worker();
+        tick();
+
+        assertThat(result).isCompletedWithValue(false);
+        assertThat(count(buyer.getInventory(), can)).isZero();
+        verify(message).send(eq((CommandSender) buyer), eq("chestshop.TRADE_FAILED"));
+    }
+
+    @Test
+    void aClosedFirmWalletIsRefusedByTheLedgerStage() {
+        when(economy.isClosedBusinessAccount(any())).thenAnswer(call -> record("isClosedBusinessAccount"));
+        CompletableFuture<Boolean> result = transactions.submit(buy());
+        worker();
+        tick();
+
+        assertThat(calls).contains("isClosedBusinessAccount@async");
+        assertThat(result).isCompletedWithValue(false);
+        verify(message).send(eq((CommandSender) buyer), eq("chestshop.SHOP_ACCOUNT_CLOSED"));
+    }
+
+    // ── concurrency ────────────────────────────────────────────────────────────────────────────
+
+    @Test
+    void aSecondPlayerClickingTheSameShopWhileATradeIsInFlightIsToldToWait() {
+        Player other = server.addPlayer("Other");
+        other.teleport(sign.getLocation().clone());
+        CompletableFuture<Boolean> first = transactions.submit(buy());
+
+        CompletableFuture<Boolean> second = transactions.submit(buy(other, sign));
+
+        assertThat(second).isCompletedWithValue(false);
+        verify(message).send(eq((CommandSender) other), eq("chestshop.TRADE_IN_PROGRESS"));
+        assertThat(scheduler.pendingAsync()).isEqualTo(1); // only the first trade is moving
+
+        worker();
+        tick();
+        worker();
+        tick();
+        assertThat(first).isCompletedWithValue(true);
+        assertThat(count(buyer.getInventory(), can)).isEqualTo(2);
+        assertThat(count(other.getInventory(), can)).isZero();
+
+        // The shop is free again.
+        CompletableFuture<Boolean> third = transactions.submit(buy(other, sign));
+        assertThat(third).isNotDone();
+    }
+
+    @Test
+    void theSamePlayerClickingAgainWhileATradeIsInFlightIsIgnoredSilently() {
+        var otherBlock = sign.getWorld().getBlockAt(0, 64, 2);
+        otherBlock.setType(Material.OAK_SIGN);
+        var otherSign = (Sign) otherBlock.getState();
+        otherSign.setLine(0, "Seller");
+        otherSign.setLine(1, "2");
+        otherSign.setLine(2, "B 10:S 6");
+        otherSign.setLine(3, "carlton_dry*");
+        otherSign.update();
+        CompletableFuture<Boolean> first = transactions.submit(buy());
+
+        CompletableFuture<Boolean> again = transactions.submit(buy(buyer, otherSign));
+
+        assertThat(again).isCompletedWithValue(false);
+        verify(message, never()).send(any(CommandSender.class), anyString());
+        assertThat(scheduler.pendingAsync()).isEqualTo(1);
+
+        worker();
+        tick();
+        worker();
+        tick();
+        assertThat(first).isCompletedWithValue(true);
+        assertThat(count(buyer.getInventory(), can)).isEqualTo(2); // not 4
+        // Released: the same player can trade again.
+        assertThat(transactions.submit(buy(buyer, otherSign))).isNotDone();
+    }
+
+    @Test
+    void aRejectedTradeReleasesItsPlayerAndShop() {
+        chest.clear();
+        var trade = factory.prepare(sign, buyer, Action.RIGHT_CLICK_BLOCK, can, 2);
+        assertThat(trade).isNotNull();
+        assertThat(transactions.submit(trade)).isCompletedWithValue(false); // out of stock, stage 1
+        chest.addItem(can.clone());
+
+        assertThat(transactions.submit(buy())).isNotDone();
+    }
+
+    // ── the player leaving ─────────────────────────────────────────────────────────────────────
+
+    @Test
+    void aPlayerWhoQuitsBeforeTheGoodsMoveEndsTheTradeQuietly() {
+        CompletableFuture<Boolean> result = transactions.submit(buy());
+        worker();
+        buyer.disconnect();
+        tick();
+
+        assertThat(result).isCompletedWithValue(false);
+        assertThat(count(chest, can)).isEqualTo(5);
+        assertThat(calls).noneMatch(call -> call.startsWith("settle"));
+        assertThat(scheduler.pendingAsync()).isZero();
+        verify(recovery, never()).record(any(), any());
+    }
+
+    @Test
+    void aPlayerWhoQuitsWhileTheMoneyIsInFlightIsNotReversedIntoAndTheTradeIsRecorded() {
+        when(economy.settle(any(), any(), any(), any())).thenAnswer(call -> {
+            record("settle");
+            return false;
+        });
+        CompletableFuture<Boolean> result = transactions.submit(buy());
+        worker();
+        tick();
+        assertThat(count(buyer.getInventory(), can)).isEqualTo(2);
+        buyer.disconnect(); // their inventory is saved as it stands, with the goods in it
+        worker();
+        tick();
+
+        assertThat(result).isCompletedWithValue(false);
+        verify(recovery).record(any(Transaction.class), org.mockito.ArgumentMatchers.isNull());
+        // Neither side was touched again: no duplicated or destroyed goods.
+        assertThat(count(buyer.getInventory(), can)).isEqualTo(2);
+        assertThat(count(chest, can)).isEqualTo(3);
+    }
+
+    @Test
+    void aPlayerWhoQuitsAfterTheMoneySettledStillGetsTheTradeCompleted() {
+        CompletableFuture<Boolean> result = transactions.submit(buy());
+        worker();
+        tick();
+        buyer.disconnect();
+        worker();
+        tick();
+
+        assertThat(result).isCompletedWithValue(true);
+        verify(recovery, never()).record(any(), any());
+        assertThat(calls).contains("publishShop@main");
+    }
+
+    // ── shutdown ───────────────────────────────────────────────────────────────────────────────
+
+    @Test
+    void disablingDrainsATradeThatIsMidWayRunningItsMainThreadStagesInline() {
+        scheduler = ManualTradeScheduler.withWorker();
+        transactions = rewire(scheduler);
+        CompletableFuture<Boolean> result = transactions.submit(buy());
+        // The plugin is disabled with the trade between stages: the Bukkit scheduler will never run
+        // its next tick, so the goods and reaction stages can only run in the drain, on this thread.
+        scheduler.disableMain();
+
+        boolean drained = transactions.shutdown(10_000);
+
+        assertThat(drained).isTrue();
+        assertThat(result).isCompletedWithValue(true);
+        assertThat(count(buyer.getInventory(), can)).isEqualTo(2);
+        assertThat(count(chest, can)).isEqualTo(3);
+        assertThat(calls).contains("hasFunds@async", "settle@async", "recordSale@async", "publishShop@main");
+        verify(postTrade).sendTransactionMessages(any(Transaction.class));
+        assertThat(scheduler.isClosed()).isTrue();
+    }
+
+    @Test
+    void disablingDrainsATradeWhoseMoneyFailedByReversingItsGoods() {
+        scheduler = ManualTradeScheduler.withWorker();
+        transactions = rewire(scheduler);
+        when(economy.settle(any(), any(), any(), any())).thenAnswer(call -> {
+            record("settle");
+            return false;
+        });
+        CompletableFuture<Boolean> result = transactions.submit(buy());
+        scheduler.disableMain();
+
+        boolean drained = transactions.shutdown(10_000);
+
+        assertThat(drained).isTrue();
+        assertThat(result).isCompletedWithValue(false);
+        assertThat(count(buyer.getInventory(), can)).isZero();
+        assertThat(count(chest, can)).isEqualTo(5);
+    }
+
+    @Test
+    void aTradeSubmittedAfterShutdownIsRefusedAndNothingMoves() {
+        transactions.shutdown(100);
+
+        CompletableFuture<Boolean> result = transactions.submit(buy());
+
+        assertThat(result).isCompletedWithValue(false);
+        verify(message).send(eq((CommandSender) buyer), eq("chestshop.TRADE_FAILED"));
+        assertThat(count(buyer.getInventory(), can)).isZero();
+        assertThat(calls).isEmpty();
+    }
+
+    @Test
+    void aTradeThatCannotFinishInTimeIsReportedNotWaitedOnForever() {
+        var stuck = transactions.submit(buy()); // its worker stage is never run
+
+        boolean drained = transactions.shutdown(100);
+
+        assertThat(drained).isFalse();
+        assertThat(stuck).isNotDone();
+    }
+}

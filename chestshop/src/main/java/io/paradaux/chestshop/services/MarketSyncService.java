@@ -2,8 +2,12 @@ package io.paradaux.chestshop.services;
 
 import io.paradaux.chestshop.model.CreatedShop;
 import io.paradaux.chestshop.model.DestroyedShop;
+import io.paradaux.chestshop.model.PendingTransaction;
 import io.paradaux.chestshop.model.Transaction;
+import io.paradaux.treasury.api.market.ChestShopSaleRecord;
+import io.paradaux.treasury.api.market.ChestShopShopRecord;
 import java.util.concurrent.CompletableFuture;
+import org.bukkit.Location;
 import org.bukkit.block.Sign;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.InventoryHolder;
@@ -22,6 +26,43 @@ public interface MarketSyncService {
 
     /** Record a completed trade and refresh the traded shop's stock in the market registry. */
     void onTransaction(Transaction event);
+
+    /**
+     * What a settled trade writes to the market, assembled on the main thread (it reads the sign,
+     * the shop's inventory and the item) so the database write can run off it. {@code sale} still
+     * lacks the ledger txn id and the tax actually collected; {@link #recordSale} completes it.
+     * {@code shop} is {@code null} when the shop is not listed (a wildcard shop is hidden).
+     */
+    record SaleCapture(
+            ChestShopSaleRecord sale,
+            ChestShopShopRecord shop,
+            Location sign,
+            Integer stock,
+            Integer capacity,
+            boolean hiddenWildcard) {}
+
+    /**
+     * Classify the shop's owner for the market (ledger and firm reads). Reads no Bukkit state, so it
+     * may run off the main thread. Returns {@code null} when the market is off or the owner can't be
+     * resolved; a trade is never held up by analytics.
+     */
+    MarketService.Owner resolveOwner(PendingTransaction trade);
+
+    /**
+     * Assemble what {@link #recordSale} and {@link #publishShop} will write, from the trade as it
+     * stands after the goods moved. <b>Main thread only.</b> Returns {@code null} when there is
+     * nothing to record (market off, no owner, no stock).
+     */
+    SaleCapture captureSale(Transaction trade, MarketService.Owner owner);
+
+    /**
+     * Write the sale, now that the money settled ({@code trade} carries the txn id and the tax).
+     * A database write that reads no Bukkit state, so it may run off the main thread.
+     */
+    void recordSale(SaleCapture capture, Transaction trade);
+
+    /** Upsert the traded shop's registry row and note the stock. <b>Main thread only.</b> */
+    void publishShop(SaleCapture capture);
 
     /** Register (or refresh) a freshly-created shop in the market registry. */
     void onShopCreated(CreatedShop event);

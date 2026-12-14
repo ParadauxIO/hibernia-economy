@@ -1135,11 +1135,20 @@ class EconomyServiceImplTest extends ServerTest {
                 BigDecimal.class,
                 UUID.class,
                 Player.class,
+                Transaction.class,
                 String.class,
                 UUID.class);
         m.setAccessible(true);
-        BigDecimal charged = (BigDecimal)
-                m.invoke(service, 7, receiver, new BigDecimal("5"), receiver, null, "memo", UUID.randomUUID());
+        BigDecimal charged = (BigDecimal) m.invoke(
+                service,
+                7,
+                receiver,
+                new BigDecimal("5"),
+                receiver,
+                null,
+                mock(Transaction.class),
+                "memo",
+                UUID.randomUUID());
 
         assertThat(charged).isEqualByComparingTo("0.25");
         verify(taxApi).collectRateTax(eq(7), any(), any(), anyString(), anyString(), eq(receiver), anyString(), any());
@@ -1153,5 +1162,58 @@ class EconomyServiceImplTest extends ServerTest {
         when(trade.getOwnerAccount()).thenReturn(businessOwner("A:Acme"));
         service.migrateLegacyBusinessSign(trade);
         assertThat(SignService.getOwner((Sign) sign.getBlock().getState())).isEqualTo("A:Acme");
+    }
+
+    // ---- prepareSettlement: what an off-thread settle must not read from Bukkit (PAR-590) ----
+
+    @Test
+    void prepareSettlement_capturesTheMemoAndTheTaxExemptionOnTheMainThread() {
+        Player buyer = player("BuyerNoTax");
+        when(adminBypass.has(buyer, Permissions.NO_BUY_TAX)).thenReturn(true);
+        Transaction t = txn(BUY, stockNamed("Diamond"), "Seller", buyer, null, UUID.randomUUID());
+
+        service.prepareSettlement(t);
+
+        verify(t).setTaxExempt(true);
+        ArgumentCaptor<String> memo = ArgumentCaptor.forClass(String.class);
+        verify(t).setSettlementMemo(memo.capture());
+        assertThat(memo.getValue()).contains("BuyerNoTax").contains("Diamond").contains("Seller");
+    }
+
+    @Test
+    void settle_withTheExemptionAlreadyCaptured_neverAsksThePermissionLayer() {
+        config = TestConfigs.with(TestConfigs.defaults(), "taxAmount", 5.0d);
+        service = new EconomyServiceImpl(accounts, items, config, adminBypass);
+        service.bind(treasury, SYSTEM_ID, taxApi);
+        Player buyer = player("BuyerCaptured");
+        UUID seller = UUID.randomUUID();
+        when(treasury.resolveOrCreatePersonal(buyer.getUniqueId())).thenReturn(tAccount(1));
+        when(treasury.resolveOrCreatePersonal(seller)).thenReturn(tAccount(2));
+        when(treasury.transfer(any())).thenReturn(1L);
+        Transaction t = txn(BUY, stockNamed("Diamond"), "Seller", buyer, null, UUID.randomUUID());
+        when(t.isTaxExemptCaptured()).thenReturn(true);
+        when(t.isTaxExempt()).thenReturn(true);
+
+        service.settle(new BigDecimal("5"), buyer, seller, t);
+
+        verify(adminBypass, never()).has(any(), anyString());
+        verify(taxApi, never())
+                .collectRateTax(anyInt(), any(), any(), anyString(), anyString(), any(), anyString(), any());
+    }
+
+    @Test
+    void settle_withTheMemoAlreadyCaptured_usesItInsteadOfReadingTheItemAgain() {
+        Player buyer = player("BuyerMemo");
+        UUID seller = UUID.randomUUID();
+        when(treasury.resolveOrCreatePersonal(buyer.getUniqueId())).thenReturn(tAccount(1));
+        when(treasury.resolveOrCreatePersonal(seller)).thenReturn(tAccount(2));
+        when(treasury.transfer(any())).thenReturn(1L);
+        Transaction t = txn(BUY, stockNamed("Diamond"), "Seller", buyer, null, UUID.randomUUID());
+        when(t.getSettlementMemo()).thenReturn("captured on the main thread");
+
+        service.settle(new BigDecimal("5"), buyer, seller, t);
+
+        assertThat(captureTransfer().message()).isEqualTo("captured on the main thread");
+        verify(items, never()).getDisplayName(any(ItemStack.class));
     }
 }
