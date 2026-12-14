@@ -149,9 +149,17 @@ public class PlayerInteractListener implements Listener {
         // Whether the clicker owns this shop, may open it or is just a customer takes live ledger reads,
         // which cannot happen on this thread (PAR-590). So the click is cancelled up front, in every case
         // the handler could once cancel it and in the ones it once let through (editing or dyeing one's own
-        // sign, sneaking, breaking it by hand), and the service finishes the job once the answer is back:
-        // reopening the editor, applying the dye, opening the chest, refusing, or trading.
-        event.setCancelled(true);
+        // sign, sneaking), and the service finishes the job once the answer is back: reopening the
+        // editor, applying the dye, opening the chest, refusing, or trading.
+        //
+        // Left-clicks are the exception. Cancelling one stops the player mining the block, which would
+        // stop owners breaking their own shop sign by hand. A left-click on its own changes nothing, and
+        // actually breaking the sign raises a BlockBreakEvent, where SignBreakListener refuses anyone
+        // without access. So vanilla mining carries on, and the click still goes to the service, which
+        // sells for a customer and does nothing for the owner.
+        if (action != Action.LEFT_CLICK_BLOCK) {
+            event.setCancelled(true);
+        }
         clicks.click(player, block, sign, action);
     }
 }

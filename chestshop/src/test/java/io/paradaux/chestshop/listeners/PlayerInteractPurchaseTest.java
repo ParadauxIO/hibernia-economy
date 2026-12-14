@@ -64,7 +64,7 @@ class PlayerInteractPurchaseTest extends ServerTest {
     @EnumSource(
             value = Action.class,
             names = {"RIGHT_CLICK_BLOCK", "LEFT_CLICK_BLOCK"})
-    void aClickOnAShopSignIsCancelledAtOnceAndHandedToTheClickService(Action action) {
+    void aClickOnAShopSignIsHandedToTheClickService_andOnlyARightClickIsCancelled(Action action) {
         when(signs.isValid(any(Sign.class))).thenReturn(true);
         listener = listener(TestConfigs.defaults());
         var block = shopSign();
@@ -73,7 +73,9 @@ class PlayerInteractPurchaseTest extends ServerTest {
 
         listener.onInteract(event);
 
-        org.assertj.core.api.Assertions.assertThat(event.isCancelled()).isTrue();
+        // A right-click is cancelled at once; a left-click is left to vanilla mining, so an owner can
+        // still break their own sign (BlockBreakEvent protection refuses everyone else).
+        org.assertj.core.api.Assertions.assertThat(event.isCancelled()).isEqualTo(action == Action.RIGHT_CLICK_BLOCK);
         verify(clicks)
                 .click(
                         org.mockito.ArgumentMatchers.eq(player),
