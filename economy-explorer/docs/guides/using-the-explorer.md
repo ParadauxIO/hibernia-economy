@@ -16,7 +16,10 @@ sign in and link your Minecraft account.
 Plenty is public:
 
 - **Balances and leaderboards** — who holds what, the richest accounts.
-- **Firms** — public company profiles and directory balances; internal accounts and activity require permission.
+- **Firms** — browse public company profiles in the [firms directory](/firms).
+  Select **Tax exempt** to see firms exempt from the weekly corporate balance tax.
+  Edit the filter and choose **No** to see firms without an exemption.
+  Internal accounts and activity require permission.
 - **Market** — ChestShop prices, top items, and sales volume.
 - **Money flow** and other economy-wide charts.
 - **Search** — press **Ctrl K** (**⌘K** on a Mac), **/**, or the **Search** button
