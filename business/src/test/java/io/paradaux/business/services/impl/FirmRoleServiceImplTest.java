@@ -347,6 +347,19 @@ class FirmRoleServiceImplTest {
     }
 
     @Test
+    void employeeInspectionStartsAtEnforcement() {
+        when(firms.getFirmByNameOrId("Acme")).thenReturn(firm(1));
+        when(staffService.isEmployedBy(1, actor)).thenReturn(true);
+        assertThatThrownBy(() -> svc.getFirmRoles("Acme", actor)).isInstanceOf(NoPermissionException.class);
+        assertThatThrownBy(() -> svc.getFirmRolePermissions("Acme", "Lead", actor))
+                .isInstanceOf(NoPermissionException.class);
+        when(roles.granularEnabled()).thenReturn(true);
+        assertThat(svc.getFirmRolePermissions("Acme", "Lead", actor)).isEmpty();
+        when(roles.getFirmRoles(1)).thenReturn(List.of(new FirmRole(1, "Lead", 3)));
+        assertThat(svc.getFirmRoles("Acme", actor)).hasSize(1);
+    }
+
+    @Test
     void getFirmRoles_byName_returnsRoles() {
         when(firms.getFirmByNameOrId("Acme")).thenReturn(firm(1));
         when(staffService.hasPermission(1, actor, RolePermission.ROLES_MANAGE)).thenReturn(true);

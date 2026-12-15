@@ -6,6 +6,7 @@ import io.paradaux.hibernia.framework.curator.annotations.*;
 import io.paradaux.hibernia.framework.curator.spi.MenuHandler;
 import io.paradaux.hibernia.framework.i18n.Message;
 import io.paradaux.hibernia.framework.usher.DialogManager;
+import io.paradaux.treasury.api.FeatureFlagApi;
 import java.util.List;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.TextDecoration;
@@ -14,11 +15,13 @@ import org.bukkit.inventory.ItemStack;
 
 /** Curator owns inventory cancellation, paging and navigation; Usher owns text input. */
 public final class FirmDashboard implements MenuHandler {
+    private final FeatureFlagApi flags;
     private final Message message;
     private final DialogManager dialogs;
 
     @Inject
-    public FirmDashboard(Message message, DialogManager dialogs) {
+    public FirmDashboard(Message message, DialogManager dialogs, FeatureFlagApi flags) {
+        this.flags = flags;
         this.message = message;
         this.dialogs = dialogs;
     }
@@ -34,7 +37,7 @@ public final class FirmDashboard implements MenuHandler {
                     MenuView.chest(message.component("business.menu.title"), 6).content(0, 44, entries);
             return navigation(view, flow, state.choices.size()).build();
         }
-        return MenuView.chest(message.component("business.menu.overview", "firm", state.name), 3)
+        var overview = MenuView.chest(message.component("business.menu.overview", "firm", state.name), 3)
                 .slot(
                         4,
                         MenuItem.display(icon(
@@ -46,12 +49,13 @@ public final class FirmDashboard implements MenuHandler {
                 .slot(11, MenuItem.button(button(Material.GOLD_NUGGET, "business.menu.money"), "money", null))
                 .slot(13, MenuItem.button(button(Material.PLAYER_HEAD, "business.menu.staff"), "staff", null))
                 .slot(15, MenuItem.button(button(Material.CHEST, "business.menu.accounts"), "accounts", null))
-                .slot(20, MenuItem.button(button(Material.BOOK, "business.menu.access"), "access", null))
                 .slot(18, MenuItem.button(button(Material.ARROW, "business.menu.firms"), "firms", null))
                 .slot(22, MenuItem.button(button(Material.CLOCK, "business.menu.refresh"), "refresh", null))
-                .slot(26, MenuItem.button(button(Material.BARRIER, "business.menu.close"), "close", null))
-                .fill(MenuItem.display(filler()))
-                .build();
+                .slot(26, MenuItem.button(button(Material.BARRIER, "business.menu.close"), "close", null));
+        if (flags.isEnabled("business.permissions.enabled")) {
+            overview.slot(20, MenuItem.button(button(Material.BOOK, "business.menu.access"), "access", null));
+        }
+        return overview.fill(MenuItem.display(filler())).build();
     }
 
     @Screen("staff")

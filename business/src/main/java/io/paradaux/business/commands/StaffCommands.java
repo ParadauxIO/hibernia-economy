@@ -17,6 +17,7 @@ import io.paradaux.hibernia.framework.commander.annotations.*;
 import io.paradaux.hibernia.framework.commander.spi.CommandHandler;
 import io.paradaux.hibernia.framework.exceptions.BadCommandException;
 import io.paradaux.hibernia.framework.exceptions.NoPermissionException;
+import io.paradaux.treasury.api.FeatureFlagApi;
 import java.util.List;
 import java.util.Set;
 import java.util.TreeSet;
@@ -34,6 +35,7 @@ public class StaffCommands implements CommandHandler {
     private final FirmService firms;
     private final FirmNotificationService notifications;
     private final BusinessMessages message;
+    private final FeatureFlagApi flags;
 
     @Inject
     public StaffCommands(
@@ -41,12 +43,14 @@ public class StaffCommands implements CommandHandler {
             FirmStaffService staff,
             FirmService firms,
             FirmNotificationService notifications,
-            BusinessMessages message) {
+            BusinessMessages message,
+            FeatureFlagApi flags) {
         this.players = players;
         this.staff = staff;
         this.firms = firms;
         this.notifications = notifications;
         this.message = message;
+        this.flags = flags;
     }
 
     private Set<String> actions(String firm, FirmPlayer player) {
@@ -57,6 +61,7 @@ public class StaffCommands implements CommandHandler {
     }
 
     private void report(Player sender, String firm, FirmPlayer player, Set<String> before) {
+        if (!flags.isEnabled("business.permissions.enabled")) return;
         var after = actions(firm, player);
         var gained = new TreeSet<>(after);
         gained.removeAll(before);
@@ -95,6 +100,8 @@ public class StaffCommands implements CommandHandler {
             @Arg("firm") FirmName ref,
             @Arg("user") FirmPlayer target,
             @Arg("action") RolePermission grant) {
+        if (!flags.isEnabled("business.permissions.enabled"))
+            throw new BadCommandException("Permission inspection is not enabled yet.");
         Firm firm = firms.getFirmByNameOrId(ref.value());
         if (firm == null) throw new BadCommandException("Firm not found.");
         int id = firm.getFirmId();

@@ -636,4 +636,38 @@ class FirmStaffServiceImplTest {
                 .isInstanceOf(BadCommandException.class);
         org.mockito.Mockito.verifyNoInteractions(accounts, staff);
     }
+
+    @Test
+    void assignmentIsUnavailableUntilEnforcement() {
+        when(firms.getFirmByNameOrId("Acme")).thenReturn(acme());
+        assertThatThrownBy(() -> svc.assignRole("Acme", target, "Lead", actor))
+                .isInstanceOf(BadCommandException.class)
+                .hasMessageContaining("not enabled");
+        verify(roles, never()).lockAccess(1);
+        org.mockito.Mockito.verifyNoInteractions(accounts, staff);
+    }
+
+    @Test
+    void roleEditorsStillNeedExplicitAssignmentPower() {
+        when(firms.getFirmByNameOrId("Acme")).thenReturn(acme());
+        when(roles.granularEnabled()).thenReturn(true);
+        when(roles.lockAccess(1)).thenReturn(1);
+        when(staff.isEmployedBy(1, actor.toString())).thenReturn(true);
+        when(staff.getCurrentRole(1, actor.toString())).thenReturn("Editor");
+        when(roles.listPermissionsByRole(1, "Editor"))
+                .thenReturn(List.of(new FirmRolePermission(1, "Editor", RolePermission.ROLES_MANAGE)));
+        assertThatThrownBy(() -> svc.assignRole("Acme", target, "Lead", actor))
+                .isInstanceOf(NoPermissionException.class);
+        verify(staff, never()).updateCurrentRole(anyInt(), anyString(), anyString());
+        org.mockito.Mockito.verifyNoInteractions(accounts);
+    }
+
+    @Test
+    void reportedActionsIncludeImpliedFinanceRightsButExcludeShopOperations() {
+        when(roles.listPermissionsByRole(1, "Treasurer"))
+                .thenReturn(List.of(new FirmRolePermission(1, "Treasurer", RolePermission.MONEY_AUTHORIZE)));
+        assertThat(svc.roleActions(1, "Treasurer"))
+                .containsExactlyInAnyOrder(
+                        "money.authorize", "money.spend", "finance.read", "finance.balance", "finance.history");
+    }
 }

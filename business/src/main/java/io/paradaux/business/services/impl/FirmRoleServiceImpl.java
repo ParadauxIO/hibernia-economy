@@ -254,7 +254,7 @@ public class FirmRoleServiceImpl implements FirmRoleService {
         }
 
         if (!staff.hasPermission(firm.getFirmId(), actorId, RolePermission.ROLES_MANAGE)
-                && !staff.isEmployedBy(firm.getFirmId(), actorId)) {
+                && !(roles.granularEnabled() && staff.isEmployedBy(firm.getFirmId(), actorId))) {
             throw new NoPermissionException("You don’t have permission to view roles for " + firmName + ".");
         }
 
@@ -269,7 +269,7 @@ public class FirmRoleServiceImpl implements FirmRoleService {
         }
 
         if (!staff.hasPermission(firm.getFirmId(), actorId, RolePermission.ROLES_MANAGE)
-                && !staff.isEmployedBy(firm.getFirmId(), actorId)) {
+                && !(roles.granularEnabled() && staff.isEmployedBy(firm.getFirmId(), actorId))) {
             throw new NoPermissionException("You don't have permission to view roles for " + firmName + ".");
         }
 

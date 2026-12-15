@@ -17,10 +17,10 @@ describe.runIf(HAS_DB)('Explorer reads the shared firm policy after each committ
     const admin = await mysql.createConnection(server);
     try { await admin.query(`CREATE DATABASE IF NOT EXISTS \`${database}\``); }
     finally { await admin.end(); }
-    await resetDbThroughVersion(60);
   });
 
   it('keeps financial access and hides the editor before the server migrates', async () => {
+    await resetDbThroughVersion(60);
     expect(await hasFirmAction(1, BOB, 'webhook.manage')).toBe(true);
     expect(await hasFirmAction(1, ALICE, 'roles.manage')).toBe(false);
     expect(await accessSnapshot(1, ALICE)).toBeNull();
@@ -30,7 +30,7 @@ describe.runIf(HAS_DB)('Explorer reads the shared firm policy after each committ
     await resetDb();
     await sql`UPDATE feature_flags SET enabled=1 WHERE name='business.permissions.enabled'`.execute(db);
     expect((await accessSnapshot(1, ALICE))?.canEdit).toBe(false);
-    await sql`UPDATE feature_flags SET enabled=1 WHERE name='business.role_edits'`.execute(db);
+    await expect(save(ALICE, 'roles.manage', 0)).rejects.toThrow(/paused/);
   });
 
   function save(actor: string, actions: string, revision: number) {
@@ -40,6 +40,8 @@ describe.runIf(HAS_DB)('Explorer reads the shared firm policy after each committ
   }
 
   it('updates the same employee immediately after delegation, self-edit and revocation', async () => {
+    await resetDb();
+    await sql`UPDATE feature_flags SET enabled=1 WHERE name IN ('business.permissions.enabled','business.role_edits')`.execute(db);
     expect(await accessSnapshot(1, DAVE)).toBeNull();
     expect((await accessSnapshot(1, ALICE))?.canEdit).toBe(true);
     expect((await accessSnapshot(1, BOB))?.canEdit).toBe(false);

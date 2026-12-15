@@ -12,6 +12,7 @@ import io.paradaux.business.services.FirmService;
 import io.paradaux.business.threading.BusinessMessages;
 import io.paradaux.hibernia.framework.commander.annotations.*;
 import io.paradaux.hibernia.framework.commander.spi.CommandHandler;
+import io.paradaux.treasury.api.FeatureFlagApi;
 import java.util.List;
 import java.util.UUID;
 import org.bukkit.entity.Player;
@@ -24,13 +25,20 @@ public class RoleCommands implements CommandHandler {
     private final FirmConfiguration config;
     private final FirmService firms;
     private final BusinessMessages message;
+    private final FeatureFlagApi flags;
 
     @Inject
-    public RoleCommands(FirmRoleService roles, BusinessMessages message, FirmConfiguration config, FirmService firms) {
+    public RoleCommands(
+            FirmRoleService roles,
+            BusinessMessages message,
+            FirmConfiguration config,
+            FirmService firms,
+            FeatureFlagApi flags) {
         this.config = config;
         this.firms = firms;
         this.roles = roles;
         this.message = message;
+        this.flags = flags;
     }
 
     @Route("staff role create <firm> <role> <order>")
@@ -128,7 +136,7 @@ public class RoleCommands implements CommandHandler {
         List<FirmRole> firmRoles = roles.getFirmRoles(firm, sender.getUniqueId());
         message.send(sender, "business.staff.role.list.header", "firm", firm);
 
-        if (config.hasSalesExplorerUrl()) {
+        if (flags.isEnabled("business.permissions.enabled") && config.hasSalesExplorerUrl()) {
             String name = firms.getFirmByNameOrId(firm).getDisplayName();
             String encoded = java.net.URLEncoder.encode(name, java.nio.charset.StandardCharsets.UTF_8)
                     .replace("+", "%20");

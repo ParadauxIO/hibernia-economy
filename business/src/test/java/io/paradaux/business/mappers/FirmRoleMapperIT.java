@@ -205,6 +205,25 @@ class FirmRoleMapperIT extends IntegrationTestBase {
     }
 
     @Test
+    void legacyCommandsMirrorEveryBundleBeforeEnforcement() {
+        mapper.insertRole(new FirmRole(firmId, "Owner", 1));
+        mapper.changeRole(firmId, owner, "CREATE", "Lead", null, 2, "");
+        for (var bundle : List.of(RolePermission.ADMIN, RolePermission.FINANCIAL, RolePermission.CHESTSHOP)) {
+            var actions = bundle.actions().stream()
+                    .map(RolePermission::getNode)
+                    .sorted()
+                    .collect(java.util.stream.Collectors.joining(","));
+            mapper.changeRole(firmId, owner, "ADD", "Lead", null, null, actions);
+            assertThat(mapper.listPermissionsByRole(firmId, "Lead"))
+                    .extracting(FirmRolePermission::getPermission)
+                    .containsExactlyInAnyOrder(RolePermission.DEFAULT, bundle);
+            assertThat(mapper.shadowDifferences()).isZero();
+            mapper.changeRole(firmId, owner, "REMOVE", "Lead", null, null, actions);
+            assertThat(mapper.shadowDifferences()).isZero();
+        }
+    }
+
+    @Test
     void recreatedRoleStartsWithoutTheOldActions() throws Exception {
         try (var statement = sqlSession.getConnection().createStatement()) {
             statement.executeUpdate(

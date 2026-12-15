@@ -24,7 +24,7 @@ operator SQL in this release; the Explorer lists derived members and their sourc
 but does not edit these bindings.
 
 ```sql
--- Group 12 gets the proprietor and staff with FINANCIAL or ADMIN in firm 7.
+-- Group 12 gets the proprietor and staff with effective finance.read in firm 7.
 INSERT INTO explorer_group_sync (group_id, source, selector)
 VALUES (12, 'business', '7')
 ON DUPLICATE KEY UPDATE selector = VALUES(selector);
