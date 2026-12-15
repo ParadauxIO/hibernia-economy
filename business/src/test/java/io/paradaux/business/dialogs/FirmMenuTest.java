@@ -27,21 +27,31 @@ class FirmMenuTest {
 
     @Test
     void moneyJourneyDispatchesOnceAndIgnoresOldCallbacks() {
-        assertThat(menu.money(flow).inputs()).extracting(i -> i.key()).contains("operation", "amount", "target");
+        assertThat(menu.money(flow).inputs())
+                .extracting(i -> i.key())
+                .contains("operation", "amount", "target", "memo");
         assertThat(menu.money(flow).inputs()).extracting(i -> i.width()).containsOnly(240);
-        menu.submit("PAY_PLAYER", "Alex", "10.25", state, flow);
-        menu.submit("PAY_PLAYER", "Alex", "10.25", state, flow);
+        menu.submit("PAY_PLAYER", "Alex", "10.25", " Invoice 42 ", state, flow);
+        menu.submit("PAY_PLAYER", "Alex", "10.25", " Invoice 42 ", state, flow);
         menu.back(state, flow);
-        verify(player, times(1)).performCommand("firm pay player 42 Alex 10.25");
+        verify(player, times(1)).performCommand("firm pay player 42 Alex 10.25 Invoice 42");
         verify(player, times(1)).performCommand(anyString());
         verify(flow, times(1)).close();
+    }
+
+    @Test
+    void rejectsMultilineMemoAndAllowsRetryWithoutAMemo() {
+        assertThatThrownBy(() -> menu.submit("DEPOSIT", "", "10", "note\nnext", state, flow))
+                .isInstanceOf(BadCommandException.class);
+        menu.submit("DEPOSIT", "", "10", "  ", state, flow);
+        verify(player).performCommand("firm deposit 42 10");
     }
 
     @Test
     void revokingPermissionAfterOpeningFormPreventsSubmission() {
         menu.money(flow);
         when(player.hasPermission("business.finance")).thenReturn(false);
-        assertThatThrownBy(() -> menu.submit("WITHDRAW", "", "10", state, flow))
+        assertThatThrownBy(() -> menu.submit("WITHDRAW", "", "10", null, state, flow))
                 .isInstanceOf(NoPermissionException.class);
         verify(player, never()).performCommand(anyString());
         assertThat(menu.money(flow).inputs().getFirst().options())
@@ -52,7 +62,7 @@ class FirmMenuTest {
     @Test
     void menuPermissionIsRecheckedAtSubmission() {
         when(player.hasPermission("business.menu")).thenReturn(false);
-        menu.submit("HIRE", "Alex", null, state, flow);
+        menu.submit("HIRE", "Alex", null, null, state, flow);
         verify(player, never()).performCommand(anyString());
     }
 
@@ -77,13 +87,14 @@ class FirmMenuTest {
     @Test
     void rejectsMissingFieldsAndRouteInjectionBeforeConsumingSession() {
         for (String target : List.of("", "Alex confirm", "Alex\nconfirm", "Alex\u0000")) {
-            assertThatThrownBy(() -> menu.submit("FIRE", target, null, state, flow))
+            assertThatThrownBy(() -> menu.submit("FIRE", target, null, null, state, flow))
                     .isInstanceOf(BadCommandException.class);
         }
-        assertThatThrownBy(() -> menu.submit("DEPOSIT", "", null, state, flow)).isInstanceOf(BadCommandException.class);
-        assertThatThrownBy(() -> menu.submit("ADMIN", "Alex", "1", state, flow))
+        assertThatThrownBy(() -> menu.submit("DEPOSIT", "", null, null, state, flow))
                 .isInstanceOf(BadCommandException.class);
-        menu.submit("FIRE", "Alex", null, state, flow);
+        assertThatThrownBy(() -> menu.submit("ADMIN", "Alex", "1", null, state, flow))
+                .isInstanceOf(BadCommandException.class);
+        menu.submit("FIRE", "Alex", null, null, state, flow);
         verify(player).performCommand("firm fire 42 Alex");
     }
 }

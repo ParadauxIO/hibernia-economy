@@ -161,18 +161,22 @@ members and **authorizers**, on every account.
 
 ### Moving money (specific account)
 
+To include a memo, type it after the amount without quotes or fill in the optional
+Memo field in the firm's Money menu. The ledger records the transaction description
+and memo together, up to 255 characters in total.
+
 | Command | What it does |
 |---|---|
-| `/business account deposit <firm> <accountId> <amount>` | Put your money into the account. |
-| `/business account withdraw <firm> <accountId> <amount>` | Take money out (`FINANCIAL` or `ADMIN`). |
+| `/business account deposit <firm> <accountId> <amount> [memo]` | Put your money into the account. |
+| `/business account withdraw <firm> <accountId> <amount> [memo]` | Take money out (`FINANCIAL` or `ADMIN`). |
 | `/business account transfer <firm> <fromAccountId> <toAccountId> <amount> [memo]` | Move money directly between two live accounts of the same firm; requires spending authority on the source. |
-| `/business account pay into <firm> <accountId> <amount>` | Pay your own money into the account. |
-| `/business account pay player <firm> <accountId> <player> <amount>` | Pay a player from the account. |
-| `/business account pay business <firm> <accountId> <target> <amount>` | Pay another firm from the account. |
+| `/business account pay into <firm> <accountId> <amount> [memo]` | Pay your own money into the account. |
+| `/business account pay player <firm> <accountId> <player> <amount> [memo]` | Pay a player from the account. |
+| `/business account pay business <firm> <accountId> <target> <amount> [memo]` | Pay another firm from the account. |
 
 ```text
 /business account create Acme Wages
-/business account pay player Acme 42 Steve 1000
+/business account pay player Acme 42 Steve 1000 Invoice 42
 ```
 
 > [!NOTE]
@@ -196,10 +200,10 @@ Shorthand that acts on the firm's **default** account, so you don't pass an ID:
 |---|---|
 | `/business balance <firm>` | The default account's balance. |
 | `/business deposit <firm> <amount> [memo]` | Deposit into the default account; an optional memo is recorded on the transaction. |
-| `/business withdraw <firm> <amount>` | Withdraw from the default account. |
-| `/business pay into <firm> <amount>` | Pay your money into the default account. |
-| `/business pay player <firm> <player> <amount>` | Pay a player from the default account. |
-| `/business pay business <firm> <target> <amount>` | Pay another firm from the default account. |
+| `/business withdraw <firm> <amount> [memo]` | Withdraw from the default account. |
+| `/business pay into <firm> <amount> [memo]` | Pay your money into the default account. |
+| `/business pay player <firm> <player> <amount> [memo]` | Pay a player from the default account. |
+| `/business pay business <firm> <target> <amount> [memo]` | Pay another firm from the default account. |
 | `/business send <source> <target> <amount> [memo]` | Send money from one of your firms to another, with an optional memo. Run `/business send` with no arguments to list your firms and their balances first. |
 | `/business transactions <firm> [page]` | History across all the firm's accounts. |
 

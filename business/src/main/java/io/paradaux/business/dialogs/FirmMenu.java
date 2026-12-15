@@ -65,6 +65,8 @@ public final class FirmMenu implements DialogHandler {
                         .withWidth(240))
                 .input(DialogInputSpec.text("target", Text.key("business.menu.target-money"))
                         .withWidth(240))
+                .input(DialogInputSpec.text("memo", Text.key("business.menu.memo"))
+                        .withWidth(240))
                 .body("business.menu.money-help")
                 .build();
     }
@@ -109,6 +111,7 @@ public final class FirmMenu implements DialogHandler {
             @Input("operation") String operation,
             @Input("target") String target,
             @Input("amount") String amount,
+            @Input("memo") String memo,
             @Model State state,
             DialogFlow flow) {
         Operation selected;
@@ -120,7 +123,12 @@ public final class FirmMenu implements DialogHandler {
         if (!flow.player().hasPermission(selected.permission)) {
             throw new io.paradaux.hibernia.framework.exceptions.NoPermissionException("business.general.no-permission");
         }
-        dispatch(state, flow, selected.command(state.firmId, target, amount));
+        String command = selected.command(state.firmId, target, amount);
+        if (selected.money && memo != null && !memo.isBlank()) {
+            if (memo.codePoints().anyMatch(Character::isISOControl)) throw invalid();
+            command += " " + memo.strip();
+        }
+        dispatch(state, flow, command);
     }
 
     private static void dispatch(State state, DialogFlow flow, String command) {

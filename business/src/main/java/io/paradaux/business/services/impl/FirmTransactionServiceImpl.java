@@ -149,6 +149,11 @@ public class FirmTransactionServiceImpl implements FirmTransactionService {
 
     @Override
     public long withdraw(Integer firmId, UUID playerUuid, BigDecimal amount) {
+        return withdraw(firmId, playerUuid, amount, null);
+    }
+
+    @Override
+    public long withdraw(Integer firmId, UUID playerUuid, BigDecimal amount, String memo) {
         requireValidAmount(amount);
 
         int businessAccountId = resolveAccountId(firmId);
@@ -179,7 +184,7 @@ public class FirmTransactionServiceImpl implements FirmTransactionService {
                 businessAccountId,
                 personal.getAccountId(),
                 amount,
-                "Business withdrawal",
+                reasonWithMemo("Business withdrawal", memo),
                 playerUuid,
                 authorizer,
                 "BusinessPlugin",
@@ -345,6 +350,11 @@ public class FirmTransactionServiceImpl implements FirmTransactionService {
 
     @Override
     public long depositToAccount(Integer firmId, Integer accountId, UUID playerUuid, BigDecimal amount) {
+        return depositToAccount(firmId, accountId, playerUuid, amount, null);
+    }
+
+    @Override
+    public long depositToAccount(Integer firmId, Integer accountId, UUID playerUuid, BigDecimal amount, String memo) {
         validateAccountBelongsToFirm(firmId, accountId);
 
         requireValidAmount(amount);
@@ -368,7 +378,7 @@ public class FirmTransactionServiceImpl implements FirmTransactionService {
                 personal.getAccountId(),
                 accountId,
                 amount,
-                "Business deposit",
+                depositReason(memo),
                 playerUuid,
                 null,
                 "BusinessPlugin",
@@ -379,6 +389,12 @@ public class FirmTransactionServiceImpl implements FirmTransactionService {
 
     @Override
     public long withdrawFromAccount(Integer firmId, Integer accountId, UUID playerUuid, BigDecimal amount) {
+        return withdrawFromAccount(firmId, accountId, playerUuid, amount, null);
+    }
+
+    @Override
+    public long withdrawFromAccount(
+            Integer firmId, Integer accountId, UUID playerUuid, BigDecimal amount, String memo) {
         validateAccountBelongsToFirm(firmId, accountId);
 
         requireValidAmount(amount);
@@ -409,7 +425,7 @@ public class FirmTransactionServiceImpl implements FirmTransactionService {
                 accountId,
                 personal.getAccountId(),
                 amount,
-                "Business withdrawal",
+                reasonWithMemo("Business withdrawal", memo),
                 playerUuid,
                 authorizer,
                 "BusinessPlugin",
@@ -437,16 +453,28 @@ public class FirmTransactionServiceImpl implements FirmTransactionService {
 
     @Override
     public long payIntoAccount(Integer firmId, Integer accountId, UUID payerUuid, BigDecimal amount) {
+        return payIntoAccount(firmId, accountId, payerUuid, amount, null);
+    }
+
+    @Override
+    public long payIntoAccount(Integer firmId, Integer accountId, UUID payerUuid, BigDecimal amount, String memo) {
         validateAccountBelongsToFirm(firmId, accountId);
         return payIn(
                 accountId,
                 payerUuid,
                 amount,
-                "Business payment: " + playerName(payerUuid) + " -> " + firmName(firmId) + " #" + accountId);
+                reasonWithMemo(
+                        "Business payment: " + playerName(payerUuid) + " -> " + firmName(firmId) + " #" + accountId,
+                        memo));
     }
 
     @Override
     public long payPlayer(Integer firmId, UUID targetPlayerUuid, UUID actorUuid, BigDecimal amount) {
+        return payPlayer(firmId, targetPlayerUuid, actorUuid, amount, null);
+    }
+
+    @Override
+    public long payPlayer(Integer firmId, UUID targetPlayerUuid, UUID actorUuid, BigDecimal amount, String memo) {
         int sourceAccountId = resolveAccountId(firmId);
         Account target = treasury.resolveOrCreatePersonal(targetPlayerUuid);
         return payOut(
@@ -454,12 +482,18 @@ public class FirmTransactionServiceImpl implements FirmTransactionService {
                 target.getAccountId(),
                 actorUuid,
                 amount,
-                "Business payment: " + firmName(firmId) + " -> " + playerName(targetPlayerUuid));
+                reasonWithMemo("Business payment: " + firmName(firmId) + " -> " + playerName(targetPlayerUuid), memo));
     }
 
     @Override
     public long payPlayerFromAccount(
             Integer firmId, Integer accountId, UUID targetPlayerUuid, UUID actorUuid, BigDecimal amount) {
+        return payPlayerFromAccount(firmId, accountId, targetPlayerUuid, actorUuid, amount, null);
+    }
+
+    @Override
+    public long payPlayerFromAccount(
+            Integer firmId, Integer accountId, UUID targetPlayerUuid, UUID actorUuid, BigDecimal amount, String memo) {
         validateAccountBelongsToFirm(firmId, accountId);
         Account target = treasury.resolveOrCreatePersonal(targetPlayerUuid);
         return payOut(
@@ -467,7 +501,10 @@ public class FirmTransactionServiceImpl implements FirmTransactionService {
                 target.getAccountId(),
                 actorUuid,
                 amount,
-                "Business payment: " + firmName(firmId) + " #" + accountId + " -> " + playerName(targetPlayerUuid));
+                reasonWithMemo(
+                        "Business payment: " + firmName(firmId) + " #" + accountId + " -> "
+                                + playerName(targetPlayerUuid),
+                        memo));
     }
 
     @Override
@@ -489,6 +526,17 @@ public class FirmTransactionServiceImpl implements FirmTransactionService {
     @Override
     public long payFirmFromAccount(
             Integer sourceFirmId, Integer sourceAccountId, Integer targetFirmId, UUID actorUuid, BigDecimal amount) {
+        return payFirmFromAccount(sourceFirmId, sourceAccountId, targetFirmId, actorUuid, amount, null);
+    }
+
+    @Override
+    public long payFirmFromAccount(
+            Integer sourceFirmId,
+            Integer sourceAccountId,
+            Integer targetFirmId,
+            UUID actorUuid,
+            BigDecimal amount,
+            String memo) {
         validateAccountBelongsToFirm(sourceFirmId, sourceAccountId);
         int destAccountId = resolveAccountId(targetFirmId);
         if (sourceAccountId == destAccountId) {
@@ -499,8 +547,10 @@ public class FirmTransactionServiceImpl implements FirmTransactionService {
                 destAccountId,
                 actorUuid,
                 amount,
-                "Business payment: " + firmName(sourceFirmId) + " #" + sourceAccountId + " -> "
-                        + firmName(targetFirmId));
+                reasonWithMemo(
+                        "Business payment: " + firmName(sourceFirmId) + " #" + sourceAccountId + " -> "
+                                + firmName(targetFirmId),
+                        memo));
     }
 
     @Override
