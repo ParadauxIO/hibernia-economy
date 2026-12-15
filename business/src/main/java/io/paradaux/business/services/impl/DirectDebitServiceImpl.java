@@ -107,6 +107,13 @@ public class DirectDebitServiceImpl implements DirectDebitService {
         return flags.isEnabled(FEATURE_FLAG);
     }
 
+    @Override
+    public List<DirectDebitMandate> recentRequests() {
+        requireEnabled();
+        LocalDateTime now = now();
+        return mapper.recentRequests(now.minusMinutes(2), now);
+    }
+
     // ---- Mandate lifecycle -----------------------------------------------------
 
     @Override

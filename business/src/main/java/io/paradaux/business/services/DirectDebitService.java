@@ -28,6 +28,9 @@ public interface DirectDebitService {
 
     boolean isEnabled();
 
+    /** Unexpired API proposals for the overlapping online notification polls. */
+    List<DirectDebitMandate> recentRequests();
+
     /**
      * Proposes a mandate payable into the firm's default account. For
      * {@link DirectDebitKind#RECURRING} {@code limit} is the amount collected each

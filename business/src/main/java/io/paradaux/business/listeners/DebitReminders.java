@@ -6,7 +6,6 @@ import io.paradaux.business.Business;
 import io.paradaux.business.commands.DirectDebitCommands;
 import io.paradaux.business.internal.model.directdebit.DirectDebitMandate;
 import io.paradaux.business.internal.model.directdebit.DirectDebitStatus;
-import io.paradaux.business.mappers.DirectDebitMapper;
 import io.paradaux.business.services.DirectDebitService;
 import io.paradaux.business.services.OnlineRosterCache;
 import io.paradaux.business.threading.BusinessMessages;
@@ -27,7 +26,6 @@ import org.bukkit.event.player.PlayerQuitEvent;
 public class DebitReminders implements Listener {
     private final Business plugin;
     private final DirectDebitService service;
-    private final DirectDebitMapper mapper;
     private final DirectDebitCommands commands;
     private final BusinessMessages messages;
     private final OnlineRosterCache roster;
@@ -37,13 +35,11 @@ public class DebitReminders implements Listener {
     public DebitReminders(
             Business plugin,
             DirectDebitService service,
-            DirectDebitMapper mapper,
             DirectDebitCommands commands,
             BusinessMessages messages,
             OnlineRosterCache roster) {
         this.plugin = plugin;
         this.service = service;
-        this.mapper = mapper;
         this.commands = commands;
         this.messages = messages;
         this.roster = roster;
@@ -81,8 +77,7 @@ public class DebitReminders implements Listener {
         try {
             var online = roster.snapshot();
             if (online.isEmpty() || !service.isEnabled()) return;
-            var now = LocalDateTime.now(ZoneOffset.UTC);
-            for (var m : mapper.recentRequests(now.minusMinutes(2), now)) {
+            for (var m : service.recentRequests()) {
                 UUID player = UUID.fromString(m.getPayerUuid());
                 if (online.contains(player)) prompt(player, m);
             }
