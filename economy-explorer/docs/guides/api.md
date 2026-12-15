@@ -256,3 +256,53 @@ not install Typewriter quests: the separate consumer must check active quest
 criteria, persist completion and reset state for new attempts. See the
 [settled purchase API contract](https://github.com/ParadauxIO/hibernia-economy/blob/develop/wiki/integrations/settled-purchases.md)
 for receipt and consumer lifecycle details.
+
+## Request a direct debit
+
+A business or government app can send a request to an existing personal
+account, including while its owner is offline. A firm-wide key uses the
+current default account. An account key always uses its linked account.
+The receiving account stays fixed for the life of the agreement.
+
+```http
+POST /api/v1/direct-debits
+Authorization: Bearer <token>
+Idempotency-Key: transit-request-92
+Content-Type: application/json
+
+{"payerUuid":"00000000-0000-0000-0000-00000000a1ce","kind":"ON_DEMAND","period":"MONTHLY","limit":"35.00","reference":"Bus pass"}
+```
+
+Save the returned `id`. A `PENDING` request authorizes no payments. Only the
+customer can approve in Minecraft or [Explorer](/me/direct-debits). Requests
+expire in seven days. Only one request per firm or department and player may
+be pending. The proposal limit is 10 per minute per issuer.
+
+- For `RECURRING`, the limit is the fixed payment. The first collection is due
+  immediately on approval. Choose `DAILY`, `WEEKLY` or `MONTHLY` for either kind.
+- For an active `ON_DEMAND` mandate, send `POST /api/v1/direct-debits/{id}/charge`
+  with `{"amount":"2.50","memo":"Bus fare"}` and a new `Idempotency-Key`.
+  HTTP 202 means the amount is reserved. Wait for `COLLECTED` before treating
+  it as paid. Business processes reservations on its next job pass, normally
+  within a minute. A failed charge releases the reserved amount.
+- Read `GET /api/v1/direct-debits` or `GET /api/v1/direct-debits/{id}` for
+  status and collection history. Use `?before=<last id>` for the next 50
+  mandates or collections. IDs are descending.
+- Send `POST /api/v1/direct-debits/{id}/cancel` to stop new payments.
+  Already reserved payments can finish.
+
+For proposals, charges, fine notices and payroll payments, use 1–100 printable
+ASCII characters without spaces for the idempotency key. Retry with the same
+body and key. Proposal and notice keys belong to the issuing API key, charge
+keys to the mandate and payroll keys to the department.
+
+### Direct debit webhooks
+
+Opt in on a [webhook](/docs/guides/webhooks) created with the same key using
+`PUT /api/v1/webhooks/{id}/direct-debits?enabled=true`. Set `enabled=false`
+to stop new events. Regular transaction deliveries continue.
+
+The `X-Treasury-Event` header and JSON `event` contain `direct_debit.` followed
+by `accepted`, `rejected`, `expired`, `revoked`, `cancelled`, `held`, `resumed`,
+`suspended`, `collected` or `failed`. Use `deliveryId` to deduplicate retries.
+Look up the latest state with `mandateId` and, for payment events, `collectionId`.

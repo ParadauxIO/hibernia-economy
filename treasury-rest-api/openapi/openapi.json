@@ -114,6 +114,17 @@
         },
         "type" : "object"
       },
+      "Charge" : {
+        "properties" : {
+          "amount" : {
+            "type" : "string"
+          },
+          "memo" : {
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
       "ChestShopItemDetailResponse" : {
         "properties" : {
           "activeShopCount" : {
@@ -416,6 +427,37 @@
         },
         "type" : "object"
       },
+      "Detail" : {
+        "properties" : {
+          "collections" : {
+            "items" : {
+              "additionalProperties" : { },
+              "type" : "object"
+            },
+            "type" : "array"
+          },
+          "mandate" : {
+            "additionalProperties" : { },
+            "type" : "object"
+          }
+        },
+        "type" : "object"
+      },
+      "Fine" : {
+        "properties" : {
+          "amount" : {
+            "type" : "string"
+          },
+          "playerUuid" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "reason" : {
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
       "FirmAccountSummaryResponse" : {
         "properties" : {
           "accountId" : {
@@ -609,6 +651,29 @@
         },
         "type" : "object"
       },
+      "Proposal" : {
+        "properties" : {
+          "kind" : {
+            "enum" : [ "RECURRING", "ON_DEMAND" ],
+            "type" : "string"
+          },
+          "limit" : {
+            "type" : "string"
+          },
+          "payerUuid" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "period" : {
+            "enum" : [ "DAILY", "WEEKLY", "MONTHLY" ],
+            "type" : "string"
+          },
+          "reference" : {
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
       "PublicFirmAccountResponse" : {
         "properties" : {
           "accountId" : {
@@ -668,6 +733,14 @@
             "type" : "integer"
           },
           "token" : {
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "Salary" : {
+        "properties" : {
+          "amount" : {
             "type" : "string"
           }
         },
@@ -1400,6 +1473,179 @@
         "tags" : [ "config-controller" ]
       }
     },
+    "/api/v1/direct-debits" : {
+      "get" : {
+        "description" : "**Rate limits:** 60 requests/minute for PERSONAL keys, 120 requests/minute for BUSINESS keys. Exceeding the limit returns HTTP 429 with a `Retry-After` header (in seconds). The response also includes `X-RateLimit-Limit` and `X-RateLimit-Remaining` headers on every successful call.",
+        "operationId" : "list_1",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "before",
+          "required" : false,
+          "schema" : {
+            "default" : 9223372036854775807,
+            "format" : "int64",
+            "type" : "integer"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "items" : {
+                    "additionalProperties" : { },
+                    "type" : "object"
+                  },
+                  "type" : "array"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "direct-debit-controller" ]
+      },
+      "post" : {
+        "description" : "**Rate limits:** 10 requests/minute for PERSONAL keys, 10 requests/minute for BUSINESS keys. Exceeding the limit returns HTTP 429 with a `Retry-After` header (in seconds). The response also includes `X-RateLimit-Limit` and `X-RateLimit-Remaining` headers on every successful call.",
+        "operationId" : "propose",
+        "parameters" : [ {
+          "in" : "header",
+          "name" : "Idempotency-Key",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/Proposal"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "additionalProperties" : { },
+                  "type" : "object"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "direct-debit-controller" ]
+      }
+    },
+    "/api/v1/direct-debits/{id}" : {
+      "get" : {
+        "description" : "**Rate limits:** 60 requests/minute for PERSONAL keys, 120 requests/minute for BUSINESS keys. Exceeding the limit returns HTTP 429 with a `Retry-After` header (in seconds). The response also includes `X-RateLimit-Limit` and `X-RateLimit-Remaining` headers on every successful call.",
+        "operationId" : "detail",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        }, {
+          "in" : "query",
+          "name" : "before",
+          "required" : false,
+          "schema" : {
+            "default" : 9223372036854775807,
+            "format" : "int64",
+            "type" : "integer"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Detail"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "direct-debit-controller" ]
+      }
+    },
+    "/api/v1/direct-debits/{id}/cancel" : {
+      "post" : {
+        "description" : "**Rate limits:** 30 requests/minute for PERSONAL keys, 60 requests/minute for BUSINESS keys. Exceeding the limit returns HTTP 429 with a `Retry-After` header (in seconds). The response also includes `X-RateLimit-Limit` and `X-RateLimit-Remaining` headers on every successful call.",
+        "operationId" : "cancel",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        } ],
+        "responses" : {
+          "204" : {
+            "description" : "No Content"
+          }
+        },
+        "tags" : [ "direct-debit-controller" ]
+      }
+    },
+    "/api/v1/direct-debits/{id}/charge" : {
+      "post" : {
+        "description" : "**Rate limits:** 30 requests/minute for PERSONAL keys, 120 requests/minute for BUSINESS keys. Exceeding the limit returns HTTP 429 with a `Retry-After` header (in seconds). The response also includes `X-RateLimit-Limit` and `X-RateLimit-Remaining` headers on every successful call.",
+        "operationId" : "charge",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        }, {
+          "in" : "header",
+          "name" : "Idempotency-Key",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/Charge"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "202" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "additionalProperties" : { },
+                  "type" : "object"
+                }
+              }
+            },
+            "description" : "Accepted"
+          }
+        },
+        "tags" : [ "direct-debit-controller" ]
+      }
+    },
     "/api/v1/firms/by-id/{firmId}/accounts" : {
       "get" : {
         "description" : "Same response and access as the name lookup. Uses an explicit ID route to distinguish numeric firm names. Unknown firms return 404 FIRM_NOT_FOUND.\n\n**Rate limits:** 60 requests/minute for PERSONAL keys, 300 requests/minute for BUSINESS keys. Exceeding the limit returns HTTP 429 with a `Retry-After` header (in seconds). The response also includes `X-RateLimit-Limit` and `X-RateLimit-Remaining` headers on every successful call.",
@@ -1667,6 +1913,301 @@
         "tags" : [ "firm-controller" ]
       }
     },
+    "/api/v1/government/fines" : {
+      "get" : {
+        "description" : "**Rate limits:** 60 requests/minute for PERSONAL keys, 60 requests/minute for BUSINESS keys. Exceeding the limit returns HTTP 429 with a `Retry-After` header (in seconds). The response also includes `X-RateLimit-Limit` and `X-RateLimit-Remaining` headers on every successful call.",
+        "operationId" : "fines",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "before",
+          "required" : false,
+          "schema" : {
+            "default" : 9223372036854775807,
+            "format" : "int64",
+            "type" : "integer"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "items" : {
+                    "additionalProperties" : { },
+                    "type" : "object"
+                  },
+                  "type" : "array"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "department-controller" ]
+      },
+      "post" : {
+        "description" : "**Rate limits:** 10 requests/minute for PERSONAL keys, 10 requests/minute for BUSINESS keys. Exceeding the limit returns HTTP 429 with a `Retry-After` header (in seconds). The response also includes `X-RateLimit-Limit` and `X-RateLimit-Remaining` headers on every successful call.",
+        "operationId" : "issue",
+        "parameters" : [ {
+          "in" : "header",
+          "name" : "Idempotency-Key",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/Fine"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "additionalProperties" : {
+                    "format" : "int64",
+                    "type" : "integer"
+                  },
+                  "type" : "object"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "department-controller" ]
+      }
+    },
+    "/api/v1/government/fines/{id}" : {
+      "delete" : {
+        "description" : "**Rate limits:** 30 requests/minute for PERSONAL keys, 30 requests/minute for BUSINESS keys. Exceeding the limit returns HTTP 429 with a `Retry-After` header (in seconds). The response also includes `X-RateLimit-Limit` and `X-RateLimit-Remaining` headers on every successful call.",
+        "operationId" : "withdraw",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        } ],
+        "responses" : {
+          "204" : {
+            "description" : "No Content"
+          }
+        },
+        "tags" : [ "department-controller" ]
+      }
+    },
+    "/api/v1/government/payroll" : {
+      "get" : {
+        "description" : "**Rate limits:** 60 requests/minute for PERSONAL keys, 60 requests/minute for BUSINESS keys. Exceeding the limit returns HTTP 429 with a `Retry-After` header (in seconds). The response also includes `X-RateLimit-Limit` and `X-RateLimit-Remaining` headers on every successful call.",
+        "operationId" : "roster",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "offset",
+          "required" : false,
+          "schema" : {
+            "default" : 0,
+            "format" : "int32",
+            "type" : "integer"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "items" : {
+                    "additionalProperties" : { },
+                    "type" : "object"
+                  },
+                  "type" : "array"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "department-controller" ]
+      }
+    },
+    "/api/v1/government/payroll/payments" : {
+      "get" : {
+        "description" : "**Rate limits:** 60 requests/minute for PERSONAL keys, 60 requests/minute for BUSINESS keys. Exceeding the limit returns HTTP 429 with a `Retry-After` header (in seconds). The response also includes `X-RateLimit-Limit` and `X-RateLimit-Remaining` headers on every successful call.",
+        "operationId" : "payments",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "before",
+          "required" : false,
+          "schema" : {
+            "default" : 9223372036854775807,
+            "format" : "int64",
+            "type" : "integer"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "items" : {
+                    "additionalProperties" : { },
+                    "type" : "object"
+                  },
+                  "type" : "array"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "department-controller" ]
+      }
+    },
+    "/api/v1/government/payroll/{player}" : {
+      "delete" : {
+        "description" : "**Rate limits:** 60 requests/minute for PERSONAL keys, 60 requests/minute for BUSINESS keys. Exceeding the limit returns HTTP 429 with a `Retry-After` header (in seconds). The response also includes `X-RateLimit-Limit` and `X-RateLimit-Remaining` headers on every successful call.",
+        "operationId" : "remove",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "player",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "204" : {
+            "description" : "No Content"
+          }
+        },
+        "tags" : [ "department-controller" ]
+      },
+      "put" : {
+        "description" : "**Rate limits:** 60 requests/minute for PERSONAL keys, 60 requests/minute for BUSINESS keys. Exceeding the limit returns HTTP 429 with a `Retry-After` header (in seconds). The response also includes `X-RateLimit-Limit` and `X-RateLimit-Remaining` headers on every successful call.",
+        "operationId" : "salary",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "player",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/Salary"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "204" : {
+            "description" : "No Content"
+          }
+        },
+        "tags" : [ "department-controller" ]
+      }
+    },
+    "/api/v1/government/payroll/{player}/pay" : {
+      "post" : {
+        "description" : "**Rate limits:** 30 requests/minute for PERSONAL keys, 30 requests/minute for BUSINESS keys. Exceeding the limit returns HTTP 429 with a `Retry-After` header (in seconds). The response also includes `X-RateLimit-Limit` and `X-RateLimit-Remaining` headers on every successful call.",
+        "operationId" : "pay",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "player",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "in" : "header",
+          "name" : "Idempotency-Key",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/Salary"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "additionalProperties" : {
+                    "format" : "int64",
+                    "type" : "integer"
+                  },
+                  "type" : "object"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "department-controller" ]
+      }
+    },
+    "/api/v1/government/report" : {
+      "get" : {
+        "description" : "**Rate limits:** 10 requests/minute for PERSONAL keys, 10 requests/minute for BUSINESS keys. Exceeding the limit returns HTTP 429 with a `Retry-After` header (in seconds). The response also includes `X-RateLimit-Limit` and `X-RateLimit-Remaining` headers on every successful call.",
+        "operationId" : "report",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "from",
+          "required" : true,
+          "schema" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "until",
+          "required" : true,
+          "schema" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "additionalProperties" : { },
+                  "type" : "object"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "department-controller" ]
+      }
+    },
     "/api/v1/transfers" : {
       "post" : {
         "description" : "**Rate limits:** 30 requests/minute for PERSONAL keys, 120 requests/minute for BUSINESS keys. Exceeding the limit returns HTTP 429 with a `Retry-After` header (in seconds). The response also includes `X-RateLimit-Limit` and `X-RateLimit-Remaining` headers on every successful call.",
@@ -1905,6 +2446,34 @@
           }
         },
         "tags" : [ "webhook-controller" ]
+      }
+    },
+    "/api/v1/webhooks/{id}/direct-debits" : {
+      "put" : {
+        "description" : "**Rate limits:** 30 requests/minute for PERSONAL keys, 30 requests/minute for BUSINESS keys. Exceeding the limit returns HTTP 429 with a `Retry-After` header (in seconds). The response also includes `X-RateLimit-Limit` and `X-RateLimit-Remaining` headers on every successful call.",
+        "operationId" : "events",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        }, {
+          "in" : "query",
+          "name" : "enabled",
+          "required" : true,
+          "schema" : {
+            "type" : "boolean"
+          }
+        } ],
+        "responses" : {
+          "204" : {
+            "description" : "No Content"
+          }
+        },
+        "tags" : [ "direct-debit-controller" ]
       }
     }
   },

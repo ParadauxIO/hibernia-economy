@@ -6,7 +6,7 @@ description: Let a business charge your personal account, up to a limit you appr
 
 # Direct debits
 
-A direct debit lets a business collect payments from your personal account
+A direct debit lets a business or government department collect payments from your personal account
 after you approve the amount or spending limit. Check the firm, reference,
 amount and payment schedule before you agree.
 
@@ -19,7 +19,9 @@ amount and payment schedule before you agree.
 Open [Direct debits](/me/direct-debits) in Explorer. Select an agreement to
 see its terms, next payment and collection history. Reserved payments count
 towards the cap while they settle. Choose **My businesses** to see agreements
-for firms where you have financial access. Use the commands below to make changes.
+for firms where you have financial access. Select a pending request to **Approve** or **Decline** it while signed in with your linked player.
+The number beside Direct debits counts requests that still need your answer.
+You can also use the commands below.
 
 **Held** means staff paused new charges. You can still revoke the agreement.
 Contact staff to release a hold. A payment that was already reserved can still
@@ -47,7 +49,8 @@ for, with **[Approve]** and **[Decline]** buttons. You can also answer with comm
 /business debit reject 12
 ```
 
-Requests expire after 7 days. See everything you've approved or been asked to approve:
+You can receive a request while offline. On login you get a count and up to
+three prompts. Requests expire after 7 days, including time spent offline. See everything you've approved or been asked to approve:
 
 ```text
 /business debits
@@ -61,7 +64,7 @@ already in progress can still finish, even after a server restart.
 /business debit revoke 12
 ```
 
-You get a message whenever a payment is taken. Payments come from your personal
+If you are online, you get a message when a payment is taken. Payments come from your personal
 account only, never a business you belong to.
 
 > [!WARNING]

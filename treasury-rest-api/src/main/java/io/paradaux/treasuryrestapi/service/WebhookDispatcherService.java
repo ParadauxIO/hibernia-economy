@@ -298,9 +298,21 @@ public class WebhookDispatcherService {
             // signature/event headers, so we render a rich embed and skip the HMAC
             // (the body isn't our documented event — there's nothing to verify).
             boolean discord = DiscordWebhook.isDiscordWebhook(uri);
-            byte[] body = discord
-                    ? objectMapper.writeValueAsBytes(DiscordWebhook.toPayload(d))
-                    : objectMapper.writeValueAsBytes(toEvent(d));
+            String event = d.getDebitEvent() == null ? "transaction" : "direct_debit." + d.getDebitEvent();
+            byte[] body = d.getDebitEvent() != null
+                    ? objectMapper.writeValueAsBytes(
+                            discord
+                                    ? Map.of("content", "Direct debit #" + d.getMandateId() + " · " + d.getDebitEvent())
+                                    : new DebitEvent(
+                                            event,
+                                            d.getDeliveryId(),
+                                            d.getSubscriptionId(),
+                                            d.getAccountId(),
+                                            d.getMandateId(),
+                                            d.getCollectionId()))
+                    : discord
+                            ? objectMapper.writeValueAsBytes(DiscordWebhook.toPayload(d))
+                            : objectMapper.writeValueAsBytes(toEvent(d));
 
             HttpRequest.Builder builder = HttpRequest.newBuilder(uri)
                     .timeout(Duration.ofMillis(httpTimeoutMs))
@@ -308,7 +320,7 @@ public class WebhookDispatcherService {
                     .header("User-Agent", "Treasury-Webhook/1.0")
                     .POST(HttpRequest.BodyPublishers.ofByteArray(body));
             if (!discord) {
-                builder.header("X-Treasury-Event", "transaction")
+                builder.header("X-Treasury-Event", event)
                         .header("X-Treasury-Delivery", Long.toString(d.getDeliveryId()))
                         .header("X-Treasury-Signature", HmacSha256.sign(d.getSecret(), body));
             }
@@ -426,6 +438,9 @@ public class WebhookDispatcherService {
             deliveryMapper.markRetry(d.getDeliveryId(), httpStatus, truncate(error), delay);
         }
     }
+
+    record DebitEvent(
+            String event, long deliveryId, long subscriptionId, long accountId, long mandateId, Long collectionId) {}
 
     private WebhookEvent toEvent(DueDelivery d) {
         TransactionItem item = new TransactionItem(

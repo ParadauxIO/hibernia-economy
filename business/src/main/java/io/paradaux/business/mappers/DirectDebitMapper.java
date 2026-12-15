@@ -107,6 +107,7 @@ public interface DirectDebitMapper {
                    end_reason = #{reason}, next_due_at = NULL
              WHERE mandate_id = #{id}
                AND status IN ('PENDING','ACTIVE','SUSPENDED','HELD')
+               AND (#{status} <> 'REJECTED' OR (status='PENDING' AND expires_at>#{now}))
             """)
     int end(
             @Param("id") long mandateId,
@@ -197,10 +198,23 @@ public interface DirectDebitMapper {
             """)
     int markFailed(@Param("id") long collectionId, @Param("reason") String reason, @Param("now") LocalDateTime now);
 
+    @Select("SELECT collection_id FROM direct_debit_collection WHERE queued=1 ORDER BY collection_id LIMIT #{limit}")
+    List<Long> queuedCharges(@Param("limit") int limit);
+
+    @Update(
+            "UPDATE direct_debit_collection SET queued=0, updated_at=#{now} WHERE collection_id=#{id} AND queued=1 AND status='RESERVED'")
+    int claimCharge(@Param("id") long id, @Param("now") LocalDateTime now);
+
+    @Select("SELECT " + MANDATE_COLUMNS + """
+            FROM direct_debit_mandate WHERE api_key_id IS NOT NULL AND status='PENDING'
+            AND expires_at>#{now} AND proposed_at>=#{since}
+            """)
+    List<DirectDebitMandate> recentRequests(@Param("since") LocalDateTime since, @Param("now") LocalDateTime now);
+
     /** Reservations left unsettled (e.g. by a crash between reserving and settling). */
     @Select("""
             SELECT collection_id FROM direct_debit_collection
-             WHERE status = 'RESERVED' AND updated_at <= #{before}
+             WHERE status = 'RESERVED' AND queued=0 AND updated_at <= #{before}
              ORDER BY collection_id
              LIMIT #{limit}
             """)

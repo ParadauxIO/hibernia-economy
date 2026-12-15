@@ -73,6 +73,7 @@ class DirectDebitCommandsTest {
     private DirectDebitMandate mandate(long id, DirectDebitKind kind, DirectDebitPeriod period) {
         DirectDebitMandate m = new DirectDebitMandate();
         m.setMandateId(id);
+        m.setExpiresAt(java.time.LocalDateTime.of(2026, 12, 22, 12, 0));
         m.setFirmId(12);
         m.setPayerUuid(payerId.toString());
         m.setKind(kind);
@@ -154,6 +155,8 @@ class DirectDebitCommandsTest {
                 .send(
                         payerId,
                         "business.debit.propose.received",
+                        "expires",
+                        java.time.LocalDate.of(2026, 12, 22),
                         "id",
                         7L,
                         "firm",
@@ -186,6 +189,8 @@ class DirectDebitCommandsTest {
                 .send(
                         payerId,
                         "business.debit.propose.received",
+                        "expires",
+                        java.time.LocalDate.of(2026, 12, 22),
                         "id",
                         8L,
                         "firm",

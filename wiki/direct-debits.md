@@ -1,7 +1,6 @@
 # Business direct debits
 
-A customer approves a mandate from their personal account to a firm's
-designated account. The firm selects its default receiving account when it
+A customer approves a mandate from their personal account to a firm or government department. The firm selects its default receiving account when it
 proposes the mandate. The mandate stores that account ID. Changing the firm's
 default later leaves the existing agreement in place. See the
 [customer and business guide](../economy-explorer/docs/guides/direct-debits.md)
@@ -17,7 +16,7 @@ firm. Customer commands use `business.pay` and firm commands use
 
 | Kind | Collection rule |
 |---|---|
-| On demand | A firm requests each charge in game. The sum of reserved and collected amounts cannot exceed the approved cap for the UTC period. |
+| On demand | A firm or department requests each charge through the API or a firm command. The sum of reserved and collected amounts cannot exceed the approved cap for the UTC period. |
 | Recurring | Approval makes the first payment due immediately. The one-minute job collects a fixed amount once per UTC day, Monday-based week or calendar month. |
 
 A failed recurring payment can be retried hourly, up to three attempts total
@@ -41,8 +40,22 @@ resume a mandate suspended after missed payments.
 
 ## Verify before enabling
 
-Apply V54 and V57 and deploy matching Business, REST and Explorer builds
-before enabling. Older Business builds cannot read the HELD status.
+Apply migrations through V60. Upgrade Business before exposing the new REST
+routes. Older jobs can mistake queued API charges for stale reservations and
+cannot resolve a government payee. Upgrade REST before Explorer. The player
+actions need Explorer’s existing Treasury service connection.
+
+The [API guide](../economy-explorer/docs/guides/api.md#request-a-direct-debit)
+covers key scope, retries and webhook subscriptions. In the mandate table,
+a null firm identifies a department. The job claims API reservations by
+clearing `queued` before settlement. After a crash the normal five-minute
+recovery rule applies to claimed reservations. If `queued` stays set, check
+the Business job and release flag before investigating the ledger.
+
+The join listener checks unexpired pending requests after two seconds.
+A separate 20-second poll checks for recent API requests to online players.
+Both use the same per-session set to avoid repeating prompts.
+
 Use a scratch database for both suites. The live runner starts its own Paper
 server and changes the flags in that database.
 

@@ -9,7 +9,7 @@ export const PAGE_SIZE = 25;
 interface Mandate {
   id: string; firm: string; payer: string; proposer: string; reference: string; kind: string; period: string;
   cap: string; amount: string | null; status: string; committed: string; payer_account_id: number; payee_account_id: number;
-  proposed_at: Date; expires_at: Date; accepted_at: Date | null; next_due_at: Date | null; ended_at: Date | null;
+  proposed_at: Date; expires_at: Date; unexpired: number; accepted_at: Date | null; next_due_at: Date | null; ended_at: Date | null;
   end_reason: string | null; missed_periods: number;
 }
 interface Collection {
@@ -23,9 +23,9 @@ function scopeWhere(scope: Scope) {
   if (scope.mode === 'payer') return sql`m.payer_uuid_bin=${uuidToBin(scope.uuid)}`;
   return scope.ids.length ? sql`m.firm_id IN (${sql.join(scope.ids)})` : sql`1=0`;
 }
-const parties = sql`FROM direct_debit_mandate m JOIN firm f ON f.firm_id=m.firm_id
+const parties = sql`FROM direct_debit_mandate m LEFT JOIN firm f ON f.firm_id=m.firm_id LEFT JOIN accounts a ON a.account_id=m.payee_account_id
   LEFT JOIN economy_players p ON p.player_uuid_bin=m.payer_uuid_bin`;
-const names = sql`f.display_name AS firm, COALESCE(p.current_name,BIN_TO_UUID(m.payer_uuid_bin)) AS payer`;
+const names = sql`COALESCE(f.display_name,CONCAT('Government · ',a.display_name)) AS firm, COALESCE(p.current_name,BIN_TO_UUID(m.payer_uuid_bin)) AS payer`;
 const stale = sql`c.status='RESERVED' AND c.updated_at<=UTC_TIMESTAMP()-INTERVAL 5 MINUTE`;
 
 export async function debitRows(scope: Scope, filter: Filter) {
@@ -34,14 +34,14 @@ export async function debitRows(scope: Scope, filter: Filter) {
   if (id) where.push(sql`m.mandate_id=CAST(${id} AS UNSIGNED)`);
   if (query && !id) {
     const n = query.replace(/^#/, '');
-    where.push(sql`(LOCATE(${query}, f.display_name)>0 OR LOCATE(${query},p.current_name)>0
+    where.push(sql`(LOCATE(${query}, COALESCE(f.display_name,a.display_name))>0 OR LOCATE(${query},p.current_name)>0
       OR LOCATE(${query},m.reference)>0 OR CAST(m.mandate_id AS CHAR)=${n}
       OR CAST(m.payer_account_id AS CHAR)=${n} OR CAST(m.payee_account_id AS CHAR)=${n})`);
   }
   if (status && !id) where.push(sql`m.status=${status}`);
   const mandates = collection && !id ? [] : (await sql<Mandate>`
     SELECT CAST(m.mandate_id AS CHAR) AS id, ${names}, m.reference, m.kind, m.period, m.status,
-      m.amount, m.cap, m.proposed_at, m.expires_at, m.accepted_at, m.ended_at, m.end_reason,
+      m.amount, m.cap, m.proposed_at, m.expires_at, (m.expires_at>UTC_TIMESTAMP()) AS unexpired, m.accepted_at, m.ended_at, m.end_reason,
       m.next_due_at, m.missed_periods, m.payer_account_id, m.payee_account_id,
       COALESCE(proposer.current_name,BIN_TO_UUID(m.proposed_by_uuid_bin)) AS proposer,
       COALESCE((SELECT SUM(c.amount) FROM direct_debit_collection c
@@ -115,4 +115,21 @@ export async function governmentKey(id: number, ownerUuid: string | null, page: 
     FROM government_key_limit_change l LEFT JOIN economy_players p ON p.player_uuid_bin=l.actor_uuid_bin
     WHERE l.key_id=${id} ORDER BY l.revision DESC LIMIT 50`.execute(db)).rows;
   return { key, payments, events, edits };
+}
+
+export async function pendingDebits(uuid: string) {
+  const result = await sql<{ total: number }>`
+    SELECT COUNT(*) AS total FROM direct_debit_mandate
+    WHERE payer_uuid_bin=${uuidToBin(uuid)} AND status='PENDING' AND expires_at>UTC_TIMESTAMP()
+  `.execute(db);
+  return Number(result.rows[0]?.total ?? 0);
+}
+
+export async function outstandingFines(uuid: string) {
+  return (await sql<{ id: string; department: string; reason: string; amount: string }>`
+    SELECT CAST(n.notice_id AS CHAR) AS id, a.display_name AS department, n.reason, n.amount
+    FROM government_fine_notice n JOIN accounts a ON a.account_id=n.gov_account_id
+    WHERE n.player_uuid_bin=${uuidToBin(uuid)} AND n.fine_id IS NULL AND n.cancelled_at IS NULL
+    ORDER BY n.notice_id LIMIT 50
+  `.execute(db)).rows;
 }

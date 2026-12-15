@@ -174,7 +174,9 @@ export interface DirectDebitCollection {
   mandateId: number;
   memo: Generated<string | null>;
   periodStart: Date;
+  queued: Generated<number>;
   recurringPeriod: Generated<Date | null>;
+  requestId: Generated<Buffer | null>;
   status: Generated<"COLLECTED" | "FAILED" | "RESERVED">;
   txnId: Generated<number | null>;
   updatedAt: Date;
@@ -193,12 +195,14 @@ export interface DirectDebitIntervention {
 export interface DirectDebitMandate {
   acceptedAt: Generated<Date | null>;
   amount: Generated<Decimal | null>;
+  apiKeyId: Generated<number | null>;
   cap: Decimal;
   endedAt: Generated<Date | null>;
   endedByUuidBin: Generated<Buffer | null>;
   endReason: Generated<string | null>;
   expiresAt: Date;
-  firmId: number;
+  firmId: Generated<number | null>;
+  governmentPending: Generated<number | null>;
   kind: "ON_DEMAND" | "RECURRING";
   mandateId: Generated<number>;
   missedPeriods: Generated<number>;
@@ -211,6 +215,7 @@ export interface DirectDebitMandate {
   proposedAt: Date;
   proposedByUuidBin: Buffer;
   reference: string;
+  requestId: Generated<Buffer | null>;
   status: Generated<"ACTIVE" | "CANCELLED" | "EXPIRED" | "HELD" | "PENDING" | "REJECTED" | "SUSPENDED">;
 }
 
@@ -585,6 +590,20 @@ export interface FlywaySchemaHistory {
   version: Generated<string | null>;
 }
 
+export interface GovernmentFineNotice {
+  amount: Decimal;
+  apiKeyId: number;
+  cancelledAt: Generated<Date | null>;
+  fineId: Generated<number | null>;
+  govAccountId: number;
+  issuedAt: Date;
+  issuedByUuidBin: Buffer;
+  noticeId: Generated<number>;
+  playerUuidBin: Buffer;
+  reason: string;
+  requestId: Buffer;
+}
+
 export interface GovernmentFines {
   amount: Decimal;
   debtorAccountId: Generated<number | null>;
@@ -637,6 +656,24 @@ export interface GovernmentKeyPolicy {
   spentDay: Generated<Date | null>;
 }
 
+export interface GovernmentPayroll {
+  amount: Decimal;
+  apiKeyId: number;
+  govAccountId: number;
+  playerUuidBin: Buffer;
+  updatedAt: Date;
+}
+
+export interface GovernmentPayrollPayment {
+  amount: Decimal;
+  apiKeyId: number;
+  govAccountId: number;
+  paidAt: Date;
+  playerUuidBin: Buffer;
+  requestId: Buffer;
+  txnId: number;
+}
+
 export interface LedgerPostings {
   accountId: number;
   amount: Decimal;
@@ -675,14 +712,17 @@ export interface WebhookDelivery {
    */
   accountId: number;
   attempts: Generated<number>;
+  collectionId: Generated<number | null>;
   createdAt: Generated<Date>;
+  debitEvent: Generated<string | null>;
   deliveryId: Generated<number>;
   httpStatus: Generated<number | null>;
   lastError: Generated<string | null>;
+  mandateId: Generated<number | null>;
   nextAttemptAt: Generated<Date>;
   status: Generated<"DELIVERED" | "FAILED" | "PENDING">;
   subscriptionId: number;
-  txnId: number;
+  txnId: Generated<number | null>;
   updatedAt: Generated<Date>;
 }
 
@@ -695,6 +735,7 @@ export interface WebhookSubscription {
   apiKeyId: Generated<number | null>;
   consecutiveFailures: Generated<number>;
   createdAt: Generated<Date>;
+  debitEvents: Generated<number>;
   /**
    * set when auto-disabled after repeated delivery failures
    */
@@ -776,11 +817,14 @@ export interface DB {
   firmShopAliasReservations: FirmShopAliasReservations;
   firmTransferRequests: FirmTransferRequests;
   flywaySchemaHistory: FlywaySchemaHistory;
+  governmentFineNotice: GovernmentFineNotice;
   governmentFines: GovernmentFines;
   governmentKeyEvent: GovernmentKeyEvent;
   governmentKeyLimitChange: GovernmentKeyLimitChange;
   governmentKeyPayment: GovernmentKeyPayment;
   governmentKeyPolicy: GovernmentKeyPolicy;
+  governmentPayroll: GovernmentPayroll;
+  governmentPayrollPayment: GovernmentPayrollPayment;
   ledgerPostings: LedgerPostings;
   ledgerTxns: LedgerTxns;
   ledgerTxnVolume: LedgerTxnVolume;

@@ -61,6 +61,9 @@ class RouteSecurityIT extends EmbeddedDbIT {
         AUTHENTICATED,
         /** BUSINESS keys only (firm self-service under /firms/me). */
         BUSINESS,
+        GOVERNMENT,
+        /** Mandates may be managed by either type of payee. */
+        PAYEE,
         /** SERVICE keys only (the hidden /admin surface, PAR-210/PAR-217). */
         SERVICE
     }
@@ -78,6 +81,14 @@ class RouteSecurityIT extends EmbeddedDbIT {
 
     private static Rule business(String body) {
         return new Rule(Access.BUSINESS, null, body);
+    }
+
+    private static Rule payee() {
+        return new Rule(Access.PAYEE, null, "{}");
+    }
+
+    private static Rule government() {
+        return new Rule(Access.GOVERNMENT, null, "{}");
     }
 
     private static Rule service() {
@@ -132,6 +143,23 @@ class RouteSecurityIT extends EmbeddedDbIT {
             Map.entry("GET /api/v1/webhooks/{id}", auth()),
             Map.entry("PATCH /api/v1/webhooks/{id}", auth()),
             Map.entry("DELETE /api/v1/webhooks/{id}", auth()),
+            Map.entry("POST /api/v1/direct-debits", payee()),
+            Map.entry("GET /api/v1/direct-debits", payee()),
+            Map.entry("GET /api/v1/direct-debits/{id}", payee()),
+            Map.entry("POST /api/v1/direct-debits/{id}/charge", payee()),
+            Map.entry("POST /api/v1/direct-debits/{id}/cancel", payee()),
+            Map.entry("PUT /api/v1/webhooks/{id}/direct-debits", payee()),
+            Map.entry("POST /api/v1/government/fines", government()),
+            Map.entry("GET /api/v1/government/fines", government()),
+            Map.entry("DELETE /api/v1/government/fines/{id}", government()),
+            Map.entry("GET /api/v1/government/payroll", government()),
+            Map.entry("PUT /api/v1/government/payroll/{player}", government()),
+            Map.entry("DELETE /api/v1/government/payroll/{player}", government()),
+            Map.entry("POST /api/v1/government/payroll/{player}/pay", government()),
+            Map.entry("GET /api/v1/government/payroll/payments", government()),
+            Map.entry("GET /api/v1/government/report", government()),
+            Map.entry("POST /api/v1/admin/direct-debits/{id}/decision", service()),
+            Map.entry("POST /api/v1/admin/fine-notices/{id}/pay", service()),
 
             // ── BUSINESS keys only ──────────────────────────────────────────────────
             Map.entry("GET /api/v1/firms/me", business(null)),
@@ -252,9 +280,11 @@ class RouteSecurityIT extends EmbeddedDbIT {
         for (Route r : protectedRoutes()) {
             Rule rule = ROUTES.get(r.key());
             if (rule.access() == Access.AUTHENTICATED) continue;
-            String allowed = rule.access().name();
+            Set<String> allowed = rule.access() == Access.PAYEE
+                    ? Set.of("BUSINESS", "GOVERNMENT")
+                    : Set.of(rule.access().name());
             for (String keyType : KEY_TYPES) {
-                if (keyType.equals(allowed)) continue;
+                if (allowed.contains(keyType)) continue;
                 MockHttpServletResponse res = send(r, bearer(keyType), rule.body());
                 if (res.getStatus() != 403 || !res.getContentAsString().contains("\"FORBIDDEN\"")) {
                     failures.add(
@@ -274,9 +304,11 @@ class RouteSecurityIT extends EmbeddedDbIT {
         List<String> failures = new ArrayList<>();
         for (Route r : protectedRoutes()) {
             Rule rule = ROUTES.get(r.key());
-            String keyType = rule.access() == Access.AUTHENTICATED
-                    ? "PERSONAL"
-                    : rule.access().name();
+            String keyType = switch (rule.access()) {
+                case AUTHENTICATED -> "PERSONAL";
+                case PAYEE -> "BUSINESS";
+                default -> rule.access().name();
+            };
             // Some of these succeed and mutate keys (POST /auth/rotate supersedes the jti,
             // admin revoke/rotate), so start each request from freshly seeded keys.
             exec("DELETE FROM api_keys", ps -> {});
@@ -410,6 +442,13 @@ class RouteSecurityIT extends EmbeddedDbIT {
 
     private MockHttpServletResponse send(Route r, String authorization, String body) throws Exception {
         MockHttpServletRequestBuilder req = request(r.method(), r.path());
+        if (r.path().equals("/api/v1/government/report"))
+            req.param("from", "2026-01-01").param("until", "2026-02-01");
+        if (r.path().startsWith("/api/v1/webhooks/") && r.path().endsWith("/direct-debits"))
+            req.param("enabled", "true");
+        if (r.path().startsWith("/api/v1/government/") || r.path().startsWith("/api/v1/direct-debits")) {
+            req.header("Idempotency-Key", "test");
+        }
         if (authorization != null) req.header("Authorization", authorization);
         if (body != null) req.contentType(MediaType.APPLICATION_JSON).content(body);
         return mvc.perform(req).andReturn().getResponse();

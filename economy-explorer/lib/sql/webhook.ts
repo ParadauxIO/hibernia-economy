@@ -19,7 +19,9 @@ export interface WebhookRow {
 
 export interface DeliveryRow {
   deliveryId: number;
-  txnId: number;
+  txnId: number | null;
+  debitEvent: string | null;
+  mandateId: string | null;
   accountId: number;
   status: string;
   attempts: number;
@@ -163,7 +165,9 @@ export async function listRecentDeliveries(
 ): Promise<DeliveryRow[]> {
   const r = await sql<{
     delivery_id: number;
-    txn_id: number;
+    txn_id: number | null;
+    debit_event: string | null;
+    mandate_id: string | null;
     account_id: number;
     status: string;
     attempts: number;
@@ -172,7 +176,7 @@ export async function listRecentDeliveries(
     next_attempt_at: Date;
     created_at: Date;
   }>`
-    SELECT d.delivery_id, d.txn_id, d.account_id, d.status, d.attempts,
+    SELECT d.delivery_id, d.txn_id, d.debit_event, CAST(d.mandate_id AS CHAR) AS mandate_id, d.account_id, d.status, d.attempts,
            d.http_status, d.last_error, d.next_attempt_at, d.created_at
     FROM webhook_delivery d
     JOIN webhook_subscription s ON s.subscription_id = d.subscription_id
@@ -183,6 +187,8 @@ export async function listRecentDeliveries(
   return r.rows.map((row) => ({
     deliveryId: row.delivery_id,
     txnId: row.txn_id,
+    debitEvent: row.debit_event,
+    mandateId: row.mandate_id,
     accountId: row.account_id,
     status: row.status,
     attempts: Number(row.attempts),
