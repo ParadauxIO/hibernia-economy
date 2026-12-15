@@ -119,7 +119,14 @@ public class TransferService {
         // transfer 500'd on the insert constraint.
         String memo = request.memo() == null ? "" : request.memo();
 
-        return executeTransfer(fromAccountId, toAccountId, amount, memo, verified.ownerUuid(), idempotencyKey, false,
+        return executeTransfer(
+                fromAccountId,
+                toAccountId,
+                amount,
+                memo,
+                verified.ownerUuid(),
+                idempotencyKey,
+                false,
                 "GOVERNMENT".equals(verified.keyType()) ? verified.keyId() : null);
     }
 
@@ -184,11 +191,19 @@ public class TransferService {
             UUID initiator,
             String idempotencyKey,
             boolean bypassAuthRequired) {
-        return executeTransfer(fromAccountId, toAccountId, amount, memo, initiator, idempotencyKey, bypassAuthRequired, null);
+        return executeTransfer(
+                fromAccountId, toAccountId, amount, memo, initiator, idempotencyKey, bypassAuthRequired, null);
     }
 
-    private TransferResponse executeTransfer(long fromAccountId, long toAccountId, BigDecimal amount, String memo,
-            UUID initiator, String idempotencyKey, boolean bypassAuthRequired, Long governmentKey) {
+    private TransferResponse executeTransfer(
+            long fromAccountId,
+            long toAccountId,
+            BigDecimal amount,
+            String memo,
+            UUID initiator,
+            String idempotencyKey,
+            boolean bypassAuthRequired,
+            Long governmentKey) {
         // ledger_txns.message is VARCHAR(255) and NOT NULL. Pre-validate so a too-long
         // memo surfaces as a clean 400 INVALID_BODY rather than a driver-level 500.
         String safeMemo = memo == null ? "" : memo;
@@ -312,7 +327,9 @@ public class TransferService {
         if (governmentKey != null) {
             ledgerMapper.ensurePolicy(governmentKey);
             if (ledgerMapper.consume(governmentKey, amount) != 1) {
-                throw new ApiException(HttpStatus.FORBIDDEN, "SPENDING_LIMIT_EXCEEDED",
+                throw new ApiException(
+                        HttpStatus.FORBIDDEN,
+                        "SPENDING_LIMIT_EXCEEDED",
                         "This payment exceeds the key's per-payment or daily spending limit.");
             }
         }

@@ -16,9 +16,15 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 
 class OversightIT extends EmbeddedDbIT {
-    @Autowired OversightService admin;
-    @Autowired TransferService transfers;
-    @Autowired FeatureFlagService flags;
+    @Autowired
+    OversightService admin;
+
+    @Autowired
+    TransferService transfers;
+
+    @Autowired
+    FeatureFlagService flags;
+
     private static final UUID OWNER = UUID.randomUUID();
     private static final VerifiedToken GOV = new VerifiedToken(7, OWNER, "GOVERNMENT", 1L, null);
     private static final VerifiedToken STAFF = new VerifiedToken(8, OWNER, "SERVICE", null, null);
@@ -36,7 +42,13 @@ class OversightIT extends EmbeddedDbIT {
         insertAccount(2, "PERSONAL", null, "Recipient");
         seedBalance(1, "1000.00");
         seedBalance(2, "0.00");
-        insertApiKey(7, "GOVERNMENT", OWNER, UUID.randomUUID().toString(), false, LocalDateTime.now(java.time.ZoneOffset.UTC).plusDays(1));
+        insertApiKey(
+                7,
+                "GOVERNMENT",
+                OWNER,
+                UUID.randomUUID().toString(),
+                false,
+                LocalDateTime.now(java.time.ZoneOffset.UTC).plusDays(1));
         exec("UPDATE api_keys SET account_id=1 WHERE key_id=7", ps -> {});
         var limits = new OversightService.Limits(0, "20.00", "30.00", "Test policy");
         assertThatThrownBy(() -> admin.limits(GOV, OWNER, 7, limits)).isInstanceOf(ApiException.class);
@@ -46,7 +58,9 @@ class OversightIT extends EmbeddedDbIT {
     }
 
     private long pay(String amount, String id) {
-        return transfers.transfer(GOV, new TransferRequest(null, 2L, amount, "test"), id).txnId();
+        return transfers
+                .transfer(GOV, new TransferRequest(null, 2L, amount, "test"), id)
+                .txnId();
     }
 
     @Test
@@ -83,8 +97,10 @@ class OversightIT extends EmbeddedDbIT {
     @Test
     void trackingFailureRollsBackLedgerAndAllowance() throws Exception {
         setupKey();
-        exec("CREATE TRIGGER reject_receipt BEFORE INSERT ON government_key_payment FOR EACH ROW "
-                + "SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='receipt unavailable'", ps -> {});
+        exec(
+                "CREATE TRIGGER reject_receipt BEFORE INSERT ON government_key_payment FOR EACH ROW "
+                        + "SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='receipt unavailable'",
+                ps -> {});
         try {
             assertThatThrownBy(() -> pay("20.00", "retry")).hasStackTraceContaining("receipt unavailable");
         } finally {
@@ -101,16 +117,18 @@ class OversightIT extends EmbeddedDbIT {
         setupKey();
         try (var pool = Executors.newFixedThreadPool(6)) {
             var start = new CountDownLatch(1);
-            var results = IntStream.range(0, 6).mapToObj(i -> pool.submit(() -> {
-                start.await();
-                try {
-                    pay("10.00", "request-" + i);
-                    return 1;
-                } catch (ApiException e) {
-                    assertThat(e.getErrorCode()).isEqualTo("SPENDING_LIMIT_EXCEEDED");
-                    return 0;
-                }
-            })).toList();
+            var results = IntStream.range(0, 6)
+                    .mapToObj(i -> pool.submit(() -> {
+                        start.await();
+                        try {
+                            pay("10.00", "request-" + i);
+                            return 1;
+                        } catch (ApiException e) {
+                            assertThat(e.getErrorCode()).isEqualTo("SPENDING_LIMIT_EXCEEDED");
+                            return 0;
+                        }
+                    }))
+                    .toList();
             start.countDown();
             int paid = 0;
             for (var result : results) paid += result.get();
@@ -134,8 +152,9 @@ class OversightIT extends EmbeddedDbIT {
                 """, ps -> {});
         var hold = new OversightService.Intervention("ACTIVE", "HELD", "Dispute");
         assertThatThrownBy(() -> admin.intervene(GOV, OWNER, 1, hold)).isInstanceOf(ApiException.class);
-        assertThatThrownBy(() -> admin.intervene(STAFF, OWNER, 1,
-                new OversightService.Intervention("ACTIVE", "HELD", " "))).isInstanceOf(ApiException.class);
+        assertThatThrownBy(() ->
+                        admin.intervene(STAFF, OWNER, 1, new OversightService.Intervention("ACTIVE", "HELD", " ")))
+                .isInstanceOf(ApiException.class);
         admin.intervene(STAFF, OWNER, 1, hold);
         assertThatThrownBy(() -> admin.intervene(STAFF, OWNER, 1, hold)).isInstanceOf(ApiException.class);
         admin.intervene(STAFF, OWNER, 1, new OversightService.Intervention("HELD", "ACTIVE", "Resolved"));

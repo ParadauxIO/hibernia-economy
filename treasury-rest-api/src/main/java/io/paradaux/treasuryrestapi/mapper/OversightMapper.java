@@ -16,23 +16,33 @@ public interface OversightMapper {
               next_due_at=IF(#{next}='CANCELLED',NULL,next_due_at)
             WHERE mandate_id=#{id} AND status=#{expected}
             """)
-    int transition(@Param("id") long id, @Param("expected") String expected,
-            @Param("next") String next, @Param("actor") String actor);
+    int transition(
+            @Param("id") long id,
+            @Param("expected") String expected,
+            @Param("next") String next,
+            @Param("actor") String actor);
 
     @Insert("""
             INSERT INTO direct_debit_intervention
                 (mandate_id,actor_uuid_bin,previous_status,new_status,reason,changed_at)
             VALUES (#{id},UUID_TO_BIN(#{actor}),#{expected},#{next},#{reason},UTC_TIMESTAMP(3))
             """)
-    void logChange(@Param("id") long id, @Param("expected") String expected,
-            @Param("next") String next, @Param("actor") String actor, @Param("reason") String reason);
+    void logChange(
+            @Param("id") long id,
+            @Param("expected") String expected,
+            @Param("next") String next,
+            @Param("actor") String actor,
+            @Param("reason") String reason);
 
     @Update("""
             UPDATE government_key_policy SET payment_limit=#{payment}, daily_limit=#{daily}, revision=revision+1
              WHERE key_id=#{id} AND revision=#{revision}
             """)
-    int limits(@Param("id") long id, @Param("revision") int revision,
-            @Param("payment") BigDecimal payment, @Param("daily") BigDecimal daily);
+    int limits(
+            @Param("id") long id,
+            @Param("revision") int revision,
+            @Param("payment") BigDecimal payment,
+            @Param("daily") BigDecimal daily);
 
     @Insert("""
             INSERT INTO government_key_limit_change

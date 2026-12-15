@@ -28,6 +28,7 @@ public class OversightService {
     }
 
     public record Intervention(String expected, String next, String reason) {}
+
     public record Limits(Integer revision, String payment, String daily, String reason) {}
 
     @Transactional
@@ -36,9 +37,13 @@ public class OversightService {
         flags.requireEnabled("business.direct_debits");
         String from = change.expected();
         String to = change.next();
-        if (actor == null || from == null || !(("HELD".equals(to) && from.equals("ACTIVE"))
-                || ("ACTIVE".equals(to) && from.equals("HELD"))
-                || ("CANCELLED".equals(to) && Set.of("PENDING", "ACTIVE", "HELD", "SUSPENDED").contains(from)))) {
+        if (actor == null
+                || from == null
+                || !(("HELD".equals(to) && from.equals("ACTIVE"))
+                        || ("ACTIVE".equals(to) && from.equals("HELD"))
+                        || ("CANCELLED".equals(to)
+                                && Set.of("PENDING", "ACTIVE", "HELD", "SUSPENDED")
+                                        .contains(from)))) {
             throw invalid();
         }
         String reason = reason(change.reason());
@@ -78,6 +83,7 @@ public class OversightService {
     }
 
     private static ApiException conflict() {
-        return new ApiException(HttpStatus.CONFLICT, "STALE_STATE", "Record unavailable or changed. Refresh and review.");
+        return new ApiException(
+                HttpStatus.CONFLICT, "STALE_STATE", "Record unavailable or changed. Refresh and review.");
     }
 }

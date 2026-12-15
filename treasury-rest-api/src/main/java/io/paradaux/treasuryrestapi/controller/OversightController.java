@@ -24,15 +24,21 @@ public class OversightController {
 
     @PostMapping("/api/v1/admin/direct-debits/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    public void intervene(@AuthenticationPrincipal VerifiedToken token, @PathVariable long id,
-            @RequestHeader("X-Acting-Player") UUID actor, @RequestBody OversightService.Intervention change) {
+    public void intervene(
+            @AuthenticationPrincipal VerifiedToken token,
+            @PathVariable long id,
+            @RequestHeader("X-Acting-Player") UUID actor,
+            @RequestBody OversightService.Intervention change) {
         service.intervene(token, actor, id, change);
     }
 
     @PostMapping("/api/v1/admin/api-keys/{id}/limits")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    public void limits(@AuthenticationPrincipal VerifiedToken token, @PathVariable long id,
-            @RequestHeader("X-Acting-Player") UUID actor, @RequestBody OversightService.Limits change) {
+    public void limits(
+            @AuthenticationPrincipal VerifiedToken token,
+            @PathVariable long id,
+            @RequestHeader("X-Acting-Player") UUID actor,
+            @RequestBody OversightService.Limits change) {
         service.limits(token, actor, id, change);
     }
 }
