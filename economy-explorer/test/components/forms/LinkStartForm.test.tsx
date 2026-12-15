@@ -34,7 +34,7 @@ describe('LinkStartForm', () => {
 
     resolve({ ok: true, code: 'AB3DE7GH' });
     expect(await screen.findByText('AB3DE7GH')).toBeInTheDocument();
-    expect(screen.getByText('/treasuryapi ui link AB3DE7GH')).toBeInTheDocument();
+    expect(screen.getByText('/treasuryapi explorer link AB3DE7GH')).toBeInTheDocument();
     expect(screen.getByText(/in-game within 5 minutes/)).toBeInTheDocument();
     await waitFor(() => expect(generate()).toHaveTextContent('Generate code'));
   });

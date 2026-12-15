@@ -24,12 +24,14 @@ public final class ImportShopsCommand implements CommandHandler {
         this.importer = importer;
     }
 
+    @Route("admin import shops")
     @Route("importlegacy")
     @Description("Backfill missing registry shops from legacy-shops.jsonl")
     public void importLegacy(@Sender CommandSender sender) {
         importer.importShops(sender);
     }
 
+    @Route("admin import preferences")
     @Route("importpreferences")
     @Description("Import missing legacy player preview preferences")
     public void importPreferences(@Sender CommandSender sender) {

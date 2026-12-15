@@ -14,7 +14,7 @@ beforeEach(() => {
 it('requires in-game approval before showing password fields, then shows the actual login username', async () => {
   const user = userEvent.setup(); render(<RecoveryForm />);
   await user.click(screen.getByRole('button', { name: 'Start recovery' }));
-  expect(await screen.findByText('/treasuryapi ui recover ABCDEFGHJK')).toBeVisible();
+  expect(await screen.findByText('/treasuryapi explorer recover ABCDEFGHJK')).toBeVisible();
   expect(screen.queryByLabelText('New password')).toBeNull();
   expect(screen.getByText(/Never approve a code someone sends you/)).toBeVisible();
   await user.click(screen.getByRole('button', { name: 'I confirmed in-game' }));

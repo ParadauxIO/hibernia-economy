@@ -490,6 +490,7 @@ class FirmRequestServiceImplTest {
     void cancelTransferProprietorship_callsReject() {
         // Only the proprietor may cancel (ADT-34): the actor must own the firm.
         when(firms.getFirmByNameOrId("Acme")).thenReturn(firmOwnedBy(actor));
+        when(requests.rejectTransfer(1, target.toString())).thenReturn(1);
         svc.cancelTransferProprietorship("Acme", target, actor);
         verify(requests).rejectTransfer(1, target.toString());
     }
@@ -557,16 +558,17 @@ class FirmRequestServiceImplTest {
         // actor is not the transfer's target (newProprietorId == target).
         assertThatThrownBy(() -> svc.rejectTransferProprietorship("Acme", target, actor))
                 .isInstanceOf(NoPermissionException.class);
-        verify(requests, never()).rejectTransfer(anyInt(), anyString());
+        verify(requests, never()).declineTransfer(anyInt(), anyString());
     }
 
     @Test
     void rejectTransferProprietorship_returnsCurrentProprietor() {
         Firm f = firm();
         when(firms.getFirmByNameOrId("Acme")).thenReturn(f);
+        when(requests.declineTransfer(1, target.toString())).thenReturn(1);
         UUID returned = svc.rejectTransferProprietorship("Acme", target, target);
         assertThat(returned).isEqualTo(UUID.fromString(f.getProprietorUuid()));
-        verify(requests).rejectTransfer(1, target.toString());
+        verify(requests).declineTransfer(1, target.toString());
     }
 
     // ---------- int-id overloads (structure/0004) ----------

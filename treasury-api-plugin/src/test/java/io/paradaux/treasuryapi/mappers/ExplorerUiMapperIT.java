@@ -31,6 +31,8 @@ class ExplorerUiMapperIT extends IntegrationTestBase {
         UUID granter = UUID.randomUUID();
         mapper.addRole(player, "admin", granter);
         mapper.addRole(player, "government", granter);
+        assertThat(mapper.holders("government")).containsExactly(player);
+        assertThat(mapper.holders("other")).isEmpty();
 
         // The list read matches on the same BINARY(16)-encoded UUID that was written —
         // proving the type handler encodes/decodes symmetrically (a byte-order bug

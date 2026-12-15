@@ -29,7 +29,7 @@ export function LinkStartForm() {
           <div className="mono" style={{ fontSize: 32, fontWeight: 700, letterSpacing: 4 }}>{result.code}</div>
           <div className="kpi-meta" style={{ marginTop: 10 }}>
             Run{' '}
-            <span className="mono">/treasuryapi ui link {result.code}</span>{' '}
+            <span className="mono">/treasuryapi explorer link {result.code}</span>{' '}
             in-game within 5 minutes.
           </div>
         </div>

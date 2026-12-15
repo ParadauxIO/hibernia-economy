@@ -41,6 +41,7 @@ public class TaxCommands implements CommandHandler {
         this.message = message;
     }
 
+    @Route("admin tax exempt <firm> <exempt>")
     @Route("tax exempt <firm> <exempt>")
     @Permission("business.tax.exempt")
     @Async

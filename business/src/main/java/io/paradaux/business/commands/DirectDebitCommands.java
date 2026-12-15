@@ -19,6 +19,7 @@ import java.math.BigDecimal;
 import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
+import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
 
 /**
@@ -28,7 +29,12 @@ import org.bukkit.entity.Player;
  */
 @Singleton
 @Command({"db", "democracybusiness", "business", "firm", "company"})
-public class DirectDebitCommands implements CommandHandler {
+public class DirectDebitCommands
+        implements CommandHandler, io.paradaux.hibernia.framework.commander.spi.RouteVisibility {
+    @Override
+    public boolean visible(CommandSender sender, String pattern) {
+        return debits.isEnabled();
+    }
 
     private final DirectDebitService debits;
     private final FirmService firms;
@@ -212,6 +218,7 @@ public class DirectDebitCommands implements CommandHandler {
 
     // ---- CUSTOMER SIDE --------------------------------------------------------------
 
+    @Route("debit mine")
     @Route("debits")
     @Permission("business.pay")
     @Async

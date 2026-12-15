@@ -102,7 +102,7 @@ public class PayTargetResolver implements ParameterResolver<PayTarget> {
         return out.size() > MAX_SUGGESTIONS ? out.subList(0, MAX_SUGGESTIONS) : out;
     }
 
-    private List<String> governmentNames() {
+    public List<String> governmentNames() {
         List<String> names = govNames.getAsync(GOV_KEY, List.of());
         return names == null ? List.of() : names;
     }

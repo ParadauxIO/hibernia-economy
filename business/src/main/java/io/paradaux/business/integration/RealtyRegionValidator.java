@@ -59,6 +59,23 @@ public class RealtyRegionValidator implements RegionValidator {
     }
 
     @Override
+    public List<String> suggestions(UUID actor) {
+        Object backend = mainThread.read(this::resolveBackend);
+        if (backend == null || getRegionState == null) return List.of();
+        try {
+            var api = getRegionState.getDeclaringClass();
+            var ids = new java.util.TreeSet<String>(String.CASE_INSENSITIVE_ORDER);
+            for (String method : List.of("listRegionNamesByTitleHolder", "listRegionNamesByTenant")) {
+                if (api.getMethod(method, UUID.class).invoke(backend, actor) instanceof List<?> list)
+                    for (Object value : list) if (value instanceof String id && !id.isBlank()) ids.add(id);
+            }
+            return List.copyOf(ids);
+        } catch (ReflectiveOperationException ex) {
+            return List.of();
+        }
+    }
+
+    @Override
     public Optional<Boolean> validate(String regionId) {
         Object backend = mainThread.read(this::resolveBackend);
         if (backend == null) {

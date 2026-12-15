@@ -1,22 +1,21 @@
 package io.paradaux.treasury.services.impl;
 
 import com.google.inject.Inject;
-import lombok.extern.slf4j.Slf4j;
 import io.paradaux.treasury.mappers.GroupMembershipMapper;
 import io.paradaux.treasury.mappers.MembershipMapper;
 import io.paradaux.treasury.model.economy.AccountMember;
 import io.paradaux.treasury.services.MembershipService;
-import net.luckperms.api.LuckPerms;
-import net.luckperms.api.model.group.Group;
-import net.luckperms.api.model.user.User;
-import org.jetbrains.annotations.Nullable;
-import org.mybatis.guice.transactional.Transactional;
-
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
+import lombok.extern.slf4j.Slf4j;
+import net.luckperms.api.LuckPerms;
+import net.luckperms.api.model.group.Group;
+import net.luckperms.api.model.user.User;
+import org.jetbrains.annotations.Nullable;
+import org.mybatis.guice.transactional.Transactional;
 
 @Slf4j
 public class MembershipServiceImpl implements MembershipService {
@@ -28,8 +27,7 @@ public class MembershipServiceImpl implements MembershipService {
     private LuckPerms luckPerms;
 
     @Inject
-    public MembershipServiceImpl(MembershipMapper membershipMapper,
-                                 GroupMembershipMapper groupMembershipMapper) {
+    public MembershipServiceImpl(MembershipMapper membershipMapper, GroupMembershipMapper groupMembershipMapper) {
         this.membershipMapper = membershipMapper;
         this.groupMembershipMapper = groupMembershipMapper;
     }
@@ -165,7 +163,8 @@ public class MembershipServiceImpl implements MembershipService {
         // Group must already be a group member
         List<String> members = groupMembershipMapper.getGroupMembers(accountId);
         if (!members.contains(lpGroup)) {
-            throw new IllegalStateException("Group '" + lpGroup + "' must be a group member before being made a group authorizer");
+            throw new IllegalStateException(
+                    "Group '" + lpGroup + "' must be a group member before being made a group authorizer");
         }
         groupMembershipMapper.promoteGroupToAuthorizer(accountId, lpGroup);
     }
@@ -225,12 +224,23 @@ public class MembershipServiceImpl implements MembershipService {
 
     // ── Private helpers ──
 
-    private Set<String> getGroupsForUuid(UUID uuid) {
+    @Override
+    public List<String> knownGroups() {
+        return luckPerms == null
+                ? List.of()
+                : luckPerms.getGroupManager().getLoadedGroups().stream()
+                        .map(Group::getName)
+                        .sorted()
+                        .toList();
+    }
+
+    @Override
+    public Set<String> getGroupsForUuid(UUID uuid) {
         if (luckPerms == null) return Set.of();
         User user = luckPerms.getUserManager().getUser(uuid);
         if (user == null) return Set.of();
         return user.getInheritedGroups(user.getQueryOptions()).stream()
-                   .map(Group::getName)
-                   .collect(Collectors.toSet());
+                .map(Group::getName)
+                .collect(Collectors.toSet());
     }
 }

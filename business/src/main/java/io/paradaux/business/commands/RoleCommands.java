@@ -26,6 +26,7 @@ public class RoleCommands implements CommandHandler {
         this.message = message;
     }
 
+    @Route("role create <firm> <role> <order>")
     @Route("staff role create <firm> <role> <order>")
     @Permission("business.staff.role.create")
     @Async
@@ -42,6 +43,7 @@ public class RoleCommands implements CommandHandler {
         message.send(sender, "business.staff.role.create.sender", "role", role, "firm", firm);
     }
 
+    @Route("role rename <firm> <role> <newname>")
     @Route("staff role rename <firm> <role> <newname>")
     @Permission("business.staff.role.rename")
     @Async
@@ -57,6 +59,7 @@ public class RoleCommands implements CommandHandler {
         message.send(sender, "business.staff.role.rename.sender", "oldRole", oldName, "newRole", newName, "firm", firm);
     }
 
+    @Route("role delete <firm> <role>")
     @Route("staff role delete <firm> <role>")
     @Permission("business.staff.role.delete")
     @Async
@@ -68,6 +71,7 @@ public class RoleCommands implements CommandHandler {
         message.send(sender, "business.staff.role.delete.sender", "role", role, "firm", firm);
     }
 
+    @Route("role permission add <firm> <role> <permission>")
     @Route("staff role permission add <firm> <role> <permission>")
     @Permission("business.staff.role.permission.add")
     @Async
@@ -91,6 +95,7 @@ public class RoleCommands implements CommandHandler {
                 firm);
     }
 
+    @Route("role permission remove <firm> <role> <permission>")
     @Route("staff role permission remove <firm> <role> <permission>")
     @Permission("business.staff.role.permission.remove")
     @Async
@@ -114,6 +119,7 @@ public class RoleCommands implements CommandHandler {
                 firm);
     }
 
+    @Route("role list <firm>")
     @Route("staff role list <firm>")
     @Permission("business.staff.role.list")
     @Async
@@ -135,6 +141,7 @@ public class RoleCommands implements CommandHandler {
         }
     }
 
+    @Route("role permission list <firm> <role>")
     @Route("staff role permission list <firm> <role>")
     @Permission("business.staff.role.permission.list")
     @Async

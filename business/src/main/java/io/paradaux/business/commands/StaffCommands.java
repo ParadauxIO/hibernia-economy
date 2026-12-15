@@ -44,6 +44,7 @@ public class StaffCommands implements CommandHandler {
         this.message = message;
     }
 
+    @Route("staff fire <firm> <user>")
     @Route("fire <firm> <user>")
     @Permission("business.staff.fire")
     @Async

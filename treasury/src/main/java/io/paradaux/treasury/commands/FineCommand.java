@@ -69,6 +69,7 @@ public class FineCommand implements CommandHandler {
         message.send(sender, "treasury.help.fine");
     }
 
+    @Route("create player <account> <player> <amount> <reason>")
     @Route("issue <account> <player> <amount> <reason>")
     @Async
     @Description("Issue a fine paid into a government account")
@@ -145,6 +146,7 @@ public class FineCommand implements CommandHandler {
         fineWebhook.sendFineIssued(fine);
     }
 
+    @Route("create firm <account> <firm> <amount> <reason>")
     @Route("firm <account> <firm> <amount> <reason>")
     @Async
     @Description("Fine a firm's business account, paid into a government account")
@@ -201,6 +203,7 @@ public class FineCommand implements CommandHandler {
         fineWebhook.sendFineIssued(fine);
     }
 
+    @Route("create account <account> <id> <amount> <reason>")
     @Route("account <account> <id> <amount> <reason>")
     @Async
     @Description("Fine an account by number, paid into a government account")

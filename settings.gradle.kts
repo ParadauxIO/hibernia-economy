@@ -7,8 +7,7 @@
 //
 // Excluded on purpose:
 //   * economy-explorer  — Node/npm + Next.js, not a JVM build.
-//   * hibernia-framework, realty — git submodules, consumed as published
-//     artifacts (io.paradaux:*).
+//   * realty — separate Cloud plugin and build.
 // =============================================================================
 
 // build-logic is an included build that provides the io.paradaux.*-conventions
@@ -20,6 +19,13 @@ pluginManagement {
 }
 
 rootProject.name = "hibernia-economy"
+
+// Use the checked-out command framework while preparing its release. A source
+// checkout without the new SPI must resolve the matching published artifact.
+val localFramework = file("hibernia-framework/src/main/java/io/paradaux/hibernia/framework/commander/spi/RouteVisibility.java")
+if (localFramework.isFile && !providers.gradleProperty("useMavenLocal").isPresent) {
+    includeBuild("hibernia-framework")
+}
 
 include(":common")
 

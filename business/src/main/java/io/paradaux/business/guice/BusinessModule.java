@@ -1,11 +1,16 @@
 package io.paradaux.business.guice;
 
 import com.google.inject.AbstractModule;
+import com.google.inject.Provides;
 import com.google.inject.Singleton;
+import com.google.inject.name.Named;
+import com.mojang.brigadier.suggestion.SuggestionProvider;
+import io.papermc.paper.command.brigadier.CommandSourceStack;
 import io.paradaux.business.Business;
 import io.paradaux.business.api.BusinessApi;
 import io.paradaux.business.chat.FirmChatService;
 import io.paradaux.business.chat.FirmChatServiceImpl;
+import io.paradaux.business.commands.BusinessSuggestions;
 import io.paradaux.business.integration.RealtyRegionValidator;
 import io.paradaux.business.internal.api.BusinessApiImpl;
 import io.paradaux.business.internal.model.config.BalanceTaxConfiguration;
@@ -17,6 +22,7 @@ import io.paradaux.business.services.impl.*;
 import io.paradaux.treasury.api.FeatureFlagApi;
 import io.paradaux.treasury.api.SalesQueryApi;
 import io.paradaux.treasury.api.TreasuryApi;
+import java.util.Map;
 
 /**
  * Business-specific Guice wiring: services, the public API, jobs, the Treasury
@@ -38,6 +44,12 @@ public class BusinessModule extends AbstractModule {
         this.business = business;
         this.treasuryApi = treasuryApi;
         this.salesQueryApi = salesQueryApi;
+    }
+
+    @Provides
+    @Named("hibernia.suggestions")
+    Map<String, SuggestionProvider<CommandSourceStack>> commandSuggestions(BusinessSuggestions suggestions) {
+        return suggestions.providers();
     }
 
     @Override

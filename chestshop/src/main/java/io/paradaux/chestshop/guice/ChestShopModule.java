@@ -1,8 +1,12 @@
 package io.paradaux.chestshop.guice;
 
 import com.google.inject.AbstractModule;
+import com.google.inject.Provides;
 import com.google.inject.Singleton;
 import com.google.inject.multibindings.Multibinder;
+import com.google.inject.name.Named;
+import com.mojang.brigadier.suggestion.SuggestionProvider;
+import io.papermc.paper.command.brigadier.CommandSourceStack;
 import io.paradaux.chestshop.integration.GriefPreventionIntegration;
 import io.paradaux.chestshop.integration.Integration;
 import io.paradaux.chestshop.integration.NexoIntegration;
@@ -61,6 +65,7 @@ import io.paradaux.chestshop.services.impl.ShopServiceImpl;
 import io.paradaux.chestshop.services.impl.SignBreakServiceImpl;
 import io.paradaux.chestshop.services.impl.StockCounterServiceImpl;
 import io.paradaux.chestshop.services.impl.TransactionServiceImpl;
+import java.util.Map;
 
 /**
  * ChestShop's own Guice bindings — its service layer, alongside the framework's
@@ -77,6 +82,22 @@ public class ChestShopModule extends AbstractModule {
 
     public ChestShopModule(java.io.File dataFolder) {
         this.dataFolder = dataFolder;
+    }
+
+    @Provides
+    @Named("hibernia.suggestions")
+    Map<String, SuggestionProvider<CommandSourceStack>> commandSuggestions() {
+        var items = java.util.Arrays.stream(org.bukkit.Material.values())
+                .filter(m -> !m.isLegacy() && m.isItem() && !m.isAir())
+                .map(Enum::name)
+                .sorted()
+                .toList();
+        SuggestionProvider<CommandSourceStack> codes = (ctx, builder) -> {
+            String prefix = builder.getRemaining().toUpperCase(java.util.Locale.ROOT);
+            items.stream().filter(item -> item.startsWith(prefix)).limit(20).forEach(builder::suggest);
+            return builder.buildFuture();
+        };
+        return Map.of("chestshop admin give <code>", codes, "chestshop give <code>", codes, "iteminfo <item>", codes);
     }
 
     @Override

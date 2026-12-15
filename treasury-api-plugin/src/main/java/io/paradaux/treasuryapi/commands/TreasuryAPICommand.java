@@ -13,7 +13,15 @@ import org.bukkit.entity.Player;
 
 @Command({"treasuryapi"})
 @Permission("treasuryapi.command")
-public class TreasuryAPICommand implements CommandHandler {
+public class TreasuryAPICommand
+        implements CommandHandler, io.paradaux.hibernia.framework.commander.spi.RouteVisibility {
+    @Override
+    public boolean visible(CommandSender sender, String pattern) {
+        if (pattern.startsWith("key gov ") || pattern.startsWith("government ")) {
+            if (pattern.contains(" issue ") || pattern.contains(" reissue ")) return governmentHandler.enabled();
+        }
+        return true;
+    }
 
     @Inject
     private TreasuryAPI plugin;
@@ -58,6 +66,7 @@ public class TreasuryAPICommand implements CommandHandler {
 
     // ---- Personal ----
 
+    @Route("key personal issue")
     @Route("personal issue")
     @Permission("treasuryapi.personal.issue")
     @Async
@@ -66,6 +75,7 @@ public class TreasuryAPICommand implements CommandHandler {
         personalHandler.doIssue(sender);
     }
 
+    @Route("key personal list")
     @Route("personal list")
     @Permission("treasuryapi.personal.list")
     @Async
@@ -74,6 +84,7 @@ public class TreasuryAPICommand implements CommandHandler {
         personalHandler.doList(sender);
     }
 
+    @Route("key personal reissue <keyId>")
     @Route("personal reissue <keyId>")
     @Permission("treasuryapi.personal.reissue")
     @Async
@@ -82,6 +93,7 @@ public class TreasuryAPICommand implements CommandHandler {
         personalHandler.doReissue(sender, keyId);
     }
 
+    @Route("key personal revoke <keyId>")
     @Route("personal revoke <keyId>")
     @Permission("treasuryapi.personal.revoke")
     @Async
@@ -92,6 +104,7 @@ public class TreasuryAPICommand implements CommandHandler {
 
     // ---- Business ----
 
+    @Route("key firm issue <firmName>")
     @Route("business issue <firmName>")
     @Permission("treasuryapi.business.issue")
     @Async
@@ -100,6 +113,7 @@ public class TreasuryAPICommand implements CommandHandler {
         businessHandler.doIssue(sender, firmName);
     }
 
+    @Route("key firm issue <firmName> <accountId>")
     @Route("business issue <firmName> <accountId>")
     @Permission("treasuryapi.business.issue")
     @Async
@@ -109,6 +123,7 @@ public class TreasuryAPICommand implements CommandHandler {
         businessHandler.doIssue(sender, firmName, accountId);
     }
 
+    @Route("key firm list")
     @Route("business list")
     @Permission("treasuryapi.business.list")
     @Async
@@ -117,6 +132,7 @@ public class TreasuryAPICommand implements CommandHandler {
         businessHandler.doList(sender);
     }
 
+    @Route("key firm list access")
     @Route("business list access")
     @Permission("treasuryapi.business.list")
     @Async
@@ -125,6 +141,7 @@ public class TreasuryAPICommand implements CommandHandler {
         businessHandler.doListAccess(sender);
     }
 
+    @Route("key firm reissue <keyId>")
     @Route("business reissue <keyId>")
     @Permission("treasuryapi.business.reissue")
     @Async
@@ -133,6 +150,7 @@ public class TreasuryAPICommand implements CommandHandler {
         businessHandler.doReissue(sender, keyId);
     }
 
+    @Route("key firm revoke <keyId>")
     @Route("business revoke <keyId>")
     @Permission("treasuryapi.business.revoke")
     @Async
@@ -143,6 +161,7 @@ public class TreasuryAPICommand implements CommandHandler {
 
     // ---- Government ----
 
+    @Route("key gov issue <accountId>")
     @Route("government issue <accountId>")
     @Permission("treasuryapi.government.issue")
     @Async
@@ -151,6 +170,7 @@ public class TreasuryAPICommand implements CommandHandler {
         governmentHandler.doIssue(sender, accountId);
     }
 
+    @Route("key gov list")
     @Route("government list")
     @Permission("treasuryapi.government.list")
     @Async
@@ -159,6 +179,7 @@ public class TreasuryAPICommand implements CommandHandler {
         governmentHandler.doList(sender);
     }
 
+    @Route("key gov reissue <keyId>")
     @Route("government reissue <keyId>")
     @Permission("treasuryapi.government.issue")
     @Async
@@ -167,6 +188,7 @@ public class TreasuryAPICommand implements CommandHandler {
         governmentHandler.doReissue(sender, keyId);
     }
 
+    @Route("key gov revoke <keyId>")
     @Route("government revoke <keyId>")
     @Permission("treasuryapi.government.revoke")
     @Async
@@ -177,6 +199,7 @@ public class TreasuryAPICommand implements CommandHandler {
 
     // ---- Explorer UI access ----
 
+    @Route("admin role add <role> <player>")
     @Route("ui user add <role> <player>")
     @Permission("treasuryapi.ui.user")
     @Async
@@ -185,6 +208,7 @@ public class TreasuryAPICommand implements CommandHandler {
         uiHandler.doUserAdd(sender, role, player);
     }
 
+    @Route("admin role remove <role> <player>")
     @Route("ui user remove <role> <player>")
     @Permission("treasuryapi.ui.user")
     @Async
@@ -193,6 +217,7 @@ public class TreasuryAPICommand implements CommandHandler {
         uiHandler.doUserRemove(sender, role, player);
     }
 
+    @Route("admin role list <player>")
     @Route("ui user list <player>")
     @Permission("treasuryapi.ui.user")
     @Async
@@ -201,6 +226,7 @@ public class TreasuryAPICommand implements CommandHandler {
         uiHandler.doUserList(sender, player);
     }
 
+    @Route("explorer link <code>")
     @Route("ui link <code>")
     @Permission("treasuryapi.ui.link")
     @Async
@@ -209,6 +235,7 @@ public class TreasuryAPICommand implements CommandHandler {
         uiHandler.doLink(sender, code);
     }
 
+    @Route("explorer recover")
     @Route("ui resetpassword")
     @Permission("treasuryapi.ui.resetpassword")
     @Description("Open browser recovery for your linked web account")
@@ -216,6 +243,7 @@ public class TreasuryAPICommand implements CommandHandler {
         uiHandler.doResetPassword(sender, false);
     }
 
+    @Route("explorer recover confirm")
     @Route("ui resetpassword confirm")
     @Permission("treasuryapi.ui.resetpassword")
     @Async
@@ -224,6 +252,7 @@ public class TreasuryAPICommand implements CommandHandler {
         uiHandler.doResetPassword(sender, true);
     }
 
+    @Route("explorer recover <code>")
     @Route("ui recover <code>")
     @Permission("treasuryapi.ui.resetpassword")
     @Description("Confirm a password recovery code from your own browser")
@@ -231,6 +260,7 @@ public class TreasuryAPICommand implements CommandHandler {
         uiHandler.doRecover(sender, code, false);
     }
 
+    @Route("explorer recover confirm <code>")
     @Route("ui recover confirm <code>")
     @Permission("treasuryapi.ui.resetpassword")
     @Async
@@ -239,6 +269,7 @@ public class TreasuryAPICommand implements CommandHandler {
         uiHandler.doRecover(sender, code, true);
     }
 
+    @Route("explorer sync")
     @Route("ui sync")
     @Permission("treasuryapi.ui.sync")
     @Async

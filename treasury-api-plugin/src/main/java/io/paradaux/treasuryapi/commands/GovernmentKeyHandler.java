@@ -104,6 +104,10 @@ public class GovernmentKeyHandler {
         message.send(sender, "treasuryapi.government.revoke.success", "keyId", String.valueOf(keyId));
     }
 
+    boolean enabled() {
+        return flags.isEnabled("treasury.government_api_keys");
+    }
+
     private boolean requireEnabled(Player sender) {
         if (flags.isEnabled("treasury.government_api_keys")) return true;
         message.send(sender, "treasuryapi.government.disabled");

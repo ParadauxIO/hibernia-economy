@@ -52,6 +52,7 @@ public class GiveCommand implements CommandHandler {
         this.inventoryService = inventoryService;
     }
 
+    @Route("admin give <code> [quantity] [player]")
     @Route("give <code> [quantity] [player]")
     @Description("Give a player an item by its ChestShop item code")
     public void give(

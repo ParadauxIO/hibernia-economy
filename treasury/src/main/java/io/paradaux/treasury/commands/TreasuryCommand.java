@@ -69,6 +69,7 @@ public class TreasuryCommand implements CommandHandler {
      * government account names, log level). DB pool, schedules and the currency
      * formatter still need a restart.
      */
+    @Route("admin reload")
     @Route("reload")
     @Permission("treasury.admin.reload")
     @Description("Admin: reload config.yml and messages.properties at runtime")

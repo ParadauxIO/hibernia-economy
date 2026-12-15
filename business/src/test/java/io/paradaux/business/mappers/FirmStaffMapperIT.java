@@ -39,6 +39,21 @@ class FirmStaffMapperIT extends IntegrationTestBase {
     }
 
     @Test
+    void completionChecksRankBoundariesAndExcludesTheActor() throws Exception {
+        insertPlayer(employee, "Mira");
+        assertThat(staff.permittedFirms(actor.toString(), true)).isEmpty();
+        assertThat(staff.permittedFirms(firms.getFirmById(firmId).getProprietorUuid(), false))
+                .containsExactly("Acme");
+        staff.insertEmployment(firmId, employee.toString(), "Worker", actor.toString());
+        assertThat(staff.actionCandidates(firmId, actor.toString(), "FIRE")).containsExactly("Mira");
+        assertThat(staff.actionCandidates(firmId, employee.toString(), "FIRE")).isEmpty();
+        assertThat(staff.actionCandidates(firmId, actor.toString(), "DEMOTE")).isEmpty();
+        assertThat(staff.actionCandidates(firmId, actor.toString(), "PROMOTE")).isEmpty();
+        roles.insertRole(new FirmRole(firmId, "Manager", 3));
+        assertThat(staff.actionCandidates(firmId, actor.toString(), "PROMOTE")).containsExactly("Mira");
+    }
+
+    @Test
     void insertEmployment_returnsOneRow() {
         int rows = staff.insertEmployment(firmId, employee.toString(), "Worker", actor.toString());
         assertThat(rows).isEqualTo(1);

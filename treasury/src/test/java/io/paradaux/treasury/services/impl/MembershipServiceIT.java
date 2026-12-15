@@ -32,6 +32,32 @@ class MembershipServiceIT extends IntegrationTestBase {
         injector.getInstance(LedgerService.class).bootstrapGovernmentAccounts();
     }
 
+    @Test
+    void completionAppliesDirectAndInheritedGrantsAndRemovals() {
+        var choices = injector.getInstance(io.paradaux.treasury.services.AccountChoiceService.class);
+        int id = createGovAccount("Roads").getAccountId();
+        UUID actor = UUID.randomUUID(), admin = UUID.randomUUID();
+        var groups = java.util.Set.of("staff");
+        membership.addViewer(id, actor, admin);
+        assertThat(choices.accessibleGovernments(actor, java.util.Set.of(), "VIEW"))
+                .containsExactly("Roads");
+        assertThat(choices.accessibleGovernments(actor, groups, "SPEND")).isEmpty();
+        membership.addGroupMember(id, "staff", admin);
+        assertThat(choices.accessibleGovernments(actor, groups, "SPEND")).containsExactly("Roads");
+        assertThat(choices.accessibleGovernments(actor, groups, "MANAGE")).isEmpty();
+        membership.addGroupAuthorizer(id, "staff", admin);
+        assertThat(choices.accessibleGovernments(actor, groups, "MANAGE")).containsExactly("Roads");
+        membership.removeGroupMember(id, "staff");
+        assertThat(choices.accessibleGovernments(actor, groups, "MANAGE")).isEmpty();
+        assertThat(choices.exportableIds(actor)).doesNotContain(id);
+        membership.addMember(id, actor, admin);
+        assertThat(choices.exportableIds(actor)).contains(id);
+        assertThat(choices.personalIds(actor)).isEmpty();
+        assertThat(choices.revocableIds(List.of("Roads"), false)).isEmpty();
+        assertThat(choices.revocableIds(List.of(), true)).isEmpty();
+        assertThat(choices.unambiguousGovernments()).contains("Roads");
+    }
+
     // ---- UUID flow ----
 
     @Test

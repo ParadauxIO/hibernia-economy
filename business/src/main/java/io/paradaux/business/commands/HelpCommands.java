@@ -18,15 +18,14 @@ import org.bukkit.command.CommandSender;
  * {@code @Description}. New routes appear in help automatically — no message-key
  * upkeep.
  *
- * <p>The route index keys every route under the command's first alias
- * (lower-cased): {@code "db"}. That is the root the generator filters on.
+ * <p>Use the player-facing firm spelling for help across all aliases.
  */
 @Singleton
 @Command({"db", "democracybusiness", "business", "firm", "company"})
 public class HelpCommands implements CommandHandler {
 
-    /** The canonical root the route index is keyed under (first @Command alias, lower-cased). */
-    private static final String ROOT = "db";
+    /** The same handlers are indexed under all registered roots. */
+    private static final String ROOT = "firm";
 
     // Provider breaks the construction cycle: CommandManager injects the
     // Set<CommandHandler> (which includes this class), so a direct CommandManager
@@ -61,6 +60,9 @@ public class HelpCommands implements CommandHandler {
     }
 
     private void sendHelp(CommandSender sender, int page) {
-        sender.sendMessage(new HelpGenerator(commandManager.get()).render(sender, ROOT, page));
+        var entries = commandManager.get().routeIndex().stream()
+                .filter(r -> !r.pattern().startsWith("send <source>"))
+                .toList();
+        sender.sendMessage(HelpGenerator.render(entries, sender, ROOT, page, HelpGenerator.DEFAULT_PAGE_SIZE));
     }
 }

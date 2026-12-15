@@ -18,6 +18,9 @@ java {
 }
 
 repositories {
+    if (providers.gradleProperty("useMavenLocal").isPresent) {
+        mavenLocal { content { includeModule("io.paradaux", "hibernia-framework") } }
+    }
     mavenCentral()
     maven {
         name = "papermc"

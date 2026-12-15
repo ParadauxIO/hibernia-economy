@@ -13,6 +13,43 @@ import org.apache.ibatis.annotations.*;
 @Mapper
 public interface AccountMapper {
 
+    @Select("""
+        <script>
+        SELECT DISTINCT a.display_name FROM accounts a
+        JOIN (
+            SELECT account_id, level FROM account_access
+             WHERE subject_uuid_bin = #{actor} AND removed_at IS NULL
+            <if test="!groups.isEmpty()">
+            UNION ALL
+            SELECT account_id, level FROM account_group_access
+             WHERE removed_at IS NULL AND lp_group IN
+                <foreach collection="groups" item="g" open="(" separator="," close=")">#{g}</foreach>
+            </if>
+        ) access_rows ON a.account_id = access_rows.account_id
+        WHERE a.account_type = 'GOVERNMENT' AND a.is_archived = 0
+          AND (access_rows.level = 'AUTHORIZER' OR #{scope} = 'VIEW'
+             OR (#{scope} = 'SPEND' AND access_rows.level = 'MEMBER'))
+        ORDER BY a.display_name
+        </script>
+        """)
+    List<String> accessibleGovernments(
+            @Param("actor") UUID actor, @Param("groups") java.util.Set<String> groups, @Param("scope") String scope);
+
+    @Select("""
+        SELECT DISTINCT a.account_id FROM accounts a LEFT JOIN account_access x ON x.account_id=a.account_id
+            AND x.subject_uuid_bin=#{actor} AND x.removed_at IS NULL AND x.level IN ('MEMBER','AUTHORIZER')
+        WHERE a.is_archived=0 AND (a.owner_uuid_bin=#{actor} OR x.account_id IS NOT NULL)
+        ORDER BY a.account_id
+        """)
+    List<Integer> exportableIds(@Param("actor") UUID actor);
+
+    @Select("""
+        SELECT a.display_name FROM accounts a
+        WHERE a.account_type='GOVERNMENT' AND a.is_archived=0 AND NOT EXISTS
+        (SELECT 1 FROM economy_players p WHERE p.current_name=a.display_name)
+        """)
+    List<String> unambiguousGovernments();
+
     /** Live directory check: never cache across externally controlled player renames. */
     @Select("""
             SELECT EXISTS (

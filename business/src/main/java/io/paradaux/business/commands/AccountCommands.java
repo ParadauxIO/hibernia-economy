@@ -99,6 +99,7 @@ public class AccountCommands implements CommandHandler {
                 account.getAccountId());
     }
 
+    @Route("account set alias <firm> <accountId> <alias>")
     @Route("account alias <firm> <accountId> <alias>")
     @Permission("business.account.alias")
     @Async
@@ -111,6 +112,7 @@ public class AccountCommands implements CommandHandler {
         updateShopAlias(sender, firmRef, accountId, alias);
     }
 
+    @Route("account clear alias <firm> <accountId>")
     @Route("account clearalias <firm> <accountId>")
     @Permission("business.account.alias")
     @Async
@@ -181,6 +183,7 @@ public class AccountCommands implements CommandHandler {
         }
     }
 
+    @Route("account default <firm> <accountId>")
     @Route("account setdefault <firm> <accountId>")
     @Permission("business.account.setdefault")
     @Async
@@ -568,6 +571,7 @@ public class AccountCommands implements CommandHandler {
 
     // ---- ACCOUNT PAY: BUSINESS -> BUSINESS --------------------------------------
 
+    @Route("account pay firm <firm> <accountId> <target> <amount>")
     @Route("account pay business <firm> <accountId> <target> <amount>")
     @Permission("business.account.finance")
     @Async
@@ -581,6 +585,7 @@ public class AccountCommands implements CommandHandler {
         accountPayBusiness(sender, firmRef, accountId, targetRef, amount, null);
     }
 
+    @Route("account pay firm <firm> <accountId> <target> <amount> <memo>")
     @Route("account pay business <firm> <accountId> <target> <amount> <memo>")
     @Permission("business.account.finance")
     @Async
@@ -667,6 +672,7 @@ public class AccountCommands implements CommandHandler {
         doPayAccount(sender, firmRef, null, () -> treasury.getAccountById(targetId), amount, memo);
     }
 
+    @Route("pay gov <firm> <name> <amount>")
     @Route("pay government <firm> <name> <amount>")
     @Permission("business.finance")
     @Async
@@ -679,6 +685,7 @@ public class AccountCommands implements CommandHandler {
         payGovernment(sender, firmRef, name, amount, null);
     }
 
+    @Route("pay gov <firm> <name> <amount> <memo>")
     @Route("pay government <firm> <name> <amount> <memo>")
     @Permission("business.finance")
     @Async
@@ -719,6 +726,7 @@ public class AccountCommands implements CommandHandler {
         doPayAccount(sender, firmRef, accountId, () -> treasury.getAccountById(targetId), amount, memo);
     }
 
+    @Route("account pay gov <firm> <accountId> <name> <amount>")
     @Route("account pay government <firm> <accountId> <name> <amount>")
     @Permission("business.account.finance")
     @Async
@@ -732,6 +740,7 @@ public class AccountCommands implements CommandHandler {
         accountPayGovernment(sender, firmRef, accountId, name, amount, null);
     }
 
+    @Route("account pay gov <firm> <accountId> <name> <amount> <memo>")
     @Route("account pay government <firm> <accountId> <name> <amount> <memo>")
     @Permission("business.account.finance")
     @Async

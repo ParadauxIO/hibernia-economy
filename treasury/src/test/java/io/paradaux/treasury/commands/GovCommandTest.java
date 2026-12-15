@@ -263,6 +263,54 @@ class GovCommandTest {
         verifyNoInteractions(ledger, membership);
     }
 
+    @Test
+    void typedFirmPaymentSkipsPlayerLookupAndPreservesReason() {
+        sourceAccount();
+        when(accounts.resolveBusinessAccountByToken("Acme"))
+                .thenReturn(account(TARGET_ID, "Acme", false).withAccountType(AccountType.BUSINESS));
+        command.payFirmReason(console, "Police", "Acme", AMOUNT, "June rent");
+        verifyNoInteractions(directory);
+        assertTransfer(console);
+        verify(ledger)
+                .adminTransfer(
+                        org.mockito.ArgumentMatchers.argThat(r -> r.message().equals("Gov payout: June rent")));
+    }
+
+    @Test
+    void typedPlayerNeverFallsBackToBusiness() {
+        sourceAccount();
+        try (var bukkit = org.mockito.Mockito.mockStatic(org.bukkit.Bukkit.class)) {
+            command.payPlayer(console, "Police", "Acme", AMOUNT);
+            bukkit.verify(() -> org.bukkit.Bukkit.getOfflinePlayerIfCached("Acme"));
+        }
+        verify(accounts, never()).resolveBusinessAccountByToken(anyString());
+        verifyNoInteractions(ledger);
+    }
+
+    @Test
+    void explicitPlayerAndLegacyCollisionTakeDifferentPaths() {
+        sourceAccount();
+        when(directory.resolveUuidByName("Police")).thenReturn(java.util.Optional.of(PLAYER_ID));
+        when(accounts.governmentAccountExists("Police")).thenReturn(true);
+        when(accounts.getOrCreatePersonalAccountId(PLAYER_ID)).thenReturn(TARGET_ID);
+        try (var bukkit = org.mockito.Mockito.mockStatic(org.bukkit.Bukkit.class)) {
+            command.payout(console, "Police", "Police", AMOUNT);
+            verifyNoInteractions(ledger);
+            command.payPlayer(console, "Police", "Police", AMOUNT);
+            bukkit.verify(() -> org.bukkit.Bukkit.getPlayer(PLAYER_ID));
+        }
+        assertTransfer(console);
+    }
+
+    @Test
+    void typedPaymentChecksSourceAccessBeforeRecipient() {
+        sourceAccount();
+        when(player.getUniqueId()).thenReturn(PLAYER_ID);
+        command.payFirm(player, "Police", "Acme", AMOUNT);
+        verify(accounts, never()).resolveBusinessAccountByToken(anyString());
+        verifyNoInteractions(ledger);
+    }
+
     private void sourceAccount() {
         when(accounts.getGovernmentAccountByName("Police")).thenReturn(account(SOURCE_ID, "Police", false));
     }

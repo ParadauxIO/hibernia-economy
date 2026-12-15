@@ -30,6 +30,7 @@ public class BypassCommand implements CommandHandler {
         this.adminBypass = adminBypass;
     }
 
+    @Route("admin bypass")
     @Route("bypass")
     @Description("Toggle your own admin bypass — off lets you play as a normal customer")
     public void bypass(@Sender Player player) {

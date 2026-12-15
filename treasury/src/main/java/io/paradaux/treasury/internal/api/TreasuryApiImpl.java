@@ -20,6 +20,7 @@ import lombok.extern.slf4j.Slf4j;
 @Slf4j
 public class TreasuryApiImpl implements TreasuryApi {
 
+    private final com.google.inject.Provider<io.paradaux.treasury.commands.resolvers.PayTargetResolver> targets;
     private final AccountService accountService;
     private final MembershipService membershipService;
     private final LedgerService ledgerService;
@@ -34,7 +35,9 @@ public class TreasuryApiImpl implements TreasuryApi {
             LedgerService ledgerService,
             DataExportService dataExportService,
             TaxApi taxApi,
-            PlayerDirectoryService playerDirectory) {
+            PlayerDirectoryService playerDirectory,
+            com.google.inject.Provider<io.paradaux.treasury.commands.resolvers.PayTargetResolver> targets) {
+        this.targets = targets;
         this.accountService = accountService;
         this.membershipService = membershipService;
         this.ledgerService = ledgerService;
@@ -235,6 +238,11 @@ public class TreasuryApiImpl implements TreasuryApi {
     @Override
     public Account getGovernmentAccountByName(String name) {
         return accountService.getGovernmentAccountByName(name);
+    }
+
+    @Override
+    public List<String> governmentAccountNames() {
+        return targets.get().governmentNames();
     }
 
     // ---- Transfers ----

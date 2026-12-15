@@ -55,7 +55,13 @@ class TreasuryApiImplTest {
     @BeforeEach
     void setUp() {
         api = new TreasuryApiImpl(
-                accountService, membershipService, ledgerService, dataExportService, taxApi, playerDirectory);
+                accountService,
+                membershipService,
+                ledgerService,
+                dataExportService,
+                taxApi,
+                playerDirectory,
+                () -> org.mockito.Mockito.mock(io.paradaux.treasury.commands.resolvers.PayTargetResolver.class));
     }
 
     // ---- Balance ----
