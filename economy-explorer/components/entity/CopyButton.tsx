@@ -1,11 +1,13 @@
 'use client';
-// Copies a value (a link, an in-game command) and says so. When `value` is a
-// path it is resolved against the current origin, so links copy as full URLs.
+// Copies a value (a link, an in-game command) and says so. With `link`, a path
+// is resolved against the current origin so it copies as a full URL; otherwise
+// the value is copied verbatim — in-game commands also start with "/" (PAR-603).
 
 import { useState } from 'react';
 
-export function CopyButton({ value, label, copiedLabel = 'Copied', className = 'btn btn-quiet', title }: {
+export function CopyButton({ value, link = false, label, copiedLabel = 'Copied', className = 'btn btn-quiet', title }: {
   value: string;
+  link?: boolean;
   label: string;
   copiedLabel?: string;
   className?: string;
@@ -13,7 +15,7 @@ export function CopyButton({ value, label, copiedLabel = 'Copied', className = '
 }) {
   const [status, setStatus] = useState<'idle' | 'copied' | 'failed'>('idle');
   const copy = async () => {
-    const text = value.startsWith('/') && !value.startsWith('//') ? new URL(value, window.location.origin).toString() : value;
+    const text = link && value.startsWith('/') && !value.startsWith('//') ? new URL(value, window.location.origin).toString() : value;
     try {
       await navigator.clipboard.writeText(text);
       setStatus('copied');

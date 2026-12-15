@@ -9,6 +9,7 @@ import io.paradaux.hibernia.framework.commander.CommandManager;
 import io.paradaux.hibernia.framework.events.ListenerManager;
 import io.paradaux.hibernia.framework.guice.HiberniaModule;
 import io.paradaux.treasury.adapters.VaultEconomyRegistrar;
+import io.paradaux.treasury.api.BalanceDisplayApi;
 import io.paradaux.treasury.api.FeatureFlagApi;
 import io.paradaux.treasury.api.MarketApi;
 import io.paradaux.treasury.api.SalesQueryApi;
@@ -21,6 +22,7 @@ import io.paradaux.treasury.events.FirstPlayerJoinEvent;
 import io.paradaux.treasury.events.OnlinePlayerRosterListener;
 import io.paradaux.treasury.events.PlayerLoginListener;
 import io.paradaux.treasury.guice.*;
+import io.paradaux.treasury.integration.TreasuryPlaceholderHook;
 import io.paradaux.treasury.internal.api.MarketApiImpl;
 import io.paradaux.treasury.internal.api.SalesQueryApiImpl;
 import io.paradaux.treasury.internal.api.ShopQueryApiImpl;
@@ -33,11 +35,13 @@ import io.paradaux.treasury.internal.model.config.SalaryConfiguration;
 import io.paradaux.treasury.internal.model.config.TaxCycleConfiguration;
 import io.paradaux.treasury.internal.utils.LoggingConfigurer;
 import io.paradaux.treasury.services.AccountResolutionAuditService;
+import io.paradaux.treasury.services.AccountService;
 import io.paradaux.treasury.services.ConfigPublishService;
 import io.paradaux.treasury.services.LedgerService;
 import io.paradaux.treasury.services.SalaryService;
 import io.paradaux.treasury.services.TaxCycleRegistry;
 import io.paradaux.treasury.services.TaxWebhookService;
+import io.paradaux.treasury.services.cache.BalanceDisplayCache;
 import io.paradaux.treasury.tasks.AccountResolutionAuditTask;
 import io.paradaux.treasury.tasks.SalaryTask;
 import io.paradaux.treasury.tasks.TaxCycleTask;
@@ -49,6 +53,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.bukkit.Bukkit;
 import org.bukkit.plugin.ServicePriority;
 import org.bukkit.plugin.java.JavaPlugin;
+import org.bukkit.scheduler.BukkitTask;
 
 @Slf4j
 // Non-final so the startup test can load it under MockBukkit (which subclasses the
@@ -61,6 +66,9 @@ public class Treasury extends JavaPlugin {
 
     private DataSource dataSource;
     private FeatureFlagRuntime featureFlags;
+    private BalanceDisplayCache displayBalances;
+    private BukkitTask displayBalanceTask;
+    private Runnable unregisterPlaceholders = () -> {};
 
     @Override
     public void onEnable() {
@@ -209,6 +217,11 @@ public class Treasury extends JavaPlugin {
         registerMarketApi();
         registerSalesQueryApi();
         registerShopQueryApi();
+        displayBalances =
+                new BalanceDisplayCache(injector.getInstance(AccountService.class)::getDisplayBalances, getLogger());
+        Bukkit.getServicesManager().register(BalanceDisplayApi.class, displayBalances, this, ServicePriority.Highest);
+        displayBalanceTask = Bukkit.getScheduler().runTaskTimerAsynchronously(this, displayBalances, 20L, 20L);
+        unregisterPlaceholders = TreasuryPlaceholderHook.register(this, displayBalances);
         scheduleSalaries();
         new AccountResolutionAuditTask(injector.getInstance(AccountResolutionAuditService.class)).schedule(this);
 
@@ -232,6 +245,10 @@ public class Treasury extends JavaPlugin {
 
     @Override
     public void onDisable() {
+        unregisterPlaceholders.run();
+        unregisterPlaceholders = () -> {};
+        if (displayBalanceTask != null) displayBalanceTask.cancel();
+        if (displayBalances != null) displayBalances.close();
         Bukkit.getServicesManager().unregisterAll(this);
         if (featureFlags != null) featureFlags.close();
         if (dataSource instanceof HikariDataSource hds) {

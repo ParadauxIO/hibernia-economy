@@ -1,0 +1,22 @@
+--- a/plugins/TAB/config.yml
++++ b/plugins/TAB/config.yml
+@@ -12,7 +12,7 @@
+       - '        <dark_gray><bold><strikethrough>                         </dark_gray>        '
+       footer:
+       - '        <dark_gray><bold><strikethrough>                         </dark_gray>        '
+-      - '    <#bdc3c7>ᴘɪɴɢ: <#00c6ff>%player_ping%ms <white>| <#bdc3c7>ʙᴀʟᴀɴᴄᴇ: <#00c6ff>$%vault_eco_balance_commas%  '
++      - '    <#bdc3c7>ᴘɪɴɢ: <#00c6ff>%player_ping%ms <white>| <#bdc3c7>ʙᴀʟᴀɴᴄᴇ: <#00c6ff>$%treasury_balance_commas%  '
+       - <dark_gray><bold><strikethrough>                                </dark_gray>
+       - '<gradient:#00aaff:#008EFF><bold>ᴅᴇᴍᴏᴄʀᴀᴄʏᴄʀᴀғᴛ</bold></gradient><grey><grey>:
+         <#00aaff>%premiumvanish_playercount%'
+--- a/plugins/CustomNameplates/configs/custom-placeholders.yml
++++ b/plugins/CustomNameplates/configs/custom-placeholders.yml
+@@ -103,7 +103,7 @@
+     text: "%player_world_time_12%"
+     font: shift_1
+   money:
+-    text: "$%vault_eco_balance%"
++    text: "$%treasury_balance%"
+     font: shift_1
+   wanted_level:
+     text: "&e%hs_wanted_stars%"

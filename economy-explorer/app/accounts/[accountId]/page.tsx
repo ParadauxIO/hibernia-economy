@@ -123,7 +123,7 @@ export default async function AccountPage({ params, searchParams }: { params: Pa
           <InfoTip label="About this kind of account">{TYPE_EXPLAINER[account.account_type] ?? ''}</InfoTip></span>
       </>}
       actions={<div className="entity-actions">
-        <CopyButton value={path} label="Copy link" />
+        <CopyButton value={path} link label="Copy link" />
         {pay && <CopyButton value={pay} label="Copy /pay command" className="btn" title={pay} />}
         {canSeeHistory && <ExportMenu hrefs={exportLinks(id, state)} allDescription="Every transaction these filters select" />}
       </div>}

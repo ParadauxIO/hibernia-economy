@@ -116,6 +116,38 @@ class FindPresentationTest extends ServerTest {
                 .doesNotContain("Account balance", "Affordable batches");
     }
 
+    @Test
+    void placeholdersWorkInsideTagArgumentsAndValuesStayEscaped() throws Exception {
+        Files.createDirectories(root.resolve("ChestShop"));
+        Files.writeString(
+                root.resolve("ChestShop/find.yml"),
+                "shop-template-both:\n  lore:\n    - \"<hover:show_text:'%owner% in %region-name%'>Hover</hover>\"\n    - 'Region %region-name%'\n    - '%region-name% at %x%'\n");
+        var presentation = new FindPresentation(root.resolve("ChestShop").toFile());
+        var displays = mock(ShopDisplayService.class);
+        when(displays.format(anyString(), anyString(), anyInt(), anyInt(), anyInt()))
+                .thenReturn("<b>Spawn");
+        var lore = presentation.lore(shop(), displays);
+        var plain = PlainTextComponentSerializer.plainText();
+        assertThat(lore.subList(0, 3).stream().map(plain::serialize))
+                .containsExactly("Hover", "Region <b>Spawn", "<b>Spawn at -3");
+        var hover = lore.getFirst().children().isEmpty()
+                ? lore.getFirst().hoverEvent()
+                : lore.getFirst().children().getFirst().hoverEvent();
+        assertThat(plain.serialize((net.kyori.adventure.text.Component) hover.value()))
+                .isEqualTo("<red>Owner in <b>Spawn");
+        // One region lookup per shop, however many lines use it.
+        verify(displays, times(1)).format(anyString(), anyString(), anyInt(), anyInt(), anyInt());
+    }
+
+    @Test
+    void regionIsNotLookedUpWhenNoTemplateUsesIt() {
+        var displays = mock(ShopDisplayService.class);
+        var presentation = new FindPresentation();
+        presentation.title(shop(), displays);
+        presentation.lore(shop(), displays);
+        verifyNoInteractions(displays);
+    }
+
     private static FoundShop funded(BigDecimal balance, BigDecimal sellPrice, boolean unlimited) {
         FoundShop s = shop();
         return new FoundShop(
