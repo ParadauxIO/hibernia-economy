@@ -162,4 +162,128 @@ class OversightIT extends EmbeddedDbIT {
         assertThatThrownBy(() -> admin.intervene(STAFF, OWNER, 1, hold)).isInstanceOf(ApiException.class);
         assertThat(rowCount("direct_debit_intervention")).isEqualTo(3);
     }
+
+    @Autowired
+    DirectDebitApi debits;
+
+    @Autowired
+    DepartmentService departments;
+
+    @Autowired
+    io.paradaux.treasuryrestapi.mapper.WebhookDeliveryMapper deliveries;
+
+    private DirectDebitApi.Proposal request() {
+        return new DirectDebitApi.Proposal(
+                placeholderOwner(2), DirectDebitApi.Kind.ON_DEMAND, DirectDebitApi.Period.MONTHLY, "10.00", "Bus pass");
+    }
+
+    @Test
+    void departmentRequestsNeedPlayerConsentAndReserveAgainstOneCap() throws Exception {
+        setupKey();
+        enable("business.direct_debits");
+        long sub = insertSubscription(OWNER, "GOVERNMENT", 1, null, "https://example.test", "abc", true, 0);
+        exec("UPDATE webhook_subscription SET api_key_id=7 WHERE subscription_id=?", ps -> ps.setLong(1, sub));
+        debits.subscribe(GOV, sub, true);
+        var proposal = debits.propose(GOV, request(), "pass");
+        long id = ((Number) proposal.get("id")).longValue();
+        assertThat(proposal.get("status")).isEqualTo("PENDING");
+        assertThat(debits.propose(GOV, request(), "pass")).isEqualTo(proposal);
+        assertThatThrownBy(() -> debits.propose(GOV, request(), "other")).isInstanceOf(ApiException.class);
+        var charge = new DirectDebitApi.Charge("6", "ticket");
+        assertThatThrownBy(() -> debits.charge(GOV, id, charge, "one")).isInstanceOf(ApiException.class);
+        assertThatThrownBy(() -> debits.decide(GOV, placeholderOwner(2), id, true))
+                .isInstanceOf(ApiException.class);
+        assertThatThrownBy(() -> debits.decide(STAFF, OWNER, id, true)).isInstanceOf(ApiException.class);
+        debits.decide(STAFF, placeholderOwner(2), id, true);
+        assertThatThrownBy(() -> debits.decide(STAFF, placeholderOwner(2), id, false))
+                .isInstanceOf(ApiException.class);
+        var reserved = debits.charge(GOV, id, charge, "one");
+        assertThat(debits.charge(GOV, id, charge, "one")).isEqualTo(reserved);
+        assertThatThrownBy(() -> debits.charge(GOV, id, charge, "two"))
+                .isInstanceOf(ApiException.class)
+                .hasMessageContaining("limit");
+        assertThat(debits.detail(GOV, id, Long.MAX_VALUE).collections()).hasSize(1);
+        exec("UPDATE direct_debit_collection SET status='FAILED',queued=0", ps -> {});
+        debits.cancel(GOV, id);
+        assertThat(deliveries.findDue(10, true))
+                .extracting(d -> d.getDebitEvent())
+                .containsExactly("accepted", "failed", "cancelled");
+        assertThat(matBalance(1)).isEqualByComparingTo("1000");
+    }
+
+    @Test
+    void scopedBusinessKeyCannotReadSiblingRequestsOrApprove() throws Exception {
+        enable("business.direct_debits");
+        insertAccount(1, "BUSINESS", null, "Shop");
+        insertAccount(2, "PERSONAL", null, "Customer");
+        insertAccount(3, "BUSINESS", null, "Sibling");
+        insertFirm(4, "Store", OWNER, 1);
+        linkFirmAccount(4, 1);
+        linkFirmAccount(4, 3);
+        var firm = new VerifiedToken(10, OWNER, "BUSINESS", null, 4L);
+        var sibling = new VerifiedToken(11, OWNER, "BUSINESS", 3L, 4L);
+        var id = ((Number) debits.propose(firm, request(), "shop").get("id")).longValue();
+        assertThat(debits.list(sibling, Long.MAX_VALUE)).isEmpty();
+        assertThatThrownBy(() -> debits.cancel(sibling, id)).isInstanceOf(ApiException.class);
+        assertThatThrownBy(() -> debits.decide(firm, placeholderOwner(2), id, true))
+                .isInstanceOf(ApiException.class);
+        debits.decide(STAFF, placeholderOwner(2), id, false);
+        assertThat(debits.detail(firm, id, Long.MAX_VALUE).mandate().get("status"))
+                .isEqualTo("REJECTED");
+    }
+
+    @Test
+    void salaryUsesKeyLimitsAndNoticesOnlySettleOnce() throws Exception {
+        setupKey();
+        var player = placeholderOwner(2);
+        var salary = new DepartmentService.Salary("20");
+        departments.salary(GOV, player, salary);
+        long txn = departments.pay(GOV, player, "week1", salary);
+        assertThat(departments.pay(GOV, player, "week1", salary)).isEqualTo(txn);
+        assertThatThrownBy(() -> departments.pay(GOV, player, "week2", salary)).isInstanceOf(ApiException.class);
+        assertThat(departments.history(GOV, Long.MAX_VALUE)).hasSize(1);
+        var fine = new DepartmentService.Fine(player, "5", "Ticket");
+        long id = departments.issue(GOV, fine, "ticket");
+        assertThat(departments.issue(GOV, fine, "ticket")).isEqualTo(id);
+        assertThat(matBalance(2)).isEqualByComparingTo("20");
+        assertThatThrownBy(() -> departments.payFine(GOV, player, id)).isInstanceOf(ApiException.class);
+        assertThatThrownBy(() -> departments.payFine(STAFF, OWNER, id)).isInstanceOf(ApiException.class);
+        departments.payFine(STAFF, player, id);
+        assertThatThrownBy(() -> departments.payFine(STAFF, player, id)).isInstanceOf(ApiException.class);
+        assertThat(matBalance(2)).isEqualByComparingTo("15");
+        assertThat(departments.fines(GOV, Long.MAX_VALUE).getFirst().get("txnId"))
+                .isNotNull();
+        var today = java.time.LocalDate.now(java.time.ZoneOffset.UTC);
+        var report = departments.report(GOV, today, today.plusDays(1));
+        assertThat((java.math.BigDecimal) report.get("net")).isEqualByComparingTo("-15");
+        assertThat((java.math.BigDecimal) report.get("outstandingFinesNow")).isZero();
+    }
+
+    @Test
+    void racingApiChargesCannotOverbookAMandate() throws Exception {
+        setupKey();
+        enable("business.direct_debits");
+        long id = ((Number) debits.propose(GOV, request(), "race").get("id")).longValue();
+        debits.decide(STAFF, placeholderOwner(2), id, true);
+        try (var pool = Executors.newFixedThreadPool(4)) {
+            var start = new CountDownLatch(1);
+            var results = IntStream.range(0, 4)
+                    .mapToObj(i -> pool.submit(() -> {
+                        start.await();
+                        try {
+                            debits.charge(GOV, id, new DirectDebitApi.Charge("4.00", null), "ride-" + i);
+                            return 1;
+                        } catch (ApiException e) {
+                            assertThat(e.getErrorCode()).isEqualTo("CAP_EXCEEDED");
+                            return 0;
+                        }
+                    }))
+                    .toList();
+            start.countDown();
+            int reserved = 0;
+            for (var result : results) reserved += result.get();
+            assertThat(reserved).isEqualTo(2);
+            assertThat(rowCount("direct_debit_collection")).isEqualTo(2);
+        }
+    }
 }

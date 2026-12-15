@@ -82,3 +82,42 @@ A valid token can return HTTP 404 with `FEATURE_DISABLED`. Pause requests until
 staff restore access. You can still list and revoke your keys. Webhooks created
 with a government key queue deliveries during the pause and resume afterwards.
 Webhooks created in Explorer continue normally.
+
+## Department operations
+
+All paths below start with `/api/v1/government`. Each key works only within
+its department account. A department can also [request a direct debit](/docs/guides/api#request-a-direct-debit)
+for voluntary payments.
+
+### Fine notices
+
+Send `POST /fines` with an `Idempotency-Key` and a body like this.
+
+```json
+{"playerUuid":"00000000-0000-0000-0000-00000000a1ce","amount":"25.00","reason":"Parking violation"}
+```
+
+This creates an outstanding notice. The player pays the full amount in
+[Taxes and fines](/me/taxes). Settlement adds the payment to regular fine
+history. In-game fines still settle at issue time. Use `GET /fines` to see
+API notices, outstanding amounts, payment transaction IDs and revocations.
+Withdraw an unpaid notice with `DELETE /fines/{id}`.
+
+### Payroll
+
+Use `PUT /payroll/{playerUuid}` with `{"amount":"100.00"}` to set the amount
+per payment. List the roster with `GET /payroll?offset=0` and remove an entry
+with `DELETE /payroll/{playerUuid}`. Your app schedules each payment by sending
+`POST /payroll/{playerUuid}/pay` with the expected amount and a unique
+`Idempotency-Key`. A changed salary fails the request. Normal key spending
+limits apply. Read `GET /payroll/payments` for payment history.
+
+Lists return up to 50 records. For notices and payment history, pass
+`?before=` with the last notice ID or transaction ID to read older records.
+
+### Revenue and expenditure
+
+`GET /report?from=2026-01-01&until=2026-02-01` returns total credits, total
+debits and net flow for January, along with the current outstanding notice
+balance. Dates are UTC, the end date is exclusive and the maximum range is
+366 days.

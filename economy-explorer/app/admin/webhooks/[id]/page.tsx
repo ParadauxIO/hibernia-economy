@@ -26,9 +26,9 @@ export default async function AdminWebhookDetail({ params }: { params: Promise<{
     </Section>
     <Section title="Recent deliveries" description="Latest 50 attempts. Enabling a subscription does not replay exhausted or skipped deliveries.">
       <TableWrap label="Recent deliveries"><table className="data-table">
-        <thead><tr><th>Delivery</th><th>Transaction</th><th>Account</th><th>Status</th><th>Attempts</th><th>HTTP</th><th>Last error</th><th>Next attempt</th><th>Created</th></tr></thead>
+        <thead><tr><th>Delivery</th><th>Transaction or event</th><th>Account</th><th>Status</th><th>Attempts</th><th>HTTP</th><th>Last error</th><th>Next attempt</th><th>Created</th></tr></thead>
         <tbody>{deliveries.map(d => <tr key={d.deliveryId}>
-          <td>#{d.deliveryId}</td><td>#{d.txnId}</td><td>#{d.accountId}</td><td>{d.status}</td><td>{d.attempts}</td><td>{d.httpStatus ?? '—'}</td><td>{d.lastError ?? '—'}</td><td>{d.status === 'PENDING' ? <When value={d.nextAttemptAt} /> : '—'}</td><td><When value={d.createdAt} /></td>
+          <td>#{d.deliveryId}</td><td>{d.debitEvent ? `Debit #${d.mandateId} · ${d.debitEvent}` : `#${d.txnId}`}</td><td>#{d.accountId}</td><td>{d.status}</td><td>{d.attempts}</td><td>{d.httpStatus ?? '—'}</td><td>{d.lastError ?? '—'}</td><td>{d.status === 'PENDING' ? <When value={d.nextAttemptAt} /> : '—'}</td><td><When value={d.createdAt} /></td>
         </tr>)}{!deliveries.length && <tr><td colSpan={9}>No deliveries yet.</td></tr>}</tbody>
       </table></TableWrap>
     </Section>

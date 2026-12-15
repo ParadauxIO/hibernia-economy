@@ -1,3 +1,4 @@
+import { PlayerDecision } from './PlayerDecision';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { MetricCard, MetricRow, Money, PageHeader, Section, TableWrap, Tag, When } from '@democracycraft/design-system';
@@ -83,8 +84,14 @@ export async function Debits({ viewer, admin, params }: { viewer: Viewer; admin:
         {detail.kind === 'RECURRING' && <div><dt>Missed periods</dt><dd>{detail.missed_periods}</dd></div>}
       </dl>
       {detail.status === 'HELD' && <p>Staff have paused new charges. Contact staff to review the hold.</p>}
+      {!admin && !firmView && detail.status === 'PENDING' && (detail.unexpired ? <>
+        <p>{detail.kind === 'RECURRING'
+          ? 'Approval allows the first payment immediately. Subsequent payments start at each UTC period boundary.'
+          : 'Approval allows charges up to the displayed limit each period.'}</p>
+        <PlayerDecision id={detail.id} />
+      </> : <p>This request has expired.</p>)}
       {!admin && !firmView && <p className={styles.note}>
-        {detail.status === 'PENDING' && <>In Minecraft, approve with <code>/business debit accept {id}</code> or decline with <code>/business debit reject {id}</code>.</>}
+        {detail.status === 'PENDING' && !!detail.unexpired && <>In Minecraft, approve with <code>/business debit accept {id}</code> or decline with <code>/business debit reject {id}</code>.</>}
         {detail.status === 'SUSPENDED' && <>Resume with <code>/business debit resume {id}</code>. </>}
         {['SUSPENDED','HELD','ACTIVE'].includes(detail.status) && <>Stop new charges in Minecraft with <code>/business debit revoke {id}</code>. Payments in progress can finish.</>}
       </p>}

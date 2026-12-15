@@ -36,6 +36,7 @@ public interface WebhookDeliveryMapper {
             + "       ca.display_name AS counterpartyDisplayName, ca.owner_uuid_bin AS counterpartyOwnerUuidBin "
             + "FROM ("
             + "SELECT d.delivery_id AS deliveryId, d.subscription_id AS subscriptionId, d.txn_id AS txnId, "
+            + " d.debit_event AS debitEvent,d.mandate_id AS mandateId,d.collection_id AS collectionId, "
             + "       d.account_id AS accountId, d.attempts, d.next_attempt_at AS nextAttemptAt, "
             + "       s.target_url AS targetUrl, s.secret, s.key_type AS keyType, s.api_key_id AS apiKeyId, "
             + "       lp.posting_id AS postingId, lp.amount, lp.memo, "
@@ -43,8 +44,8 @@ public interface WebhookDeliveryMapper {
             + "       lt.initiator_uuid_bin AS initiatorUuidBin, lt.plugin_system AS pluginSystem "
             + "FROM webhook_delivery d "
             + "JOIN webhook_subscription s ON s.subscription_id = d.subscription_id AND s.active = 1 "
-            + "JOIN ledger_postings lp ON lp.txn_id = d.txn_id AND lp.account_id = d.account_id "
-            + "JOIN ledger_txns lt ON lt.txn_id = d.txn_id "
+            + "LEFT JOIN ledger_postings lp ON lp.txn_id = d.txn_id AND lp.account_id = d.account_id "
+            + "LEFT JOIN ledger_txns lt ON lt.txn_id = d.txn_id "
             // idx_delivery_due (status, next_attempt_at): the status equality lets the
             // index's next_attempt_at column satisfy the sort (due-order, oldest first);
             // delivery_id breaks ties deterministically.

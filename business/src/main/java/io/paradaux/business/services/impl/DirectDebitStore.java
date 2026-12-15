@@ -70,7 +70,7 @@ public class DirectDebitStore {
     public Reservation reserveOnDemand(
             int firmId, long mandateId, String initiatorUuid, BigDecimal amount, String memo, LocalDateTime now) {
         DirectDebitMandate mandate = mapper.lockMandate(mandateId);
-        if (mandate == null || mandate.getFirmId() != firmId) {
+        if (mandate == null || !java.util.Objects.equals(mandate.getFirmId(), firmId)) {
             throw new NotFoundException("business.debit.not-found", "id", mandateId);
         }
         if (mandate.getStatus() != DirectDebitStatus.ACTIVE) {

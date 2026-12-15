@@ -12,6 +12,9 @@ import lombok.Data;
 @Data
 public class DueDelivery {
     private long deliveryId;
+    private String debitEvent;
+    private Long mandateId;
+    private Long collectionId;
     private long subscriptionId;
     private long txnId;
     private long accountId;

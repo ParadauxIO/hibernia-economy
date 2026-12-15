@@ -74,7 +74,11 @@ public class Business extends JavaPlugin {
                 .dialogs(io.paradaux.business.dialogs.FirmMenu.class)
                 .menus(io.paradaux.business.dialogs.FirmDashboard.class)
                 .resolvers(FirmPlayerResolver.class, FirmNameResolver.class, OnlineFirmNameResolver.class)
-                .listeners(FirmBalanceTaxListener.class, ChestShopSaleListener.class, OnlineRosterListener.class)
+                .listeners(
+                        FirmBalanceTaxListener.class,
+                        ChestShopSaleListener.class,
+                        OnlineRosterListener.class,
+                        io.paradaux.business.listeners.DebitReminders.class)
                 .build();
 
         // Pull the typed DatabaseConfiguration out of the (already-loaded)
@@ -133,6 +137,8 @@ public class Business extends JavaPlugin {
         expireRequestsJob.schedule();
         injector.getInstance(ReconcileAccountMembersJob.class).schedule();
         injector.getInstance(io.paradaux.business.jobs.DirectDebitJob.class).schedule();
+        injector.getInstance(io.paradaux.business.listeners.DebitReminders.class)
+                .schedule();
 
         // 4) Register public API
         BusinessApi api = injector.getInstance(BusinessApi.class);

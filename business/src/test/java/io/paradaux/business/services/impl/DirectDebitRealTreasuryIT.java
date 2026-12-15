@@ -582,4 +582,45 @@ class DirectDebitRealTreasuryIT extends IntegrationTestBase {
             return now;
         }
     }
+
+    @Test
+    void queuedDepartmentChargeSettlesOnceWithPlayerAuthority() throws Exception {
+        Fixture f = fixture("Transit");
+        var m = debits.propose(
+                f.firm.getFirmId(),
+                f.owner,
+                f.payer,
+                DirectDebitKind.ON_DEMAND,
+                DirectDebitPeriod.WEEKLY,
+                new BigDecimal("25"),
+                "Bus pass");
+        int account;
+        try (var connection = dataSource.getConnection();
+                var statement = connection.createStatement()) {
+            try (var result =
+                    statement.executeQuery("SELECT account_id FROM accounts WHERE account_type='GOVERNMENT' LIMIT 1")) {
+                assertThat(result.next()).isTrue();
+                account = result.getInt(1);
+            }
+            statement.executeUpdate("UPDATE direct_debit_mandate SET firm_id=NULL,payee_account_id=" + account
+                    + " WHERE mandate_id=" + m.getMandateId());
+        }
+        var initial = treasury.getBalanceByAccountId(account);
+        debits.accept(m.getMandateId(), f.payer);
+        try (var connection = dataSource.getConnection();
+                var statement = connection.prepareStatement("""
+                INSERT INTO direct_debit_collection (mandate_id,period_start,amount,initiator_uuid_bin,created_at,updated_at,queued)
+                SELECT mandate_id,'2026-11-02',15,proposed_by_uuid_bin,proposed_at,proposed_at,1
+                FROM direct_debit_mandate WHERE mandate_id=?
+                """)) {
+            statement.setLong(1, m.getMandateId());
+            statement.executeUpdate();
+        }
+        clock.advance(Duration.ofMinutes(10));
+        assertThat(debits.runJob().collected()).isOne();
+        assertThat(debits.runJob().isEmpty()).isTrue();
+        assertThat(payerBalance(f)).isEqualByComparingTo("9985");
+        assertThat(treasury.getBalanceByAccountId(account)).isEqualByComparingTo(initial.add(new BigDecimal("15")));
+        debits.revoke(m.getMandateId(), f.payer);
+    }
 }

@@ -45,7 +45,7 @@ Limit changes require `api_keys.limits`, a linked operator and a reason.
 
 ## Verify a deployment
 
-Keep issuance disabled until Treasury has applied V53 and V58 and the deployed TreasuryAPI, REST and Explorer
+Keep issuance disabled until Treasury has applied migrations through V60 and the deployed TreasuryAPI, REST and Explorer
 builds support [release flags](feature-flags.md). Test against a disposable
 database first. From the repository root, run the live command tests and the
 Spring integration tests in sequence.
@@ -83,3 +83,16 @@ WHERE s.key_type = 'GOVERNMENT' AND s.api_key_id IS NOT NULL
   AND s.active = 1 AND d.status = 'PENDING'
 GROUP BY s.subscription_id;
 ```
+
+## Department operations
+
+Existing department keys can manage a payroll roster and issue payable fine
+notices within their account. Review which integrations should keep access
+before rollout. The [API guide](../economy-explorer/docs/guides/government-api-keys.md#department-operations)
+covers payment history, reports and withdrawals. Payroll payments count
+against existing per-key limits. A fine notice has no ledger effect until
+the linked customer pays it in Explorer.
+
+For department mandates, deploy the [Business job](direct-debits.md#verify-before-enabling)
+before REST. Pausing government keys blocks API calls. Existing agreements
+remain subject to the separate direct debit flag.
