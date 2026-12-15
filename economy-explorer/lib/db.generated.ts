@@ -180,6 +180,16 @@ export interface DirectDebitCollection {
   updatedAt: Date;
 }
 
+export interface DirectDebitIntervention {
+  actorUuidBin: Buffer;
+  changedAt: Date;
+  interventionId: Generated<number>;
+  mandateId: number;
+  newStatus: string;
+  previousStatus: string;
+  reason: string;
+}
+
 export interface DirectDebitMandate {
   acceptedAt: Generated<Date | null>;
   amount: Generated<Decimal | null>;
@@ -201,7 +211,7 @@ export interface DirectDebitMandate {
   proposedAt: Date;
   proposedByUuidBin: Buffer;
   reference: string;
-  status: Generated<"ACTIVE" | "CANCELLED" | "EXPIRED" | "PENDING" | "REJECTED" | "SUSPENDED">;
+  status: Generated<"ACTIVE" | "CANCELLED" | "EXPIRED" | "HELD" | "PENDING" | "REJECTED" | "SUSPENDED">;
 }
 
 export interface EconomyConfig {
@@ -591,6 +601,42 @@ export interface GovernmentFines {
   txnId: number;
 }
 
+export interface GovernmentKeyEvent {
+  changedAt: Date;
+  eventId: Generated<number>;
+  eventType: string;
+  keyId: number;
+  ownerUuidBin: Buffer;
+}
+
+export interface GovernmentKeyLimitChange {
+  actorUuidBin: Buffer;
+  changedAt: Date;
+  dailyLimit: Generated<Decimal | null>;
+  keyId: number;
+  paymentLimit: Generated<Decimal | null>;
+  reason: string;
+  revision: number;
+}
+
+export interface GovernmentKeyPayment {
+  amount: Decimal;
+  keyId: number;
+  paidAt: Date;
+  txnId: number;
+}
+
+export interface GovernmentKeyPolicy {
+  dailyLimit: Generated<Decimal | null>;
+  keyId: number;
+  lastPaymentAt: Generated<Date | null>;
+  lastUsed: Generated<Date | null>;
+  paymentLimit: Generated<Decimal | null>;
+  revision: Generated<number>;
+  spent: Generated<Decimal>;
+  spentDay: Generated<Date | null>;
+}
+
 export interface LedgerPostings {
   accountId: number;
   amount: Decimal;
@@ -686,6 +732,7 @@ export interface DB {
   chestshopSale: ChestshopSale;
   chestshopShop: ChestshopShop;
   directDebitCollection: DirectDebitCollection;
+  directDebitIntervention: DirectDebitIntervention;
   directDebitMandate: DirectDebitMandate;
   economyConfig: EconomyConfig;
   economyPlayers: EconomyPlayers;
@@ -730,6 +777,10 @@ export interface DB {
   firmTransferRequests: FirmTransferRequests;
   flywaySchemaHistory: FlywaySchemaHistory;
   governmentFines: GovernmentFines;
+  governmentKeyEvent: GovernmentKeyEvent;
+  governmentKeyLimitChange: GovernmentKeyLimitChange;
+  governmentKeyPayment: GovernmentKeyPayment;
+  governmentKeyPolicy: GovernmentKeyPolicy;
   ledgerPostings: LedgerPostings;
   ledgerTxns: LedgerTxns;
   ledgerTxnVolume: LedgerTxnVolume;
