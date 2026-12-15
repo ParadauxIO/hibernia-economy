@@ -173,6 +173,8 @@ and memo together, up to 255 characters in total.
 | `/business account pay into <firm> <accountId> <amount> [memo]` | Pay your own money into the account. |
 | `/business account pay player <firm> <accountId> <player> <amount> [memo]` | Pay a player from the account. |
 | `/business account pay business <firm> <accountId> <target> <amount> [memo]` | Pay another firm from the account. |
+| `/business account pay government <firm> <accountId> <name> <amount> [memo]` | Pay a government account by name. |
+| `/business account pay account <firm> <accountId> <targetId> <amount> [memo]` | Pay an external Treasury account by number. |
 
 ```text
 /business account create Acme Wages
@@ -204,6 +206,8 @@ Shorthand that acts on the firm's **default** account, so you don't pass an ID:
 | `/business pay into <firm> <amount> [memo]` | Pay your money into the default account. |
 | `/business pay player <firm> <player> <amount> [memo]` | Pay a player from the default account. |
 | `/business pay business <firm> <target> <amount> [memo]` | Pay another firm from the default account. |
+| `/business pay government <firm> <name> <amount> [memo]` | Pay a government account by name. |
+| `/business pay account <firm> <targetId> <amount> [memo]` | Pay an external Treasury account by number. |
 | `/business send <source> <target> <amount> [memo]` | Send money from one of your firms to another, with an optional memo. Run `/business send` with no arguments to list your firms and their balances first. |
 | `/business transactions <firm> [page]` | History across all the firm's accounts. |
 
@@ -288,7 +292,7 @@ in-firm role.
 | `/business disband` | `business.disband` | owner only |
 | `/business info` | `business.info` | — |
 | `/business list` · `list <player>` · `list all` | `business.list` · `business.list.other` · `business.list.all` | — |
-| `/business deposit` · `balance` · `withdraw` · `pay player` · `pay business` · `send` · `transactions` | `business.finance` | `ADMIN` or `FINANCIAL` |
+| `/business deposit` · `balance` · `withdraw` · `pay player` · `pay business` · `pay government` · `pay account` · `send` · `transactions` | `business.finance` | `ADMIN` or `FINANCIAL` |
 | `/business pay` (into a firm) | `business.pay` | — |
 | `/business offer` / `hire` · `offer rescind` | `business.staff.offer` · `business.staff.offer.rescind` | `ADMIN` |
 | `/business offer accept` · `reject` | `business.staff.offer.accept` · `business.staff.offer.reject` | — (the invitee) |
@@ -303,7 +307,7 @@ in-firm role.
 | `/business account sync` | `business.account.sync` | — (operator) |
 | `/business account list` · `members` · `authorizers` | `business.account.list` · `.members` · `.authorizers` | — |
 | `/business account pay into` | `business.pay` | — |
-| `/business account deposit` · `withdraw` · `transfer` · `pay player` · `pay business` · `balance` · `transactions` | `business.account.finance` | `ADMIN` or `FINANCIAL` |
+| `/business account deposit` · `withdraw` · `transfer` · `pay player` · `pay business` · `pay government` · `pay account` · `balance` · `transactions` | `business.account.finance` | `ADMIN` or `FINANCIAL` |
 | `/business transfer begin` · `confirm` · `cancel` | `business.transfer.begin` · `.confirm` · `.cancel` | owner only |
 | `/business transfer complete` · `reject` | `business.transfer.complete` · `.reject` | — (the recipient) |
 | `/business attribute set hq` · `discord` | `business.attribute.hq` · `business.attribute.discord` | `ADMIN` |

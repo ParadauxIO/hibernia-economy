@@ -2,6 +2,7 @@ package io.paradaux.business.services;
 
 import io.paradaux.business.model.FirmBalanceEntry;
 import io.paradaux.treasury.model.Page;
+import io.paradaux.treasury.model.economy.Account;
 import io.paradaux.treasury.model.economy.TransactionEntry;
 import java.math.BigDecimal;
 import java.util.UUID;
@@ -147,4 +148,7 @@ public interface FirmTransactionService {
             UUID actorUuid,
             BigDecimal amount,
             String memo);
+
+    /** Pay a resolved Treasury account outside the firm. A null source selects the firm's default. */
+    long payAccount(Integer firmId, Integer sourceId, Account target, UUID actorUuid, BigDecimal amount, String memo);
 }

@@ -927,6 +927,74 @@ class FirmTransactionServiceImplTest {
                 .isEqualTo(79L);
     }
 
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void payAccount_recordsExactAccountsActorAuthorizationAndMemo(boolean useDefault) {
+        int source = useDefault ? 100 : 99;
+        when(firms.getFirmById(1)).thenReturn(namedFirm(1, 100, "Acme"));
+        when(firmAccounts.isFirmAccount(1, 200)).thenReturn(false);
+        when(treasury.getAccountById(source)).thenReturn(account(source, false, true));
+        when(treasury.canAccessAccount(player, source)).thenReturn(true);
+        when(treasury.hasFunds(source, BigDecimal.TEN)).thenReturn(true);
+        when(treasury.getAuthorizers(source)).thenReturn(authorizers(source, player));
+        when(treasury.transfer(any())).thenReturn(82L);
+
+        assertThat(svc.payAccount(
+                        1,
+                        useDefault ? null : 99,
+                        account(200, false, false),
+                        player,
+                        BigDecimal.TEN,
+                        "  permit   fee "))
+                .isEqualTo(82L);
+
+        var request = ArgumentCaptor.forClass(TransferRequest.class);
+        verify(treasury).transfer(request.capture());
+        var payment = request.getValue();
+        assertThat(payment.fromAccountId()).isEqualTo(source);
+        assertThat(payment.toAccountId()).isEqualTo(200);
+        assertThat(payment.amount()).isEqualByComparingTo("10.00");
+        assertThat(payment.initiator()).isEqualTo(player);
+        assertThat(payment.authorizer()).isEqualTo(player);
+        assertThat(payment.message()).isEqualTo("Business payment: Acme #" + source + " -> account #200: permit fee");
+    }
+
+    @Test
+    void payAccount_rejectsForeignSourcesAndInternalPayments() {
+        when(firmAccounts.isFirmAccount(1, 200)).thenReturn(false);
+        assertKeyed(
+                () -> svc.payAccount(1, 200, account(99, false, false), player, BigDecimal.ONE, null),
+                BadCommandException.class,
+                "business.finance.foreign-account");
+        for (int id : new int[] {99, 100}) {
+            assertKeyed(
+                    () -> svc.payAccount(1, 99, account(id, false, false), player, BigDecimal.ONE, null),
+                    BadCommandException.class,
+                    "business.finance.pay.same-firm");
+        }
+        verify(treasury, never()).transfer(any());
+    }
+
+    @Test
+    void payAccount_requiresLiveAccountsAccessFundsAndAuthorization() {
+        when(firmAccounts.isFirmAccount(1, 200)).thenReturn(false);
+        assertKeyed(
+                () -> svc.payAccount(1, 99, account(200, true, false), player, BigDecimal.ONE, null),
+                ConflictException.class,
+                "business.finance.archived");
+        ThrowingCallable pay = () -> svc.payAccount(1, 99, account(200, false, false), player, BigDecimal.ONE, null);
+        assertKeyed(pay, NotFoundException.class, "business.finance.no-account");
+        when(treasury.getAccountById(99)).thenReturn(account(99, true, false));
+        assertKeyed(pay, ConflictException.class, "business.finance.archived");
+        when(treasury.getAccountById(99)).thenReturn(account(99, false, true));
+        assertKeyed(pay, NoPermissionException.class, "business.general.no-permission");
+        when(treasury.canAccessAccount(player, 99)).thenReturn(true);
+        assertKeyed(pay, ExceedsLimitException.class, "business.finance.insufficient-business");
+        when(treasury.hasFunds(99, BigDecimal.ONE)).thenReturn(true);
+        assertKeyed(pay, NoPermissionException.class, "business.finance.not-authorizer");
+        verify(treasury, never()).transfer(any());
+    }
+
     // ---------- payFirm / payFirmFromAccount (business -> business) ----------
 
     @Test
@@ -1291,6 +1359,7 @@ class FirmTransactionServiceImplTest {
         List<ThrowingCallable> payments = List.of(
                 () -> svc.payPlayer(1, target, player, amount),
                 () -> svc.payPlayerFromAccount(1, 99, target, player, amount),
+                () -> svc.payAccount(1, 99, account(200, false, false), player, amount, null),
                 () -> svc.payFirm(1, 2, player, amount),
                 () -> svc.payFirmFromAccount(1, 99, 2, player, amount),
                 () -> svc.payIntoAccount(1, 99, player, amount));
