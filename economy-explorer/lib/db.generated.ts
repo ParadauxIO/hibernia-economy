@@ -576,6 +576,16 @@ export interface FirmAction {
   permission: string;
 }
 
+export interface FirmActivePermission {
+  permission: Generated<string | null>;
+  roleId: Generated<number>;
+}
+
+export interface FirmBundleNodes {
+  bundle: Generated<string | null>;
+  permission: Generated<string>;
+}
+
 export interface FirmCreationLock {
   proprietorUuidBin: Buffer;
 }
@@ -593,7 +603,7 @@ export interface FirmEmployee {
 
 export interface FirmEmployeeActions {
   firmId: number;
-  permission: Generated<string>;
+  permission: string;
   subjectUuidBin: Buffer;
 }
 
@@ -618,6 +628,25 @@ export interface FirmLegacyExpansion {
   roleId: number;
 }
 
+export interface FirmNodeGrant {
+  permission: string;
+  roleId: number;
+  source: string;
+}
+
+export interface FirmPermissionDrift {
+  accountId: Generated<Decimal | null>;
+  candidateValue: Generated<string | null>;
+  firmId: Generated<number>;
+  legacyValue: Generated<string | null>;
+  roleId: Generated<number | null>;
+  subjectUuidBin: Generated<Buffer | null>;
+}
+
+export interface FirmPermissionMode {
+  active: Generated<number>;
+}
+
 export interface FirmProperties {
   deletedAt: Generated<Date | null>;
   firmId: number;
@@ -637,13 +666,13 @@ export interface FirmRole {
 }
 
 export interface FirmRoleGrants {
-  permission: Generated<string>;
-  roleId: Generated<number>;
+  permission: string;
+  roleId: number;
 }
 
 export interface FirmRolePermission {
   deletedAt: Generated<Date | null>;
-  permission: string;
+  permission: "ADMIN" | "CHESTSHOP" | "DEFAULT" | "FINANCIAL";
   roleId: number;
 }
 
@@ -907,12 +936,17 @@ export interface DB {
   firmAccessMigration: FirmAccessMigration;
   firmAccounts: FirmAccounts;
   firmAction: FirmAction;
+  firmActivePermission: FirmActivePermission;
+  firmBundleNodes: FirmBundleNodes;
   firmCreationLock: FirmCreationLock;
   firmEmployee: FirmEmployee;
   firmEmployeeActions: FirmEmployeeActions;
   firmFinancialAccessWeb: FirmFinancialAccessWeb;
   firmInvites: FirmInvites;
   firmLegacyExpansion: FirmLegacyExpansion;
+  firmNodeGrant: FirmNodeGrant;
+  firmPermissionDrift: FirmPermissionDrift;
+  firmPermissionMode: FirmPermissionMode;
   firmProperties: FirmProperties;
   firmRole: FirmRole;
   firmRoleGrants: FirmRoleGrants;

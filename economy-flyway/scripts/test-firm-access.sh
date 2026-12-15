@@ -33,7 +33,7 @@ expect() {
 expect 10 "SELECT COUNT(*) FROM firm_access_migration"
 expect 0 "SELECT COUNT(*) FROM firm_role_grants WHERE role_id=1005"
 expect VIEWER "SELECT level FROM effective_account_access WHERE subject_uuid_bin=UNHEX(LPAD('5',32,'0'))"
-expect 0 "SELECT COUNT(*) FROM effective_account_access WHERE subject_uuid_bin=UNHEX(LPAD('6',32,'0'))"
+expect 1 "SELECT COUNT(*) FROM effective_account_access WHERE subject_uuid_bin=UNHEX(LPAD('6',32,'0'))"
 expect 0 "SELECT COUNT(*) FROM firm_employee_actions WHERE subject_uuid_bin=UNHEX(LPAD('6',32,'0'))"
 expect 'chestshop.create,chestshop.destroy,chestshop.stock' "SELECT GROUP_CONCAT(permission ORDER BY permission) FROM firm_role_grants WHERE role_id=1004"
 expect 'chestshop.create,chestshop.destroy,chestshop.stock,finance.read,money.spend,sales.export,sales.read,sales.summary,webhook.manage' "SELECT after_grants FROM firm_access_migration WHERE role_id=1003 AND subject_type='EMPLOYEE'"
@@ -48,16 +48,37 @@ reject() {
   fi
   [[ "$error" == *"($1)"* ]] || { echo "$error" >&2; exit 1; }
 }
+expect 0 "SELECT active FROM firm_permission_mode"
+expect 1 "SELECT COUNT(*) FROM firm_role_permission WHERE role_id=1002 AND permission='ADMIN' AND deleted_at IS NULL"
+db -e "UPDATE feature_flags SET enabled=1 WHERE name='business.permissions.shadow'"
+expect 3 "SELECT COUNT(*) FROM firm_permission_drift"
+# Existing commands must continue working and mirror overlapping grants.
+db -e "START TRANSACTION; CALL change_firm_role(1001,$owner,'ADD','Stock',NULL,NULL,'finance.read,money.spend,sales.export,sales.read,sales.summary,webhook.manage',NULL); COMMIT"
+expect 1 "SELECT COUNT(*) FROM firm_role_grants WHERE role_id=1004 AND permission='money.spend'"
+db -e "UPDATE firm_role_permission SET deleted_at=NOW() WHERE role_id=1004 AND permission='FINANCIAL'"
+expect 0 "SELECT COUNT(*) FROM firm_role_grants WHERE role_id=1004 AND permission='money.spend'"
+expect 0 "SELECT COUNT(*) FROM firm_permission_drift WHERE role_id IS NOT NULL"
+db -e "UPDATE feature_flags SET enabled=1 WHERE name='business.permissions.enabled'"
+expect 0 "SELECT COUNT(*) FROM effective_account_access WHERE subject_uuid_bin=UNHEX(LPAD('6',32,'0'))"
+db -e "UPDATE feature_flags SET enabled=0 WHERE name='business.permissions.enabled'"
+expect 1 "SELECT COUNT(*) FROM effective_account_access WHERE subject_uuid_bin=UNHEX(LPAD('6',32,'0'))"
+reject 45005 "$owner,'DELETE','Director',NULL,NULL,'',0"
+db -e "UPDATE feature_flags SET enabled=1 WHERE name='business.permissions.enabled'"
 reject 45005 "$owner,'DELETE','Director',NULL,NULL,'',0"
 db -e "UPDATE feature_flags SET enabled=1 WHERE name='business.role_edits'"
 reject 45002 "$owner,'DELETE','Director',NULL,NULL,'',0"
 reject 45001 "UNHEX(LPAD('4',32,'0')),'ADD','Stock',NULL,NULL,'money.spend',0"
-db -e "START TRANSACTION; CALL change_firm_role(1001,$director,'SAVE','Director','Books',2,'finance.read',0); COMMIT"
+db -e "START TRANSACTION; CALL change_firm_role(1001,$director,'SAVE','Director','Books',2,'finance.read',1); COMMIT"
 reject 45002 "$owner,'SAVE','Books','Books',2,'money.spend',0"
 reject 45001 "$director,'ADD','Books',NULL,NULL,'money.spend',1"
 db < "$migrations"/V61__firm_actions.sql
 expect 10 "SELECT COUNT(*) FROM firm_access_migration"
-expect 1 "SELECT COUNT(*) FROM firm_access_history"
+expect 2 "SELECT COUNT(*) FROM firm_access_history"
+if db -e "UPDATE feature_flags SET enabled=0 WHERE name='business.permissions.enabled'" 2>/dev/null; then
+  echo 'Unsafe rollback accepted' >&2; exit 1
+fi
+db -e "UPDATE feature_flags SET enabled=0 WHERE name='business.role_edits'"
+reject 45005 "$owner,'ADD','Books',NULL,NULL,'money.spend',NULL"
 expect VIEWER "SELECT level FROM effective_account_access WHERE subject_uuid_bin=$director"
 expect 0 "SELECT COUNT(*) FROM account_read_access_api WHERE subject_uuid_bin=$director"
 expect 1 "SELECT COUNT(*) FROM account_read_access_web WHERE subject_uuid_bin=$director"

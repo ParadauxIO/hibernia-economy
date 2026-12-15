@@ -1,3 +1,4 @@
+import { firmRollout } from '@/lib/sql/firmRollout';
 import type { TabItem } from '@democracycraft/design-system/next';
 import type { AppHref } from '@/lib/routes';
 import '@/components/entity/entity.css';
@@ -49,7 +50,7 @@ export async function loadFirm(rawName: string, tab: FirmTab): Promise<LoadedFir
     // Financials read the firm's business accounts through a relationship (spec §12).
     await auditRelationshipRead(viewer, pub.accounts.map((a) => ({ accountId: a.account_id, accountType: a.account_type })), `${firmHref(firm.display_name)}/financials`);
   }
-  const canSeeAccess = !firm.archived && hasPermission(viewer, 'firm.read') && !!viewer.minecraftUuid
+  const canSeeAccess = !firm.archived && (await firmRollout()).enabled && hasPermission(viewer, 'firm.read') && !!viewer.minecraftUuid
     && (viewer.minecraftUuid === firm.proprietor_uuid || await isFirmMember(firm.firm_id, viewer.minecraftUuid));
   return { firm, pub, viewer, canSeeMembers, canSeeFinancials, canSeeAccess };
 }

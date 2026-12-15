@@ -157,9 +157,9 @@ class AdminFirmOperationsIT extends EmbeddedDbIT {
     void delegatedEditorCanElevateThenLoseAccessAndStaleRowsDoNotRestoreSpending() {
         seed();
         jdbc().update(
-                        "INSERT INTO feature_flags(name,description,enabled) VALUES('business.role_edits','test',1) ON DUPLICATE KEY UPDATE enabled=1");
+                        "INSERT INTO feature_flags(name,description,enabled) VALUES('business.role_edits','test',1),('business.permissions.enabled','test',1) ON DUPLICATE KEY UPDATE enabled=1");
         insertFirmRole(3, 10, "Editor", 3, false, false, false);
-        insertRolePermission(3, "roles.manage", false);
+        insertRolePermission(3, "ADMIN", false);
         jdbc().update("UPDATE firm_employee SET role_id=3 WHERE player_uuid_bin=uuid_to_bin(?)", FINANCE.toString());
         var spend = new AdminFirmOperationsService.RoleEdit(
                 "SAVE", "Editor", "Editor", 3, java.util.List.of("money.spend", "roles.manage"), 0L);

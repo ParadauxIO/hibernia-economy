@@ -1,9 +1,16 @@
+import { firmRollout } from '@/lib/sql/firmRollout';
 import 'server-only';
+import { hasFirmFinancialAccess } from '@/lib/sql/firm';
 import { grantSources } from '@/lib/firmPermissions';
 import { sql } from 'kysely';
 import { db, uuidToBin } from '@/lib/db';
 
 export async function hasFirmAction(id: number, player: string, action: string) {
+  const mode = await firmRollout();
+  if (!mode.enabled) {
+    return (action === 'sales.export' || action === 'webhook.manage') && hasFirmFinancialAccess(id, player);
+  }
+  if (action === 'roles.manage' && !mode.edits) return false;
   const subject = uuidToBin(player);
   const grants = grantSources(action);
   const result = await sql<{ allowed: number }>`
@@ -16,6 +23,8 @@ export async function hasFirmAction(id: number, player: string, action: string) 
 }
 
 export async function accessSnapshot(id: number, player: string) {
+  const mode = await firmRollout();
+  if (!mode.enabled) return null;
   return db.transaction().setIsolationLevel('repeatable read').execute(async tx => {
     const subject = uuidToBin(player);
     const { rows: [viewer] } = await sql<{ owner: number; editor: number }>`
@@ -38,7 +47,7 @@ export async function accessSnapshot(id: number, player: string) {
           WHERE e.firm_id=r.firm_id AND e.role_id=r.role_id AND e.left_at IS NULL) AS employees
       FROM firm_role r WHERE r.firm_id=${id} AND r.deleted_at IS NULL ORDER BY r.rank_order
     `.execute(tx);
-    const canEdit = !!(viewer.owner || viewer.editor);
+    const canEdit = mode.edits && !!(viewer.owner || viewer.editor);
     const history = canEdit ? (await sql<{ id: number; actor: string; details: string; changed_at: Date; operation: string }>`
       SELECT h.id, COALESCE(p.current_name,bin_to_uuid(h.actor)) AS actor,h.details,h.changed_at,h.operation
       FROM firm_access_history h LEFT JOIN economy_players p ON p.player_uuid_bin=h.actor

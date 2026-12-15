@@ -88,6 +88,13 @@ public interface WebhookSubscriptionMapper {
     List<SubscriptionMatch> findAccountMatches(@Param("accountIds") List<Long> accountIds);
 
     /** Active BUSINESS subscriptions whose firm currently owns any of the given accounts. */
+    default List<SubscriptionMatch> findFirmMatches(List<Long> accountIds) {
+        return granularEnabled() ? findFirmMatchesLive(accountIds) : findFirmMatchesLegacy(accountIds);
+    }
+
+    @Select("SELECT EXISTS(SELECT 1 FROM feature_flags WHERE name='business.permissions.enabled' AND enabled=1)")
+    boolean granularEnabled();
+
     @Select("<script>"
             + "SELECT s.subscription_id AS subscriptionId, fa.account_id AS accountId "
             + "FROM authorized_webhook s "
@@ -95,7 +102,16 @@ public interface WebhookSubscriptionMapper {
             + "WHERE s.active = 1 AND s.firm_id IS NOT NULL AND fa.account_id IN "
             + "<foreach item='id' collection='accountIds' open='(' separator=',' close=')'>#{id}</foreach>"
             + "</script>")
-    List<SubscriptionMatch> findFirmMatches(@Param("accountIds") List<Long> accountIds);
+    List<SubscriptionMatch> findFirmMatchesLive(@Param("accountIds") List<Long> accountIds);
+
+    @Select("<script>"
+            + "SELECT s.subscription_id AS subscriptionId, fa.account_id AS accountId "
+            + "FROM webhook_subscription s "
+            + "JOIN firm_accounts fa ON fa.firm_id = s.firm_id AND fa.removed_at IS NULL "
+            + "WHERE s.active = 1 AND s.firm_id IS NOT NULL AND fa.account_id IN "
+            + "<foreach item='id' collection='accountIds' open='(' separator=',' close=')'>#{id}</foreach>"
+            + "</script>")
+    List<SubscriptionMatch> findFirmMatchesLegacy(@Param("accountIds") List<Long> accountIds);
 
     // ── Dispatcher: delivery health ──────────────────────────────────────────
 

@@ -392,6 +392,18 @@ public class FirmAccountServiceImpl implements FirmAccountService {
 
     @Override
     public void reconcileLinkedAccounts() {
+        // Run independently of authorization. Never fail reconciliation on a diagnostic read.
+        try {
+            if (roles.shadowEnabled()) {
+                long count = roles.shadowDifferences();
+                String message =
+                        "Firm permissions shadow comparison: " + count + " differences (firm_permission_drift)";
+                if (count == 0) LOG.info(message);
+                else LOG.warning(message);
+            }
+        } catch (RuntimeException e) {
+            LOG.log(Level.WARNING, "Firm permission comparison failed", e);
+        }
         // The persisted links are the recovery worklist. Scan every pass instead
         // of relying on an exception-time dirty flag: a crash can happen before
         // that flag is written, and an enclosing Business transaction can roll

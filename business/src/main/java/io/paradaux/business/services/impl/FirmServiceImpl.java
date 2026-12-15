@@ -159,8 +159,15 @@ public class FirmServiceImpl implements FirmService {
         }
 
         // Add the default permissions for every role
-        for (FirmRolePermission permission : FirmRoleDefaults.getDefaultPermissions(firm.getFirmId())) {
-            roles.addRolePermission(permission);
+        if (roles.useGranularDefaults()) {
+            for (FirmRolePermission permission : FirmRoleDefaults.getDefaultPermissions(firm.getFirmId())) {
+                if (permission.getPermission() == RolePermission.DEFAULT) roles.addRolePermission(permission);
+                else roles.addNode(permission);
+            }
+        } else {
+            for (FirmRolePermission permission : FirmRoleDefaults.legacyPermissions(firm.getFirmId())) {
+                roles.addRolePermission(permission);
+            }
         }
 
         // Create a treasury account via the TreasuryApi

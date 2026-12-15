@@ -216,7 +216,7 @@ class FirmServiceImplTest {
         verify(roles, times(5)).insertRole(any());
         verify(
                         roles,
-                        times(io.paradaux.business.internal.model.FirmRoleDefaults.getDefaultPermissions(1)
+                        times(io.paradaux.business.internal.model.FirmRoleDefaults.legacyPermissions(1)
                                 .size()))
                 .addRolePermission(any());
         verify(firms).updateFirm(result);

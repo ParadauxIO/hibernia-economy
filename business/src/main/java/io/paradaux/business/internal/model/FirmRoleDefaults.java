@@ -14,6 +14,15 @@ public class FirmRoleDefaults {
                 new FirmRole(firmId, "Employee", 5));
     }
 
+    public static List<FirmRolePermission> legacyPermissions(Integer firmId) {
+        return List.of(
+                new FirmRolePermission(firmId, "Proprietor", RolePermission.ADMIN),
+                new FirmRolePermission(firmId, "Co-Proprietor", RolePermission.ADMIN),
+                new FirmRolePermission(firmId, "Manager", RolePermission.FINANCIAL),
+                new FirmRolePermission(firmId, "Supervisor", RolePermission.CHESTSHOP),
+                new FirmRolePermission(firmId, "Employee", RolePermission.DEFAULT));
+    }
+
     public static List<FirmRolePermission> getDefaultPermissions(Integer firmId) {
         var grants = new java.util.ArrayList<FirmRolePermission>();
         for (var action : RolePermission.ADMIN.actions()) {

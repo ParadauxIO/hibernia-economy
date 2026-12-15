@@ -609,6 +609,7 @@ class FirmStaffServiceImplTest {
     @Test
     void assignSkipsRanksAndDoesNotRequireEditingPower() {
         when(firms.getFirmByNameOrId("Acme")).thenReturn(acme());
+        when(roles.granularEnabled()).thenReturn(true);
         when(roles.lockAccess(1)).thenReturn(1);
         when(staff.isEmployedBy(1, actor.toString())).thenReturn(true);
         when(staff.getCurrentRole(1, actor.toString())).thenReturn("HR");
@@ -626,6 +627,7 @@ class FirmStaffServiceImplTest {
     @Test
     void ownerRankCannotBeAssigned() {
         when(firms.getFirmByNameOrId("Acme")).thenReturn(acme());
+        when(roles.granularEnabled()).thenReturn(true);
         when(roles.lockAccess(1)).thenReturn(1);
         when(firms.isProprietor(1, actor)).thenReturn(true);
         when(roles.getRank(1, "Owner")).thenReturn(1);

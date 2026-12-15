@@ -43,6 +43,10 @@ export function testDbOptions(): mysql.ConnectionOptions {
 
 /** Drop everything, apply the Flyway migrations, and load the deterministic seed. */
 export async function resetDb(): Promise<void> {
+  await resetDbThroughVersion(Infinity);
+}
+
+export async function resetDbThroughVersion(version: number): Promise<void> {
   const conn = await mysql.createConnection({
     ...testDbOptions(),
     multipleStatements: true,
@@ -71,6 +75,7 @@ export async function resetDb(): Promise<void> {
     }
     await conn.query('SET FOREIGN_KEY_CHECKS=1');
     for (const migration of migrationFiles()) {
+      if (Number(migration.match(/V(\d+)__/)?.[1]) > version) continue;
       try {
         await conn.query(migrationSql(readFileSync(migration, 'utf8')));
       } catch (e) {

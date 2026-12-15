@@ -1,3 +1,4 @@
+import { activePermissionRows, firmRollout } from '@/lib/sql/firmRollout';
 import 'server-only';
 import { sql, type RawBuilder, type SqlBool } from 'kysely';
 import { db, binToUuid, uuidToBin } from '@/lib/db';
@@ -106,7 +107,7 @@ export async function selectAccountRelations(playerUuid: string): Promise<Accoun
       SELECT aa.account_id, ${text(sql`LOWER(aa.level)`)}, ${text(sql`NULL`)}
         FROM account_access aa
        WHERE aa.subject_uuid_bin = ${bin} AND aa.removed_at IS NULL
-         AND (aa.level='VIEWER' OR NOT EXISTS (SELECT 1 FROM firm_accounts f WHERE f.account_id=aa.account_id))
+         ${(await firmRollout()).enabled ? sql`AND (aa.level='VIEWER' OR NOT EXISTS (SELECT 1 FROM firm_accounts f WHERE f.account_id=aa.account_id))` : sql``}
       UNION ALL
       SELECT aga.account_id, ${text(sql`'group'`)}, ${text(sql`aga.lp_group`)}
         FROM explorer_lp_group_member gm
@@ -164,7 +165,7 @@ export async function selectFirmRoles(playerUuid: string): Promise<FirmRoleRow[]
            EXISTS(SELECT 1 FROM firm_financial_access_web fw WHERE fw.firm_id=f.firm_id AND fw.subject_uuid_bin=${bin}) AS financial_access,
            fr.name AS role_name, fr.rank_order,
            (SELECT GROUP_CONCAT(DISTINCT CAST(rp.permission AS CHAR) ORDER BY CAST(rp.permission AS CHAR))
-              FROM firm_role_permission rp WHERE rp.role_id = fr.role_id AND rp.deleted_at IS NULL) AS permissions,
+              FROM ${await activePermissionRows()} rp WHERE rp.role_id = fr.role_id) AS permissions,
            cur.joined_at,
            (SELECT MIN(h.joined_at) FROM firm_employee h WHERE h.firm_id = f.firm_id AND h.player_uuid_bin = ${bin}) AS first_joined_at
     FROM (

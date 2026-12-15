@@ -1,5 +1,10 @@
--- PAR-575. Drain all old writers before running this migration.
-ALTER TABLE firm_role_permission MODIFY permission VARCHAR(48) NOT NULL;
+-- Additive rollout. Leave the legacy enum and all existing grants intact.
+INSERT IGNORE INTO feature_flags(name,description,enabled) VALUES
+ ('business.permissions.shadow','Compare legacy grants and account tiers with the new policy every minute.',0),
+ ('business.permissions.enabled','Use granular firm permissions. Upgrade all readers and review shadow results first.',0);
+
+CREATE OR REPLACE VIEW firm_permission_mode AS
+SELECT EXISTS(SELECT 1 FROM feature_flags WHERE name='business.permissions.enabled' AND enabled=1) AS active;
 
 CREATE TABLE IF NOT EXISTS firm_action (
     permission VARCHAR(48) PRIMARY KEY,
@@ -62,12 +67,56 @@ JOIN firm_action a ON (p.permission='ADMIN' AND a.legacy_admin)
  OR (p.permission='CHESTSHOP' AND a.legacy_shop)
 WHERE p.deleted_at IS NULL;
 
+-- Keep the source of each grant so revoking one overlapping bundle cannot
+-- remove another one. Legacy clients write only the original enum table.
+CREATE TABLE IF NOT EXISTS firm_node_grant (
+ role_id INT NOT NULL,
+ source VARCHAR(16) NOT NULL,
+ permission VARCHAR(48) NOT NULL,
+ PRIMARY KEY(role_id,source,permission),
+ FOREIGN KEY(role_id) REFERENCES firm_role(role_id) ON DELETE CASCADE,
+ FOREIGN KEY(permission) REFERENCES firm_action(permission)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE OR REPLACE VIEW firm_bundle_nodes AS
+SELECT _utf8mb4'ADMIN' COLLATE utf8mb4_unicode_ci AS bundle,permission FROM firm_action WHERE legacy_admin
+UNION ALL SELECT _utf8mb4'FINANCIAL' COLLATE utf8mb4_unicode_ci,permission FROM firm_action WHERE legacy_financial
+UNION ALL SELECT _utf8mb4'CHESTSHOP' COLLATE utf8mb4_unicode_ci,permission FROM firm_action WHERE legacy_shop;
+
+DELIMITER $$
+CREATE OR REPLACE TRIGGER firm_grants_insert AFTER INSERT ON firm_role_permission FOR EACH ROW
+BEGIN
+ INSERT IGNORE INTO firm_node_grant(role_id,source,permission)
+ SELECT NEW.role_id,bundle,permission FROM firm_bundle_nodes
+ WHERE bundle=NEW.permission AND NEW.deleted_at IS NULL;
+END$$
+CREATE OR REPLACE TRIGGER firm_grants_update AFTER UPDATE ON firm_role_permission FOR EACH ROW
+BEGIN
+ DELETE FROM firm_node_grant WHERE role_id=OLD.role_id AND source=OLD.permission;
+ INSERT IGNORE INTO firm_node_grant(role_id,source,permission)
+ SELECT NEW.role_id,bundle,permission FROM firm_bundle_nodes
+ WHERE bundle=NEW.permission AND NEW.deleted_at IS NULL;
+END$$
+CREATE OR REPLACE TRIGGER firm_grants_delete AFTER DELETE ON firm_role_permission FOR EACH ROW
+BEGIN
+ DELETE FROM firm_node_grant WHERE role_id=OLD.role_id AND source=OLD.permission;
+END$$
+DELIMITER ;
+
 START TRANSACTION;
+-- A locking read serializes the initial copy with writes from old servers.
+INSERT IGNORE INTO firm_node_grant(role_id,source,permission)
+SELECT rp.role_id,b.bundle,b.permission FROM firm_role_permission rp
+JOIN firm_bundle_nodes b ON b.bundle=rp.permission
+WHERE rp.deleted_at IS NULL AND NOT EXISTS (SELECT 1 FROM firm_access_cutover WHERE version=1)
+LOCK IN SHARE MODE;
+
+
 INSERT INTO firm_access_migration(firm_id,role_id,role_name,subject_type,before_grants,after_grants)
 SELECT r.firm_id,r.role_id,r.name,IF(r.deleted_at IS NULL,'ROLE','DELETED'),
  COALESCE((SELECT GROUP_CONCAT(permission ORDER BY permission) FROM firm_role_permission p
  WHERE p.role_id=r.role_id AND p.deleted_at IS NULL),''),
- COALESCE((SELECT GROUP_CONCAT(permission ORDER BY permission) FROM firm_legacy_expansion e WHERE e.role_id=r.role_id),'')
+ COALESCE((SELECT GROUP_CONCAT(permission ORDER BY permission) FROM (SELECT DISTINCT role_id,permission FROM firm_node_grant) e WHERE e.role_id=r.role_id),'')
 FROM firm_role r WHERE NOT EXISTS (SELECT 1 FROM firm_access_cutover WHERE version=1);
 
 INSERT INTO firm_access_migration(firm_id,role_id,role_name,subject_uuid_bin,subject_type,before_grants,after_grants)
@@ -81,21 +130,18 @@ INSERT INTO firm_access_migration(firm_id,subject_uuid_bin,subject_type,before_g
 SELECT firm_id,proprietor_uuid_bin,'OWNER','OWNERSHIP','OWNERSHIP' FROM firm
 WHERE NOT EXISTS (SELECT 1 FROM firm_access_cutover WHERE version=1);
 
-INSERT INTO firm_role_permission(role_id,permission)
-SELECT role_id,permission FROM firm_legacy_expansion
-WHERE NOT EXISTS (SELECT 1 FROM firm_access_cutover WHERE version=1)
-ON DUPLICATE KEY UPDATE deleted_at=NULL;
-UPDATE firm_role_permission SET deleted_at=CURRENT_TIMESTAMP
-WHERE permission IN ('ADMIN','FINANCIAL','CHESTSHOP') AND deleted_at IS NULL
- AND NOT EXISTS (SELECT 1 FROM firm_access_cutover WHERE version=1);
 INSERT IGNORE INTO firm_access_cutover(version) VALUES (1);
 COMMIT;
 
--- Interpret legacy inputs for compatibility. Unknown actions grant nothing.
 CREATE OR REPLACE VIEW firm_role_grants AS
-SELECT p.role_id,p.permission FROM firm_role_permission p
-JOIN firm_action a USING(permission) WHERE p.deleted_at IS NULL
-UNION SELECT role_id,permission FROM firm_legacy_expansion;
+SELECT DISTINCT g.role_id,g.permission FROM firm_node_grant g
+JOIN firm_role r ON r.role_id=g.role_id WHERE r.deleted_at IS NULL;
+
+CREATE OR REPLACE VIEW firm_active_permission AS
+SELECT p.role_id,CAST(p.permission AS CHAR(48) CHARACTER SET utf8mb4) COLLATE utf8mb4_unicode_ci AS permission
+FROM firm_role_permission p WHERE p.deleted_at IS NULL AND (SELECT active FROM firm_permission_mode)=0
+UNION ALL
+SELECT role_id,permission FROM firm_role_grants WHERE (SELECT active FROM firm_permission_mode)=1;
 
 CREATE OR REPLACE VIEW firm_employee_actions AS
 SELECT e.firm_id,e.player_uuid_bin AS subject_uuid_bin,g.permission
@@ -113,16 +159,46 @@ FROM (
  FROM firm_employee_actions WHERE permission IN ('money.authorize','money.spend','finance.read')
 ) tiers GROUP BY firm_id,subject_uuid_bin;
 
-CREATE OR REPLACE VIEW firm_financial_access_web AS SELECT firm_id,subject_uuid_bin FROM firm_treasury_access;
+CREATE OR REPLACE VIEW firm_financial_access_web AS
+SELECT firm_id,subject_uuid_bin FROM firm_treasury_access WHERE (SELECT active FROM firm_permission_mode)=1
+UNION SELECT firm_id,proprietor_uuid_bin FROM firm
+UNION SELECT e.firm_id,e.player_uuid_bin FROM firm_employee e
+JOIN firm_role r ON r.role_id=e.role_id AND r.firm_id=e.firm_id AND r.deleted_at IS NULL
+JOIN firm_role_permission p ON p.role_id=r.role_id AND p.deleted_at IS NULL
+WHERE e.left_at IS NULL AND p.permission IN ('FINANCIAL','ADMIN') AND (SELECT active FROM firm_permission_mode)=0;
+
+-- Compare actual projected account access and the candidate policy, in both
+-- directions. Only the aggregate goes to logs. Details stay in the database.
+CREATE OR REPLACE VIEW firm_permission_drift AS
+SELECT r.firm_id,x.role_id,NULL AS account_id,NULL AS subject_uuid_bin,x.permission AS legacy_value,
+       NULL AS candidate_value
+FROM firm_legacy_expansion x JOIN firm_role r USING(role_id)
+LEFT JOIN firm_role_grants g ON g.role_id=x.role_id AND g.permission=x.permission
+WHERE g.role_id IS NULL
+UNION ALL
+SELECT r.firm_id,g.role_id,NULL,NULL,NULL,g.permission
+FROM firm_role_grants g JOIN firm_role r USING(role_id)
+LEFT JOIN firm_legacy_expansion x ON x.role_id=g.role_id AND x.permission=g.permission
+WHERE x.role_id IS NULL
+UNION ALL
+SELECT f.firm_id,NULL,f.account_id,a.subject_uuid_bin,a.level,t.level
+FROM firm_accounts f JOIN account_access a ON a.account_id=f.account_id AND a.removed_at IS NULL
+LEFT JOIN firm_treasury_access t ON t.firm_id=f.firm_id AND t.subject_uuid_bin=a.subject_uuid_bin AND f.removed_at IS NULL
+WHERE a.level<>'VIEWER' AND (t.level IS NULL OR a.level<>t.level)
+UNION ALL
+SELECT f.firm_id,NULL,f.account_id,t.subject_uuid_bin,NULL,t.level
+FROM firm_accounts f JOIN firm_treasury_access t ON t.firm_id=f.firm_id
+LEFT JOIN account_access a ON a.account_id=f.account_id AND a.subject_uuid_bin=t.subject_uuid_bin AND a.removed_at IS NULL
+WHERE f.removed_at IS NULL AND t.level<>'VIEWER' AND (a.level IS NULL OR a.level='VIEWER');
 
 -- Live authority wins over stale materialized memberships in either direction.
 CREATE OR REPLACE VIEW effective_account_access AS
 SELECT a.account_id,a.subject_uuid_bin,a.level FROM account_access a
-WHERE a.removed_at IS NULL AND (a.level='VIEWER'
+WHERE a.removed_at IS NULL AND ((SELECT active FROM firm_permission_mode)=0 OR a.level='VIEWER'
  OR NOT EXISTS (SELECT 1 FROM firm_accounts f WHERE f.account_id=a.account_id))
 UNION
 SELECT f.account_id,t.subject_uuid_bin,t.level FROM firm_accounts f
-JOIN firm_treasury_access t ON t.firm_id=f.firm_id WHERE f.removed_at IS NULL;
+JOIN firm_treasury_access t ON t.firm_id=f.firm_id WHERE f.removed_at IS NULL AND (SELECT active FROM firm_permission_mode)=1;
 
 CREATE OR REPLACE VIEW account_read_access_api AS
 SELECT account_id,subject_uuid_bin FROM effective_account_access WHERE level IN ('MEMBER','AUTHORIZER');
@@ -131,7 +207,10 @@ SELECT account_id,subject_uuid_bin FROM effective_account_access
 UNION
 SELECT aga.account_id,gm.player_uuid_bin FROM account_group_access aga
 JOIN explorer_lp_group_member gm ON gm.lp_group=aga.lp_group
-WHERE aga.removed_at IS NULL AND gm.synced_at>CURRENT_TIMESTAMP-INTERVAL 1 HOUR;
+WHERE aga.removed_at IS NULL AND gm.synced_at>CURRENT_TIMESTAMP-INTERVAL 1 HOUR
+UNION
+SELECT fa.account_id,ff.subject_uuid_bin FROM firm_accounts fa
+JOIN firm_financial_access_web ff ON ff.firm_id=fa.firm_id WHERE fa.removed_at IS NULL;
 
 CREATE TABLE IF NOT EXISTS firm_access_history (
  id BIGINT AUTO_INCREMENT PRIMARY KEY,

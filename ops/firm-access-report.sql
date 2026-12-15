@@ -1,9 +1,13 @@
--- PAR-575. Read-only. The first result is frozen at cutover. The second
--- compares the compatibility projection with what is enforced right now.
+-- Read-only. Frozen expansion, shadow differences before edits, then current account projection.
 SELECT firm_id, role_id, role_name, subject_type,
        bin_to_uuid(subject_uuid_bin) AS player_uuid, before_grants, after_grants
 FROM firm_access_migration
 ORDER BY firm_id, role_id, subject_type, subject_uuid_bin;
+
+SELECT firm_id, role_id, account_id, bin_to_uuid(subject_uuid_bin) AS player_uuid,
+       legacy_value, candidate_value
+FROM firm_permission_drift
+ORDER BY firm_id, role_id, account_id, subject_uuid_bin;
 
 SELECT fa.firm_id, ea.account_id, bin_to_uuid(ea.subject_uuid_bin) AS player_uuid,
        aa.level AS stored_tier, ea.level AS enforced_tier

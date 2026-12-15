@@ -12,6 +12,11 @@ access works.
 
 ## Firm roles
 
+During rollout, keep using ADMIN, FINANCIAL and CHESTSHOP until the Access tab appears.
+If Access is read-only for the proprietor, role changes are temporarily paused.
+Once editing opens, new firms start with proprietor-only role editing. Existing
+ADMIN roles keep their editing rights.
+
 Every employee has one role. Lower rank numbers come first in the promotion order.
 Only the actions selected for the role grant access. The proprietor has full access
 through ownership and alone can transfer or disband the firm.

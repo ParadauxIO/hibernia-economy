@@ -7,6 +7,10 @@ import org.apache.ibatis.annotations.*;
 /** Persistence for operator interventions; the service owns authorization and atomicity. */
 @Mapper
 public interface AdminFirmOperationsMapper {
+    @Select(
+            "SELECT COUNT(*)=2 FROM feature_flags WHERE name IN ('business.permissions.enabled','business.role_edits') AND enabled=1")
+    boolean roleEditsEnabled();
+
     @Update("CALL change_firm_role(#{id},#{actor},#{op},#{name},#{newName},#{rank},#{actions},#{revision})")
     void changeRole(
             @Param("id") long id,
@@ -56,9 +60,20 @@ public interface AdminFirmOperationsMapper {
             "INSERT INTO firm_properties (firm_id, `key`, value, type) VALUES (#{id}, 'balance-tax.exempt', #{value}, 'BOOLEAN') ON DUPLICATE KEY UPDATE value = VALUES(value), type = 'BOOLEAN', deleted_at = NULL")
     void setTaxExempt(@Param("id") long id, @Param("value") String value);
 
+    default List<UUID> staffWithAccess(long id, boolean members) {
+        return granularEnabled() ? staffWithAccessLive(id, members) : staffWithAccessLegacy(id, members);
+    }
+
+    @Select("SELECT EXISTS(SELECT 1 FROM feature_flags WHERE name='business.permissions.enabled' AND enabled=1)")
+    boolean granularEnabled();
+
+    @Select(
+            "SELECT DISTINCT fe.player_uuid_bin FROM firm_employee fe JOIN firm_role fr ON fr.role_id = fe.role_id AND fr.firm_id = fe.firm_id AND fr.deleted_at IS NULL JOIN firm_role_permission rp ON rp.role_id = fr.role_id AND rp.deleted_at IS NULL WHERE fe.firm_id = #{id} AND fe.left_at IS NULL AND (rp.permission = 'ADMIN' OR (#{members} AND rp.permission = 'FINANCIAL'))")
+    List<UUID> staffWithAccessLegacy(@Param("id") long id, @Param("members") boolean members);
+
     @Select(
             "SELECT subject_uuid_bin FROM firm_treasury_access WHERE firm_id=#{id} AND (level='AUTHORIZER' OR (#{members} AND level='MEMBER'))")
-    List<UUID> staffWithAccess(@Param("id") long id, @Param("members") boolean members);
+    List<UUID> staffWithAccessLive(@Param("id") long id, @Param("members") boolean members);
 
     // VIEWER grants are independent of Business's member/authorizer reconciliation.
     @Update({

@@ -6,7 +6,7 @@ vi.hoisted(() => {
   process.env.DB_NAME = `${process.env.DB_NAME ?? 'economy_test'}_access`;
 });
 
-import { ALICE, BOB, DAVE, HAS_DB, resetDb, testDbOptions } from './db';
+import { ALICE, BOB, DAVE, HAS_DB, resetDb, resetDbThroughVersion, testDbOptions } from './db';
 import { db, uuidToBin } from '@/lib/db';
 import { hasFirmFinancialAccess } from '@/lib/sql/firm';
 import { accessSnapshot, hasFirmAction } from '@/lib/sql/firmAccess';
@@ -17,7 +17,19 @@ describe.runIf(HAS_DB)('Explorer reads the shared firm policy after each committ
     const admin = await mysql.createConnection(server);
     try { await admin.query(`CREATE DATABASE IF NOT EXISTS \`${database}\``); }
     finally { await admin.end(); }
+    await resetDbThroughVersion(60);
+  });
+
+  it('keeps financial access and hides the editor before the server migrates', async () => {
+    expect(await hasFirmAction(1, BOB, 'webhook.manage')).toBe(true);
+    expect(await hasFirmAction(1, ALICE, 'roles.manage')).toBe(false);
+    expect(await accessSnapshot(1, ALICE)).toBeNull();
+  });
+
+  it('keeps editing paused during enforcement checks', async () => {
     await resetDb();
+    await sql`UPDATE feature_flags SET enabled=1 WHERE name='business.permissions.enabled'`.execute(db);
+    expect((await accessSnapshot(1, ALICE))?.canEdit).toBe(false);
     await sql`UPDATE feature_flags SET enabled=1 WHERE name='business.role_edits'`.execute(db);
   });
 

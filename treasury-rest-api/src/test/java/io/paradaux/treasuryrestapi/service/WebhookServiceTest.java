@@ -180,7 +180,17 @@ class WebhookServiceTest {
         }
 
         @Override
-        public List<SubscriptionMatch> findFirmMatches(List<Long> accountIds) {
+        public boolean granularEnabled() {
+            return false;
+        }
+
+        @Override
+        public List<SubscriptionMatch> findFirmMatchesLive(List<Long> accountIds) {
+            return List.of();
+        }
+
+        @Override
+        public List<SubscriptionMatch> findFirmMatchesLegacy(List<Long> accountIds) {
             return List.of();
         }
 

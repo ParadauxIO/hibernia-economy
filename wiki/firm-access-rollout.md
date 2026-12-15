@@ -52,42 +52,59 @@ Existing direct debits are firm mandates and continue on staff changes.
 Pending webhook deliveries recheck authority on selection. A delivery already
 in flight cannot be recalled.
 
-## Cutover
+## Staged rollout
 
-1. Rehearse on an isolated copy with V60. Preserve a database backup. The
-   synthetic test in `economy-flyway/scripts/test-firm-access.sh` takes MariaDB
-   client arguments for an empty V60 test schema. Never run it on a live schema.
-2. Drain game servers, REST, dispatchers and Explorer before applying V61–62.
-   This requires a coordinated maintenance window. Older enum readers cannot
-   interpret the expanded grants. Keep the old binaries offline even while the
-   role editor flag is off. Ensure the migrator can create views and routines,
-   and Business and REST can execute the procedure.
-3. Apply Flyway and validate both versions. Run
-   [the report](../ops/firm-access-report.sql) in a restricted database session.
-   Keep the output private. Compare role and employee counts with the preflight
-   snapshot. Review OWNER rows, custom combinations and every roles.manage grant.
-   Check the second result for membership drift. A read-only tier needs no
-   physical membership row. Use the existing firm account sync or the periodic
-   reconciliation job to repair stale projections. Run the report again.
-4. Start the compatible builds together. Keep the site and game in maintenance
-   until reads, owner exceptions, the sales link and edit denial work. Check
-   the Explorer service URL and acting-player forwarding. Enable
-   `business.role_edits` in release flags only after all consumers are upgraded.
-5. On a disposable firm, grant finance.read in Explorer. Verify a new game
-   command can read history and cannot pay. Add and revoke money.spend in game
-   and refresh the existing web session. Time each change from commit to first
-   subsequent request. Check shop stock, hiring, self-edit, direct assignment,
-   an occupied-role deletion, concurrent tabs and the audit history. Confirm
-   there are no unexpected differences in the report before reopening traffic.
+All three switches start off. Treat each database separately. Merging and
+deploying the builds leave the old bundles authoritative. Existing Minecraft
+role commands continue to write those bundles. New assignments and Explorer
+Access become available at enforcement. Granular writes require a second switch.
+
+1. Back up V60 and rehearse the upgrade and restore on an isolated copy.
+   Record active role, employee and grant counts. Check migration time and
+   lock waits with representative data. The synthetic rehearsal in
+   `economy-flyway/scripts/test-firm-access.sh` takes MariaDB client arguments
+   for an empty V60 test schema. Never run it against player data.
+2. Deploy compatible Explorer and REST builds. They can run against V60 while
+   waiting for Treasury startup. Check account views, webhook dispatch and
+   the existing role commands. Deploy Treasury, Business, ChestShop and
+   TreasuryAPI together. Verify Flyway V61 and V62, view and trigger creation,
+   and procedure execution rights for Business and REST. Confirm every
+   server, worker and reader has upgraded before changing flags.
+3. Enable only `business.permissions.shadow`. Business logs a count every
+   minute. Run [the report](../ops/firm-access-report.sql) privately. Compare
+   the frozen expansion and counts to the baseline. Review existing ADMIN
+   editors, custom combinations and owner rows. The second result compares
+   current bundle expansions and stored Treasury tiers to candidate grants.
+   Check discrepancies against actual employment before using account sync.
+   The comparison covers grants and projections. Independently exercise
+   commands, keys and webhooks on staging. Observe at least 24–48 hours of
+   normal traffic. Investigate missing samples, errors, increased latency
+   and every unexplained difference before proceeding.
+4. Leave `business.role_edits` off. Enable `business.permissions.enabled`.
+   Shadow logging stops. Role changes pause and Access opens read-only.
+   Verify owner and staff reads, payments, stock, revoked personal keys,
+   continuing firm mandates and pending webhooks. Check the report's final
+   result against expected access. Observe a normal traffic cycle. To revert
+   during this phase, turn enforcement off and verify legacy reads and writes.
+5. Turn shadow off. Enable `business.role_edits` only after accepting the
+   rollback boundary below. On a disposable firm, grant finance.read in
+   Explorer. Verify history works and payment fails. Add and revoke money.spend
+   in game and refresh the same session. Check self-edit, direct assignment,
+   occupied-role deletion, concurrent tabs, audit history and response time.
+   Keep the legacy schema until a separate reviewed cleanup.
 
 ## Interrupted rollout
 
-Keep consumers offline on migration failure. Inspect Flyway history and
-`firm_access_cutover`. The conversion, frozen report and marker commit together.
-After resolving the cause, follow normal failed-migration recovery and rerun
-the unchanged scripts. Do not remove the marker or reactivate old grants.
-A repeat skips the backfill, including when someone has since revoked a grant.
-On a later application failure disable role edits, drain incompatible consumers,
-keep the new schema and roll forward with compatible binaries. Never restore an
-older permissions snapshot over newer revocations. If a response was lost,
-check history and the current role before retrying.
+On migration failure, pause writers and inspect Flyway history and
+`firm_access_cutover`. Version 1 records the frozen snapshot and backfill.
+Resolve the cause before following failed-migration recovery. Repeating the
+migration skips the committed backfill. Never remove the markers.
+
+**Opening edits can make rollback irreversible immediately.** A granular
+save or creation of a firm with granular defaults records version 2. The
+database then rejects disabling or deleting the enforcement flag to protect
+revocations. Pause `business.role_edits`, keep enforcement on and roll forward
+with compatible binaries. New firms continue using granular defaults during
+a subsequent pause. Legacy differences after edits are expected. Never restore
+an older grant snapshot over newer changes. Check history before retrying a
+save whose response was lost.

@@ -51,6 +51,14 @@ public interface MembershipMapper {
       """)
     int isViewer(@Param("accountId") int accountId, @Param("viewer") UUID viewer);
 
+    // Projection writes can arrive before Business commits a new owner or role.
+    // Only the stored membership is a prerequisite for updating this same row.
+    @Select("""
+      SELECT COUNT(*) FROM account_access WHERE account_id=#{accountId}
+        AND subject_uuid_bin=#{member} AND removed_at IS NULL AND level IN ('MEMBER','AUTHORIZER')
+      """)
+    int hasStoredMember(@Param("accountId") int accountId, @Param("member") UUID member);
+
     // ---- Grants ----
 
     /** Grant at least MEMBER; keep an active AUTHORIZER, else (re)set to MEMBER. */

@@ -1,3 +1,4 @@
+import { activePermissionRows } from '@/lib/sql/firmRollout';
 import 'server-only';
 import { sql, type RawBuilder, type SqlBool } from 'kysely';
 import { db, binToUuid, uuidToBin } from '@/lib/db';
@@ -206,11 +207,10 @@ export async function listFirmRoles(firmId: number): Promise<FirmRoleRow[]> {
 export async function listFirmRolePermissions(firmId: number): Promise<FirmRolePermissionRow[]> {
   const r = await sql<FirmRolePermissionRow>`
     SELECT rp.role_id, rp.permission
-    FROM firm_role_permission rp
+    FROM ${await activePermissionRows()} rp
     JOIN firm_role r ON r.role_id = rp.role_id
     WHERE r.firm_id = ${firmId}
       AND r.deleted_at IS NULL
-      AND rp.deleted_at IS NULL
   `.execute(db);
   return r.rows;
 }

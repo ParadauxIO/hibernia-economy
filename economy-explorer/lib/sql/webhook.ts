@@ -1,3 +1,4 @@
+import { firmRollout } from '@/lib/sql/firmRollout';
 import 'server-only';
 import { sql } from 'kysely';
 import { db, uuidToBin, binToUuid } from '@/lib/db';
@@ -74,6 +75,7 @@ export interface FinanceFirm {
  * hasFirmFinancialAccess), so webhook scope == view scope.
  */
 export async function listFinanceFirms(ownerUuid: string): Promise<FinanceFirm[]> {
+  const { enabled } = await firmRollout();
   const r = await sql<{ firm_id: number; display_name: string }>`
     SELECT f.firm_id, f.display_name
     FROM firm f
@@ -82,10 +84,10 @@ export async function listFinanceFirms(ownerUuid: string): Promise<FinanceFirm[]
         f.proprietor_uuid_bin = ${uuidToBin(ownerUuid)}
         OR EXISTS (
           SELECT 1
-          FROM firm_employee_actions fe
+          FROM ${enabled ? sql`firm_employee_actions` : sql`firm_financial_access_web`} fe
           WHERE fe.firm_id = f.firm_id
             AND fe.subject_uuid_bin = ${uuidToBin(ownerUuid)}
-            AND fe.permission = 'webhook.manage'
+            ${enabled ? sql`AND fe.permission = 'webhook.manage'` : sql``}
         )
       )
     ORDER BY f.display_name

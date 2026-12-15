@@ -207,17 +207,18 @@ class FirmRoleMapperIT extends IntegrationTestBase {
     @Test
     void recreatedRoleStartsWithoutTheOldActions() throws Exception {
         try (var statement = sqlSession.getConnection().createStatement()) {
-            statement.executeUpdate("UPDATE feature_flags SET enabled=1 WHERE name='business.role_edits'");
+            statement.executeUpdate(
+                    "UPDATE feature_flags SET enabled=1 WHERE name IN ('business.role_edits','business.permissions.enabled')");
         }
         mapper.insertRole(new FirmRole(firmId, "Owner", 1));
         mapper.changeRole(firmId, owner, "CREATE", "Lead", null, 2, "money.spend");
         assertThat(mapper.listPermissionsByRole(firmId, "Lead"))
                 .extracting(FirmRolePermission::getPermission)
-                .containsExactlyInAnyOrder(RolePermission.DEFAULT, RolePermission.MONEY_SPEND);
+                .containsExactly(RolePermission.MONEY_SPEND);
         mapper.changeRole(firmId, owner, "DELETE", "Lead", null, null, "");
         mapper.changeRole(firmId, owner, "CREATE", "Lead", null, 2, "");
         assertThat(mapper.listPermissionsByRole(firmId, "Lead"))
                 .extracting(FirmRolePermission::getPermission)
-                .containsExactly(RolePermission.DEFAULT);
+                .isEmpty();
     }
 }

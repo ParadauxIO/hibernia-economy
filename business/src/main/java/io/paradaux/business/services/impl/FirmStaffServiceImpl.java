@@ -322,6 +322,7 @@ public class FirmStaffServiceImpl implements FirmStaffService {
         Firm firm = firms.getFirmByNameOrId(name);
         if (firm == null) throw new BadCommandException("No such firm.");
         int id = firm.getFirmId();
+        if (!roles.granularEnabled()) throw new BadCommandException("Direct assignment is not enabled yet.");
         if (roles.lockAccess(id) == null || !hasPermission(id, actor, RolePermission.STAFF_ASSIGN))
             throw new NoPermissionException("You cannot assign roles here.");
         Integer rank = roles.getRank(id, role);

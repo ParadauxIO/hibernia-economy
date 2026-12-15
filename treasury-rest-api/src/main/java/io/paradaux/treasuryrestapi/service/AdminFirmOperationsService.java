@@ -89,6 +89,8 @@ public class AdminFirmOperationsService {
 
     @Transactional(isolation = org.springframework.transaction.annotation.Isolation.READ_COMMITTED)
     public Result editAccess(VerifiedToken token, long id, UUID actor, RoleEdit edit) {
+        if (!operations.roleEditsEnabled())
+            throw new ApiException(HttpStatus.NOT_FOUND, "FEATURE_DISABLED", "Role editing is unavailable.");
         Firm firm = lock(token, id, true);
         if (actor == null)
             throw new ApiException(HttpStatus.FORBIDDEN, "ACTOR_REQUIRED", "A linked player is required.");

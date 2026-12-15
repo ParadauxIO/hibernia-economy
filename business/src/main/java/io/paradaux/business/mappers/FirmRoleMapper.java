@@ -21,6 +21,31 @@ import org.apache.ibatis.annotations.*;
  * {@link #releaseDeletedRank} moves it out of the way.
  */
 public interface FirmRoleMapper {
+    @Select("SELECT active FROM firm_permission_mode")
+    boolean granularEnabled();
+
+    @Select("""
+      SELECT active AND (EXISTS(SELECT 1 FROM feature_flags WHERE name='business.role_edits' AND enabled=1)
+        OR EXISTS(SELECT 1 FROM firm_access_cutover WHERE version=2)) FROM firm_permission_mode
+      """)
+    boolean useGranularDefaults();
+
+    @Insert("""
+      INSERT INTO firm_node_grant(role_id,source,permission)
+      SELECT role_id,'DIRECT',#{permission.node} FROM firm_role
+      WHERE firm_id=#{firmId} AND name=#{roleName} AND deleted_at IS NULL
+      """)
+    int addNode(FirmRolePermission permission);
+
+    @Select("""
+      SELECT EXISTS(SELECT 1 FROM feature_flags WHERE name='business.permissions.shadow' AND enabled=1)
+        AND NOT active FROM firm_permission_mode
+      """)
+    boolean shadowEnabled();
+
+    @Select("SELECT COUNT(*) FROM firm_permission_drift")
+    long shadowDifferences();
+
     // Filter unknown actions before MyBatis converts names to enum values.
     final class PermissionQuery {
         private PermissionQuery() {}
@@ -31,9 +56,9 @@ public interface FirmRoleMapper {
                     .collect(java.util.stream.Collectors.joining(","));
             return """
                 SELECT r.firm_id AS firmId, r.name AS roleName, UPPER(REPLACE(rp.permission, '.', '_')) AS permission
-                FROM firm_role_permission rp JOIN firm_role r ON rp.role_id=r.role_id
+                FROM firm_active_permission rp JOIN firm_role r ON rp.role_id=r.role_id
                 WHERE r.firm_id=#{firmId} AND r.name=#{roleName}
-                  AND r.deleted_at IS NULL AND rp.deleted_at IS NULL
+                  AND r.deleted_at IS NULL
                   AND rp.permission IN (%s)
                 ORDER BY rp.permission
                 """.formatted(actions);
@@ -59,7 +84,7 @@ public interface FirmRoleMapper {
     void recordAssignment(@Param("firm") int firm, @Param("actor") String actor, @Param("details") String details);
 
     @Select(
-            "SELECT EXISTS(SELECT 1 FROM firm_employee_actions WHERE firm_id=#{firm} AND subject_uuid_bin=uuid_to_bin(#{actor}) AND permission=#{action.node})")
+            "SELECT EXISTS(SELECT 1 FROM firm_employee_actions WHERE (SELECT active FROM firm_permission_mode)=1 AND firm_id=#{firm} AND subject_uuid_bin=uuid_to_bin(#{actor}) AND permission=#{action.node})")
     boolean hasAction(@Param("firm") int firm, @Param("actor") String actor, @Param("action") RolePermission action);
 
     /**
