@@ -84,6 +84,62 @@ public class AdminFirmOperationsService {
         return result(firm, reconcile(firm, actingPlayer != null ? actingPlayer : token.ownerUuid()));
     }
 
+    public record RoleEdit(
+            String operation, String name, String newName, Integer rank, List<String> actions, Long revision) {}
+
+    @Transactional(isolation = org.springframework.transaction.annotation.Isolation.READ_COMMITTED)
+    public Result editAccess(VerifiedToken token, long id, UUID actor, RoleEdit edit) {
+        Firm firm = lock(token, id, true);
+        if (actor == null)
+            throw new ApiException(HttpStatus.FORBIDDEN, "ACTOR_REQUIRED", "A linked player is required.");
+        if (edit.revision() == null
+                || edit.operation() == null
+                || !List.of("CREATE", "SAVE", "DELETE").contains(edit.operation())
+                || edit.name() == null
+                || edit.name().isBlank()
+                || edit.name().length() > 64
+                || (edit.newName() != null && edit.newName().length() > 64)
+                || edit.actions() == null
+                || edit.actions().size() > 64
+                || edit.actions().stream()
+                        .anyMatch(a -> a == null || a.length() > 48 || !a.matches("[a-z]+(?:\\.[a-z]+)+")))
+            throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_EDIT", "Check the role and selected actions.");
+        try {
+            operations.changeRole(
+                    id,
+                    actor,
+                    edit.operation(),
+                    edit.name().trim(),
+                    "SAVE".equals(edit.operation()) ? edit.newName() : null,
+                    edit.rank(),
+                    String.join(",", edit.actions()),
+                    edit.revision());
+        } catch (org.springframework.dao.DataAccessException e) {
+            if (e.getMostSpecificCause() instanceof java.sql.SQLException sql && sql.getSQLState() != null) {
+                switch (sql.getSQLState()) {
+                    case "45005" ->
+                        throw new ApiException(
+                                HttpStatus.SERVICE_UNAVAILABLE,
+                                "ACCESS_PAUSED",
+                                "Role editing is paused for maintenance.");
+                    case "45001" ->
+                        throw new ApiException(HttpStatus.FORBIDDEN, "ROLE_ACCESS", "You can no longer edit roles.");
+                    case "45002", "45004", "23000" ->
+                        throw new ApiException(
+                                HttpStatus.CONFLICT,
+                                "ROLE_CONFLICT",
+                                "Access changed or the name or rank is occupied. Reload and check current assignments.");
+                    case "45003" ->
+                        throw new ApiException(
+                                HttpStatus.BAD_REQUEST, "INVALID_EDIT", "Check the name, rank and selected actions.");
+                    default -> throw e;
+                }
+            }
+            throw e;
+        }
+        return result(firm, reconcileMemberships(firm, actor, false));
+    }
+
     private Firm lock(VerifiedToken token, long id, boolean active) {
         AdminScope.require(token);
         Firm firm = firms.lockFirmById(id);
@@ -95,6 +151,10 @@ public class AdminFirmOperationsService {
 
     /** Same role tiers as Business: owner/ADMIN authorize, FINANCIAL members spend. */
     private List<Long> reconcile(Firm firm, UUID actor) {
+        return reconcileMemberships(firm, actor, true);
+    }
+
+    private List<Long> reconcileMemberships(Firm firm, UUID actor, boolean updateOwner) {
         var members = new LinkedHashSet<>(operations.staffWithAccess(firm.getFirmId(), true));
         var authorizers = new LinkedHashSet<>(operations.staffWithAccess(firm.getFirmId(), false));
         members.add(firm.getProprietorUuid());
@@ -102,7 +162,7 @@ public class AdminFirmOperationsService {
         List<Long> ids = new ArrayList<>();
         for (var account : firms.listFirmAccounts(firm.getFirmId())) {
             long id = account.getAccountId();
-            accounts.updateOwner(id, firm.getProprietorUuid());
+            if (updateOwner) accounts.updateOwner(id, firm.getProprietorUuid());
             operations.removeStaleAccess(id, List.copyOf(members));
             for (UUID subject : members) {
                 operations.setAccess(id, subject, authorizers.contains(subject) ? "AUTHORIZER" : "MEMBER", actor);

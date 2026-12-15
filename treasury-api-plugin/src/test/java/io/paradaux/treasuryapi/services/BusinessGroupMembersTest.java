@@ -24,8 +24,8 @@ class BusinessGroupMembersTest {
         Firm firm = new Firm(null, null, owner, null, null, null, null, null, null);
         when(firms.getFirmById(7)).thenReturn(firm);
         when(staff.getEmployees(7)).thenReturn(List.of(employee(finance), employee(admin), employee(ordinary)));
-        when(staff.hasPermission(7, finance, RolePermission.FINANCIAL)).thenReturn(true);
-        when(staff.hasPermission(7, admin, RolePermission.ADMIN)).thenReturn(true);
+        when(staff.hasPermission(7, finance, RolePermission.FINANCE_READ)).thenReturn(true);
+        when(staff.hasPermission(7, admin, RolePermission.FINANCE_READ)).thenReturn(true);
         var resolver = new BusinessGroupMembers(api);
         assertThat(resolver.resolve("7")).containsExactlyInAnyOrder(owner, finance, admin);
         when(staff.getEmployees(7)).thenReturn(List.of(employee(ordinary)));

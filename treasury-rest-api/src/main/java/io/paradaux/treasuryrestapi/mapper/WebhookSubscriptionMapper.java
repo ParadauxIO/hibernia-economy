@@ -2,6 +2,8 @@ package io.paradaux.treasuryrestapi.mapper;
 
 import io.paradaux.treasuryrestapi.model.SubscriptionMatch;
 import io.paradaux.treasuryrestapi.model.WebhookSubscription;
+import java.util.List;
+import java.util.UUID;
 import org.apache.ibatis.annotations.Delete;
 import org.apache.ibatis.annotations.Insert;
 import org.apache.ibatis.annotations.Mapper;
@@ -9,10 +11,6 @@ import org.apache.ibatis.annotations.Options;
 import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Select;
 import org.apache.ibatis.annotations.Update;
-
-import java.util.UUID;
-
-import java.util.List;
 
 @Mapper
 public interface WebhookSubscriptionMapper {
@@ -92,7 +90,7 @@ public interface WebhookSubscriptionMapper {
     /** Active BUSINESS subscriptions whose firm currently owns any of the given accounts. */
     @Select("<script>"
             + "SELECT s.subscription_id AS subscriptionId, fa.account_id AS accountId "
-            + "FROM webhook_subscription s "
+            + "FROM authorized_webhook s "
             + "JOIN firm_accounts fa ON fa.firm_id = s.firm_id AND fa.removed_at IS NULL "
             + "WHERE s.active = 1 AND s.firm_id IS NOT NULL AND fa.account_id IN "
             + "<foreach item='id' collection='accountIds' open='(' separator=',' close=')'>#{id}</foreach>"

@@ -41,8 +41,8 @@ export interface AccountGroupAccess {
 }
 
 export interface AccountReadAccessApi {
-  accountId: number;
-  subjectUuidBin: Buffer;
+  accountId: Generated<number>;
+  subjectUuidBin: Generated<Buffer>;
 }
 
 export interface AccountReadAccessWeb {
@@ -100,6 +100,37 @@ export interface ApiRateLimitOverride {
    * explorer admin (player UUID) who last changed it
    */
   updatedByBin: Generated<Buffer | null>;
+}
+
+export interface AuthorizedWebhook {
+  /**
+   * scope for PERSONAL/GOVERNMENT keys
+   */
+  accountId: Generated<number | null>;
+  active: Generated<number>;
+  apiKeyId: Generated<number | null>;
+  consecutiveFailures: Generated<number>;
+  createdAt: Generated<Date>;
+  /**
+   * set when auto-disabled after repeated delivery failures
+   */
+  disabledAt: Generated<Date | null>;
+  /**
+   * scope for BUSINESS keys
+   */
+  firmId: Generated<number | null>;
+  keyType: "BUSINESS" | "GOVERNMENT" | "PERSONAL";
+  /**
+   * snapshot of the issuing key's owner (api_keys.owner_uuid_bin)
+   */
+  ownerUuidBin: Buffer;
+  /**
+   * per-subscription HMAC-SHA256 signing key (hex)
+   */
+  secret: string;
+  subscriptionId: Generated<number>;
+  targetUrl: string;
+  updatedAt: Generated<Date>;
 }
 
 export interface ChestshopPreviewPreference {
@@ -234,6 +265,12 @@ export interface EconomyPlayers {
   lastSeen: Generated<Date>;
   nameLower: Generated<string | null>;
   playerUuidBin: Buffer;
+}
+
+export interface EffectiveAccountAccess {
+  accountId: Generated<number>;
+  level: Generated<string | null>;
+  subjectUuidBin: Generated<Buffer>;
 }
 
 export interface ExplorerAudit {
@@ -496,12 +533,46 @@ export interface Firm {
   updatedAt: Generated<Date>;
 }
 
+export interface FirmAccessCutover {
+  completedAt: Generated<Date | null>;
+  version: number;
+}
+
+export interface FirmAccessHistory {
+  actor: Buffer;
+  changedAt: Generated<Date | null>;
+  details: string;
+  firmId: number;
+  id: Generated<number>;
+  operation: string;
+}
+
+export interface FirmAccessMigration {
+  afterGrants: string;
+  beforeGrants: string;
+  firmId: number;
+  id: Generated<number>;
+  roleId: Generated<number | null>;
+  roleName: Generated<string | null>;
+  subjectType: string;
+  subjectUuidBin: Generated<Buffer | null>;
+}
+
 export interface FirmAccounts {
   accountId: number;
   addedAt: Generated<Date>;
   firmId: number;
   removedAt: Generated<Date | null>;
   shopAlias: Generated<string | null>;
+}
+
+export interface FirmAction {
+  area: string;
+  description: string;
+  legacyAdmin: Generated<number>;
+  legacyFinancial: Generated<number>;
+  legacyShop: Generated<number>;
+  permission: string;
 }
 
 export interface FirmCreationLock {
@@ -519,6 +590,12 @@ export interface FirmEmployee {
   roleId: number;
 }
 
+export interface FirmEmployeeActions {
+  firmId: number;
+  permission: Generated<string>;
+  subjectUuidBin: Buffer;
+}
+
 export interface FirmFinancialAccessWeb {
   firmId: Generated<number>;
   subjectUuidBin: Generated<Buffer>;
@@ -533,6 +610,11 @@ export interface FirmInvites {
   pendingOnly: Generated<number | null>;
   playerUuidBin: Buffer;
   status: Generated<"ACCEPTED" | "DENIED" | "EXPIRED" | "PENDING">;
+}
+
+export interface FirmLegacyExpansion {
+  permission: string;
+  roleId: number;
 }
 
 export interface FirmProperties {
@@ -553,9 +635,14 @@ export interface FirmRole {
   roleId: Generated<number>;
 }
 
+export interface FirmRoleGrants {
+  permission: Generated<string>;
+  roleId: Generated<number>;
+}
+
 export interface FirmRolePermission {
   deletedAt: Generated<Date | null>;
-  permission: "ADMIN" | "CHESTSHOP" | "DEFAULT" | "FINANCIAL";
+  permission: string;
   roleId: number;
 }
 
@@ -575,6 +662,12 @@ export interface FirmTransferRequests {
   token: string;
   toUuidBin: Buffer;
   transferId: Generated<number>;
+}
+
+export interface FirmTreasuryAccess {
+  firmId: Generated<number>;
+  level: Generated<string | null>;
+  subjectUuidBin: Generated<Buffer>;
 }
 
 export interface FlywaySchemaHistory {
@@ -769,6 +862,7 @@ export interface DB {
   accounts: Accounts;
   apiKeys: ApiKeys;
   apiRateLimitOverride: ApiRateLimitOverride;
+  authorizedWebhook: AuthorizedWebhook;
   chestshopPreviewPreference: ChestshopPreviewPreference;
   chestshopSale: ChestshopSale;
   chestshopShop: ChestshopShop;
@@ -777,6 +871,7 @@ export interface DB {
   directDebitMandate: DirectDebitMandate;
   economyConfig: EconomyConfig;
   economyPlayers: EconomyPlayers;
+  effectiveAccountAccess: EffectiveAccountAccess;
   explorerAudit: ExplorerAudit;
   explorerGovUnit: ExplorerGovUnit;
   explorerGovUnitAccount: ExplorerGovUnitAccount;
@@ -806,16 +901,24 @@ export interface DB {
   explorerWatchlist: ExplorerWatchlist;
   featureFlags: FeatureFlags;
   firm: Firm;
+  firmAccessCutover: FirmAccessCutover;
+  firmAccessHistory: FirmAccessHistory;
+  firmAccessMigration: FirmAccessMigration;
   firmAccounts: FirmAccounts;
+  firmAction: FirmAction;
   firmCreationLock: FirmCreationLock;
   firmEmployee: FirmEmployee;
+  firmEmployeeActions: FirmEmployeeActions;
   firmFinancialAccessWeb: FirmFinancialAccessWeb;
   firmInvites: FirmInvites;
+  firmLegacyExpansion: FirmLegacyExpansion;
   firmProperties: FirmProperties;
   firmRole: FirmRole;
+  firmRoleGrants: FirmRoleGrants;
   firmRolePermission: FirmRolePermission;
   firmShopAliasReservations: FirmShopAliasReservations;
   firmTransferRequests: FirmTransferRequests;
+  firmTreasuryAccess: FirmTreasuryAccess;
   flywaySchemaHistory: FlywaySchemaHistory;
   governmentFineNotice: GovernmentFineNotice;
   governmentFines: GovernmentFines;

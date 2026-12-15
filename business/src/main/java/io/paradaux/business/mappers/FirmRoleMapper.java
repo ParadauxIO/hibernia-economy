@@ -21,6 +21,46 @@ import org.apache.ibatis.annotations.*;
  * {@link #releaseDeletedRank} moves it out of the way.
  */
 public interface FirmRoleMapper {
+    // Filter unknown actions before MyBatis converts names to enum values.
+    final class PermissionQuery {
+        private PermissionQuery() {}
+
+        public static String select() {
+            String actions = java.util.Arrays.stream(RolePermission.values())
+                    .map(p -> "'" + p.getNode() + "'")
+                    .collect(java.util.stream.Collectors.joining(","));
+            return """
+                SELECT r.firm_id AS firmId, r.name AS roleName, UPPER(REPLACE(rp.permission, '.', '_')) AS permission
+                FROM firm_role_permission rp JOIN firm_role r ON rp.role_id=r.role_id
+                WHERE r.firm_id=#{firmId} AND r.name=#{roleName}
+                  AND r.deleted_at IS NULL AND rp.deleted_at IS NULL
+                  AND rp.permission IN (%s)
+                ORDER BY rp.permission
+                """.formatted(actions);
+        }
+    }
+
+    @Update(
+            "CALL change_firm_role(#{firm},uuid_to_bin(#{actor}),#{operation},#{name},#{newName},#{rank},#{actions},NULL)")
+    void changeRole(
+            @Param("firm") int firm,
+            @Param("actor") String actor,
+            @Param("operation") String operation,
+            @Param("name") String name,
+            @Param("newName") String newName,
+            @Param("rank") Integer rank,
+            @Param("actions") String actions);
+
+    @Select("SELECT firm_id FROM firm WHERE firm_id=#{id} AND is_archived=0 FOR UPDATE")
+    Integer lockAccess(int id);
+
+    @Insert(
+            "INSERT INTO firm_access_history(firm_id,actor,operation,details) VALUES(#{firm},uuid_to_bin(#{actor}),'ASSIGN',#{details})")
+    void recordAssignment(@Param("firm") int firm, @Param("actor") String actor, @Param("details") String details);
+
+    @Select(
+            "SELECT EXISTS(SELECT 1 FROM firm_employee_actions WHERE firm_id=#{firm} AND subject_uuid_bin=uuid_to_bin(#{actor}) AND permission=#{action.node})")
+    boolean hasAction(@Param("firm") int firm, @Param("actor") String actor, @Param("action") RolePermission action);
 
     /**
      * Insert a new role. Deliberately a plain insert: an upsert here fires on
@@ -129,7 +169,7 @@ public interface FirmRoleMapper {
      */
     @Insert("""
             INSERT INTO firm_role_permission (role_id, permission)
-            SELECT r.role_id, #{permission}
+            SELECT r.role_id, #{permission.node}
               FROM firm_role r
              WHERE r.firm_id = #{firmId}
                AND r.name = #{roleName}
@@ -146,7 +186,7 @@ public interface FirmRoleMapper {
              WHERE r.firm_id = #{firmId}
                AND r.name = #{roleName}
                AND r.deleted_at IS NULL
-               AND rp.permission = #{permission}
+               AND rp.permission = #{permission.node}
                AND rp.deleted_at IS NULL
             """)
     int deleteRolePermission(
@@ -155,18 +195,7 @@ public interface FirmRoleMapper {
             @Param("permission") RolePermission permission);
 
     /** List all permissions for a role. */
-    @Select("""
-            SELECT r.firm_id  AS firmId,
-                   r.name     AS roleName,
-                   rp.permission
-              FROM firm_role_permission rp
-              JOIN firm_role r ON rp.role_id = r.role_id
-             WHERE r.firm_id = #{firmId}
-               AND r.name = #{roleName}
-               AND r.deleted_at IS NULL
-               AND rp.deleted_at IS NULL
-             ORDER BY rp.permission ASC
-            """)
+    @SelectProvider(type = PermissionQuery.class, method = "select")
     List<FirmRolePermission> listPermissionsByRole(@Param("firmId") int firmId, @Param("roleName") String roleName);
 
     @Select("""
@@ -233,17 +262,6 @@ public interface FirmRoleMapper {
         """)
     List<FirmRole> getFirmRoles(@Param("firmId") int firmId);
 
-    @Select("""
-        SELECT r.firm_id  AS firmId,
-               r.name     AS roleName,
-               rp.permission
-        FROM firm_role_permission rp
-        JOIN firm_role r ON rp.role_id = r.role_id
-        WHERE r.firm_id = #{firmId}
-          AND r.name = #{roleName}
-          AND r.deleted_at IS NULL
-          AND rp.deleted_at IS NULL
-        ORDER BY rp.permission ASC
-        """)
+    @SelectProvider(type = PermissionQuery.class, method = "select")
     List<FirmRolePermission> getFirmRolePermissions(@Param("firmId") int firmId, @Param("roleName") String roleName);
 }

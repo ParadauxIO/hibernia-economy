@@ -38,16 +38,16 @@ public interface MembershipMapper {
     int isMember(@Param("accountId") int accountId, @Param("member") UUID member);
 
     @Select("""
-      SELECT COUNT(*) FROM account_access
+      SELECT COUNT(*) FROM effective_account_access
        WHERE account_id = #{accountId} AND subject_uuid_bin = #{authorizer}
-         AND level = 'AUTHORIZER' AND removed_at IS NULL
+         AND level = 'AUTHORIZER'
       """)
     int isAuthorizer(@Param("accountId") int accountId, @Param("authorizer") UUID authorizer);
 
     @Select("""
-      SELECT COUNT(*) FROM account_access
+      SELECT COUNT(*) FROM effective_account_access
        WHERE account_id = #{accountId} AND subject_uuid_bin = #{viewer}
-         AND level = 'VIEWER' AND removed_at IS NULL
+         AND level = 'VIEWER'
       """)
     int isViewer(@Param("accountId") int accountId, @Param("viewer") UUID viewer);
 

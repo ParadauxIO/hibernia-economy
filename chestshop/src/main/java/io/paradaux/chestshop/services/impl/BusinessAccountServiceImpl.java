@@ -278,7 +278,7 @@ public class BusinessAccountServiceImpl implements BusinessAccountService {
      * display-only lookups above).
      */
     @Override
-    public boolean canAccessBusinessAccount(Player player, Account account) {
+    public boolean canAccessBusinessAccount(Player player, Account account, Action action) {
         if (account == null || account.getShortName() == null) {
             return false;
         }
@@ -294,7 +294,16 @@ public class BusinessAccountServiceImpl implements BusinessAccountService {
             int accountId = (int) uuid.getLeastSignificantBits();
             UUID playerUuid = player.getUniqueId();
             if (businessApi != null) {
-                if (businessApi.staff().hasPermissionForAccount(accountId, playerUuid, RolePermission.CHESTSHOP)) {
+                if (businessApi
+                        .staff()
+                        .hasPermissionForAccount(
+                                accountId,
+                                playerUuid,
+                                switch (action) {
+                                    case CREATE -> RolePermission.CHESTSHOP_CREATE;
+                                    case DESTROY -> RolePermission.CHESTSHOP_DESTROY;
+                                    case STOCK -> RolePermission.CHESTSHOP_STOCK;
+                                })) {
                     return true;
                 }
                 // PAR-29: no live firm owns this account (disbanded, or archived and unlinked) —
@@ -305,9 +314,8 @@ public class BusinessAccountServiceImpl implements BusinessAccountService {
                         && isBusinessWallet(treasury.getAccountById(accountId))
                         && treasury.isOwnerForAccountId(playerUuid, accountId);
             }
-            // Business plugin absent: fall back to Treasury account membership.
-            return treasury.isAccountMember(playerUuid, accountId)
-                    || treasury.isOwnerForAccountId(playerUuid, accountId);
+            // Money access alone never authorizes stock operations.
+            return treasury.isOwnerForAccountId(playerUuid, accountId);
         } catch (Exception e) {
             log.warn(
                     "Treasury: Could not check access for " + player.getName() + " on account "

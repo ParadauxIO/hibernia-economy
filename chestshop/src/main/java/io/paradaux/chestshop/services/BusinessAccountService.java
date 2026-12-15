@@ -34,9 +34,15 @@ public interface BusinessAccountService {
     @Nullable
     Integer firmIdOfAccount(int accountId);
 
-    /**
-     * Whether {@code player} may use a business account as a shop owner: a firm CHESTSHOP
-     * permission (Business API), else Treasury account membership/ownership.
-     */
-    boolean canAccessBusinessAccount(Player player, Account account);
+    enum Action {
+        CREATE,
+        DESTROY,
+        STOCK
+    }
+
+    boolean canAccessBusinessAccount(Player player, Account account, Action action);
+
+    default boolean canAccessBusinessAccount(Player player, Account account) {
+        return canAccessBusinessAccount(player, account, Action.STOCK);
+    }
 }

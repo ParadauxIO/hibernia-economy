@@ -294,7 +294,7 @@ class BusinessAccountServiceImplCachingTest {
     void permissionChecksAreNeverCached() {
         UUID playerId = UUID.randomUUID();
         Player p = player(playerId);
-        when(staff.hasPermissionForAccount(ACCOUNT, playerId, RolePermission.CHESTSHOP))
+        when(staff.hasPermissionForAccount(ACCOUNT, playerId, RolePermission.CHESTSHOP_STOCK))
                 .thenReturn(true)
                 .thenReturn(false);
         when(firms.getFirmByAccountId(ACCOUNT)).thenReturn(firm("Acme"));
@@ -303,7 +303,7 @@ class BusinessAccountServiceImplCachingTest {
         // Permission revoked: the very next check must see it, with no TTL in between.
         assertThat(service.canAccessBusinessAccount(p, businessAccount())).isFalse();
 
-        verify(staff, times(2)).hasPermissionForAccount(ACCOUNT, playerId, RolePermission.CHESTSHOP);
+        verify(staff, times(2)).hasPermissionForAccount(ACCOUNT, playerId, RolePermission.CHESTSHOP_STOCK);
     }
 
     @Test

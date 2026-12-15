@@ -95,14 +95,14 @@ class FirmRequestServiceImplTest {
     @Test
     void offerEmployment_requiresAdminPermission() {
         when(firms.getFirmByNameOrId("Acme")).thenReturn(firm());
-        when(staff.hasPermission(1, actor, RolePermission.ADMIN)).thenReturn(false);
+        when(staff.hasPermission(1, actor, RolePermission.STAFF_INVITE)).thenReturn(false);
         assertThatThrownBy(() -> svc.offerEmployment("Acme", target, actor)).isInstanceOf(NoPermissionException.class);
     }
 
     @Test
     void offerEmployment_alreadyEmployed_throws() {
         when(firms.getFirmByNameOrId("Acme")).thenReturn(firm());
-        when(staff.hasPermission(1, actor, RolePermission.ADMIN)).thenReturn(true);
+        when(staff.hasPermission(1, actor, RolePermission.STAFF_INVITE)).thenReturn(true);
         when(staff.isEmployedBy(1, target)).thenReturn(true);
         assertThatThrownBy(() -> svc.offerEmployment("Acme", target, actor)).isInstanceOf(BadCommandException.class);
     }
@@ -110,7 +110,7 @@ class FirmRequestServiceImplTest {
     @Test
     void offerEmployment_cannotOfferSelf() {
         when(firms.getFirmByNameOrId("Acme")).thenReturn(firm());
-        when(staff.hasPermission(1, actor, RolePermission.ADMIN)).thenReturn(true);
+        when(staff.hasPermission(1, actor, RolePermission.STAFF_INVITE)).thenReturn(true);
         when(staff.isEmployedBy(1, actor)).thenReturn(false);
         assertThatThrownBy(() -> svc.offerEmployment("Acme", actor, actor)).isInstanceOf(BadCommandException.class);
     }
@@ -118,7 +118,7 @@ class FirmRequestServiceImplTest {
     @Test
     void offerEmployment_alreadyPending_throws() {
         when(firms.getFirmByNameOrId("Acme")).thenReturn(firm());
-        when(staff.hasPermission(1, actor, RolePermission.ADMIN)).thenReturn(true);
+        when(staff.hasPermission(1, actor, RolePermission.STAFF_INVITE)).thenReturn(true);
         when(staff.isEmployedBy(1, target)).thenReturn(false);
         when(requests.hasPendingJobOffer(1, target.toString())).thenReturn(true);
         assertThatThrownBy(() -> svc.offerEmployment("Acme", target, actor)).isInstanceOf(BadCommandException.class);
@@ -127,7 +127,7 @@ class FirmRequestServiceImplTest {
     @Test
     void offerEmployment_succeeds() {
         when(firms.getFirmByNameOrId("Acme")).thenReturn(firm());
-        when(staff.hasPermission(1, actor, RolePermission.ADMIN)).thenReturn(true);
+        when(staff.hasPermission(1, actor, RolePermission.STAFF_INVITE)).thenReturn(true);
         when(staff.isEmployedBy(1, target)).thenReturn(false);
         when(requests.hasPendingJobOffer(1, target.toString())).thenReturn(false);
         when(requests.createInvite(eq(1), eq(target.toString()), eq(actor.toString()), any(LocalDateTime.class)))
@@ -140,7 +140,7 @@ class FirmRequestServiceImplTest {
     @Test
     void offerEmployment_zeroRowsThrowsInternal() {
         when(firms.getFirmByNameOrId("Acme")).thenReturn(firm());
-        when(staff.hasPermission(1, actor, RolePermission.ADMIN)).thenReturn(true);
+        when(staff.hasPermission(1, actor, RolePermission.STAFF_INVITE)).thenReturn(true);
         when(staff.isEmployedBy(1, target)).thenReturn(false);
         when(requests.hasPendingJobOffer(1, target.toString())).thenReturn(false);
         when(requests.createInvite(anyInt(), anyString(), anyString(), any())).thenReturn(0);
@@ -157,7 +157,7 @@ class FirmRequestServiceImplTest {
     @Test
     void offerEmployment_expiresALapsedInviteBeforeReoffering() {
         when(firms.getFirmByNameOrId("Acme")).thenReturn(firm());
-        when(staff.hasPermission(1, actor, RolePermission.ADMIN)).thenReturn(true);
+        when(staff.hasPermission(1, actor, RolePermission.STAFF_INVITE)).thenReturn(true);
         when(staff.isEmployedBy(1, target)).thenReturn(false);
         when(requests.hasPendingJobOffer(1, target.toString())).thenReturn(false);
         when(requests.createInvite(anyInt(), anyString(), anyString(), any())).thenReturn(1);
@@ -176,7 +176,7 @@ class FirmRequestServiceImplTest {
         Firm firm = firm();
         firm.setDisplayName("Acme");
         when(firms.getFirmByNameOrId("Acme")).thenReturn(firm);
-        when(staff.hasPermission(1, actor, RolePermission.ADMIN)).thenReturn(true);
+        when(staff.hasPermission(1, actor, RolePermission.STAFF_INVITE)).thenReturn(true);
         when(staff.isEmployedBy(1, target)).thenReturn(false);
         when(requests.hasPendingJobOffer(1, target.toString())).thenReturn(false);
         when(requests.createInvite(anyInt(), anyString(), anyString(), any()))
@@ -191,7 +191,7 @@ class FirmRequestServiceImplTest {
     @Test
     void offerEmployment_otherPersistenceFailure_propagates() {
         when(firms.getFirmByNameOrId("Acme")).thenReturn(firm());
-        when(staff.hasPermission(1, actor, RolePermission.ADMIN)).thenReturn(true);
+        when(staff.hasPermission(1, actor, RolePermission.STAFF_INVITE)).thenReturn(true);
         when(staff.isEmployedBy(1, target)).thenReturn(false);
         when(requests.hasPendingJobOffer(1, target.toString())).thenReturn(false);
         PersistenceException down = new PersistenceException("connection lost", new java.sql.SQLException("down"));
@@ -205,7 +205,7 @@ class FirmRequestServiceImplTest {
     @Test
     void rescindEmploymentOffer_succeeds() {
         when(firms.getFirmByNameOrId("Acme")).thenReturn(firm());
-        when(staff.hasPermission(1, actor, RolePermission.ADMIN)).thenReturn(true);
+        when(staff.hasPermission(1, actor, RolePermission.STAFF_RESCIND)).thenReturn(true);
         when(staff.isEmployedBy(1, target)).thenReturn(false);
         when(requests.hasPendingJobOffer(1, target.toString())).thenReturn(true);
         when(requests.rescindInvite(1, target.toString())).thenReturn(1);
@@ -217,7 +217,7 @@ class FirmRequestServiceImplTest {
     @Test
     void rescindEmploymentOffer_zeroRowsThrowsInternal() {
         when(firms.getFirmByNameOrId("Acme")).thenReturn(firm());
-        when(staff.hasPermission(1, actor, RolePermission.ADMIN)).thenReturn(true);
+        when(staff.hasPermission(1, actor, RolePermission.STAFF_RESCIND)).thenReturn(true);
         when(staff.isEmployedBy(1, target)).thenReturn(false);
         when(requests.hasPendingJobOffer(1, target.toString())).thenReturn(true);
         when(requests.rescindInvite(1, target.toString())).thenReturn(0);
@@ -236,7 +236,7 @@ class FirmRequestServiceImplTest {
     @Test
     void rescindEmploymentOffer_alreadyEmployedThrows() {
         when(firms.getFirmByNameOrId("Acme")).thenReturn(firm());
-        when(staff.hasPermission(1, actor, RolePermission.ADMIN)).thenReturn(true);
+        when(staff.hasPermission(1, actor, RolePermission.STAFF_RESCIND)).thenReturn(true);
         when(staff.isEmployedBy(1, target)).thenReturn(true);
         assertThatThrownBy(() -> svc.rescindEmploymentOffer("Acme", target, actor))
                 .isInstanceOf(BadCommandException.class);
@@ -245,7 +245,7 @@ class FirmRequestServiceImplTest {
     @Test
     void rescindEmploymentOffer_cannotTargetSelf() {
         when(firms.getFirmByNameOrId("Acme")).thenReturn(firm());
-        when(staff.hasPermission(1, actor, RolePermission.ADMIN)).thenReturn(true);
+        when(staff.hasPermission(1, actor, RolePermission.STAFF_RESCIND)).thenReturn(true);
         when(staff.isEmployedBy(1, actor)).thenReturn(false);
         assertThatThrownBy(() -> svc.rescindEmploymentOffer("Acme", actor, actor))
                 .isInstanceOf(BadCommandException.class);
@@ -254,7 +254,7 @@ class FirmRequestServiceImplTest {
     @Test
     void rescindEmploymentOffer_noPendingThrows() {
         when(firms.getFirmByNameOrId("Acme")).thenReturn(firm());
-        when(staff.hasPermission(1, actor, RolePermission.ADMIN)).thenReturn(true);
+        when(staff.hasPermission(1, actor, RolePermission.STAFF_RESCIND)).thenReturn(true);
         when(staff.isEmployedBy(1, target)).thenReturn(false);
         when(requests.hasPendingJobOffer(1, target.toString())).thenReturn(false);
         assertThatThrownBy(() -> svc.rescindEmploymentOffer("Acme", target, actor))
@@ -300,7 +300,7 @@ class FirmRequestServiceImplTest {
         when(firms.getFirmByNameOrId("Acme")).thenReturn(firm());
         when(requests.hasPendingJobOffer(1, target.toString())).thenReturn(true);
         when(requests.lockPendingInviter(1, target.toString())).thenReturn(actor.toString());
-        when(staff.hasPermission(1, actor, RolePermission.ADMIN)).thenReturn(true);
+        when(staff.hasPermission(1, actor, RolePermission.STAFF_INVITE)).thenReturn(true);
         when(requests.acceptInvite(1, target.toString())).thenReturn(0);
         assertThatThrownBy(() -> svc.acceptEmploymentOffer("Acme", target, target))
                 .isInstanceOf(InternalException.class);
@@ -312,7 +312,7 @@ class FirmRequestServiceImplTest {
         when(firms.getFirmByNameOrId("Acme")).thenReturn(firm());
         when(requests.hasPendingJobOffer(1, target.toString())).thenReturn(true);
         when(requests.lockPendingInviter(1, target.toString())).thenReturn(actor.toString());
-        when(staff.hasPermission(1, actor, RolePermission.ADMIN)).thenReturn(true);
+        when(staff.hasPermission(1, actor, RolePermission.STAFF_INVITE)).thenReturn(true);
         when(requests.acceptInvite(1, target.toString())).thenReturn(1);
 
         svc.acceptEmploymentOffer("Acme", target, target);
@@ -326,7 +326,7 @@ class FirmRequestServiceImplTest {
         when(firms.getFirmByNameOrId("Acme")).thenReturn(firm());
         when(requests.hasPendingJobOffer(1, target.toString())).thenReturn(true);
         when(requests.lockPendingInviter(1, target.toString())).thenReturn(actor.toString());
-        when(staff.hasPermission(1, actor, RolePermission.ADMIN)).thenReturn(false);
+        when(staff.hasPermission(1, actor, RolePermission.STAFF_INVITE)).thenReturn(false);
 
         assertThatThrownBy(() -> svc.acceptEmploymentOffer("Acme", target, target))
                 .isInstanceOf(BadCommandException.class)
@@ -576,7 +576,7 @@ class FirmRequestServiceImplTest {
     @Test
     void offerEmployment_byId_succeeds() {
         when(firms.getFirmById(1)).thenReturn(firm());
-        when(staff.hasPermission(1, actor, RolePermission.ADMIN)).thenReturn(true);
+        when(staff.hasPermission(1, actor, RolePermission.STAFF_INVITE)).thenReturn(true);
         when(staff.isEmployedBy(1, target)).thenReturn(false);
         when(requests.hasPendingJobOffer(1, target.toString())).thenReturn(false);
         when(requests.createInvite(eq(1), eq(target.toString()), eq(actor.toString()), any(LocalDateTime.class)))
@@ -590,7 +590,7 @@ class FirmRequestServiceImplTest {
     @Test
     void rescindEmploymentOffer_byId_succeeds() {
         when(firms.getFirmById(1)).thenReturn(firm());
-        when(staff.hasPermission(1, actor, RolePermission.ADMIN)).thenReturn(true);
+        when(staff.hasPermission(1, actor, RolePermission.STAFF_RESCIND)).thenReturn(true);
         when(staff.isEmployedBy(1, target)).thenReturn(false);
         when(requests.hasPendingJobOffer(1, target.toString())).thenReturn(true);
         when(requests.rescindInvite(1, target.toString())).thenReturn(1);
@@ -605,7 +605,7 @@ class FirmRequestServiceImplTest {
         when(firms.getFirmById(1)).thenReturn(firm());
         when(requests.hasPendingJobOffer(1, target.toString())).thenReturn(true);
         when(requests.lockPendingInviter(1, target.toString())).thenReturn(actor.toString());
-        when(staff.hasPermission(1, actor, RolePermission.ADMIN)).thenReturn(true);
+        when(staff.hasPermission(1, actor, RolePermission.STAFF_INVITE)).thenReturn(true);
         when(requests.acceptInvite(1, target.toString())).thenReturn(1);
 
         svc.acceptEmploymentOffer(1, target, target);

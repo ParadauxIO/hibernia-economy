@@ -9,7 +9,7 @@ public interface FirmStaffMapper {
     @Select("""
             SELECT r.name
             FROM firm_employee e
-            JOIN firm_role r ON e.role_id = r.role_id
+            JOIN firm_role r ON e.role_id = r.role_id AND r.firm_id=e.firm_id AND r.deleted_at IS NULL
             WHERE e.firm_id = #{firmId}
               AND e.player_uuid_bin = uuid_to_bin(#{playerUuid})
               AND e.is_current = 1
@@ -20,7 +20,7 @@ public interface FirmStaffMapper {
             UPDATE firm_employee e
             JOIN firm_role r
               ON r.firm_id = e.firm_id
-             AND r.name = #{newRole}
+             AND r.name = #{newRole} AND r.deleted_at IS NULL
                SET e.role_id = r.role_id
              WHERE e.firm_id = #{firmId}
                AND e.player_uuid_bin = uuid_to_bin(#{playerUuid})
@@ -49,7 +49,7 @@ public interface FirmStaffMapper {
                    uuid_to_bin(#{actorUuid})
               FROM firm_role r
              WHERE r.firm_id = #{firmId}
-               AND r.name = #{roleName}
+               AND r.name = #{roleName} AND r.deleted_at IS NULL
             """)
     int insertEmployment(
             @Param("firmId") int firmId,
@@ -78,7 +78,7 @@ public interface FirmStaffMapper {
                    bin_to_uuid(e.removed_by_uuid_bin)       AS removedBy,
                    e.is_current                             AS current
               FROM firm_employee e
-              JOIN firm_role r ON e.role_id = r.role_id
+              JOIN firm_role r ON e.role_id = r.role_id AND r.firm_id=e.firm_id AND r.deleted_at IS NULL
              WHERE e.firm_id = #{firmId}
                AND e.is_current = 1
              ORDER BY e.joined_at ASC

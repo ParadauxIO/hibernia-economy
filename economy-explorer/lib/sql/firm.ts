@@ -289,10 +289,10 @@ export async function isFirmMember(firmId: number, playerUuid: string): Promise<
  * the firm's **proprietor** (the owner is implicitly all-powerful — they are
  * tracked only by firm.proprietor_uuid_bin and are NOT inserted as a
  * firm_employee row, so an employee-only check silently locks owners out), OR a
- * current employee (left_at IS NULL) whose role carries the FINANCIAL or ADMIN
+ * current employee (left_at IS NULL) whose role carries a financial
  * permission. Mirrors the plugin's FirmStaffServiceImpl.hasPermission, which
  * short-circuits `if (isProprietor) return true;` before the role lookup.
- * Gates per-firm sales / volume / quantity drilldown — balances stay public,
+ * Gates private financial statements and transaction exports — balances stay public,
  * profitability does not. Narrower than {@link isFirmMember}: a plain employee
  * sees the org (roster, roles) but not the books.
  */

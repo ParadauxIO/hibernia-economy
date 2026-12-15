@@ -133,6 +133,7 @@ public final class EmbeddedMariaDb {
                 Statement st = c.createStatement()) {
             st.execute("SET FOREIGN_KEY_CHECKS = 0");
             for (String t : dataTables) {
+                if (t.equals("firm_action") || t.equals("firm_access_cutover")) continue;
                 try {
                     st.execute("TRUNCATE TABLE `" + t + "`");
                 } catch (java.sql.SQLException failure) {

@@ -43,7 +43,8 @@ Each row shows the account's **ID**, whether it's the default, and a short **sho
 code** highlighted in light blue (you'll use that to point a ChestShop at the account — see
 [ChestShops for your firm](/docs/guides/chestshop-business)).
 
-Open another account, and switch the default if you like:
+The proprietor can open accounts and choose a default. Staff need `account.create`
+to open an account and `account.default` to change the default.
 
 ```text
 /business account create Acme Wages
@@ -51,6 +52,8 @@ Open another account, and switch the default if you like:
 ```
 
 Use the account ID from `account list` wherever a command asks for `<accountId>`.
+Give `account.alias` to staff who manage shop aliases. Give `account.archive`
+only to staff trusted to close accounts and move balances to the default account.
 
 Account display names can repeat, including across firms. Choose a descriptive
 label such as `Wages`, then use the account's numeric ID to select the right wallet.
@@ -108,21 +111,24 @@ especially when several accounts share a display name. For another account owned
 by Acme, use `/business account transfer`.
 
 > [!NOTE]
-> Spending the firm's money — withdrawing or paying out — needs the **FINANCIAL** or
-> **ADMIN** permission (or being the owner). See below for how that reaches each
+> Spending the firm's money — withdrawing or paying out — needs the **money.spend** or
+> **money.authorize** permission (or being the owner). See below for how that reaches each
 > account.
 
 ## Who can see and spend
 
-Access to an account comes from firm roles, and it is the same on every account the
-firm has:
+Financial permissions on a role apply across all current and future firm accounts.
 
-- Staff whose role has **`FINANCIAL`** become **members**: they can see the account
+- Staff whose role has **`money.spend`** become **members**: they can see the account
   and its history, and spend from it.
-- Staff whose role has **`ADMIN`** become members and **authorizers**. Being an
+- Staff whose role has **`money.authorize`** become members and **authorizers**. Being an
   authorizer only adds something on an account set to require authorization, which
   firm accounts aren't unless server staff change it.
-- Everyone else, including `CHESTSHOP` and `DEFAULT` staff, has no access.
+- `finance.read` grants read-only access, including Explorer statements and exports.
+- For narrower in-game access, grant `finance.balance` to check individual account
+  balances or `finance.history` to read transactions.
+- Shop permissions alone grant no financial access. Existing individual viewer
+  grants remain read-only and independent of the employee’s role.
 
 This is kept in sync automatically whenever someone is hired, promoted, demoted or
 fired, or a role's permissions change. There is no way to add or remove someone on a
@@ -135,7 +141,7 @@ permissions on that role). You can check who currently has access:
 ```
 
 > [!TIP]
-> Anyone with `FINANCIAL` or `ADMIN` can spend from all of the firm's accounts, so
+> Anyone with `money.spend` or `money.authorize` can spend from all of the firm's accounts, so
 > give those permissions only to roles you trust with the firm's money.
 
 ## Review the firm's spending

@@ -129,7 +129,7 @@ public class BusinessApiImpl implements BusinessApi {
 
         @Override
         public void setHq(int firmId, String plotName, UUID actorId) {
-            if (!staff.hasPermission(firmId, actorId, RolePermission.ADMIN)) {
+            if (!staff.hasPermission(firmId, actorId, RolePermission.PROFILE_HQ)) {
                 throw new IllegalStateException("You don't have permission to set the HQ for this firm.");
             }
             service.updateFirmHq(firmId, plotName, actorId);
@@ -137,7 +137,7 @@ public class BusinessApiImpl implements BusinessApi {
 
         @Override
         public void setDiscord(int firmId, String url, UUID actorId) {
-            if (!staff.hasPermission(firmId, actorId, RolePermission.ADMIN)) {
+            if (!staff.hasPermission(firmId, actorId, RolePermission.PROFILE_DISCORD)) {
                 throw new IllegalStateException("You don't have permission to set Discord for this firm.");
             }
             service.updateFirmDiscord(firmId, url, actorId);

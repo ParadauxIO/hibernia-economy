@@ -43,7 +43,7 @@ public interface WebhookDeliveryMapper {
             + "       lt.message, lt.settlement_time AS settlementTime, "
             + "       lt.initiator_uuid_bin AS initiatorUuidBin, lt.plugin_system AS pluginSystem "
             + "FROM webhook_delivery d "
-            + "JOIN webhook_subscription s ON s.subscription_id = d.subscription_id AND s.active = 1 "
+            + "JOIN authorized_webhook s ON s.subscription_id = d.subscription_id AND s.active = 1 "
             + "LEFT JOIN ledger_postings lp ON lp.txn_id = d.txn_id AND lp.account_id = d.account_id "
             + "LEFT JOIN ledger_txns lt ON lt.txn_id = d.txn_id "
             // idx_delivery_due (status, next_attempt_at): the status equality lets the

@@ -19,6 +19,7 @@ class FirmRoleMapperIT extends IntegrationTestBase {
     private FirmRoleMapper mapper;
     private FirmMapper firms;
     private int firmId;
+    private final String owner = UUID.randomUUID().toString();
 
     @BeforeEach
     void openSession() {
@@ -27,7 +28,7 @@ class FirmRoleMapperIT extends IntegrationTestBase {
 
         Firm firm = new Firm();
         firm.setDisplayName("Acme");
-        firm.setProprietorUuid(UUID.randomUUID().toString());
+        firm.setProprietorUuid(owner);
         firms.createFirm(firm);
         firmId = firm.getFirmId();
     }
@@ -174,5 +175,49 @@ class FirmRoleMapperIT extends IntegrationTestBase {
         assertThat(mapper.getFirmRolePermissions(firmId, "Lead"))
                 .extracting(FirmRolePermission::getPermission)
                 .containsExactly(RolePermission.ADMIN);
+    }
+
+    @Test
+    void commandNodesAndLegacyBundlesMatchTheMigration() throws Exception {
+        var expected = java.util.EnumSet.allOf(RolePermission.class);
+        expected.removeAll(List.of(
+                RolePermission.DEFAULT, RolePermission.ADMIN, RolePermission.FINANCIAL, RolePermission.CHESTSHOP));
+        try (var statement = sqlSession.getConnection().createStatement();
+                var rows = statement.executeQuery(
+                        "SELECT permission,legacy_admin,legacy_financial,legacy_shop FROM firm_action")) {
+            while (rows.next()) {
+                String node = rows.getString(1);
+                var action = RolePermission.fromString(node);
+                assertThat(action.getNode()).isEqualTo(node);
+                assertThat(expected.remove(action)).as(node).isTrue();
+                assertThat(RolePermission.ADMIN.actions().contains(action))
+                        .as(node)
+                        .isEqualTo(rows.getBoolean(2));
+                assertThat(RolePermission.FINANCIAL.actions().contains(action))
+                        .as(node)
+                        .isEqualTo(rows.getBoolean(3));
+                assertThat(RolePermission.CHESTSHOP.actions().contains(action))
+                        .as(node)
+                        .isEqualTo(rows.getBoolean(4));
+            }
+        }
+        assertThat(expected).isEmpty();
+    }
+
+    @Test
+    void recreatedRoleStartsWithoutTheOldActions() throws Exception {
+        try (var statement = sqlSession.getConnection().createStatement()) {
+            statement.executeUpdate("UPDATE feature_flags SET enabled=1 WHERE name='business.role_edits'");
+        }
+        mapper.insertRole(new FirmRole(firmId, "Owner", 1));
+        mapper.changeRole(firmId, owner, "CREATE", "Lead", null, 2, "money.spend");
+        assertThat(mapper.listPermissionsByRole(firmId, "Lead"))
+                .extracting(FirmRolePermission::getPermission)
+                .containsExactlyInAnyOrder(RolePermission.DEFAULT, RolePermission.MONEY_SPEND);
+        mapper.changeRole(firmId, owner, "DELETE", "Lead", null, null, "");
+        mapper.changeRole(firmId, owner, "CREATE", "Lead", null, 2, "");
+        assertThat(mapper.listPermissionsByRole(firmId, "Lead"))
+                .extracting(FirmRolePermission::getPermission)
+                .containsExactly(RolePermission.DEFAULT);
     }
 }

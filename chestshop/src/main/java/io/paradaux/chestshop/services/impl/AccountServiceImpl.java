@@ -338,12 +338,21 @@ public class AccountServiceImpl implements AccountService {
                 && adminBypass.otherName(player, base, account.getName())) {
             return true;
         }
-        return canAccess(player, account);
+        var action = Permissions.OTHER_NAME_CREATE.equals(base)
+                ? BusinessAccountService.Action.CREATE
+                : Permissions.OTHER_NAME_DESTROY.equals(base)
+                        ? BusinessAccountService.Action.DESTROY
+                        : BusinessAccountService.Action.STOCK;
+        return canAccess(player, account, action);
     }
 
     @Override
     public boolean canAccess(Player player, Account account) {
-        if (businessAccounts.canAccessBusinessAccount(player, account)) {
+        return canAccess(player, account, BusinessAccountService.Action.STOCK);
+    }
+
+    private boolean canAccess(Player player, Account account, BusinessAccountService.Action action) {
+        if (businessAccounts.canAccessBusinessAccount(player, account, action)) {
             return true;
         }
         if (governmentAccounts.canAccessGovernmentAccount(player, account)) {

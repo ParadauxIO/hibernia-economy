@@ -212,3 +212,15 @@ export const decideDebit = (id: string, approve: boolean) =>
 
 export const payFineNotice = (id: string) =>
   callVoid(`/api/v1/admin/fine-notices/${id}/pay`, 'POST');
+
+export type RoleEdit = {
+  operation: 'SAVE' | 'DELETE' | 'CREATE';
+  name: string;
+  newName: string | null;
+  rank: number;
+  actions: string[];
+  revision: number;
+};
+
+export const editFirmRole = (id: number, edit: RoleEdit) =>
+  call<FirmOperationResult>(`/api/v1/admin/firms/${id}/access`, 'POST', edit);

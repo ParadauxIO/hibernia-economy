@@ -49,11 +49,13 @@ from it.
 > quietly self-heals to the modern `B:<code>` form. New shops should use the account code.
 
 > [!NOTE]
-> To build a shop that belongs to the firm, you need the **CHESTSHOP** permission in
+> To build a shop that belongs to the firm, you need the **chestshop.create** permission in
 > that firm. By default the firm owner (the **Proprietor**) and the **Supervisor** role
-> can build firm shops. Permissions don't stack by seniority — having `ADMIN` or
-> `FINANCIAL` does **not** include `CHESTSHOP` — so grant it to any other role explicitly
-> with `/business staff role permission add Acme <role> CHESTSHOP`.
+> can build firm shops. Permissions don't stack by seniority — having `money.authorize` or
+> `money.spend` does **not** include `chestshop.create` — so grant it to any other role explicitly
+> with `/business staff role permission add Acme <role> chestshop.create`.
+> Give `chestshop.stock` to staff who open containers and `chestshop.destroy`
+> to staff who remove shops. Each is a separate permission.
 
 ## Running shops across several accounts
 
@@ -89,7 +91,7 @@ NETHERITE_INGOT
 
 ## Shop aliases
 
-The proprietor can give each firm account one memorable alias:
+The proprietor or staff with `account.alias` can give each account one memorable alias.
 
 ```text
 /business account alias Acme 16 Acme
@@ -97,7 +99,7 @@ The proprietor can give each firm account one memorable alias:
 ```
 
 Use the **decimal account ID** from the account list in the command. Put `A:Acme`
-on the first line of a shop sign. ChestShop checks your usual `CHESTSHOP` permission
+on the first line of a shop sign. ChestShop checks your usual `chestshop.create` permission
 and **keeps `A:Acme` visible**, both when the shop is created and after trades.
 Payments still go to account 16. Numeric account-code signs continue to work.
 
@@ -117,5 +119,5 @@ Set another alias with the same command, or clear it with:
 Changing or clearing an alias stops signs using the old alias from working. Update
 those signs to the new alias or the account code. Old aliases stay reserved to their
 original account permanently, so another account cannot take over existing signs.
-The proprietor can restore a previous alias to its original account. Business must
+The proprietor or staff with `account.alias` can restore an alias to its original account. Business must
 be installed to resolve aliases.

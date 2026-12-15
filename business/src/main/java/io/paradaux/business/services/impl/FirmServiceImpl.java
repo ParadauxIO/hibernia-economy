@@ -85,10 +85,6 @@ public class FirmServiceImpl implements FirmService {
         this.chatProvider = chatProvider;
     }
 
-    private boolean canAdministerFirm(int firmId, UUID actorId) {
-        return staffProvider.get().hasPermission(firmId, actorId, RolePermission.ADMIN);
-    }
-
     /**
      * Creates a firm with default roles, permissions, and a Treasury account.
      *
@@ -426,7 +422,7 @@ public class FirmServiceImpl implements FirmService {
         if (firm == null) {
             throw new BadCommandException("Firm not found.");
         }
-        if (!canAdministerFirm(firm.getFirmId(), actorId)) {
+        if (!staffProvider.get().hasPermission(firm.getFirmId(), actorId, RolePermission.PROFILE_HQ)) {
             throw new NoPermissionException("You don't have permission to manage this firm.");
         }
         // Reject HQ regions the region provider (Realty) doesn't recognise so
@@ -456,7 +452,7 @@ public class FirmServiceImpl implements FirmService {
         if (firm == null) {
             throw new BadCommandException("Firm not found.");
         }
-        if (!canAdministerFirm(firm.getFirmId(), actorId)) {
+        if (!staffProvider.get().hasPermission(firm.getFirmId(), actorId, RolePermission.PROFILE_DISCORD)) {
             throw new NoPermissionException("You don't have permission to manage this firm.");
         }
         // Validate server-side too (ADT discord-url-unvalidated-to-ui): this value is

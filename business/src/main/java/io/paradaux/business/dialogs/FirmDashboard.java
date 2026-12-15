@@ -46,6 +46,7 @@ public final class FirmDashboard implements MenuHandler {
                 .slot(11, MenuItem.button(button(Material.GOLD_NUGGET, "business.menu.money"), "money", null))
                 .slot(13, MenuItem.button(button(Material.PLAYER_HEAD, "business.menu.staff"), "staff", null))
                 .slot(15, MenuItem.button(button(Material.CHEST, "business.menu.accounts"), "accounts", null))
+                .slot(20, MenuItem.button(button(Material.BOOK, "business.menu.access"), "access", null))
                 .slot(18, MenuItem.button(button(Material.ARROW, "business.menu.firms"), "firms", null))
                 .slot(22, MenuItem.button(button(Material.CLOCK, "business.menu.refresh"), "refresh", null))
                 .slot(26, MenuItem.button(button(Material.BARRIER, "business.menu.close"), "close", null))
@@ -90,6 +91,11 @@ public final class FirmDashboard implements MenuHandler {
     @Action("money")
     public void money(@Model FirmMenu.State state, MenuFlow flow) {
         form(state, flow, "money");
+    }
+
+    @Action("access")
+    public void access(@Model FirmMenu.State state, MenuFlow flow) {
+        dispatch(state, flow, "firm staff role list " + state.firmId);
     }
 
     @Action("staff")

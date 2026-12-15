@@ -3,6 +3,7 @@ package io.paradaux.business.commands;
 import com.google.inject.Inject;
 import com.google.inject.Singleton;
 import io.paradaux.business.internal.model.Firm;
+import io.paradaux.business.model.RolePermission;
 import io.paradaux.business.services.FirmService;
 import io.paradaux.business.services.FirmStaffService;
 import io.paradaux.business.threading.BusinessMessages;
@@ -21,6 +22,18 @@ public final class FirmGate {
         this.firms = firms;
         this.staff = staff;
         this.message = message;
+    }
+
+    public Optional<Firm> resolveForAction(Player sender, String reference, RolePermission action) {
+        Firm firm = firms.getFirmByNameOrId(reference);
+        if (firm == null) {
+            message.send(sender, "business.general.firm-not-found");
+        } else if (staff.hasPermission(firm.getFirmId(), sender.getUniqueId(), action)) {
+            return Optional.of(firm);
+        } else {
+            message.send(sender, "business.general.no-permission");
+        }
+        return Optional.empty();
     }
 
     public Optional<Firm> resolveForFinances(Player sender, String reference) {

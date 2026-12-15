@@ -7,6 +7,17 @@ import org.apache.ibatis.annotations.*;
 /** Persistence for operator interventions; the service owns authorization and atomicity. */
 @Mapper
 public interface AdminFirmOperationsMapper {
+    @Update("CALL change_firm_role(#{id},#{actor},#{op},#{name},#{newName},#{rank},#{actions},#{revision})")
+    void changeRole(
+            @Param("id") long id,
+            @Param("actor") UUID actor,
+            @Param("op") String operation,
+            @Param("name") String name,
+            @Param("newName") String newName,
+            @Param("rank") Integer rank,
+            @Param("actions") String actions,
+            @Param("revision") long revision);
+
     @Update("UPDATE firm SET proprietor_uuid_bin = #{owner} WHERE firm_id = #{id}")
     void setProprietor(@Param("id") long id, @Param("owner") UUID owner);
 
@@ -46,7 +57,7 @@ public interface AdminFirmOperationsMapper {
     void setTaxExempt(@Param("id") long id, @Param("value") String value);
 
     @Select(
-            "SELECT DISTINCT fe.player_uuid_bin FROM firm_employee fe JOIN firm_role fr ON fr.role_id = fe.role_id AND fr.firm_id = fe.firm_id AND fr.deleted_at IS NULL JOIN firm_role_permission rp ON rp.role_id = fr.role_id AND rp.deleted_at IS NULL WHERE fe.firm_id = #{id} AND fe.left_at IS NULL AND (rp.permission = 'ADMIN' OR (#{members} AND rp.permission = 'FINANCIAL'))")
+            "SELECT subject_uuid_bin FROM firm_treasury_access WHERE firm_id=#{id} AND (level='AUTHORIZER' OR (#{members} AND level='MEMBER'))")
     List<UUID> staffWithAccess(@Param("id") long id, @Param("members") boolean members);
 
     // VIEWER grants are independent of Business's member/authorizer reconciliation.

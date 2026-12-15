@@ -35,6 +35,7 @@ vi.mock('@/lib/treasury', () => boundary.rest);
 vi.mock('@/lib/services/group', () => boundary.group);
 vi.mock('@/lib/services/role', () => boundary.role);
 vi.mock('@/lib/sql/ledger', () => boundary.ledger);
+vi.mock('@/lib/sql/firmAccess', () => ({hasFirmAction: boundary.firm.hasFirmFinancialAccess}));
 vi.mock('@/lib/sql/firm', () => boundary.firm);
 vi.mock('@/lib/sql/admin', () => boundary.admin);
 vi.mock('@/lib/sql/me', () => boundary.me);

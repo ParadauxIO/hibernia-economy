@@ -110,7 +110,7 @@ class FirmAccountServiceImplTest {
         when(firmService.isProprietor(1, actor)).thenReturn(true);
 
         Account acc = Account.builder().accountId(99).build();
-        when(treasury.createAccount(eq(AccountType.BUSINESS), eq(actor), eq("Sub")))
+        when(treasury.createAccount(eq(AccountType.BUSINESS), eq(owner), eq("Sub")))
                 .thenReturn(acc);
         when(firmAccounts.isFirmAccount(1, 99)).thenReturn(true); // for syncAccountMembers below
 
@@ -134,7 +134,7 @@ class FirmAccountServiceImplTest {
         // A foreign plugin's exception need not share Business's exception classloader.
         var failure =
                 new RuntimeException(new java.sql.SQLException("GLOBAL_NAME_CONFLICT: private detail", "45000", 1644));
-        when(treasury.createAccount(AccountType.BUSINESS, actor, "Reserved")).thenThrow(failure);
+        when(treasury.createAccount(AccountType.BUSINESS, owner, "Reserved")).thenThrow(failure);
         assertThatThrownBy(() -> svc.createAccount(1, "Reserved", actor))
                 .isInstanceOf(BadCommandException.class)
                 .hasMessage("That name is reserved by another identity. Choose another name or ask an administrator.");

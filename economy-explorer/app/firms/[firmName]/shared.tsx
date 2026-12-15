@@ -8,20 +8,21 @@ import { Breadcrumbs } from '@/components/Breadcrumbs';
 import { CopyButton } from '@/components/entity/CopyButton';
 import { DateWithYear } from '@/components/entity/bits';
 import { auditRelationshipRead, auditView } from '@/lib/audit';
-import { canViewFirmFinancials, canViewFirmInternals, findFirmByDisplayName, hasElevatedRead, isFirmMember } from '@/lib/auth/access';
+import { canViewFirmFinancials, canViewFirmInternals, findFirmByDisplayName, hasElevatedRead, hasPermission, isFirmMember } from '@/lib/auth/access';
 import { getViewer, type Viewer } from '@/lib/auth/viewer';
 import { firmHref, playerHref, playerName, previewHref } from '@/lib/entityLinks';
 import { sumBy } from '@/lib/money';
 import { getFirmPublic, type FirmPublic } from '@/lib/services/firm';
 import type { FirmRow } from '@/lib/sql/firm';
 
-export type FirmTab = 'overview' | 'members' | 'financials';
+export type FirmTab = 'overview' | 'members' | 'financials' | 'access';
 
 export interface LoadedFirm {
   firm: FirmRow;
   pub: FirmPublic;
   viewer: Viewer;
   canSeeMembers: boolean;
+  canSeeAccess: boolean;
   canSeeFinancials: boolean;
 }
 
@@ -48,7 +49,9 @@ export async function loadFirm(rawName: string, tab: FirmTab): Promise<LoadedFir
     // Financials read the firm's business accounts through a relationship (spec §12).
     await auditRelationshipRead(viewer, pub.accounts.map((a) => ({ accountId: a.account_id, accountType: a.account_type })), `${firmHref(firm.display_name)}/financials`);
   }
-  return { firm, pub, viewer, canSeeMembers, canSeeFinancials };
+  const canSeeAccess = !firm.archived && hasPermission(viewer, 'firm.read') && !!viewer.minecraftUuid
+    && (viewer.minecraftUuid === firm.proprietor_uuid || await isFirmMember(firm.firm_id, viewer.minecraftUuid));
+  return { firm, pub, viewer, canSeeMembers, canSeeFinancials, canSeeAccess };
 }
 
 export function FirmHeader({ loaded, tab }: { loaded: LoadedFirm; tab: FirmTab }) {
@@ -59,9 +62,10 @@ export function FirmHeader({ loaded, tab }: { loaded: LoadedFirm; tab: FirmTab }
     { label: 'Overview', href: base, current: tab === 'overview' },
     { label: 'Members', href: `${base}/members`, current: tab === 'members', count: s.staff_count },
     { label: 'Financials', href: `${base}/financials`, current: tab === 'financials' },
+    ...(loaded.canSeeAccess ? [{ label: 'Access', href: `${base}/access` as AppHref, current: tab === 'access' }] : []),
   ];
   return <>
-    <Breadcrumbs section="/firms" items={tab === 'overview' ? [{ label: firm.display_name }] : [{ label: firm.display_name, href: base }, { label: tab === 'members' ? 'Members' : 'Financials' }]} />
+    <Breadcrumbs section="/firms" items={tab === 'overview' ? [{ label: firm.display_name }] : [{ label: firm.display_name, href: base }, { label: tab === 'access' ? 'Access' : tab === 'members' ? 'Members' : 'Financials' }]} />
     <PageHeader
       eyebrow={<><EntityBadge type="BUSINESS" label="Firm" /><span className="num">#{firm.firm_id}</span>
         {firm.archived ? <Tag>Disbanded</Tag> : null}{firm.exempt ? <Tag>Tax exempt</Tag> : null}</>}

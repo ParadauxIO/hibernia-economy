@@ -19,6 +19,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
 import org.apache.ibatis.exceptions.PersistenceException;
+import org.apache.ibatis.session.TransactionIsolationLevel;
 import org.mybatis.guice.transactional.Transactional;
 
 @Singleton
@@ -38,21 +39,14 @@ public class FirmRoleServiceImpl implements FirmRoleService {
         this.accounts = accounts;
     }
 
-    // @Transactional so the role insert and its baseline DEFAULT-permission
-    // grant are atomic: previously these were two separate, non-atomic command
-    // calls and a failure between them left a role with no permissions (ADT-56).
-    // @Transactional on both public entrypoints (not the shared private body):
-    // mybatis-guice intercepts only proxied calls, so the transaction boundary
-    // must sit on the method the proxy dispatches — a this-call into the helper
-    // would not be intercepted and would lose atomicity (ADT-56).
-    @Transactional
     @Override
+    @Transactional(isolationLevel = TransactionIsolationLevel.READ_COMMITTED)
     public void createRole(String firmName, String roleName, int rankOrder, UUID actorId) {
         createRoleInternal(firms.getFirmByNameOrId(firmName), roleName, rankOrder, actorId);
     }
 
-    @Transactional
     @Override
+    @Transactional(isolationLevel = TransactionIsolationLevel.READ_COMMITTED)
     public void createRole(int firmId, String roleName, int rankOrder, UUID actorId) {
         createRoleInternal(firms.getFirmById(firmId), roleName, rankOrder, actorId);
     }
@@ -64,7 +58,7 @@ public class FirmRoleServiceImpl implements FirmRoleService {
         } catch (IllegalArgumentException e) {
             throw new BadCommandException("Unknown permission '" + permission + "'. Valid permissions: "
                     + java.util.Arrays.stream(RolePermission.values())
-                            .map(Enum::name)
+                            .map(RolePermission::getNode)
                             .collect(java.util.stream.Collectors.joining(", "))
                     + ".");
         }
@@ -75,7 +69,7 @@ public class FirmRoleServiceImpl implements FirmRoleService {
             throw new NotFoundException("Firm not found.");
         }
 
-        if (!staff.hasPermission(firm.getFirmId(), actorId, RolePermission.ADMIN)) {
+        if (!staff.hasPermission(firm.getFirmId(), actorId, RolePermission.ROLES_MANAGE)) {
             throw new NoPermissionException(
                     "You don't have permission to manage roles for " + firm.getDisplayName() + ".");
         }
@@ -99,31 +93,51 @@ public class FirmRoleServiceImpl implements FirmRoleService {
                         + existing.getRoleName() + " role. Pick a rank no other role has.");
             }
         }
-        FirmRole role = new FirmRole(firm.getFirmId(), normalizedName, rankOrder);
+        change(firm, actorId, "CREATE", normalizedName, null, rankOrder, "");
+    }
 
+    private void change(
+            Firm firm, UUID actor, String operation, String name, String newName, Integer rank, String actions) {
         try {
-            // A deleted role still holds its rank in uq_role_rank; move it aside so
-            // deleting a role really does free the rank.
-            roles.releaseDeletedRank(firm.getFirmId(), rankOrder);
-            // Revive a deleted role of this name under its old role_id, else insert.
-            if (roles.reviveRole(role) < 1 && roles.insertRole(role) < 1) {
-                throw new IllegalStateException("Insert failed for role: " + roleName);
-            }
-            // Grant the baseline DEFAULT permission in the same transaction so a
-            // role is never persisted without it.
-            roles.addRolePermission(new FirmRolePermission(firm.getFirmId(), normalizedName, RolePermission.DEFAULT));
+            roles.changeRole(firm.getFirmId(), actor.toString(), operation, name, newName, rank, actions);
         } catch (PersistenceException e) {
-            // e.g., duplicate name or uq_role_rank clash
-            throw new ConflictException("Could not create role (name or rank already used in this firm).", e);
+            Throwable cause = e;
+            while (cause.getCause() != null) cause = cause.getCause();
+            if (cause instanceof java.sql.SQLException sql && sql.getSQLState() != null) {
+                switch (sql.getSQLState()) {
+                    case "45005" -> throw new BadCommandException("Role editing is paused for maintenance.");
+                    case "45001" -> throw new NoPermissionException("You cannot edit roles here.");
+                    case "45002" ->
+                        throw new ConflictException("Role conflict. Check the name, rank and current employees.", e);
+                    case "45003" -> throw new BadCommandException("Check the role name, rank and permissions.");
+                    case "45004" -> throw new NotFoundException("Role or permission not found.");
+                    case "23000" -> throw new ConflictException("Role name or rank already in use.", e);
+                    default -> throw e;
+                }
+            }
+            throw e;
         }
+        // Authority is live. Keep the compatibility projection current as well.
+        if (!operation.equals("CREATE")) accounts.syncAllFirmAccounts(firm.getFirmId());
+    }
+
+    private static String actions(String permission) {
+        RolePermission parsed = parsePermission(permission);
+        if (parsed == RolePermission.DEFAULT) throw new BadCommandException("DEFAULT grants no actions.");
+        return parsed.actions().stream()
+                .map(RolePermission::getNode)
+                .sorted()
+                .collect(java.util.stream.Collectors.joining(","));
     }
 
     @Override
+    @Transactional(isolationLevel = TransactionIsolationLevel.READ_COMMITTED)
     public void deleteRole(String firmName, String roleName, UUID actorId) {
         deleteRoleInternal(firms.getFirmByNameOrId(firmName), roleName, actorId);
     }
 
     @Override
+    @Transactional(isolationLevel = TransactionIsolationLevel.READ_COMMITTED)
     public void deleteRole(int firmId, String roleName, UUID actorId) {
         deleteRoleInternal(firms.getFirmById(firmId), roleName, actorId);
     }
@@ -133,7 +147,7 @@ public class FirmRoleServiceImpl implements FirmRoleService {
             throw new NotFoundException("Firm not found.");
         }
 
-        if (!staff.hasPermission(firm.getFirmId(), actorId, RolePermission.ADMIN)) {
+        if (!staff.hasPermission(firm.getFirmId(), actorId, RolePermission.ROLES_MANAGE)) {
             throw new NoPermissionException(
                     "You don't have permission to manage roles for " + firm.getDisplayName() + ".");
         }
@@ -144,20 +158,17 @@ public class FirmRoleServiceImpl implements FirmRoleService {
             throw new BadCommandException("The proprietor role cannot be deleted.");
         }
 
-        int deleted = roles.deleteRole(firm.getFirmId(), normalizeRoleName(roleName));
-        if (deleted == 0) throw new NotFoundException("Role not found: " + roleName);
-
-        // Role membership feeds Treasury access — reconcile holders now (PAR-141).
-        accounts.syncAllFirmAccounts(firm.getFirmId());
+        change(firm, actorId, "DELETE", normalizeRoleName(roleName), null, null, "");
     }
 
+    @Transactional(isolationLevel = TransactionIsolationLevel.READ_COMMITTED)
     public void renameRole(String firmName, String oldName, String newName, UUID actorId) {
         Firm firm = firms.getFirmByNameOrId(firmName);
         if (firm == null) {
             throw new NotFoundException("Firm not found: " + firmName);
         }
 
-        if (!staff.hasPermission(firm.getFirmId(), actorId, RolePermission.ADMIN)) {
+        if (!staff.hasPermission(firm.getFirmId(), actorId, RolePermission.ROLES_MANAGE)) {
             throw new NoPermissionException("You don't have permission to manage roles for " + firmName + ".");
         }
 
@@ -170,23 +181,17 @@ public class FirmRoleServiceImpl implements FirmRoleService {
             throw new NotFoundException("Role not found: " + oldName);
         }
 
-        try {
-            int updated = roles.renameRole(firm.getFirmId(), normalizedOld, normalizedNew);
-            if (updated != 1) throw new IllegalStateException("Rename failed for role: " + oldName);
-        } catch (PersistenceException e) {
-            throw new ConflictException("A role with that name already exists in this firm.", e);
-        }
-
-        // Employees resolve permissions by role name — reconcile access (PAR-141).
-        accounts.syncAllFirmAccounts(firm.getFirmId());
+        change(firm, actorId, "RENAME", normalizedOld, normalizedNew, null, "");
     }
 
     @Override
+    @Transactional(isolationLevel = TransactionIsolationLevel.READ_COMMITTED)
     public void addRolePermission(String firmName, String roleName, String permission, UUID actorId) {
         addRolePermissionInternal(firms.getFirmByNameOrId(firmName), roleName, permission, actorId);
     }
 
     @Override
+    @Transactional(isolationLevel = TransactionIsolationLevel.READ_COMMITTED)
     public void addRolePermission(int firmId, String roleName, String permission, UUID actorId) {
         addRolePermissionInternal(firms.getFirmById(firmId), roleName, permission, actorId);
     }
@@ -196,7 +201,7 @@ public class FirmRoleServiceImpl implements FirmRoleService {
             throw new NotFoundException("Firm not found.");
         }
 
-        if (!staff.hasPermission(firm.getFirmId(), actorId, RolePermission.ADMIN)) {
+        if (!staff.hasPermission(firm.getFirmId(), actorId, RolePermission.ROLES_MANAGE)) {
             throw new NoPermissionException(
                     "You don’t have permission to manage roles for " + firm.getDisplayName() + ".");
         }
@@ -207,27 +212,17 @@ public class FirmRoleServiceImpl implements FirmRoleService {
             throw new NotFoundException("Role not found: " + roleName);
         }
 
-        RolePermission rolePermission = parsePermission(permission);
-
-        FirmRolePermission frp = new FirmRolePermission(firm.getFirmId(), normalizeRoleName(roleName), rolePermission);
-
-        try {
-            roles.addRolePermission(frp);
-        } catch (PersistenceException e) {
-            throw new ConflictException("Permission already present on role.", e);
-        }
-
-        // Granting ADMIN/FINANCIAL must immediately reach Treasury for current
-        // holders — the gap that forced manual /business account sync (PAR-141).
-        accounts.syncAllFirmAccounts(firm.getFirmId());
+        change(firm, actorId, "ADD", normalizeRoleName(roleName), null, null, actions(permission));
     }
 
     @Override
+    @Transactional(isolationLevel = TransactionIsolationLevel.READ_COMMITTED)
     public void removeRolePermission(String firmName, String roleName, String permission, UUID actorId) {
         removeRolePermissionInternal(firms.getFirmByNameOrId(firmName), roleName, permission, actorId);
     }
 
     @Override
+    @Transactional(isolationLevel = TransactionIsolationLevel.READ_COMMITTED)
     public void removeRolePermission(int firmId, String roleName, String permission, UUID actorId) {
         removeRolePermissionInternal(firms.getFirmById(firmId), roleName, permission, actorId);
     }
@@ -237,24 +232,18 @@ public class FirmRoleServiceImpl implements FirmRoleService {
             throw new NotFoundException("Firm not found.");
         }
 
-        if (!staff.hasPermission(firm.getFirmId(), actorId, RolePermission.ADMIN)) {
+        if (!staff.hasPermission(firm.getFirmId(), actorId, RolePermission.ROLES_MANAGE)) {
             throw new NoPermissionException(
                     "You don’t have permission to manage roles for " + firm.getDisplayName() + ".");
         }
 
-        RolePermission rolePermission = parsePermission(permission);
-        int removed = roles.deleteRolePermission(firm.getFirmId(), normalizeRoleName(roleName), rolePermission);
-        if (removed == 0) {
-            throw new NotFoundException("Permission not found on role.");
-        }
-
-        // Revoking ADMIN/FINANCIAL must immediately drop Treasury access for
-        // current holders, not linger until the next employment event (PAR-141).
-        accounts.syncAllFirmAccounts(firm.getFirmId());
+        change(firm, actorId, "REMOVE", normalizeRoleName(roleName), null, null, actions(permission));
     }
 
     private static String normalizeRoleName(String roleName) {
-        return Objects.requireNonNull(roleName, "roleName must not be null").trim();
+        String name = Objects.requireNonNull(roleName).trim();
+        if (name.isEmpty() || name.length() > 64) throw new BadCommandException("Use a role name of 1–64 characters.");
+        return name;
     }
 
     @Override
@@ -264,8 +253,9 @@ public class FirmRoleServiceImpl implements FirmRoleService {
             throw new NotFoundException("Firm not found: " + firmName);
         }
 
-        if (!staff.hasPermission(firm.getFirmId(), actorId, RolePermission.ADMIN)) {
-            throw new NoPermissionException("You don’t have permission to manage roles for " + firmName + ".");
+        if (!staff.hasPermission(firm.getFirmId(), actorId, RolePermission.ROLES_MANAGE)
+                && !staff.isEmployedBy(firm.getFirmId(), actorId)) {
+            throw new NoPermissionException("You don’t have permission to view roles for " + firmName + ".");
         }
 
         return roles.getFirmRoles(firm.getFirmId());
@@ -278,8 +268,9 @@ public class FirmRoleServiceImpl implements FirmRoleService {
             throw new NotFoundException("Firm not found: " + firmName);
         }
 
-        if (!staff.hasPermission(firm.getFirmId(), actorId, RolePermission.ADMIN)) {
-            throw new NoPermissionException("You don't have permission to manage roles for " + firmName + ".");
+        if (!staff.hasPermission(firm.getFirmId(), actorId, RolePermission.ROLES_MANAGE)
+                && !staff.isEmployedBy(firm.getFirmId(), actorId)) {
+            throw new NoPermissionException("You don't have permission to view roles for " + firmName + ".");
         }
 
         return roles.getFirmRolePermissions(firm.getFirmId(), roleName);

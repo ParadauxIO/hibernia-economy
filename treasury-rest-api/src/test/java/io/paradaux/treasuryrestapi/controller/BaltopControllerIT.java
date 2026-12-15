@@ -33,6 +33,10 @@ class BaltopControllerIT extends EmbeddedDbIT {
     private String bearerToken(int keyId, UUID owner, String keyType) {
         String jwtId = UUID.randomUUID().toString();
         insertApiKey(keyId, keyType, owner, jwtId, false, LocalDateTime.now().plusHours(1));
+        if ("BUSINESS".equals(keyType)) {
+            insertFirm(1, "Token firm", owner, null);
+            exec("UPDATE api_keys SET firm_id=1 WHERE key_id=?", ps -> ps.setInt(1, keyId));
+        }
         return "Bearer "
                 + Jwts.builder()
                         .header()
