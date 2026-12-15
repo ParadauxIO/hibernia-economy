@@ -78,7 +78,7 @@ export function FirmHeader({ loaded, tab }: { loaded: LoadedFirm; tab: FirmTab }
           <InfoTip label="About firm money">A firm’s accounts hold the firm’s money. It is not its proprietor’s: firms can have shareholders, and some hold other players’ deposits.</InfoTip></span>
         {firm.discord_url && /^https:\/\//.test(firm.discord_url) && <a className="entity-meta-item" href={firm.discord_url} target="_blank" rel="noopener noreferrer">Discord <span aria-hidden="true">↗</span></a>}
       </>}
-      actions={<div className="entity-actions"><CopyButton value={base} label="Copy link" /></div>}
+      actions={<div className="entity-actions"><CopyButton value={base} link label="Copy link" /></div>}
       tabs={<Tabs label="Firm" items={tabs} />}
     />
   </>;

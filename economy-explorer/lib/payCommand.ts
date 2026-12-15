@@ -4,13 +4,17 @@
 // that match this repository's plugins:
 //
 //   PAY_COMMAND_PERSONAL    /pay {player} <amount>                     Treasury /pay to a player
-//   PAY_COMMAND_GOVERNMENT  /pay {account} <amount>                    Treasury /pay to a government account name
+//   PAY_COMMAND_GOVERNMENT  /pay-account government {account} <amount>  Treasury /pay-account to a government account name
 //   PAY_COMMAND_BUSINESS    /firm account pay into {firm} {id} <amount>  Business plugin
 //
 // Placeholders: {player} (owner name), {account} (account name), {firm} (firm
 // name, or its id when the name has spaces), {id} (account number). A template
 // set to an empty string turns the action off for that type. SYSTEM accounts
 // never get one.
+//
+// Government accounts use the typed /pay-account form: bare /pay resolves a
+// player first and refuses a name that is both a player and a government
+// account (PAR-142), so it can't reliably reach the government account (PAR-589).
 
 export interface PayTarget {
   accountId: number;
@@ -22,7 +26,7 @@ export interface PayTarget {
 
 const DEFAULTS: Record<string, string> = {
   PERSONAL: '/pay {player} <amount>',
-  GOVERNMENT: '/pay {account} <amount>',
+  GOVERNMENT: '/pay-account government {account} <amount>',
   BUSINESS: '/firm account pay into {firm} {id} <amount>',
 };
 

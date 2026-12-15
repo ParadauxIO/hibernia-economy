@@ -54,6 +54,8 @@ import org.bukkit.Location;
 import org.bukkit.block.Container;
 import org.bukkit.block.Sign;
 import org.bukkit.entity.Player;
+import org.bukkit.inventory.DoubleChestInventory;
+import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.ItemStack;
 
 /**
@@ -308,10 +310,22 @@ public class TradeValidatorImpl implements TradeValidator {
         }
         if (ctx.getOwnerInventory() != null) {
             Container container = shopBlocks.findConnectedContainer(live);
-            if (container == null || !container.getInventory().equals(ctx.getOwnerInventory())) {
+            if (container == null || !isSameInventory(container.getInventory(), ctx.getOwnerInventory())) {
                 ctx.setCancelled(INVALID_SHOP);
             }
         }
+    }
+
+    /**
+     * Whether two reads of a shop's inventory are the same container. A double chest is compared by
+     * its halves: the server builds a new combined inventory on every read, and two are never equal.
+     */
+    private static boolean isSameInventory(Inventory now, Inventory before) {
+        if (now instanceof DoubleChestInventory nowDouble && before instanceof DoubleChestInventory beforeDouble) {
+            return nowDouble.getLeftSide().equals(beforeDouble.getLeftSide())
+                    && nowDouble.getRightSide().equals(beforeDouble.getRightSide());
+        }
+        return now.equals(before);
     }
 
     /** Block trades by an admin-shop name or a client whose name fails the valid-name regex. */

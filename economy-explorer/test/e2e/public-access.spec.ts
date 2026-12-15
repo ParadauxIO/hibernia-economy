@@ -56,6 +56,35 @@ test('logging out removes directory and personal balances', async ({ page, conte
   await expect(page.locator('.shell-account-balance')).toHaveCount(0);
 });
 
+test('a prefetch still in flight at logout cannot sign the user back in (PAR-599)', async ({ playwright, baseURL }) => {
+  test.skip(!process.env.E2E_AUTH_SECRET, 'requires a disposable signed test session');
+  // Auth.js re-issues the session cookie on every protected request. A prefetch
+  // that is still in flight when the user logs out would land that cookie after
+  // the logout cleared it, signing them back in. Only document loads may extend it.
+  const name = baseURL!.startsWith('https:') ? '__Secure-authjs.session-token' : 'authjs.session-token';
+  const token = await encode({ secret: process.env.E2E_AUTH_SECRET!, salt: name, token: {
+    sub: 'e2e-access-alice', minecraftUuid: '00000000-0000-0000-0000-00000000a1ce', minecraftName: 'Alice',
+  } });
+  const api = await playwright.request.newContext({ baseURL: baseURL!, extraHTTPHeaders: { cookie: `${name}=${token}` } });
+  const sessionCookies = (headers: { name: string; value: string }[]) =>
+    headers.filter((h) => h.name.toLowerCase() === 'set-cookie' && h.value.startsWith(`${name}=`));
+  try {
+    // Control: a navigation is authorised and extends the session, so the
+    // assertion below is about the real refresh, not a request that never had one.
+    const navigation = await api.get('/market', { maxRedirects: 0, headers: { 'sec-fetch-dest': 'document', 'sec-fetch-mode': 'navigate' } });
+    expect(navigation.status()).toBe(200);
+    expect(sessionCookies(navigation.headersArray())).toHaveLength(1);
+
+    // A background fetch() — what an RSC prefetch looks like by the time it reaches
+    // the proxy, which never sees Next's own router headers.
+    const prefetch = await api.get('/market', { maxRedirects: 0, headers: { 'sec-fetch-dest': 'empty', 'sec-fetch-mode': 'cors' } });
+    expect(prefetch.status()).toBe(200);
+    expect(sessionCookies(prefetch.headersArray())).toEqual([]);
+  } finally {
+    await api.dispose();
+  }
+});
+
 for (const directory of ['/accounts', '/players', '/firms']) {
   test(`directory pagination requires a real session: ${directory}`, async ({ page, context, baseURL }) => {
     const target = `${directory}?page=2&sort=name`;
