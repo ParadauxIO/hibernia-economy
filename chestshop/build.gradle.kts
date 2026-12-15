@@ -179,7 +179,7 @@ dependencies {
     // DatabaseModule note above), so it's absent from the plugin's own deps. The startup
     // test builds the real SQLite-backed DatabaseModule (it runs schema DDL at wiring
     // time), so the driver must be on the test runtime classpath.
-    testRuntimeOnly("org.xerial:sqlite-jdbc:3.54.1.0")
+    testRuntimeOnly("org.xerial:sqlite-jdbc:3.55.0.0")
     // The in-repo Treasury/Business API classes are on the test *compile* classpath already
     // (testCompileOnly extendsFrom compileOnly, above); add them to the test *runtime* so the
     // market/account services (which mock TreasuryApi/MarketApi/ShopQueryApi/BusinessApi and
