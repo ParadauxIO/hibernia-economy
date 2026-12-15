@@ -1,3 +1,4 @@
+import { activePermissionRows, firmRollout } from '@/lib/sql/firmRollout';
 import 'server-only';
 import { sql, type RawBuilder, type SqlBool } from 'kysely';
 import { db, binToUuid, uuidToBin } from '@/lib/db';
@@ -85,7 +86,7 @@ export interface AccountRelationRow {
  * of each relationship, in one round trip. The branches are exactly
  * ownership ∪ account_read_access_web (V30): direct account_access levels,
  * fresh LuckPerms group grants, and firm finance (proprietor, or a current
- * employee whose role carries FINANCIAL or ADMIN). They are spelled out
+ * employee with a financial tier). They are spelled out
  * instead of read from the view so each row says *why* it is readable.
  * Each branch seeks an index on the player (idx_access_subject,
  * idx_explorer_lp_player, idx_firm_proprietor, idx_emp_player).
@@ -105,7 +106,8 @@ export async function selectAccountRelations(playerUuid: string): Promise<Accoun
       UNION ALL
       SELECT aa.account_id, ${text(sql`LOWER(aa.level)`)}, ${text(sql`NULL`)}
         FROM account_access aa
-       WHERE aa.subject_uuid_bin = ${bin} AND aa.removed_at IS NULL AND aa.level IN ('VIEWER', 'MEMBER', 'AUTHORIZER')
+       WHERE aa.subject_uuid_bin = ${bin} AND aa.removed_at IS NULL
+         ${(await firmRollout()).enabled ? sql`AND (aa.level='VIEWER' OR NOT EXISTS (SELECT 1 FROM firm_accounts f WHERE f.account_id=aa.account_id))` : sql``}
       UNION ALL
       SELECT aga.account_id, ${text(sql`'group'`)}, ${text(sql`aga.lp_group`)}
         FROM explorer_lp_group_member gm
@@ -114,15 +116,14 @@ export async function selectAccountRelations(playerUuid: string): Promise<Accoun
       UNION ALL
       SELECT pa.account_id, ${text(sql`'firm_finance'`)}, ${text(sql`'Proprietor'`)}
         FROM firm pf JOIN firm_accounts pa ON pa.firm_id = pf.firm_id
-       WHERE pf.proprietor_uuid_bin = ${bin}
+       WHERE pf.proprietor_uuid_bin = ${bin} AND pa.removed_at IS NULL
       UNION ALL
       SELECT ea.account_id, ${text(sql`'firm_finance'`)}, ${text(sql`er.name`)}
         FROM firm_employee fe
         JOIN firm_role er ON er.role_id = fe.role_id AND er.firm_id = fe.firm_id AND er.deleted_at IS NULL
         JOIN firm_accounts ea ON ea.firm_id = fe.firm_id
        WHERE fe.player_uuid_bin = ${bin} AND fe.left_at IS NULL
-         AND EXISTS (SELECT 1 FROM firm_role_permission rp
-                      WHERE rp.role_id = er.role_id AND rp.deleted_at IS NULL AND rp.permission IN ('FINANCIAL', 'ADMIN'))
+         AND ea.removed_at IS NULL AND EXISTS (SELECT 1 FROM firm_financial_access_web fw WHERE fw.firm_id=fe.firm_id AND fw.subject_uuid_bin=fe.player_uuid_bin)
     ) rel
     JOIN accounts a ON a.account_id = rel.account_id
     LEFT JOIN account_balances_mat abm ON abm.account_id = a.account_id
@@ -143,6 +144,7 @@ export interface FirmRoleRow {
   firm_name: string;
   archived: number;
   is_proprietor: number;
+  financial_access: number;
   /** Current role, or null for a proprietor who is not also an employee. */
   role_name: string | null;
   rank_order: number | null;
@@ -160,9 +162,10 @@ export async function selectFirmRoles(playerUuid: string): Promise<FirmRoleRow[]
   const r = await sql<FirmRoleRow>`
     SELECT f.firm_id, f.display_name AS firm_name, f.is_archived AS archived,
            (f.proprietor_uuid_bin = ${bin}) AS is_proprietor,
+           EXISTS(SELECT 1 FROM firm_financial_access_web fw WHERE fw.firm_id=f.firm_id AND fw.subject_uuid_bin=${bin}) AS financial_access,
            fr.name AS role_name, fr.rank_order,
            (SELECT GROUP_CONCAT(DISTINCT CAST(rp.permission AS CHAR) ORDER BY CAST(rp.permission AS CHAR))
-              FROM firm_role_permission rp WHERE rp.role_id = fr.role_id AND rp.deleted_at IS NULL) AS permissions,
+              FROM ${await activePermissionRows()} rp WHERE rp.role_id = fr.role_id) AS permissions,
            cur.joined_at,
            (SELECT MIN(h.joined_at) FROM firm_employee h WHERE h.firm_id = f.firm_id AND h.player_uuid_bin = ${bin}) AS first_joined_at
     FROM (
@@ -172,13 +175,14 @@ export async function selectFirmRoles(playerUuid: string): Promise<FirmRoleRow[]
     ) mine
     JOIN firm f ON f.firm_id = mine.firm_id
     LEFT JOIN firm_employee cur ON cur.firm_id = f.firm_id AND cur.player_uuid_bin = ${bin} AND cur.left_at IS NULL
-    LEFT JOIN firm_role fr ON fr.role_id = cur.role_id AND fr.deleted_at IS NULL
+    LEFT JOIN firm_role fr ON fr.role_id = cur.role_id AND fr.firm_id=cur.firm_id AND fr.deleted_at IS NULL
     ORDER BY f.is_archived, is_proprietor DESC, f.display_name
   `.execute(db);
   return r.rows.map((row) => ({
     ...row,
     archived: Number(row.archived),
     is_proprietor: Number(row.is_proprietor),
+    financial_access: Number(row.financial_access),
     rank_order: row.rank_order === null ? null : Number(row.rank_order),
   }));
 }

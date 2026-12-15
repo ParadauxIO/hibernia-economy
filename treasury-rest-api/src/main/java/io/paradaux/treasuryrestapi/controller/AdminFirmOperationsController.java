@@ -24,6 +24,15 @@ public class AdminFirmOperationsController {
         this.service = service;
     }
 
+    @PostMapping("/access")
+    public Result access(
+            @AuthenticationPrincipal VerifiedToken token,
+            @PathVariable long firmId,
+            @RequestAttribute(name = ActingPlayer.ATTRIBUTE, required = false) UUID actor,
+            @RequestBody AdminFirmOperationsService.RoleEdit edit) {
+        return service.editAccess(token, firmId, actor, edit);
+    }
+
     @PatchMapping("/proprietor")
     public Result proprietor(
             @AuthenticationPrincipal VerifiedToken token,

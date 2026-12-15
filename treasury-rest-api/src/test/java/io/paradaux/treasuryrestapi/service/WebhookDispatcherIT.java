@@ -127,7 +127,7 @@ class WebhookDispatcherIT extends EmbeddedDbIT {
 
     @Test
     void ingest_enqueuesForFirmScopedSubscription() {
-        insertFirm(10, "Acme");
+        insertFirm(10, "Acme", OWNER, null);
         insertAccount(1, "BUSINESS", null, "Acme Main");
         linkFirmAccount(10, 1);
         long sub = insertSubscription(OWNER, "BUSINESS", null, 10, BLOCKED_URL, "s".repeat(64), true, 0);

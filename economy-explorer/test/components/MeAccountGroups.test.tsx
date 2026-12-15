@@ -29,8 +29,8 @@ const ROWS: AccountRelationRow[] = [
 ];
 
 const ROLES: FirmRoleRow[] = [
-  { firm_id: 7, firm_name: 'Steve Bank', archived: 0, is_proprietor: 1, role_name: null, rank_order: null, permissions: null, joined_at: null, first_joined_at: null },
-  { firm_id: 8, firm_name: 'Bakery', archived: 0, is_proprietor: 0, role_name: 'Baker', rank_order: 2, permissions: 'DEFAULT', joined_at: new Date('2026-01-01T00:00:00Z'), first_joined_at: null },
+  { firm_id: 7, firm_name: 'Steve Bank', archived: 0, is_proprietor: 1, financial_access: 1, role_name: null, rank_order: null, permissions: null, joined_at: null, first_joined_at: null },
+  { firm_id: 8, firm_name: 'Bakery', archived: 0, is_proprietor: 0, financial_access: 0, role_name: 'Baker', rank_order: 2, permissions: 'DEFAULT', joined_at: new Date('2026-01-01T00:00:00Z'), first_joined_at: null },
 ];
 
 const groups = () => groupAccounts(toAccounts(ROWS), ME, ROLES);

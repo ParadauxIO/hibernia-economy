@@ -7,6 +7,9 @@ import java.util.UUID;
 import org.bukkit.entity.Player;
 
 public interface FirmStaffService {
+    java.util.Set<String> roleActions(int firmId, String name);
+
+    void assignRole(String firm, UUID target, String role, UUID actor);
 
     void fireEmployee(String firmName, UUID playerId, UUID actorId);
 
@@ -42,7 +45,7 @@ public interface FirmStaffService {
 
     /**
      * Hires a player into a firm. Requires {@code actorId} to hold
-     * {@link RolePermission#ADMIN} on the firm — throws
+     * {@link RolePermission#STAFF_INVITE} on the firm — throws
      * {@link io.paradaux.hibernia.framework.exceptions.NoPermissionException}
      * otherwise. This is the public path used by the BusinessApi.
      *
@@ -54,13 +57,13 @@ public interface FirmStaffService {
 
     /**
      * Internal hire path used after an employment offer has been accepted.
-     * Skips the ADMIN-permission check on {@code inviter} because the
+     * Skips the STAFF_INVITE permission check on {@code inviter} because the
      * invite row itself is the artifact of that permission — by the time
      * accept is called, an INVITE-permission check has already happened.
      *
      * <p>Only call this from {@code FirmRequestServiceImpl.acceptEmploymentOffer}.
      * Other callers must use {@link #hireEmployee(int, UUID, UUID)} so the
-     * ADMIN check applies.
+     * STAFF_INVITE check applies.
      */
     void hireEmployeeFromInvite(int firmId, UUID playerId, UUID inviter);
 

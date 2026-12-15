@@ -5,15 +5,16 @@ import { getViewer } from '@/lib/auth/viewer';
 const boundary = vi.hoisted(() => ({
   createWebhook: vi.fn(),
   findAccountsForPlayer: vi.fn(),
-  hasFirmFinancialAccess: vi.fn(),
+  hasFirmAction: vi.fn(),
   auditView: vi.fn(),
   revalidatePath: vi.fn(),
 }));
 vi.mock('@/lib/auth/viewer', () => ({ getViewer: vi.fn() }));
 vi.mock('@/lib/treasury', () => ({ createWebhook: boundary.createWebhook }));
 vi.mock('@/lib/sql/me', () => ({ findAccountsForPlayer: boundary.findAccountsForPlayer }));
+vi.mock('@/lib/sql/firmAccess', () => ({ hasFirmAction: boundary.hasFirmAction }));
 vi.mock('@/lib/sql/firm', () => ({
-  hasFirmFinancialAccess: boundary.hasFirmFinancialAccess,
+  hasFirmFinancialAccess: vi.fn(),
   findFirmByDisplayName: vi.fn(), findFirmById: vi.fn(), isFirmMember: vi.fn(),
 }));
 vi.mock('@/lib/sql/ledger', () => ({
@@ -39,13 +40,13 @@ beforeEach(() => {
 });
 
 describe('createWebhookAction resource scope', () => {
-  it('rejects a client-supplied firm without financial access, with no subscription or secret', async () => {
-    boundary.hasFirmFinancialAccess.mockResolvedValue(false);
+  it('rejects a client-supplied firm without webhook access, with no subscription or secret', async () => {
+    boundary.hasFirmAction.mockResolvedValue(false);
     const result = await createWebhookAction({ scope: 'firm', firmId: 73, url });
 
-    expect(result).toEqual({ ok: false, error: 'You do not have financial access to that firm.' });
+    expect(result).toEqual({ ok: false, error: 'You do not have webhook access to that firm.' });
     expect(result).not.toHaveProperty('secret');
-    expect(boundary.hasFirmFinancialAccess).toHaveBeenCalledExactlyOnceWith(73, uuid);
+    expect(boundary.hasFirmAction).toHaveBeenCalledExactlyOnceWith(73, uuid, 'webhook.manage');
     expect(boundary.createWebhook).not.toHaveBeenCalled();
     expect(boundary.findAccountsForPlayer).not.toHaveBeenCalled();
     expect(boundary.auditView).not.toHaveBeenCalled();
@@ -53,13 +54,13 @@ describe('createWebhookAction resource scope', () => {
   });
 
   it('creates a firm subscription for a permitted ordinary player using their authenticated identity', async () => {
-    boundary.hasFirmFinancialAccess.mockResolvedValue(true);
+    boundary.hasFirmAction.mockResolvedValue(true);
     // Extra client fields cannot override the server-derived owner or scope.
     const input = { scope: 'firm' as const, firmId: 73, url, ownerUuid: other, accountId: 999 };
     const result = await createWebhookAction(input);
 
     expect(result).toEqual({ ok: true, secret: expect.stringMatching(/^[0-9a-f]{64}$/) });
-    expect(boundary.hasFirmFinancialAccess).toHaveBeenCalledExactlyOnceWith(73, uuid);
+    expect(boundary.hasFirmAction).toHaveBeenCalledExactlyOnceWith(73, uuid, 'webhook.manage');
     expect(boundary.createWebhook).toHaveBeenCalledExactlyOnceWith({
       ownerUuid: uuid, keyType: 'BUSINESS', accountId: null, firmId: 73, targetUrl: url, secret: result.secret,
     });
@@ -81,7 +82,7 @@ describe('createWebhookAction resource scope', () => {
     expect(boundary.createWebhook).toHaveBeenCalledExactlyOnceWith({
       ownerUuid: uuid, keyType: 'PERSONAL', accountId: 12, firmId: null, targetUrl: url, secret: result.secret,
     });
-    expect(boundary.hasFirmFinancialAccess).not.toHaveBeenCalled();
+    expect(boundary.hasFirmAction).not.toHaveBeenCalled();
   });
 
   it('refuses an account subscription when none of the returned accounts is the player’s personal account', async () => {

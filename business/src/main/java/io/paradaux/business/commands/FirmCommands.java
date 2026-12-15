@@ -326,7 +326,7 @@ public class FirmCommands implements CommandHandler {
             message.send(sender, "business.firm.not-found", "firm", firm);
             return;
         }
-        if (!staff.hasPermission(f.getFirmId(), sender.getUniqueId(), RolePermission.ADMIN)) {
+        if (!staff.hasPermission(f.getFirmId(), sender.getUniqueId(), RolePermission.PROFILE_HQ)) {
             message.send(sender, "business.general.no-permission");
             return;
         }
@@ -349,7 +349,7 @@ public class FirmCommands implements CommandHandler {
             message.send(sender, "business.firm.not-found", "firm", firm);
             return;
         }
-        if (!staff.hasPermission(f.getFirmId(), sender.getUniqueId(), RolePermission.ADMIN)) {
+        if (!staff.hasPermission(f.getFirmId(), sender.getUniqueId(), RolePermission.PROFILE_DISCORD)) {
             message.send(sender, "business.general.no-permission");
             return;
         }

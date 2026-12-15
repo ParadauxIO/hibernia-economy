@@ -10,7 +10,7 @@ for commands and examples.
 
 Only the named customer can accept or decline. Proposals expire after seven
 days. A firm can have one pending proposal per customer. The owner or a
-member with ADMIN or FINANCIAL access can propose, charge or cancel for the
+member with effective `money.spend` access can propose, charge or cancel for the
 firm. Customer commands use `business.pay` and firm commands use
 `business.finance`.
 

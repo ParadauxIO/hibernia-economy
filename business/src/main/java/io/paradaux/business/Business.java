@@ -17,6 +17,7 @@ import io.paradaux.business.commands.TaxCommands;
 import io.paradaux.business.commands.resolvers.FirmNameResolver;
 import io.paradaux.business.commands.resolvers.FirmPlayerResolver;
 import io.paradaux.business.commands.resolvers.OnlineFirmNameResolver;
+import io.paradaux.business.commands.resolvers.RolePermissionResolver;
 import io.paradaux.business.guice.BusinessModule;
 import io.paradaux.business.guice.DatabaseModule;
 import io.paradaux.business.integration.BusinessPlaceholderHook;
@@ -73,7 +74,11 @@ public class Business extends JavaPlugin {
                         io.paradaux.business.commands.DirectDebitCommands.class)
                 .dialogs(io.paradaux.business.dialogs.FirmMenu.class)
                 .menus(io.paradaux.business.dialogs.FirmDashboard.class)
-                .resolvers(FirmPlayerResolver.class, FirmNameResolver.class, OnlineFirmNameResolver.class)
+                .resolvers(
+                        FirmPlayerResolver.class,
+                        FirmNameResolver.class,
+                        OnlineFirmNameResolver.class,
+                        RolePermissionResolver.class)
                 .listeners(
                         FirmBalanceTaxListener.class,
                         ChestShopSaleListener.class,

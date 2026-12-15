@@ -23,9 +23,8 @@ something, every delivery is signed so you can trust it came from us.
 Each webhook is scoped to one of:
 
 - **Your personal account** — fires on every settled transaction touching it.
-- **A firm you have financial access to** — fires on transactions touching any of that
-  firm's accounts. You need the **FINANCIAL** or **ADMIN** role in the firm (the same
-  access that lets you see its finances).
+- **A firm you manage webhooks for** — fires on transactions touching any of that
+  firm's accounts. You need `webhook.manage` or ownership. Access is checked again before delivery.
 
 ## Set one up on the site (no API key)
 

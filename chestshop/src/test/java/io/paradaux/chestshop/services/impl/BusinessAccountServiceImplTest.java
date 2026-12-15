@@ -14,6 +14,7 @@ import io.paradaux.business.api.StaffApi;
 import io.paradaux.business.model.Firm;
 import io.paradaux.business.model.RolePermission;
 import io.paradaux.chestshop.model.Account;
+import io.paradaux.chestshop.services.BusinessAccountService;
 import io.paradaux.chestshop.utils.BusinessAccountUtil;
 import io.paradaux.treasury.api.TreasuryApi;
 import io.paradaux.treasury.model.economy.AccountType;
@@ -296,10 +297,25 @@ class BusinessAccountServiceImplTest {
     }
 
     @Test
+    void creationDoesNotGrantStockOrDestruction() {
+        service.bind(treasury, business);
+        UUID pid = UUID.randomUUID();
+        when(staff.hasPermissionForAccount(5, pid, RolePermission.CHESTSHOP_CREATE))
+                .thenReturn(true);
+        var account = businessAccount(5);
+        var actor = player(pid);
+        assertThat(service.canAccessBusinessAccount(actor, account, BusinessAccountService.Action.CREATE))
+                .isTrue();
+        assertThat(service.canAccessBusinessAccount(actor, account, BusinessAccountService.Action.DESTROY))
+                .isFalse();
+        assertThat(service.canAccessBusinessAccount(actor, account)).isFalse();
+    }
+
+    @Test
     void access_grantedByFirmStaffPermission() {
         service.bind(treasury, business);
         UUID pid = UUID.randomUUID();
-        when(staff.hasPermissionForAccount(eq(5), eq(pid), eq(RolePermission.CHESTSHOP)))
+        when(staff.hasPermissionForAccount(eq(5), eq(pid), eq(RolePermission.CHESTSHOP_STOCK)))
                 .thenReturn(true);
 
         assertThat(service.canAccessBusinessAccount(player(pid), businessAccount(5)))
@@ -360,17 +376,13 @@ class BusinessAccountServiceImplTest {
     }
 
     @Test
-    void access_fallsBackToTreasuryMembershipWhenBusinessAbsent() {
+    void access_onlyAllowsOwnerWhenBusinessAbsent() {
         service.bind(treasury, null);
         UUID pid = UUID.randomUUID();
 
-        // member -> true (short-circuits the owner check)
-        when(treasury.isAccountMember(pid, 5)).thenReturn(true);
         assertThat(service.canAccessBusinessAccount(player(pid), businessAccount(5)))
-                .isTrue();
-
-        // not member but owner -> true
-        when(treasury.isAccountMember(pid, 5)).thenReturn(false);
+                .isFalse();
+        org.mockito.Mockito.verify(treasury, org.mockito.Mockito.never()).isAccountMember(pid, 5);
         when(treasury.isOwnerForAccountId(pid, 5)).thenReturn(true);
         assertThat(service.canAccessBusinessAccount(player(pid), businessAccount(5)))
                 .isTrue();
@@ -440,7 +452,7 @@ class BusinessAccountServiceImplTest {
     void access_grantedForAliasAccountByFirmStaffPermission() {
         service.bind(treasury, business);
         UUID pid = UUID.randomUUID();
-        when(staff.hasPermissionForAccount(eq(46), eq(pid), eq(RolePermission.CHESTSHOP)))
+        when(staff.hasPermissionForAccount(eq(46), eq(pid), eq(RolePermission.CHESTSHOP_STOCK)))
                 .thenReturn(true);
 
         Account alias = new Account("Acme", "A:acme", BusinessAccountUtil.toBusinessUuid(46));

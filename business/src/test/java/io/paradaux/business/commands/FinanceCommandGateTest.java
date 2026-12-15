@@ -93,7 +93,7 @@ class FinanceCommandGateTest {
         source.setFirmId(12);
         when(player.getUniqueId()).thenReturn(actor);
         when(firms.getFirmByNameOrId("Acme")).thenReturn(source);
-        when(staff.hasPermission(12, actor, RolePermission.FINANCIAL)).thenReturn(true);
+        when(staff.hasPermission(12, actor, RolePermission.MONEY_SPEND)).thenReturn(true);
         Account government = Account.builder().accountId(77).displayName("88").build();
         Firm recipient = new Firm();
         recipient.setFirmId(99);
@@ -139,8 +139,9 @@ class FinanceCommandGateTest {
         source.setDisplayName("Acme");
         when(player.getUniqueId()).thenReturn(actor);
         when(firms.getFirmByNameOrId("Acme")).thenReturn(source);
-        when(staff.hasPermission(12, actor, RolePermission.FINANCIAL)).thenReturn(true);
+        when(staff.hasPermission(12, actor, RolePermission.MONEY_SPEND)).thenReturn(true);
 
+        when(staff.hasPermission(12, actor, RolePermission.SALES_READ)).thenReturn(true);
         run(Operation.FIRM_WITHDRAW);
         verify(transactions).withdraw(12, actor, BigDecimal.TEN, null);
         run(Operation.SALES);
@@ -174,13 +175,8 @@ class FinanceCommandGateTest {
     void missingSourceStopsWithoutSideEffects(Operation operation) {
         run(operation);
         switch (operation) {
-            case FIRM_WITHDRAW,
-                    FIRM_PAY_PLAYER,
-                    FIRM_PAY_BUSINESS,
-                    FIRM_PAY_ACCOUNT,
-                    FIRM_PAY_GOVERNMENT,
-                    SEND,
-                    FIRM_TRANSACTIONS -> verify(message).send(player, "business.firm.not-found", "firm", "Acme");
+            case FIRM_WITHDRAW, FIRM_PAY_PLAYER, FIRM_PAY_BUSINESS, FIRM_PAY_ACCOUNT, FIRM_PAY_GOVERNMENT, SEND ->
+                verify(message).send(player, "business.firm.not-found", "firm", "Acme");
             default -> verify(message).send(player, "business.general.firm-not-found");
         }
         verifyNoMoreInteractions(message);

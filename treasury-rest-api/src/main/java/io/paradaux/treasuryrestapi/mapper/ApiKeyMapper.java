@@ -20,18 +20,21 @@ public interface ApiKeyMapper {
      * Single indexed lookup used by the verification pipeline (step 5–7).
      * key_id is the primary key so this is O(1).
      */
-    @Select("SELECT key_id, key_type, owner_uuid_bin AS owner_uuid, account_id, firm_id, "
+    String CURRENT_KEY = "SELECT key_id, key_type, owner_uuid_bin AS owner_uuid, account_id, firm_id, "
             + "       jwt_id, revoked, issued_at, expires_at "
-            + "FROM api_keys WHERE key_id = #{keyId}")
+            + "FROM api_keys k WHERE key_id = #{keyId} "
+            + "AND (NOT EXISTS(SELECT 1 FROM feature_flags WHERE name='business.permissions.enabled' AND enabled=1) OR ("
+            + "(key_type != 'BUSINESS' OR EXISTS (SELECT 1 FROM firm f WHERE f.firm_id=k.firm_id AND f.is_archived=0 AND f.proprietor_uuid_bin=k.owner_uuid_bin)) "
+            + "AND (key_type != 'PERSONAL' OR k.account_id IS NULL OR EXISTS (SELECT 1 FROM accounts a WHERE a.account_id=k.account_id AND a.is_archived=0 AND a.owner_uuid_bin=k.owner_uuid_bin))))";
+
+    @Select(CURRENT_KEY)
     ApiKey findByKeyId(@Param("keyId") long keyId);
 
     /**
      * Locking read used by the rotation service to re-confirm revocation status
      * before issuing a new token. Must be called within a transaction.
      */
-    @Select("SELECT key_id, key_type, owner_uuid_bin AS owner_uuid, account_id, firm_id, "
-            + "       jwt_id, revoked, issued_at, expires_at "
-            + "FROM api_keys WHERE key_id = #{keyId} FOR UPDATE")
+    @Select(CURRENT_KEY + " FOR UPDATE")
     ApiKey findByKeyIdForUpdate(@Param("keyId") long keyId);
 
     /**

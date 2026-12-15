@@ -125,7 +125,7 @@ class MembershipServiceImplTest {
     @Test
     void addAuthorizer_requiresMemberFirst() {
         UUID a = UUID.randomUUID();
-        when(membershipMapper.isMember(1, a)).thenReturn(0);
+        when(membershipMapper.hasStoredMember(1, a)).thenReturn(0);
         assertThatThrownBy(() -> svc.addAuthorizer(1, a, UUID.randomUUID()))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("must be a member");
@@ -136,7 +136,7 @@ class MembershipServiceImplTest {
     void addAuthorizer_memberPresent_promotes() {
         UUID a = UUID.randomUUID();
         UUID by = UUID.randomUUID();
-        when(membershipMapper.isMember(1, a)).thenReturn(1);
+        when(membershipMapper.hasStoredMember(1, a)).thenReturn(1);
         svc.addAuthorizer(1, a, by);
         verify(membershipMapper).promoteToAuthorizer(1, a);
     }

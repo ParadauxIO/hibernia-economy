@@ -33,13 +33,12 @@ public final class CommandSupport {
 
     /**
      * Firm-finance access predicate (business/structure/0001): the account owner
-     * (proprietor) or staff holding {@code ADMIN} or {@code FINANCIAL}.
+     * (proprietor) or staff with spending authority.
      */
     public static boolean canAccessFirmFinances(
             FirmService firms, FirmStaffService staff, Integer firmId, UUID playerId) {
         return firms.isProprietor(firmId, playerId)
-                || staff.hasPermission(firmId, playerId, RolePermission.ADMIN)
-                || staff.hasPermission(firmId, playerId, RolePermission.FINANCIAL);
+                || staff.hasPermission(firmId, playerId, RolePermission.MONEY_SPEND);
     }
 
     /**

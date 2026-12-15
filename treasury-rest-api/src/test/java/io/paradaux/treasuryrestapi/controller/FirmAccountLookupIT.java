@@ -30,6 +30,10 @@ class FirmAccountLookupIT extends EmbeddedDbIT {
                 jwtId,
                 false,
                 LocalDateTime.now(java.time.ZoneOffset.UTC).plusHours(1));
+        if ("BUSINESS".equals(type)) {
+            insertFirm(99, "Token firm", owner, null);
+            exec("UPDATE api_keys SET firm_id=99 WHERE key_id=?", ps -> ps.setInt(1, 1));
+        }
         return "Bearer "
                 + Jwts.builder()
                         .header()

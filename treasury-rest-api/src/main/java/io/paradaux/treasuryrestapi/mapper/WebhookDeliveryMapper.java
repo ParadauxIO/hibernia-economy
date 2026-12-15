@@ -31,36 +31,60 @@ public interface WebhookDeliveryMapper {
      * {@link LedgerMapper#SELECT_WITH_COUNTERPARTY}) so it can't disturb the
      * idx_delivery_due plan.
      */
-    @Select("SELECT h.*, "
-            + "       ca.account_id AS counterpartyAccountId, ca.account_type AS counterpartyAccountType, "
-            + "       ca.display_name AS counterpartyDisplayName, ca.owner_uuid_bin AS counterpartyOwnerUuidBin "
-            + "FROM ("
-            + "SELECT d.delivery_id AS deliveryId, d.subscription_id AS subscriptionId, d.txn_id AS txnId, "
-            + " d.debit_event AS debitEvent,d.mandate_id AS mandateId,d.collection_id AS collectionId, "
-            + "       d.account_id AS accountId, d.attempts, d.next_attempt_at AS nextAttemptAt, "
-            + "       s.target_url AS targetUrl, s.secret, s.key_type AS keyType, s.api_key_id AS apiKeyId, "
-            + "       lp.posting_id AS postingId, lp.amount, lp.memo, "
-            + "       lt.message, lt.settlement_time AS settlementTime, "
-            + "       lt.initiator_uuid_bin AS initiatorUuidBin, lt.plugin_system AS pluginSystem "
-            + "FROM webhook_delivery d "
-            + "JOIN webhook_subscription s ON s.subscription_id = d.subscription_id AND s.active = 1 "
-            + "LEFT JOIN ledger_postings lp ON lp.txn_id = d.txn_id AND lp.account_id = d.account_id "
-            + "LEFT JOIN ledger_txns lt ON lt.txn_id = d.txn_id "
-            // idx_delivery_due (status, next_attempt_at): the status equality lets the
-            // index's next_attempt_at column satisfy the sort (due-order, oldest first);
-            // delivery_id breaks ties deterministically.
-            + "WHERE d.status = 'PENDING' AND d.next_attempt_at <= NOW() "
-            // Only webhooks created through a government API key wait for the release
-            // flag; Explorer-managed government webhooks (api_key_id NULL) predate it (PAR-561).
-            + "AND (#{governmentEnabled} = TRUE OR s.key_type <> 'GOVERNMENT' OR s.api_key_id IS NULL) "
-            + "ORDER BY d.next_attempt_at ASC, d.delivery_id ASC LIMIT #{limit}"
-            + ") h "
-            + "LEFT JOIN ledger_postings cp ON cp.posting_id = ("
-            + "    SELECT MIN(o.posting_id) FROM ledger_postings o "
-            + "    WHERE o.txn_id = h.txnId AND o.posting_id <> h.postingId) "
-            + "LEFT JOIN accounts ca ON ca.account_id = cp.account_id "
-            + "ORDER BY h.nextAttemptAt ASC, h.deliveryId ASC")
-    List<DueDelivery> findDue(@Param("limit") int limit, @Param("governmentEnabled") boolean governmentEnabled);
+    default List<DueDelivery> findDue(int limit, boolean governmentEnabled) {
+        return granularEnabled() ? findDueLive(limit, governmentEnabled) : findDueLegacy(limit, governmentEnabled);
+    }
+
+    @Select("SELECT EXISTS(SELECT 1 FROM feature_flags WHERE name='business.permissions.enabled' AND enabled=1)")
+    boolean granularEnabled();
+
+    final class DueQuery {
+        private DueQuery() {}
+
+        private static final String QUERY = "SELECT h.*, "
+                + "       ca.account_id AS counterpartyAccountId, ca.account_type AS counterpartyAccountType, "
+                + "       ca.display_name AS counterpartyDisplayName, ca.owner_uuid_bin AS counterpartyOwnerUuidBin "
+                + "FROM ("
+                + "SELECT d.delivery_id AS deliveryId, d.subscription_id AS subscriptionId, d.txn_id AS txnId, "
+                + " d.debit_event AS debitEvent,d.mandate_id AS mandateId,d.collection_id AS collectionId, "
+                + "       d.account_id AS accountId, d.attempts, d.next_attempt_at AS nextAttemptAt, "
+                + "       s.target_url AS targetUrl, s.secret, s.key_type AS keyType, s.api_key_id AS apiKeyId, "
+                + "       lp.posting_id AS postingId, lp.amount, lp.memo, "
+                + "       lt.message, lt.settlement_time AS settlementTime, "
+                + "       lt.initiator_uuid_bin AS initiatorUuidBin, lt.plugin_system AS pluginSystem "
+                + "FROM webhook_delivery d "
+                + "JOIN %s s ON s.subscription_id = d.subscription_id AND s.active = 1 "
+                + "LEFT JOIN ledger_postings lp ON lp.txn_id = d.txn_id AND lp.account_id = d.account_id "
+                + "LEFT JOIN ledger_txns lt ON lt.txn_id = d.txn_id "
+                // idx_delivery_due (status, next_attempt_at): the status equality lets the
+                // index's next_attempt_at column satisfy the sort (due-order, oldest first);
+                // delivery_id breaks ties deterministically.
+                + "WHERE d.status = 'PENDING' AND d.next_attempt_at <= NOW() "
+                // Only webhooks created through a government API key wait for the release
+                // flag; Explorer-managed government webhooks (api_key_id NULL) predate it (PAR-561).
+                + "AND (#{governmentEnabled} = TRUE OR s.key_type <> 'GOVERNMENT' OR s.api_key_id IS NULL) "
+                + "ORDER BY d.next_attempt_at ASC, d.delivery_id ASC LIMIT #{limit}"
+                + ") h "
+                + "LEFT JOIN ledger_postings cp ON cp.posting_id = ("
+                + "    SELECT MIN(o.posting_id) FROM ledger_postings o "
+                + "    WHERE o.txn_id = h.txnId AND o.posting_id <> h.postingId) "
+                + "LEFT JOIN accounts ca ON ca.account_id = cp.account_id "
+                + "ORDER BY h.nextAttemptAt ASC, h.deliveryId ASC";
+
+        public static String live() {
+            return QUERY.replace("%s", "authorized_webhook");
+        }
+
+        public static String legacy() {
+            return QUERY.replace("%s", "webhook_subscription");
+        }
+    }
+
+    @org.apache.ibatis.annotations.SelectProvider(type = DueQuery.class, method = "live")
+    List<DueDelivery> findDueLive(@Param("limit") int limit, @Param("governmentEnabled") boolean governmentEnabled);
+
+    @org.apache.ibatis.annotations.SelectProvider(type = DueQuery.class, method = "legacy")
+    List<DueDelivery> findDueLegacy(@Param("limit") int limit, @Param("governmentEnabled") boolean governmentEnabled);
 
     @Update("UPDATE webhook_delivery SET status = 'DELIVERED', attempts = attempts + 1, "
             + "http_status = #{httpStatus}, last_error = NULL WHERE delivery_id = #{id}")

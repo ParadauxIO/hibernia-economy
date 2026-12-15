@@ -605,4 +605,69 @@ class FirmStaffServiceImplTest {
 
         assertThat(svc.getProprietorAsEmployee(1).getRoleName()).isEqualTo("Proprietor");
     }
+
+    @Test
+    void assignSkipsRanksAndDoesNotRequireEditingPower() {
+        when(firms.getFirmByNameOrId("Acme")).thenReturn(acme());
+        when(roles.granularEnabled()).thenReturn(true);
+        when(roles.lockAccess(1)).thenReturn(1);
+        when(staff.isEmployedBy(1, actor.toString())).thenReturn(true);
+        when(staff.getCurrentRole(1, actor.toString())).thenReturn("HR");
+        when(roles.listPermissionsByRole(1, "HR"))
+                .thenReturn(List.of(new FirmRolePermission(1, "HR", RolePermission.STAFF_ASSIGN)));
+        when(roles.getRank(1, "Director")).thenReturn(2);
+        when(roles.findMinRankOrder(1)).thenReturn(1);
+        when(staff.getCurrentRole(1, target.toString())).thenReturn("Employee");
+        when(staff.updateCurrentRole(1, target.toString(), "Director")).thenReturn(1);
+        svc.assignRole("Acme", target, "Director", actor);
+        verify(roles).recordAssignment(1, actor.toString(), target + " Employee → Director");
+        verify(accounts).syncAllFirmAccounts(1);
+    }
+
+    @Test
+    void ownerRankCannotBeAssigned() {
+        when(firms.getFirmByNameOrId("Acme")).thenReturn(acme());
+        when(roles.granularEnabled()).thenReturn(true);
+        when(roles.lockAccess(1)).thenReturn(1);
+        when(firms.isProprietor(1, actor)).thenReturn(true);
+        when(roles.getRank(1, "Owner")).thenReturn(1);
+        when(roles.findMinRankOrder(1)).thenReturn(1);
+        assertThatThrownBy(() -> svc.assignRole("Acme", target, "Owner", actor))
+                .isInstanceOf(BadCommandException.class);
+        org.mockito.Mockito.verifyNoInteractions(accounts, staff);
+    }
+
+    @Test
+    void assignmentIsUnavailableUntilEnforcement() {
+        when(firms.getFirmByNameOrId("Acme")).thenReturn(acme());
+        assertThatThrownBy(() -> svc.assignRole("Acme", target, "Lead", actor))
+                .isInstanceOf(BadCommandException.class)
+                .hasMessageContaining("not enabled");
+        verify(roles, never()).lockAccess(1);
+        org.mockito.Mockito.verifyNoInteractions(accounts, staff);
+    }
+
+    @Test
+    void roleEditorsStillNeedExplicitAssignmentPower() {
+        when(firms.getFirmByNameOrId("Acme")).thenReturn(acme());
+        when(roles.granularEnabled()).thenReturn(true);
+        when(roles.lockAccess(1)).thenReturn(1);
+        when(staff.isEmployedBy(1, actor.toString())).thenReturn(true);
+        when(staff.getCurrentRole(1, actor.toString())).thenReturn("Editor");
+        when(roles.listPermissionsByRole(1, "Editor"))
+                .thenReturn(List.of(new FirmRolePermission(1, "Editor", RolePermission.ROLES_MANAGE)));
+        assertThatThrownBy(() -> svc.assignRole("Acme", target, "Lead", actor))
+                .isInstanceOf(NoPermissionException.class);
+        verify(staff, never()).updateCurrentRole(anyInt(), anyString(), anyString());
+        org.mockito.Mockito.verifyNoInteractions(accounts);
+    }
+
+    @Test
+    void reportedActionsIncludeImpliedFinanceRightsButExcludeShopOperations() {
+        when(roles.listPermissionsByRole(1, "Treasurer"))
+                .thenReturn(List.of(new FirmRolePermission(1, "Treasurer", RolePermission.MONEY_AUTHORIZE)));
+        assertThat(svc.roleActions(1, "Treasurer"))
+                .containsExactlyInAnyOrder(
+                        "money.authorize", "money.spend", "finance.read", "finance.balance", "finance.history");
+    }
 }

@@ -138,7 +138,7 @@ These are fork behaviours with no config key — worth knowing they exist:
 - **Treasury is the backend** — every trade moves money through Treasury; ChestShop stores
   no balances.
 - **Firm shops** — a `B:<code>` owner line routes a shop to a Treasury business account,
-  gated by the firm's `CHESTSHOP` role permission. Legacy `b:<FirmName>` signs self-heal
+  gated by the firm’s `chestshop.create`, `chestshop.destroy` and `chestshop.stock` permissions. Legacy `b:<FirmName>` signs self-heal
   to the new format on first trade.
 - **Native custom items** — Nexo/ItemsAdder support is compiled into ChestShop (see
   [Custom items](#custom-items-nexo)); no separate bridge plugin required.

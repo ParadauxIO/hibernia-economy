@@ -1156,7 +1156,7 @@ class AccountServiceImplTest {
 
         @Override
         public boolean canAccessBusinessAccount(
-                org.bukkit.entity.Player player, io.paradaux.chestshop.model.Account account) {
+                org.bukkit.entity.Player player, io.paradaux.chestshop.model.Account account, Action action) {
             return canAccess.test(player, account);
         }
     }

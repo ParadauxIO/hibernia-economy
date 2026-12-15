@@ -50,8 +50,7 @@ A shared account has three access tiers: **Viewer** < **Member** < **Authorizer*
 - **Employee / staff** — a player who works for a firm, holding one role.
 - **Role** — a named set of permissions within a firm (the defaults are Proprietor,
   Co-Proprietor, Manager, Supervisor, Employee).
-- **Permission** — what a role can do: `ADMIN` (manage the firm), `FINANCIAL` (move
-  money), `CHESTSHOP` (run firm shops), `DEFAULT` (basic membership).
+- **Permission** — an action a role can perform, such as `staff.invite` or `chestshop.stock`.
 
 ## Shops
 

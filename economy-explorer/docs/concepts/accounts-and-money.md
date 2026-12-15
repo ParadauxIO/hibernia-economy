@@ -23,9 +23,9 @@ Money owned by a **[firm](/docs/guides/setting-up-a-business)**, not a person. A
 can have several accounts — for example separate pots for wages, supplies, and profit.
 Access comes from each person's role in the firm and applies to all of its accounts:
 
-- Staff with the `FINANCIAL` permission are **members**: they can see the account
+- Staff with the `money.spend` permission are **members**: they can see the account
   and its history, and spend from it.
-- Staff with `ADMIN` are members and **authorizers**, which only adds something on
+- Staff with `money.authorize` are members and **authorizers**, which only adds something on
   an account set to require authorization.
 
 A firm account can also be the owner of a

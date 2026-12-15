@@ -7,7 +7,8 @@ import { DataTable, type Column } from '@democracycraft/design-system/table';
 import { Breadcrumbs } from '@/components/Breadcrumbs';
 import { LoginButton } from '@/components/entity/LoginButton';
 import { auditView } from '@/lib/audit';
-import { canViewFirmFinancials, hasFirmFinancialAccess, hasPermission } from '@/lib/auth/access';
+import { hasFirmAction } from '@/lib/sql/firmAccess';
+import { hasPermission } from '@/lib/auth/access';
 import { getViewer } from '@/lib/auth/viewer';
 import { firmHref, itemHref, previewHref } from '@/lib/entityLinks';
 import { itemIconUrl } from '@/lib/itemIcon';
@@ -39,11 +40,14 @@ export default async function MarketFirmPage({ params, searchParams }: {
   const windowLabel = days == null ? 'All time' : `Last ${days.toLocaleString('en-US')} ${days === 1 ? 'day' : 'days'}`;
 
   const viewer = await getViewer();
-  const [canSeeFinancials, firm] = await Promise.all([canViewFirmFinancials(firmId, viewer), getMarketFirm(firmId, days)]);
+  const [own, firm] = await Promise.all([
+    viewer.minecraftUuid ? hasFirmAction(firmId, viewer.minecraftUuid, 'sales.export') : false,
+    getMarketFirm(firmId, days),
+  ]);
+  const canSeeFinancials = hasPermission(viewer, 'firm.financials.read.all') || (hasPermission(viewer, 'firm.financials.read') && own);
   if (!firm) notFound();
   const items = canSeeFinancials ? await listFirmMarketItems(firmId, 50, 0, days) : [];
   if (canSeeFinancials && hasPermission(viewer, 'firm.financials.read.all')) {
-    const own = viewer.minecraftUuid ? await hasFirmFinancialAccess(firmId, viewer.minecraftUuid) : false;
     if (!own) await auditView(viewer, { path: `/chestshop/firms/${firmId}`, targetType: 'firm', targetId: String(firmId) });
   }
   const name = firm.display_name ?? `Firm #${firm.firm_id}`;
@@ -62,7 +66,7 @@ export default async function MarketFirmPage({ params, searchParams }: {
     {!canSeeFinancials
       ? <AccessGate kind={viewer.anon ? 'login' : 'request'} title="This firm’s shop figures are private"
         description={<p>Sales, items and volume are visible to the firm’s finance staff. The firm’s balances are public on its page.</p>}
-        grants={['The firm’s proprietor', 'An employee whose role has the Financial or Admin permission', 'Staff with permission to read every firm’s financials']}
+        grants={['The firm’s proprietor', 'An employee with sales.export', 'Staff with permission to read every firm’s financials']}
         action={viewer.anon ? <LoginButton returnTo={`/chestshop/firms/${firm.firm_id}`} label="Log in" /> : <Link className="btn" href={firmHref(name)}>Firm page</Link>} />
       : <>
         <MetricRow label="Shop figures">

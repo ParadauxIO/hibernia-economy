@@ -256,7 +256,8 @@ final class DatabaseHandle implements AutoCloseable {
 
     private static void restore(Connection c, String table, SeedTable seed) throws SQLException {
         try (Statement st = c.createStatement()) {
-            st.execute("DELETE FROM " + q(table));
+            // Bypass delete triggers that protect committed rollout flags.
+            st.execute("TRUNCATE TABLE " + q(table));
         }
         String placeholders =
                 String.join(", ", java.util.Collections.nCopies(seed.columns().size(), "?"));

@@ -44,7 +44,7 @@ class FirmRequestServiceClockTest {
     @Test
     void offerEmployment_expiresFiveMinutesAfterTheClock() {
         when(firms.getFirmByNameOrId("Acme")).thenReturn(firm(UUID.randomUUID()));
-        when(staff.hasPermission(1, actor, RolePermission.ADMIN)).thenReturn(true);
+        when(staff.hasPermission(1, actor, RolePermission.STAFF_INVITE)).thenReturn(true);
         when(requests.createInvite(1, target.toString(), actor.toString(), NOW.plusMinutes(5)))
                 .thenReturn(1);
 

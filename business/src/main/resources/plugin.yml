@@ -79,7 +79,7 @@ permissions:
         description: Manage a firm's finances (balance, deposit, withdraw, pay, transactions).
         default: true
     business.sales:
-        description: View a firm's ChestShop sales (gated to proprietor/FINANCIAL/ADMIN at the service layer).
+        description: View a firm's ChestShop sales (gated to proprietor or sales.read at the service layer).
         default: true
     business.sales.export:
         description: Get an economy-explorer link to a firm's sales report.

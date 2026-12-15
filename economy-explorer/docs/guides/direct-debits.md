@@ -75,7 +75,9 @@ account only, never a business you belong to.
 
 ## If you run a business
 
-You need the owner, **ADMIN** or **FINANCIAL** role, the same as for paying people.
+The proprietor and staff with `money.spend` or `money.authorize` can manage firm
+direct debits. Existing agreements continue if the employee who set them up
+leaves or loses permission.
 Payments go to the account that was your firm's default when you sent the request.
 Changing the default later leaves the agreement in place. Give a clear
 reference so the customer knows what they're approving.

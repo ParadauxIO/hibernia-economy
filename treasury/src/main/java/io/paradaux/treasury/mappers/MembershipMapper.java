@@ -38,18 +38,26 @@ public interface MembershipMapper {
     int isMember(@Param("accountId") int accountId, @Param("member") UUID member);
 
     @Select("""
-      SELECT COUNT(*) FROM account_access
+      SELECT COUNT(*) FROM effective_account_access
        WHERE account_id = #{accountId} AND subject_uuid_bin = #{authorizer}
-         AND level = 'AUTHORIZER' AND removed_at IS NULL
+         AND level = 'AUTHORIZER'
       """)
     int isAuthorizer(@Param("accountId") int accountId, @Param("authorizer") UUID authorizer);
 
     @Select("""
-      SELECT COUNT(*) FROM account_access
+      SELECT COUNT(*) FROM effective_account_access
        WHERE account_id = #{accountId} AND subject_uuid_bin = #{viewer}
-         AND level = 'VIEWER' AND removed_at IS NULL
+         AND level = 'VIEWER'
       """)
     int isViewer(@Param("accountId") int accountId, @Param("viewer") UUID viewer);
+
+    // Projection writes can arrive before Business commits a new owner or role.
+    // Only the stored membership is a prerequisite for updating this same row.
+    @Select("""
+      SELECT COUNT(*) FROM account_access WHERE account_id=#{accountId}
+        AND subject_uuid_bin=#{member} AND removed_at IS NULL AND level IN ('MEMBER','AUTHORIZER')
+      """)
+    int hasStoredMember(@Param("accountId") int accountId, @Param("member") UUID member);
 
     // ---- Grants ----
 

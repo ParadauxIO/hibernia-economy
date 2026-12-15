@@ -24,8 +24,7 @@ public class BusinessGroupMembers {
         members.add(firm.getProprietorUuid());
         for (var employee : business.staff().getEmployees(id)) {
             UUID player = employee.getPlayerUuid();
-            if (business.staff().hasPermission(id, player, RolePermission.FINANCIAL)
-                    || business.staff().hasPermission(id, player, RolePermission.ADMIN)) members.add(player);
+            if (business.staff().hasPermission(id, player, RolePermission.FINANCE_READ)) members.add(player);
         }
         return members;
     }

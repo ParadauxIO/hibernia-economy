@@ -1,3 +1,4 @@
+import { firmRollout } from '@/lib/sql/firmRollout';
 import 'server-only';
 import { sql } from 'kysely';
 import { db, uuidToBin, binToUuid } from '@/lib/db';
@@ -69,11 +70,12 @@ export interface FinanceFirm {
 /**
  * Firms the player may scope a webhook to: any firm they **proprietor** (owners
  * have implicit financial access and are not stored as firm_employee rows), or
- * one where their current employment carries FINANCIAL or ADMIN. The same
+ * one where their current employment carries webhook.manage. The same
  * predicate as the financial-privacy gate (lib/sql/firm.ts
  * hasFirmFinancialAccess), so webhook scope == view scope.
  */
 export async function listFinanceFirms(ownerUuid: string): Promise<FinanceFirm[]> {
+  const { enabled } = await firmRollout();
   const r = await sql<{ firm_id: number; display_name: string }>`
     SELECT f.firm_id, f.display_name
     FROM firm f
@@ -82,12 +84,10 @@ export async function listFinanceFirms(ownerUuid: string): Promise<FinanceFirm[]
         f.proprietor_uuid_bin = ${uuidToBin(ownerUuid)}
         OR EXISTS (
           SELECT 1
-          FROM firm_employee fe
-          JOIN firm_role_permission rp ON rp.role_id = fe.role_id AND rp.deleted_at IS NULL
+          FROM ${enabled ? sql`firm_employee_actions` : sql`firm_financial_access_web`} fe
           WHERE fe.firm_id = f.firm_id
-            AND fe.player_uuid_bin = ${uuidToBin(ownerUuid)}
-            AND fe.left_at IS NULL
-            AND rp.permission IN ('FINANCIAL', 'ADMIN')
+            AND fe.subject_uuid_bin = ${uuidToBin(ownerUuid)}
+            ${enabled ? sql`AND fe.permission = 'webhook.manage'` : sql``}
         )
       )
     ORDER BY f.display_name

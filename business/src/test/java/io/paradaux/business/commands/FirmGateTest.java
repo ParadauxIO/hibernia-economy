@@ -56,11 +56,11 @@ class FirmGateTest {
 
     @ParameterizedTest
     @EnumSource(RolePermission.class)
-    void onlyAdminAndFinancialRolesGrantFinanceAccess(RolePermission role) {
+    void onlySpendRolesGrantFinanceAccess(RolePermission role) {
         Firm firm = activeFirm();
         lenient().when(staff.hasPermission(12, actor, role)).thenReturn(true);
         var result = gate.resolveNamedForFinances(player, "Acme");
-        if (role == RolePermission.ADMIN || role == RolePermission.FINANCIAL) {
+        if (role == RolePermission.MONEY_SPEND) {
             assertThat(result).contains(firm);
             verifyNoInteractions(message);
         } else {

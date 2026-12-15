@@ -95,12 +95,25 @@ public interface FirmMapper {
      * <p>Both {@code firm_role} and {@code firm_role_permission} are
      * soft-deleted; filter both sides.
      */
+    default List<FirmRolePermissionRow> listFirmRolePermissions(long firmId) {
+        return granularEnabled() ? listFirmRolePermissionsLive(firmId) : listFirmRolePermissionsLegacy(firmId);
+    }
+
+    @Select("SELECT EXISTS(SELECT 1 FROM feature_flags WHERE name='business.permissions.enabled' AND enabled=1)")
+    boolean granularEnabled();
+
+    @Select("SELECT rp.role_id, rp.permission " + "FROM firm_active_permission rp "
+            + "JOIN firm_role r ON r.role_id = rp.role_id "
+            + "WHERE r.firm_id = #{firmId} "
+            + "  AND r.deleted_at IS NULL ")
+    List<FirmRolePermissionRow> listFirmRolePermissionsLive(@Param("firmId") long firmId);
+
     @Select("SELECT rp.role_id, rp.permission " + "FROM firm_role_permission rp "
             + "JOIN firm_role r ON r.role_id = rp.role_id "
             + "WHERE r.firm_id = #{firmId} "
             + "  AND r.deleted_at IS NULL "
             + "  AND rp.deleted_at IS NULL")
-    List<FirmRolePermissionRow> listFirmRolePermissions(@Param("firmId") long firmId);
+    List<FirmRolePermissionRow> listFirmRolePermissionsLegacy(@Param("firmId") long firmId);
 
     /**
      * Sums the balances of all accounts currently belonging to the firm.

@@ -112,8 +112,7 @@ function sortAccounts(list: MyAccount[]): MyAccount[] {
 function roleAt(firmId: number, roles: readonly FirmRoleRow[]): { role: string | null; finance: boolean } {
   const r = roles.find((x) => x.firm_id === firmId);
   if (!r) return { role: null, finance: false };
-  const perms = (r.permissions ?? '').split(',');
-  const finance = r.is_proprietor === 1 || perms.includes('FINANCIAL') || perms.includes('ADMIN');
+  const finance = r.financial_access === 1;
   return { role: r.is_proprietor === 1 ? (r.role_name ? `Proprietor · ${r.role_name}` : 'Proprietor') : r.role_name, finance };
 }
 

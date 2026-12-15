@@ -477,7 +477,7 @@ public class ShopServiceImpl implements ShopService {
     /**
      * Validate and resolve a Treasury-account name (firm {@code B:<base36>} / {@code A:<alias>}, or
      * government {@code G:<name>}): Treasury must be present, the account must exist, and (unless
-     * the creator is a ChestShop admin) the creator must hold the firm's CHESTSHOP permission or
+     * the creator is a ChestShop admin) the creator must hold the firm's chestshop.create permission or
      * the account's {@code ChestShop.government.<name>} node.
      */
     private void resolveAccountName(
@@ -498,7 +498,10 @@ public class ShopServiceImpl implements ShopService {
             failName(ctx);
             return;
         }
-        if (!adminBypass.has(player, Permissions.ADMIN) && !accounts.canAccess(player, account)) {
+        if (!adminBypass.has(player, Permissions.ADMIN)
+                && !(SignService.isBusinessAccount(name)
+                        ? accounts.canUseName(player, Permissions.OTHER_NAME_CREATE, name)
+                        : accounts.canAccess(player, account))) {
             message.send(player, noPermissionKey);
             failName(ctx);
             return;
