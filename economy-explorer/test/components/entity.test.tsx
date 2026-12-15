@@ -1,7 +1,8 @@
-import { render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ShopTable } from '@/components/market/ShopTable';
 import { AccountTransactions } from '@/components/entity/AccountTransactions';
+import { CopyButton } from '@/components/entity/CopyButton';
 import { Player } from '@/components/Player';
 import type { TxnPage, TxnView } from '@/lib/services/account';
 import { accountTxnsTable } from '@/lib/tables/accountTxns';
@@ -11,6 +12,30 @@ import { resetNavigation } from './next-navigation';
 vi.mock('next/navigation', () => import('./next-navigation'));
 
 const MAP = 'https://map.example.net';
+
+describe('CopyButton', () => {
+  const copy = async (button: HTMLElement) => {
+    const writeText = vi.fn(async () => {});
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+    fireEvent.click(button);
+    await act(async () => {});
+    return writeText;
+  };
+
+  // PAR-603: a command starts with "/" too, and was being copied as a URL.
+  it('copies an in-game command verbatim', async () => {
+    render(<CopyButton value="/pay-account government BAR <amount>" label="Copy /pay command" />);
+    const writeText = await copy(screen.getByRole('button', { name: 'Copy /pay command' }));
+    expect(writeText).toHaveBeenCalledWith('/pay-account government BAR <amount>');
+    expect(screen.getByRole('button')).toHaveTextContent('Copied');
+  });
+
+  it('copies a link as a full URL', async () => {
+    render(<CopyButton value="/accounts/7" link label="Copy link" />);
+    const writeText = await copy(screen.getByRole('button', { name: 'Copy link' }));
+    expect(writeText).toHaveBeenCalledWith(`${window.location.origin}/accounts/7`);
+  });
+});
 
 describe('ShopTable', () => {
   const shop = {
