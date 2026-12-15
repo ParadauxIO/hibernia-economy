@@ -305,6 +305,15 @@ d('firms', () => {
     expect(await countFirmDirectory(state(firmsTable, 'q=taxfree'))).toBe(1);
   });
 
+  it.each([
+    ['true', 'TaxFree Co'],
+    ['false', 'Acme Corp'], // Its exemption was soft-deleted.
+  ])('filters firms by tax exemption (%s) and counts the same matches', async (value, name) => {
+    const filtered = state(firmsTable, `f=taxExempt:eq:${value}`);
+    expect((await listFirmDirectory(filtered, 50, 0)).map((f) => f.display_name)).toEqual([name]);
+    expect(await countFirmDirectory(filtered)).toBe(1);
+  });
+
   it('counts a customer buying from the firm’s shop as revenue', async () => {
     const items = await listFirmItems(1, new Date(Date.now() - 30 * 86_400_000), new Date(Date.now() + 60_000), 10);
     expect(items.find((i) => i.item_key === 'DIAMOND')).toMatchObject({ trades: 2, sold_volume: '28.00', bought_volume: '30.00' });

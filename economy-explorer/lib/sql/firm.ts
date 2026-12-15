@@ -1,5 +1,5 @@
 import 'server-only';
-import { sql, type SqlBool } from 'kysely';
+import { sql, type RawBuilder, type SqlBool } from 'kysely';
 import { db, binToUuid, uuidToBin } from '@/lib/db';
 import { firmsTable, type FirmsTableState } from '@/lib/tables/firms';
 import { compileTableState, defineColumnMap, likeContains } from '@/lib/sql/tableState';
@@ -454,6 +454,14 @@ const FIRM_DIRECTORY_FROM = sql`(
   ) e ON e.firm_id = f.firm_id
 ) x`;
 
+function firmTaxExempt(firmId: RawBuilder<unknown>) {
+  return sql<SqlBool>`EXISTS (
+    SELECT 1 FROM firm_properties p
+    WHERE p.firm_id = ${firmId} AND p.\`key\` = 'balance-tax.exempt'
+      AND p.type = 'BOOLEAN' AND p.value = 'true' AND p.deleted_at IS NULL
+  )`;
+}
+
 export const firmsColumnMap = defineColumnMap({
   table: firmsTable,
   filters: {
@@ -461,6 +469,7 @@ export const firmsColumnMap = defineColumnMap({
     staff: { column: sql`x.staff_count` },
     hq: { column: sql`x.hq_region` },
     created: { column: sql`x.created_at` },
+    taxExempt: { column: firmTaxExempt(sql`x.firm_id`) },
     archived: { column: sql`x.archived` },
   },
   sorts: { name: sql`x.display_name`, balance: sql`x.total_balance`, staff: sql`x.staff_count`, created: sql`x.created_at` },
@@ -577,8 +586,7 @@ export async function selectMonthlyFlows(accountIds: readonly number[], fromDay:
 export async function getFirmOperationState(firmId: number) {
   const flags = await sql<{ nameReleased: number; taxExempt: number }>`
     SELECT name_released AS nameReleased,
-      EXISTS(SELECT 1 FROM firm_properties p WHERE p.firm_id = f.firm_id
-        AND p.\`key\` = 'balance-tax.exempt' AND p.type = 'BOOLEAN' AND p.value = 'true' AND p.deleted_at IS NULL) AS taxExempt
+      ${firmTaxExempt(sql`f.firm_id`)} AS taxExempt
     FROM firm f WHERE firm_id = ${firmId}
   `.execute(db);
   if (!flags.rows[0]) return null;
