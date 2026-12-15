@@ -42,3 +42,18 @@ the database connection recovers. Enabling does not replay skipped scheduled job
 An empty list means this database has no registered release flags. Developers add
 new definitions through migrations. For command-line and SQL procedures, see the
 repository's `wiki/feature-flags.md` runbook.
+
+## Payment features
+
+Keep both flags off until the corresponding migrations and compatible builds
+are live on every server. Check [payment oversight](/docs/admin/access-and-credentials)
+before enabling either feature.
+
+| Flag | Required migrations | Before enabling |
+|---|---|---|
+| `business.direct_debits` | V54 and V57 | Deploy Business, REST and Explorer together. Review outstanding reservations and overdue agreements before resuming. |
+| `treasury.government_api_keys` | V53 and V58 | Deploy TreasuryAPI, REST and Explorer. Check issuance permissions. New keys have no default spending ceiling. |
+
+Pausing hides the new activity views and blocks oversight changes. Government
+keys can still be listed and revoked. A pause preserves earlier limits and
+agreements. Government webhooks tied to keys may have queued deliveries.

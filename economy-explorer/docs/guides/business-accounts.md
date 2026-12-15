@@ -149,6 +149,7 @@ History for one account, or for the whole firm at once:
 
 ## Where to go next
 
+- Request recurring payments or capped charges with [direct debits](/docs/guides/direct-debits).
 - Route shop sales into a firm account: **[ChestShops for your firm](/docs/guides/chestshop-business)**.
 - The complete list: the **[Business reference](/docs/reference/business)**.
 - Background on the different kinds of accounts: **[Accounts & money](/docs/concepts/accounts-and-money)**.

@@ -46,11 +46,13 @@ Step-by-step walkthroughs for the things players actually do:
 - **[Hiring & managing staff](/docs/guides/hiring-staff)** — offers, roles, promotions.
 - **[Business accounts & money](/docs/guides/business-accounts)** — fund, split, and
   spend a firm's money.
+- **[Direct debits](/docs/guides/direct-debits)** — agree to payments, set a limit or cancel an agreement.
 - **[Selling with ChestShops](/docs/guides/chestshop-basics)** — build a shop sign.
 - **[ChestShops for your firm](/docs/guides/chestshop-business)** — route sales to a
   business account.
 - **[Government accounts](/docs/guides/government-accounts)** — department accounts and
   fines.
+- **[Government API keys](/docs/guides/government-api-keys)** — give an app access to one department account.
 - **[Buying & renting property](/docs/guides/property-realty)** — buy, rent, offer, and
   auction plots.
 - **[How tax works](/docs/guides/tax)** — what's taxed, when, and how to track it.

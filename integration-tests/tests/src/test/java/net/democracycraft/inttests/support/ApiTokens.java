@@ -53,12 +53,17 @@ public final class ApiTokens {
         return waitForLatestKey(player.getUuid(), "BUSINESS", TIMEOUT).withToken(token);
     }
 
+    public static IssuedKey issueGovernment(MockPlayer player, int accountId) {
+        String token = commandToken(player, "/treasuryapi government issue " + accountId, "Government API key");
+        return waitForLatestKey(player.getUuid(), "GOVERNMENT", TIMEOUT).withToken(token);
+    }
+
     /** Reissue a PERSONAL key by id (rotates jti server-side). */
     public static IssuedKey reissuePersonal(String username, MockPlayer player, int keyId) {
         return reissue(username, player, "personal", keyId);
     }
 
-    /** Reissue a key by id; {@code scope} is {@code personal} or {@code business}. */
+    /** Reissue a key by id; {@code scope} is {@code personal}, {@code business} or {@code government}. */
     public static IssuedKey reissue(String username, MockPlayer player, String scope, int keyId) {
         String token = commandToken(player, "/treasuryapi " + scope + " reissue " + keyId, "reissued");
         return waitForKeyById(keyId, TIMEOUT).withToken(token);

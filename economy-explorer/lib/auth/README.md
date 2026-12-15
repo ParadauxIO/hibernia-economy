@@ -141,3 +141,8 @@ including duplicate parameters containing a non-first page, require a verified
 session in the request proxy before rendering or directory queries. Signed-in
 pagination uses the account request budget but does not require a Minecraft link;
 private details and financial fields retain their existing link/permission checks.
+
+V57 grants the admin role `direct_debits.read` and `direct_debits.manage`.
+V58 adds `api_keys.limits`. Oversight changes require both read and management
+permissions, a linked player and the relevant enabled flag. Explorer forwards
+the acting player to SERVICE-only REST endpoints for transactional auditing.

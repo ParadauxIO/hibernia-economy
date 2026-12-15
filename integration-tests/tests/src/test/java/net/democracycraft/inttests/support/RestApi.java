@@ -156,11 +156,16 @@ public final class RestApi {
      * {@code token} and {@code jsonBody} may be null (no Authorization header / empty body).
      */
     public static Response call(String method, String path, String token, String jsonBody) {
+        return call(method, path, token, jsonBody, null);
+    }
+
+    public static Response call(String method, String path, String token, String jsonBody, java.util.UUID actor) {
         HttpRequest.Builder b = HttpRequest.newBuilder(URI.create(BASE_URL + path))
                 .timeout(Duration.ofSeconds(10))
                 .method(method, jsonBody == null
                         ? HttpRequest.BodyPublishers.noBody()
                         : HttpRequest.BodyPublishers.ofString(jsonBody));
+        if (actor != null) b.header("X-Acting-Player", actor.toString());
         if (jsonBody != null) b.header("Content-Type", "application/json");
         if (token != null) b.header("Authorization", "Bearer " + token);
         return send(b.build());

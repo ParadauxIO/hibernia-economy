@@ -62,8 +62,9 @@ Government keys debit only their designated account, read only its private
 transaction history/feed, and subscribe only to its webhooks. Membership in other
 accounts cannot expand this scope. Public reads such as balance lookups remain
 available. Tokens last 180 days; REST rotation preserves scope. Revocation is
-terminal. Existing transfer authorization and balance checks still apply;
-per-key transfer limits are not implemented yet.
+terminal. Existing transfer authorization and balance checks still apply.
+Staff can set [per-payment and daily limits](/docs/guides/government-api-keys)
+on each key. Rotation preserves both limits and spending.
 
 ## Website identity
 

@@ -1,0 +1,12 @@
+.form, .links { display:flex; flex-wrap:wrap; align-items:end; gap:var(--space-3); margin-block:var(--space-3); }
+.form label { display:grid; gap:var(--space-1); font-size:var(--text-sm); max-width:100%; min-width:0; }
+.form input, .form select { min-width:0; width:100%; padding:0.5rem 0.65rem; font:inherit; background:var(--surface); color:inherit; border:1px solid var(--border); border-radius:0.4rem; }
+.links { align-items:center; justify-content:space-between; }
+.note { color:var(--fg-muted); font-size:var(--text-sm); overflow-wrap:anywhere; }
+.details { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,13rem),1fr)); gap:var(--space-4); margin-block:var(--space-4); }
+.details dt { color:var(--fg-muted); font-size:var(--text-sm); }
+.details dd { margin:var(--space-1) 0 0; overflow-wrap:anywhere; }
+.form label:has(input[type="search"]) { flex: 1 1 16rem; }
+@media (min-width: 64rem) {
+  .summary[role="group"] { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}

@@ -1,0 +1,85 @@
+# Government API keys
+
+Use a government key when an integration needs private history, webhooks or
+payments for a single department account. Give the issuer the
+[help centre walkthrough](../economy-explorer/docs/guides/government-api-keys.md).
+For a notification-only integration, consider an Explorer webhook, which
+requires no API token.
+
+## Who can issue and use a key?
+
+| Actor | Authority |
+|---|---|
+| Player with `treasuryapi.government.issue` | Issue for **any active government account** and reissue their own keys. The permission defaults to false even for operators. Keep it off general government roles. |
+| Original issuer | List and revoke their own keys with the default list and revoke permissions, even during a pause. |
+| Token holder | Act within the stored account scope and rotate the token through REST. Removing the issuer's permission leaves existing credentials active. Revoke a compromised key. |
+
+TreasuryAPI stores the issuer, key type, account ID and token identifier in
+`api_keys`. The token appears once in chat. REST requires a positive integer
+account claim matching the stored account ID. The issuer's other memberships
+cannot expand private history, feed or webhook access. For transfers, REST
+uses the key's account as the source even if the request supplies a different
+`fromAccountId`. Usual balance and authorization checks apply. The issuer UUID is
+`api_keys.owner_uuid_bin`. It identifies who created the key. Anyone holding
+the token can use it, so it cannot identify the person behind each request.
+
+## Spending and activity
+
+Open **Admin → API keys → Usage and limits**. Issuers can see their own keys
+under **My account → Developer**. Last authentication includes reads. Payment
+totals include only new ledger transfers recorded since tracking began. V58
+records issuance, rotation and revocation from both Paper and REST. Events
+identify the key owner. Use Explorer's audit log for staff actions.
+
+A blank ceiling is unlimited by default. Zero blocks payments. Both the
+per-payment ceiling and the daily ceiling apply independently to each key,
+even when several keys share an account. Rotation and edits retain the day's
+spending. The daily window starts at 00:00 UTC. A breach returns
+`403 SPENDING_LIMIT_EXCEEDED`.
+
+After deduplication, REST updates the locked `government_key_policy` row
+conditionally and writes `government_key_payment` with the ledger transaction
+ID in the same transaction. Replays consume no extra allowance. Test with
+`OversightIT` for concurrent settlement, failed writes and midnight rollover.
+Limit changes require `api_keys.limits`, a linked operator and a reason.
+
+## Verify a deployment
+
+Keep issuance disabled until Treasury has applied V53 and V58 and the deployed TreasuryAPI, REST and Explorer
+builds support [release flags](feature-flags.md). Test against a disposable
+database first. From the repository root, run the live command tests and the
+Spring integration tests in sequence.
+
+```sh
+bash ops/integration/run.sh -- --tests '*ReleaseFlagsTest.government*'
+bash gradlew :treasury-api-plugin:test :treasury-rest-api:test --tests '*IT'
+```
+
+1. With the flag off, a permitted issuer should see an unavailable message
+   and no new key. Enable `treasury.government_api_keys` in **Admin → Feature flags**.
+   Allow each consumer to refresh.
+2. Issue for a test department and check private history there (200) and on
+   the issuer's personal account (403). Verify both balances after a small
+   payment. A public balance lookup alone cannot prove isolation.
+3. Reissue in chat, then rotate via REST. Each replacement keeps the same
+   scope and invalidates the previous token.
+4. Disable the flag. A valid government token should return
+   `404 FEATURE_DISABLED`. Revoke the test key while paused and remove the
+   temporary issuance permission.
+
+## Pause and resume delivery
+
+Disabling blocks new issuance, reissue and authenticated government requests.
+It leaves keys, subscriptions and already accepted work intact. Government
+subscriptions with `api_key_id IS NOT NULL` queue events without consuming
+attempts. Explorer subscriptions have a null key ID and continue delivering.
+Check the pending queue before resuming so receivers can handle the backlog.
+
+```sql
+SELECT s.subscription_id, COUNT(*) AS pending, MIN(d.created_at) AS oldest
+FROM webhook_subscription s
+JOIN webhook_delivery d ON d.subscription_id = s.subscription_id
+WHERE s.key_type = 'GOVERNMENT' AND s.api_key_id IS NOT NULL
+  AND s.active = 1 AND d.status = 'PENDING'
+GROUP BY s.subscription_id;
+```

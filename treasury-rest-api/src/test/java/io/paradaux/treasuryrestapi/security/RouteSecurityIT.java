@@ -147,6 +147,8 @@ class RouteSecurityIT extends EmbeddedDbIT {
             Map.entry("PATCH /api/v1/admin/accounts/{id}/owner", service()),
             Map.entry("POST /api/v1/admin/accounts/{id}/archive", service()),
             Map.entry("POST /api/v1/admin/accounts/{id}/unarchive", service()),
+            Map.entry("POST /api/v1/admin/direct-debits/{id}", service()),
+            Map.entry("POST /api/v1/admin/api-keys/{id}/limits", service()),
             Map.entry("POST /api/v1/admin/api-keys/{keyId}/revoke", service()),
             Map.entry("POST /api/v1/admin/api-keys/{keyId}/rotate", service()),
             Map.entry("POST /api/v1/admin/firms/{firmId}/disband", service()),

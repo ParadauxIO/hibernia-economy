@@ -23,6 +23,8 @@ export const AUDIT_ACTIONS = [
   { action: 'firm.disband', label: 'Firm: disband' },
   { action: 'api_key.revoke', label: 'API key: revoke' },
   { action: 'api_key.rotate', label: 'API key: rotate' },
+  { action: 'api_key.limits', label: 'API key: spending limits' },
+  { action: 'direct_debit.update', label: 'Direct debit: change status' },
   { action: 'rate_limit.update', label: 'Rate limit: change' },
   { action: 'webhook.create', label: 'Webhook: create' },
   { action: 'webhook.active', label: 'Webhook: pause or enable' },
@@ -52,6 +54,7 @@ export const actionValue = (action: string): string => action.replaceAll('.', '-
 
 export const AUDIT_TARGET_TYPES = [
   { value: 'feature_flag', label: 'Feature flag' },
+  { value: 'direct_debit', label: 'Direct debit' },
   { value: 'account', label: 'Account' },
   { value: 'firm', label: 'Firm' },
   { value: 'player', label: 'Player' },
@@ -79,7 +82,7 @@ export const auditTable = defineTable({
   sorts: { at: 'Time' },
   defaultSort: '-at',
   quick: [
-    { label: 'Admin changes', f: ['action:in:account-transfer,account-rename,account-owner-change,account-archive,account-unarchive,firm-rename,firm-details-update,firm-disband,api_key-revoke,api_key-rotate,rate_limit-update'] },
+    { label: 'Admin changes', f: ['action:in:account-transfer,account-rename,account-owner-change,account-archive,account-unarchive,firm-rename,firm-details-update,firm-disband,api_key-revoke,api_key-rotate,api_key-limits,direct_debit-update,rate_limit-update'] },
     { label: 'Access changes', f: ['action:in:group-create,group-update,group-delete,group-roles-update,group-sync-update,group-source-update,group-member-add,group-member-remove,role-create,role-update,role-delete,role-assign,role-unassign'] },
     { label: 'Relationship reads', f: ['action:in:relationship-read'] },
     { label: 'Last 24 hours', f: ['at:gte:-1d'] },

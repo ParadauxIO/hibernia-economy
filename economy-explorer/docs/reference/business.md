@@ -211,6 +211,28 @@ Shorthand that acts on the firm's **default** account, so you don't pass an ID:
 | `/business send <source> <target> <amount> [memo]` | Send money from one of your firms to another, with an optional memo. Run `/business send` with no arguments to list your firms and their balances first. |
 | `/business transactions <firm> [page]` | History across all the firm's accounts. |
 
+## Direct debits
+
+See [Direct debits](/docs/guides/direct-debits) for examples and payment timing.
+Use `daily`, `weekly` or `monthly` for the period. The ID is the agreement
+number shown in chat.
+
+| Customer command | What it does |
+|---|---|
+| `/business debits` | List your open requests and agreements. |
+| `/business debit accept <id>` | Approve the proposed terms. The first recurring payment becomes due immediately. |
+| `/business debit reject <id>` | Decline a request. |
+| `/business debit revoke <id>` | Stop new charges. Payments already in progress can finish. |
+| `/business debit resume <id>` | Restart a suspended recurring payment. |
+
+| Business command | What it does |
+|---|---|
+| `/business debit propose recurring <firm> <player> <period> <amount> <reference>` | Request a fixed automatic payment each period. |
+| `/business debit propose ondemand <firm> <player> <period> <cap> <reference>` | Request permission to charge up to a total per period. |
+| `/business debit charge <firm> <id> <amount> [memo]` | Collect an approved on-demand payment. |
+| `/business debit list <firm>` | List the firm's open requests and agreements. |
+| `/business debit cancel <firm> <id>` | End the agreement for the firm. |
+
 ## Ownership transfer
 
 The admin proprietor command ends any employee role held by the incoming or

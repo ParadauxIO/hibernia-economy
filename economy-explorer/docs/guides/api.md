@@ -37,7 +37,7 @@ The base URL for requests is the same prefix:
 ## Step 1 — Get an API key in-game
 
 Keys are issued **in Minecraft**, not on the website. Each key is a token scoped to a
-personal account, an entire firm, or one account under a firm. Business keys require
+personal account, an entire firm, one account under a firm or a government account. Business keys require
 the proprietor to issue them.
 
 For your **personal** account:
@@ -88,8 +88,7 @@ Government integrations can use a key restricted to one government account via
 `/treasuryapi government issue <accountId>`. The release flag
 `treasury.government_api_keys` must be enabled (it defaults off). This also requires a separate, explicitly
 granted permission that is withheld from production government roles. See
-[Government keys](/docs/reference/treasury-api#government-keys) for management
-commands and scope restrictions.
+[Government API keys](/docs/guides/government-api-keys) for setup, access checks and rotation.
 
 ## Step 2 — Authenticate
 

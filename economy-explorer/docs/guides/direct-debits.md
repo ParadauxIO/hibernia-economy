@@ -6,15 +6,27 @@ description: Let a business charge your personal account, up to a limit you appr
 
 # Direct debits
 
-A direct debit lets a business take payments from your personal account without you
-paying each time. It only works after you approve it, it can never take more than
-the limit you approved, and you can cancel it whenever you like.
+A direct debit lets a business collect payments from your personal account
+after you approve the amount or spending limit. Check the firm, reference,
+amount and payment schedule before you agree.
 
 > [!NOTE]
-> Direct debits are being rolled out. Until staff switch them on, every
-> `/business debit` command replies that they aren't available yet.
+> If `/business debit` says direct debits aren't available yet, staff have
+> disabled the feature on your server.
 
-There are two kinds:
+## Review your agreements
+
+Open [Direct debits](/me/direct-debits) in Explorer. Select an agreement to
+see its terms, next payment and collection history. Reserved payments count
+towards the cap while they settle. Choose **My businesses** to see agreements
+for firms where you have financial access. Use the commands below to make changes.
+
+**Held** means staff paused new charges. You can still revoke the agreement.
+Contact staff to release a hold. A payment that was already reserved can still
+settle. **Suspended** means the business missed collections and you can resume
+the agreement yourself.
+
+## Choose a payment schedule
 
 - **Recurring**: a fixed amount taken automatically once a day, week or month. Good
   for subscriptions and rent.
@@ -41,7 +53,9 @@ Requests expire after 7 days. See everything you've approved or been asked to ap
 /business debits
 ```
 
-Cancel one at any time. Nothing more is taken after you cancel:
+Use the number shown beside the request. For example, to cancel direct debit
+`12`, run the following command. Cancellation stops new charges. A payment
+already in progress can still finish, even after a server restart.
 
 ```text
 /business debit revoke 12
@@ -52,15 +66,16 @@ account only, never a business you belong to.
 
 > [!WARNING]
 > If a recurring payment fails because you don't have enough money, it's retried
-> hourly, up to 3 times that period. After 3 periods in a row without a payment, the
-> direct debit is **suspended**. Nothing is taken until you resume it with
+> hourly, with up to 3 attempts in total that period. If all attempts fail for
+> 3 periods in a row, the direct debit is **suspended**. Nothing is taken until you resume it with
 > `/business debit resume 12`. Missed payments aren't taken later.
 
 ## If you run a business
 
 You need the owner, **ADMIN** or **FINANCIAL** role, the same as for paying people.
-Money goes into your firm's default account. Always give a reference so the customer
-knows what they're approving.
+Payments go to the account that was your firm's default when you sent the request.
+Changing the default later leaves the agreement in place. Give a clear
+reference so the customer knows what they're approving.
 
 Ask for a recurring payment of 50 every week:
 
@@ -74,8 +89,12 @@ Ask to charge up to 200 a month, on demand:
 /business debit propose ondemand Acme Steve monthly 200 Bar tab
 ```
 
-Once Steve approves, recurring payments are taken automatically, starting straight
-away. For on-demand ones, charge when you need to. You can add an optional memo:
+Once Steve approves, recurring payments are taken automatically, starting at
+the next collection check (normally within a minute). The next payment falls
+at the start of the next UTC period. Approving a weekly payment on Sunday can
+mean paying again on Monday.
+
+For on-demand payments, charge when you need to. The memo is optional.
 
 ```text
 /business debit charge Acme 12 35 Two drinks
@@ -84,7 +103,12 @@ away. For on-demand ones, charge when you need to. You can add an optional memo:
 The reply tells you how much of the limit is left this period. A charge that would
 go over the limit is refused, and so is a charge Steve can't afford.
 
-See your firm's direct debits, and cancel one:
+For example, after a charge of 35 against a monthly limit of 200, you can
+collect another 165 that month. A charge of 165.01 is refused in full.
+The limit resets on the first day of the next month.
+
+To review your firm's open requests and agreements, then cancel one, use the
+firm name and the number from the list.
 
 ```text
 /business debit list Acme
@@ -93,6 +117,15 @@ See your firm's direct debits, and cancel one:
 
 To change the amount or limit, cancel the old direct debit and propose a new one.
 The customer approves the new terms.
+
+## If commands are unavailable
+
+While staff pause direct debits, automatic collection stops and you can't
+approve, charge or cancel through the commands. Contact staff if you need to
+stop a payment during a pause. When service resumes, an overdue agreement can
+collect once for the current period. Skipped periods aren't billed together.
+
+## Check a payment
 
 Payments show in both accounts' transaction history as `Direct debit: <firm> — <reference>`.
 They also reach any [webhooks](/docs/guides/webhooks) your firm has set up, tagged with
