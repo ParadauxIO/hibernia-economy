@@ -213,7 +213,7 @@ and Realty-specific upstream adoption are outside this initial implementation.
 ## Government API keys (PAR-521)
 
 V53 registers `treasury.government_api_keys` disabled without overwriting existing
-operator choices. Deploy compatible TreasuryAPI and REST consumers before enabling
+operator choices. Apply V58 and deploy compatible TreasuryAPI, REST and Explorer builds before enabling
 it through the backoffice or `node scripts/feature-flags.mjs set
 treasury.government_api_keys on PAR-521`. The separate
 `treasuryapi.government.issue` permission remains required and default-denied.
@@ -222,21 +222,23 @@ While disabled, command/service issuance and in-game reissue are blocked. Valid
 government JWTs receive `404 FEATURE_DISABLED` at authentication, including for
 rotation; the rotation service also checks the flag. Other key types are unchanged.
 Listing, revocation, and admin credential invalidation remain available for cleanup.
-Government webhook deliveries remain pending and resume on re-enable; they do not
+Government webhooks created with API keys pause and resume on re-enable. They do not
 consume delivery attempts or prevent other subscriptions from progressing. Ingestion
-continues queuing events while paused. Existing cache propagation and in-flight
-operation semantics apply. Turning off this flag does not revoke keys permanently.
+continues queuing events while paused. Explorer-created webhooks keep delivering.
+Disabling the flag leaves existing keys valid when the feature returns.
+See [Government API keys](government-api-keys.md) for verification and queue checks.
 
 ## Business direct debits (PAR-557)
 
 V54 creates `direct_debit_mandate` and `direct_debit_collection` and registers
-`business.direct_debits` disabled. Deploy a Business build containing the feature
+`business.direct_debits` disabled. Apply V57 and deploy compatible Business, REST and Explorer builds
 before enabling it through the backoffice or `node scripts/feature-flags.mjs set
-business.direct_debits on PAR-557`. Explorer doesn't read the new tables.
+business.direct_debits on PAR-557`. Explorer gates agreement views and staff actions on the same flag.
 
 While disabled, every `/business debit` command replies `business.debit.disabled`,
 every service entry point rejects, and the one-minute collection job does nothing.
 Disabling pauses collections without ending mandates. After re-enabling, an overdue
 recurring mandate is collected once, for the current period only; missed periods
 aren't backfilled. Reservations left unsettled while disabled are settled on the
-first job run afterwards.
+first eligible job run afterwards. See [Business direct debits](direct-debits.md)
+for collection rules and ledger reconciliation.

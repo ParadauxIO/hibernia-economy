@@ -12,6 +12,9 @@ the code.
 
 - **[Release feature flags](feature-flags.md)** — guard incomplete mechanics and Explorer features, manage rollout and disable safely.
 
+- **[Government API keys](government-api-keys.md)** — issue scoped tokens, verify access and check paused webhook deliveries.
+- **[Business direct debits](direct-debits.md)** — verify collection rules, trace payments and handle pauses.
+
 - **[Architecture](architecture.md)** — the big picture: the ledger as source of
   truth, how components talk, and how money flows.
 - **[Components](components.md)** — what each project is, its stack, and where

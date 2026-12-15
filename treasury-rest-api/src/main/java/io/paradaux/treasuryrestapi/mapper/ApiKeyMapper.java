@@ -11,6 +11,12 @@ import java.time.LocalDateTime;
 @Mapper
 public interface ApiKeyMapper {
 
+    @org.apache.ibatis.annotations.Insert("""
+            INSERT INTO government_key_policy (key_id, last_used) VALUES (#{id}, UTC_TIMESTAMP(3))
+            ON DUPLICATE KEY UPDATE last_used = GREATEST(COALESCE(last_used, VALUES(last_used)), VALUES(last_used))
+            """)
+    void recordGovernmentUse(long id);
+
     /**
      * Single indexed lookup used by the verification pipeline (step 5–7).
      * key_id is the primary key so this is O(1).

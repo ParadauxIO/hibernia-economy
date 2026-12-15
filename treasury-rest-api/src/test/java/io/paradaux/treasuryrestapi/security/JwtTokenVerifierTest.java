@@ -424,6 +424,7 @@ class JwtTokenVerifierTest {
     /** Minimal hand-rolled ApiKeyMapper; only findByKeyId is exercised by the verifier. */
     private static ApiKeyMapper stub(java.util.function.LongFunction<ApiKey> byKeyId) {
         return new ApiKeyMapper() {
+            @Override public void recordGovernmentUse(long id) {}
             @Override
             public ApiKey findByKeyId(long keyId) {
                 return byKeyId.apply(keyId);

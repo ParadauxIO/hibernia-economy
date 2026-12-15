@@ -1,3 +1,4 @@
+import { isFeatureEnabled } from '@/lib/featureFlags';
 import Link from 'next/link';
 import { PageHeader, Section, TableWrap, Tag, When } from '@democracycraft/design-system';
 import { EntityLink } from '@democracycraft/design-system/next';
@@ -25,6 +26,7 @@ export default async function DeveloperPage() {
   if (!gate.ok) return <MeGateView kind={gate.kind} title="Webhooks and API" />;
   const canWebhooks = hasPermission(viewer, 'webhooks.read');
   const [keys, hooks] = await Promise.all([selectApiKeysForOwner(gate.uuid), canWebhooks ? listForOwner(gate.uuid) : Promise.resolve([])]);
+  const enabled = keys.some(k => k.key_type === 'GOVERNMENT') && await isFeatureEnabled('treasury.government_api_keys');
   const now = new Date();
   const multiplier = keys.find((k) => k.rate_multiplier !== null)?.rate_multiplier ?? null;
 
@@ -52,18 +54,18 @@ export default async function DeveloperPage() {
             <tbody>{keys.map((k) => {
               const expired = k.expires_at < now;
               return <tr key={k.key_id}>
-                <th scope="row">#{k.key_id} <span className="dt-sub">{KEY_TYPE[k.key_type] ?? k.key_type}</span></th>
+                <th scope="row">{k.key_type === 'GOVERNMENT' && enabled ? <Link href={`/me/developer/keys/${k.key_id}`}>#{k.key_id} · Usage and limits</Link> : '#'+k.key_id} <span className="dt-sub">{KEY_TYPE[k.key_type] ?? k.key_type}</span></th>
                 <td>{k.account_id !== null
                   ? <EntityLink kind="account" href={`/accounts/${k.account_id}`} name={accountLabel({ account_id: k.account_id, display_name: k.account_name, owner_name: k.account_owner_name })} id={k.account_id} />
                   : k.firm_id !== null ? <>{k.firm_name ?? `Firm #${k.firm_id}`} <span className="dt-sub">· whole firm</span></> : '—'}</td>
                 <td><When value={k.issued_at} /></td>
                 <td><When value={k.expires_at} /></td>
-                <td>{k.revoked ? <Tag>Revoked</Tag> : expired ? <Tag tone="warn">Expired</Tag> : <Tag tone="pos">Active</Tag>}</td>
+                <td>{k.revoked ? <Tag>Revoked</Tag> : expired ? <Tag tone="warn">Expired</Tag> : k.key_type === 'GOVERNMENT' && !enabled ? <Tag tone="warn">Paused</Tag> : <Tag tone="pos">Active</Tag>}</td>
               </tr>;
             })}</tbody>
           </table>
         </TableWrap>
-        <p className="me-note">Revoke or reissue a key in game: <code className="me-code">/treasuryapi personal revoke &lt;keyId&gt;</code>.</p>
+        <p className="me-note">Manage keys in Minecraft. See <Link href="/docs/guides/api">API commands</Link> or <Link href="/docs/guides/government-api-keys">government key instructions</Link>.</p>
       </>}
     </Section>
 

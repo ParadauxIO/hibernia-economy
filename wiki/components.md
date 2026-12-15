@@ -134,7 +134,7 @@ Recovery is eventual: stale access can persist until a successful pass, longer
 during an outage. Immediate command-triggered sync still reports failures to the
 caller. No Treasury API or schema upgrade is required for this repair.
 
-Direct debits (PAR-557, default-off flag `business.direct_debits`, V54) let a
+Direct debits (PAR-557, default-off flag `business.direct_debits`, V54 and V57) let a
 customer accept a mandate that a firm may debit their PERSONAL account into the
 firm's default account. A mandate is either RECURRING (a fixed amount every
 day, week or month) or ON_DEMAND (any charges while the period total stays within
@@ -723,7 +723,8 @@ internal eight-column record before the service adds the leaderboards.
 ### Government API keys (PAR-521)
 
 The default-off `treasury.government_api_keys` release flag (V53) gates issuance,
-rotation, REST authentication and government webhook delivery. Missing providers
+rotation, REST authentication and delivery to government webhooks created via API keys.
+Explorer-created subscriptions keep delivering. Missing providers
 or keys fail closed. Listing/revocation and admin invalidation remain available;
 queued webhooks pause without consuming attempts and resume when enabled.
 
@@ -737,8 +738,9 @@ owns key management; list/revoke do not need issuance permission.
 REST verification requires an exact positive integer account claim matching the
 persisted scope. Transfers and webhooks use that account; transaction reads must
 not fall back to issuer membership. Public reads retain their existing policy.
-Rotation retains scope and revocation is terminal. Per-key transfer limits remain
-future work; existing transfer guards still apply.
+Rotation retains scope and revocation is terminal. V58 adds optional per-payment
+and daily ceilings, transaction attribution and key history. See
+[government key oversight](government-api-keys.md) for enforcement and rollout.
 
 ## Cached balance displays (PAR-595)
 

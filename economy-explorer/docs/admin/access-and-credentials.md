@@ -67,7 +67,7 @@ Check both permitted and denied pages after recovery. See [roles](/docs/admin/ro
 ## API keys
 
 [Admin → API keys](/admin/api-keys) requires `api_keys.read`. Verify the key ID,
-issuer, personal/firm scope, expiry and revocation state before acting.
+issuer, account scope, expiry and revocation state before acting.
 
 | Action | Permission | Result and check |
 |---|---|---|
@@ -79,6 +79,40 @@ Owners use `/treasuryapi personal list|reissue|revoke` or the business equivalen
 in the [command reference](/docs/reference/treasury-api). Tokens are shown once
 and cannot be recovered from storage. Check expiry before it interrupts an app;
 REST `POST /api/v1/auth/rotate` requires a still-valid token.
+
+### Government spending limits
+
+Select **Usage and limits** on a government key. Confirm the issuing player,
+department, expiry, recent credential events and payment IDs. A successful
+authentication can be a read. Only settled payments since tracking began
+contribute to spending. Credential events show the owner. Check the audit log
+for the administrator who rotated or revoked a key.
+
+With `api_keys.limits`, enter a maximum per payment, a daily maximum or both.
+Blank removes a ceiling. Zero blocks payments while leaving reads available.
+Enter a private reason, save and verify the remaining allowance. If someone
+else edited the limits, refresh and review their change before trying again.
+Today's spending survives edits and rotation and resets at midnight UTC.
+Each key has its own allowance. Review other keys for the same department.
+
+## Direct debit disputes
+
+Open [Admin → Direct debits](/admin/direct-debits) with `direct_debits.read`.
+Search by player, business, account or agreement number. Compare the terms
+and payment history with the customer's receipt. **Awaiting recovery** lists
+reservations at least five minutes old. Check the ledger before asking a firm
+to charge again. An outstanding reservation can already have moved money.
+
+With `direct_debits.manage`, open the agreement and record a private reason.
+
+- **Hold** stops new charges on an active agreement. A reserved charge can still settle.
+- **Release** keeps the original schedule. A past-due payment may run immediately.
+- **Cancel** permanently ends the agreement. It does not refund a payment.
+
+Check the resulting status and staff history. Customers can revoke a held
+agreement. Only staff can release it. Customers can resume a suspension caused
+by missed payments. Both oversight tools require their release flag for changes
+and a linked staff account.
 
 ## SERVICE token creation and renewal
 

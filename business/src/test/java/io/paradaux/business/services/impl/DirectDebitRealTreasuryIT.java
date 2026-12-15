@@ -159,6 +159,23 @@ class DirectDebitRealTreasuryIT extends IntegrationTestBase {
     }
 
     @Test
+    void heldMandateCanBeRevokedButCannotBeResumedOrCharged() throws Exception {
+        Fixture f = fixture("Club");
+        long id = activeOnDemand(f, "100.00").getMandateId();
+        try (var connection = dataSource.getConnection();
+                var statement = connection.prepareStatement(
+                        "UPDATE direct_debit_mandate SET status='HELD' WHERE mandate_id=?")) {
+            statement.setLong(1, id);
+            assertThat(statement.executeUpdate()).isOne();
+        }
+        assertThatThrownBy(() -> debits.resume(id, f.payer)).isInstanceOf(ConflictException.class);
+        assertThatThrownBy(() -> debits.charge(f.firm.getFirmId(), id, f.owner, BigDecimal.ONE, null))
+                .isInstanceOf(ConflictException.class);
+        assertThat(debits.revoke(id, f.payer).getStatus()).isEqualTo(DirectDebitStatus.CANCELLED);
+        assertThat(payerBalance(f)).isEqualByComparingTo(START);
+    }
+
+    @Test
     void concurrentCharges_neverExceedTheCap() throws Exception {
         Fixture f = fixture("Arcade");
         DirectDebitMandate m = activeOnDemand(f, "100.00");
@@ -367,6 +384,79 @@ class DirectDebitRealTreasuryIT extends IntegrationTestBase {
     }
 
     @Test
+    void recoveryOfACommittedDebitWithAnEmptyBalance_preservesThePeriodCap() {
+        Fixture f = fixture("FinalPayment");
+        DirectDebitMandate m = activeOnDemand(f, START.toPlainString());
+        var reservation = store.reserveOnDemand(
+                f.firm.getFirmId(), m.getMandateId(), f.owner.toString(), START, null, clock.utcNow());
+        long txn = treasury.transfer(transferFor(m, reservation.collection(), f.owner));
+        assertThat(payerBalance(f)).isZero();
+
+        // Simulate a crash after the ledger commit, before Business records the receipt.
+        clock.advance(Duration.ofMinutes(10));
+        assertThat(debits.runJob().recovered()).isEqualTo(1);
+        var receipt = debitMapper.findCollection(reservation.collection().getCollectionId());
+        // Replenish the payer so an insufficient-funds exception cannot masquerade as a cap refusal.
+        UUID donor = UUID.randomUUID();
+        treasury.transfer(new TransferRequest(
+                treasury.resolveOrCreatePersonal(donor).getAccountId(),
+                m.getPayerAccountId(),
+                BigDecimal.ONE,
+                "Top up",
+                donor,
+                donor,
+                null,
+                null));
+        assertThat(payerBalance(f)).isEqualByComparingTo(BigDecimal.ONE);
+        assertThatThrownBy(() -> debits.charge(f.firm.getFirmId(), m.getMandateId(), f.owner, BigDecimal.ONE, null))
+                .isInstanceOf(ExceedsLimitException.class);
+        assertThat(receipt.getStatus()).isEqualTo(CollectionStatus.COLLECTED);
+        assertThat(receipt.getTxnId()).isEqualTo(txn);
+        assertThat(treasury.getBalanceByAccountId(m.getPayeeAccountId())).isEqualByComparingTo(START);
+        assertThat(payerBalance(f)).isEqualByComparingTo(BigDecimal.ONE);
+    }
+
+    @Test
+    void recoveryOfACommittedRecurringDebit_recordsTheReceiptAndSchedulesTheNextPeriod() {
+        Fixture f = fixture("Monthly");
+        var m = activeRecurring(f, DirectDebitPeriod.DAILY, START.toPlainString());
+        var reservation =
+                store.reserveRecurring(m.getMandateId(), clock.utcNow()).orElseThrow();
+        long txn = treasury.transfer(transferFor(m, reservation.collection(), f.owner));
+        clock.advance(Duration.ofMinutes(10));
+
+        assertThat(debits.runJob().recovered()).isOne();
+        var receipt = debitMapper.findCollection(reservation.collection().getCollectionId());
+        assertThat(receipt.getStatus()).isEqualTo(CollectionStatus.COLLECTED);
+        assertThat(receipt.getTxnId()).isEqualTo(txn);
+        assertThat(debitMapper.findMandate(m.getMandateId()).getNextDueAt())
+                .isEqualTo(clock.utcNow().toLocalDate().plusDays(1).atStartOfDay());
+        assertThat(payerBalance(f)).isZero();
+        assertThat(treasury.getBalanceByAccountId(m.getPayeeAccountId())).isEqualByComparingTo(START);
+    }
+
+    @Test
+    void recoveryBeforeTheTransfer_stillRejectsInsufficientFunds() {
+        Fixture f = fixture("Unfunded");
+        var m = activeOnDemand(f, "20000.00");
+        var reservation = store.reserveOnDemand(
+                f.firm.getFirmId(),
+                m.getMandateId(),
+                f.owner.toString(),
+                START.add(BigDecimal.ONE),
+                null,
+                clock.utcNow());
+        clock.advance(Duration.ofMinutes(10));
+
+        assertThat(debits.runJob().recovered()).isOne();
+        var receipt = debitMapper.findCollection(reservation.collection().getCollectionId());
+        assertThat(receipt.getStatus()).isEqualTo(CollectionStatus.FAILED);
+        assertThat(receipt.getTxnId()).isNull();
+        assertThat(payerBalance(f)).isEqualByComparingTo(START);
+        assertThat(treasury.getBalanceByAccountId(m.getPayeeAccountId())).isZero();
+    }
+
+    @Test
     void whileTheFlagIsOff_nothingRuns() {
         Fixture f = fixture("Dormant");
         DirectDebitMandate m = activeRecurring(f, DirectDebitPeriod.DAILY, "10.00");
@@ -376,6 +466,32 @@ class DirectDebitRealTreasuryIT extends IntegrationTestBase {
         assertThatThrownBy(() -> debits.listForPayer(f.payer)).isInstanceOf(ConflictException.class);
         assertThatThrownBy(() -> debits.revoke(m.getMandateId(), f.payer)).isInstanceOf(ConflictException.class);
         assertThat(payerBalance(f)).isEqualByComparingTo(START);
+    }
+
+    @Test
+    void resumingAfterSeveralDays_collectsOnlyTheCurrentPeriodAndSettlesPendingWorkOnce() {
+        Fixture f = fixture("Paused");
+        var recurring = activeRecurring(f, DirectDebitPeriod.DAILY, "15.00");
+        var onDemand = activeOnDemand(f, "30.00");
+        var pending = store.reserveOnDemand(
+                f.firm.getFirmId(), onDemand.getMandateId(), f.owner.toString(), BigDecimal.TEN, null, clock.utcNow());
+        long id = pending.collection().getCollectionId();
+        flagEnabled.set(false);
+        clock.advance(Duration.ofDays(4));
+        assertThat(debits.runJob().isEmpty()).isTrue();
+        assertThat(debitMapper.findCollection(id).getStatus()).isEqualTo(CollectionStatus.RESERVED);
+        assertThat(payerBalance(f)).isEqualByComparingTo(START);
+
+        flagEnabled.set(true);
+        var result = debits.runJob();
+        assertThat(result.recovered()).isOne();
+        assertThat(result.collected()).isOne();
+        assertThat(debitMapper.findCollection(id).getStatus()).isEqualTo(CollectionStatus.COLLECTED);
+        assertThat(debitMapper.findMandate(recurring.getMandateId()).getNextDueAt())
+                .isEqualTo(clock.utcNow().toLocalDate().plusDays(1).atStartOfDay());
+        assertThat(debits.runJob().isEmpty()).isTrue();
+        assertThat(payerBalance(f)).isEqualByComparingTo(START.subtract(new BigDecimal("25.00")));
+        assertThat(treasury.getBalanceByAccountId(f.firm.getDefaultAccountId())).isEqualByComparingTo("25.00");
     }
 
     // ---- Fixtures ----------------------------------------------------------------

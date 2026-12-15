@@ -397,14 +397,15 @@ public class DirectDebitServiceImpl implements DirectDebitService {
      * Moves the reserved amount from the customer's personal account into the
      * firm's account. The customer is recorded as the authorizer — the mandate is
      * their authority — and the payer's own authorization requirement still
-     * applies (no admin bypass). {@code checkFirm} rejects firms that have since
-     * disbanded or no longer own the payee account.
+     * applies (no admin bypass). New charges check the firm and available funds.
+     * Recovery must reach Treasury's deduplication check even if the original
+     * payment emptied the account. Treasury checks funds if no transfer exists.
      */
-    private Transfer transfer(Reservation reservation, UUID initiator, boolean checkFirm) {
+    private Transfer transfer(Reservation reservation, UUID initiator, boolean checkBeforeTransfer) {
         DirectDebitMandate mandate = reservation.mandate();
         BigDecimal amount = reservation.collection().getAmount();
         try {
-            if (checkFirm) {
+            if (checkBeforeTransfer) {
                 Firm firm = firms.getFirmById(mandate.getFirmId());
                 if (firm == null || !firmAccounts.isFirmAccount(mandate.getFirmId(), mandate.getPayeeAccountId())) {
                     mapper.end(
@@ -415,9 +416,9 @@ public class DirectDebitServiceImpl implements DirectDebitService {
                             now());
                     return new Transfer(null, "The firm or its receiving account is no longer available");
                 }
-            }
-            if (!treasury.hasFunds(mandate.getPayerAccountId(), amount)) {
-                return new Transfer(null, "Insufficient funds");
+                if (!treasury.hasFunds(mandate.getPayerAccountId(), amount)) {
+                    return new Transfer(null, "Insufficient funds");
+                }
             }
             String message = "Direct debit: " + firmName(mandate.getFirmId()) + " — " + mandate.getReference()
                     + (reservation.collection().getMemo() == null

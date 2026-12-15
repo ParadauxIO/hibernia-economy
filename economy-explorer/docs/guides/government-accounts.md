@@ -12,6 +12,8 @@ these commands simply won't do anything for you yet.
 
 All of them live under `/government` (you can shorten it to `/gov`).
 
+For an app that needs department access, see [Government API keys](/docs/guides/government-api-keys).
+
 ## See what you can access
 
 ```text

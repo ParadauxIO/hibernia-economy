@@ -884,13 +884,13 @@ class DirectDebitServiceImplTest {
             when(store.lockStale(2L)).thenReturn(Optional.empty());
             when(store.lockStale(3L)).thenThrow(new IllegalStateException("lock timeout"));
             when(store.lockStale(4L)).thenReturn(Optional.of(onDemandRes));
-            when(treasury.hasFunds(eq(200), any())).thenReturn(true);
             when(treasury.transfer(any())).thenReturn(77L);
             when(store.settleRecurring(recurringRes, 77L, null, NOW))
                     .thenReturn(DirectDebitStore.RecurringOutcome.COLLECTED);
 
             assertThat(service.runJob()).isEqualTo(new DirectDebitService.JobResult(0, 2, 0, 0));
 
+            verify(treasury, never()).hasFunds(anyInt(), any());
             verify(store).settleRecurring(recurringRes, 77L, null, NOW);
             verify(store).settleOnDemand(4L, 77L, null, NOW);
             // recovery replays the transfer without re-checking the firm: it was admitted already
@@ -908,7 +908,7 @@ class DirectDebitServiceImplTest {
             Reservation r = reservation(onDemand, BigDecimal.TEN, null);
             when(mapper.staleReservations(any(), anyInt())).thenReturn(List.of(50L));
             when(store.lockStale(50L)).thenReturn(Optional.of(r));
-            when(treasury.hasFunds(eq(200), any())).thenReturn(false);
+            when(treasury.transfer(any())).thenThrow(new IllegalStateException("Insufficient funds"));
 
             assertThat(service.runJob()).isEqualTo(new DirectDebitService.JobResult(0, 1, 0, 0));
 

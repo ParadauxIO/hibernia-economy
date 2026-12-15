@@ -6,8 +6,8 @@ description: Step-by-step walkthroughs for running your part of the server econo
 
 # Guides
 
-Practical, start-to-finish walkthroughs. Each one takes you from nothing to a working
-result using only in-game commands.
+Follow these guides to manage your money in Minecraft, use the Explorer or
+connect an app to the economy API.
 
 - **[Getting started](/docs/guides/getting-started)** — your balance, paying players,
   and reading your transaction history.
@@ -27,6 +27,7 @@ result using only in-game commands.
   into a business account.
 - **[Government accounts](/docs/guides/government-accounts)** — manage shared department
   accounts and fines.
+- **[Government API keys](/docs/guides/government-api-keys)** — connect a department app to one account and manage its token.
 - **[Buying & renting property](/docs/guides/property-realty)** — buy, rent, offer, or
   bid on plots.
 - **[How tax works](/docs/guides/tax)** — what's taxed, when it's taken, and how to

@@ -1,0 +1,84 @@
+---
+title: Government API keys
+order: 7.5
+description: Issue a token for one department account, verify its access, replace it or revoke it.
+---
+
+# Connect an app to a government account
+
+A government API key lets an app read private transactions, subscribe to
+[webhooks](/docs/guides/webhooks) and send payments from **one department
+account**. If you only need to view or pay from the account in Minecraft,
+use [government account commands](/docs/guides/government-accounts).
+
+> [!WARNING]
+> Anyone with the token can act within its scope. Staff can set spending
+> limits for each key. By default neither limit is set. Keep the token in the
+> app's secret store and out of screenshots, tickets and public chat.
+
+## Check spending in Explorer
+
+Open [Developer](/me/developer) and select **Usage and limits** for a key you
+issued. Check the department, last authentication, payments and remaining daily
+allowance. A read can update the authentication time without moving any money.
+The history starts when tracking began.
+
+Staff can cap a single payment and the total spent each UTC day. For example,
+with a $25 payment limit and $10 left today, a $12 payment fails with
+`403 SPENDING_LIMIT_EXCEEDED`. Check both limits before retrying. Zero stops
+payments. Daily spending resets at midnight UTC and survives token rotation.
+
+## Issue a key
+
+Staff must enable government keys on your server. Issuing or replacing a key
+in Minecraft requires the separate `treasuryapi.government.issue` permission.
+Department membership alone doesn't grant it.
+
+1. Confirm the department's numeric Treasury account ID with the administrator.
+   This example uses account `42`.
+2. Run `/treasuryapi government issue 42` in Minecraft.
+3. Check the account number on the receipt before using the token. Click the
+   token to copy it. It's shown once. Record the **key ID** separately so you
+   can manage the key later.
+
+If the command asks you to choose an active government account, check the
+account ID and whether the department account is archived.
+
+## Verify access before sending money
+
+Follow [Using the economy API](/docs/guides/api) to choose the server's base
+URL and send the token as a bearer token. Start with a read-only request.
+
+```http
+GET /api/v1/accounts/42/transactions
+Authorization: Bearer <token>
+```
+
+A successful request returns HTTP 200, even if the history is empty. A private
+history request for another account should return 403, even if you personally
+manage both accounts. Public balance lookups can't verify that restriction.
+For payments the API always uses the account on the key. Passing another
+`fromAccountId` cannot switch the source.
+
+## Replace or revoke a token
+
+Run `/treasuryapi government list` to find keys you issued. The commands below
+use **key ID 17**, even though the account ID is 42.
+
+| Situation | What to do |
+|---|---|
+| The token is expiring or lost | Run `/treasuryapi government reissue 17`. Replace the app's stored token immediately and repeat the history check. |
+| The app rotates its own token | Call `POST /api/v1/auth/rotate` with the current token. Save the returned token before the next request. |
+| The token leaked or the app is retired | Run `/treasuryapi government revoke 17`. Revocation is permanent. Issue a new key if the app still needs access. |
+| The app needs a different account | Issue a key for that account. Replacing a token keeps its original scope. |
+
+Tokens last 180 days. Both replacement methods invalidate the previous token.
+If you see `TOKEN_SUPERSEDED`, check that every instance of the app has the
+replacement.
+
+## When the server pauses government keys
+
+A valid token can return HTTP 404 with `FEATURE_DISABLED`. Pause requests until
+staff restore access. You can still list and revoke your keys. Webhooks created
+with a government key queue deliveries during the pause and resume afterwards.
+Webhooks created in Explorer continue normally.

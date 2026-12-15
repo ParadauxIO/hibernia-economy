@@ -1,3 +1,4 @@
+import { isFeatureEnabled } from '@/lib/featureFlags';
 import './me.css';
 import type { ReactNode } from 'react';
 import { getViewer } from '@/lib/auth/viewer';
@@ -12,5 +13,5 @@ import { MeSidebar } from './_components/MeSidebar';
 export default async function MeLayout({ children }: { children: ReactNode }) {
   const gate = meGate(await getViewer());
   if (!gate.ok) return <>{children}</>;
-  return <MeSidebar>{children}</MeSidebar>;
+  return <MeSidebar debits={await isFeatureEnabled('business.direct_debits')}>{children}</MeSidebar>;
 }

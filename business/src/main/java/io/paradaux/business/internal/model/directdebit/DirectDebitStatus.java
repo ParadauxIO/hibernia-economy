@@ -6,6 +6,8 @@ public enum DirectDebitStatus {
     ACTIVE,
     /** Recurring collections stopped after repeated missed periods; the customer may resume. */
     SUSPENDED,
+    /** Administrative hold. Only staff can release it. */
+    HELD,
     CANCELLED,
     REJECTED,
     EXPIRED;

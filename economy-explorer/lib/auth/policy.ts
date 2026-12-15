@@ -4,6 +4,9 @@ import type { Viewer } from './viewer';
 export const PERMISSION_DESCRIPTIONS = {
   "feature_flags.read": "Read release feature flags for this economy.",
   "feature_flags.update": "Enable or disable release features for this economy.",
+  "direct_debits.read": "Review all mandates and collections.",
+  "direct_debits.manage": "Hold, release and cancel direct debits.",
+  "api_keys.limits": "Set government key payment and daily limits.",
   "player.read": "Read your own player dashboard and market activity.",
   "player.read.all": "Read any player dashboard.",
   "account.read": "Read account history through ownership or an account/firm relationship.",
@@ -32,7 +35,7 @@ export const PERMISSION_DESCRIPTIONS = {
   "firm.rename": "Rename any firm.",
   "firm.details.update": "Update any firm’s HQ and business details.",
   "firm.disband": "Disband a firm and sweep its accounts.",
-  "api_keys.read": "List API keys and issuer rate limits.",
+  "api_keys.read": "View keys, government key payments and issuer rate limits.",
   "api_keys.revoke": "Revoke any API key.",
   "api_keys.rotate": "Force rotation of any API key.",
   "rate_limits.update": "Change issuer API rate limits.",

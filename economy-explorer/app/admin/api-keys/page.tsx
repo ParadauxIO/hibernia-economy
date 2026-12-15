@@ -1,3 +1,4 @@
+import { isFeatureEnabled } from '@/lib/featureFlags';
 import Link from 'next/link';
 import { PageHeader, Tag, When } from '@democracycraft/design-system';
 import { DataTable, TablePager, columnOptions, type Column } from '@democracycraft/design-system/table';
@@ -39,6 +40,7 @@ export default async function AdminApiKeysPage({ searchParams }: { searchParams:
   const { rows, total, active, usage, entityLabels } = await getAdminApiKeys(viewer, state);
   const totalPages = Math.max(1, Math.ceil(total / state.limit));
   const href = (s: TableState<typeof adminApiKeysTable>) => tableHref(PATH, s, adminApiKeysTable);
+  const government = rows.some(k => k.key_type === 'GOVERNMENT') && await isFeatureEnabled('treasury.government_api_keys');
   const hasUsage = usage.size > 0;
   const canLimit = hasPermission(viewer, 'rate_limits.update');
   const canRotate = hasPermission(viewer, 'api_keys.rotate');
@@ -46,7 +48,7 @@ export default async function AdminApiKeysPage({ searchParams }: { searchParams:
   const usageOf = (k: AdminApiKeyRow): KeyUsage | undefined => usage.get(k.key_id);
 
   const columns: Column<AdminApiKeyRow>[] = [
-    { key: 'id', header: 'Key', sort: 'id', cell: (k) => <><span className="mono">#{k.key_id}</span><span className="dt-sub">{` · ${TYPE_LABEL[k.key_type] ?? k.key_type}`}</span></> },
+    { key: 'id', header: 'Key', sort: 'id', cell: (k) => <><span className="mono">{government && k.key_type === 'GOVERNMENT' ? <Link href={`/admin/api-keys/${k.key_id}`}>#{k.key_id} · Usage and limits</Link> : '#'+k.key_id}</span><span className="dt-sub">{` · ${TYPE_LABEL[k.key_type] ?? k.key_type}`}</span></> },
     { key: 'owner', header: 'Owner', cell: (k) => <Player name={k.owner_name} uuid={k.owner_uuid} /> },
     {
       key: 'scope',
@@ -63,10 +65,10 @@ export default async function AdminApiKeysPage({ searchParams }: { searchParams:
       { key: 'throttled', header: 'Throttled', numeric: true, optional: true, cell: (k: AdminApiKeyRow) => fmtN(usageOf(k)?.throttled24h ?? 0) },
       { key: 'rpm', header: 'Per minute', numeric: true, optional: true, secondary: true, cell: (k: AdminApiKeyRow) => ((usageOf(k)?.reqPerMin ?? 0) >= 0.05 ? (usageOf(k)?.reqPerMin ?? 0).toFixed(1) : '—') },
     ] : []),
-    { key: 'limit', header: 'Limit', numeric: true, cell: (k) => `×${k.multiplier ?? '1.00'}` },
+    { key: 'limit', header: 'Rate multiplier', numeric: true, cell: (k) => `×${k.multiplier ?? '1.00'}` },
     { key: 'issued', header: 'Issued', sort: 'issued', sortFirst: 'desc', secondary: true, optional: true, cell: (k) => <When value={k.issued_at} /> },
     { key: 'expires', header: 'Expires', sort: 'expires', secondary: true, optional: true, cell: (k) => <When value={k.expires_at} relative={false} /> },
-    { key: 'status', header: 'Status', cell: (k) => (k.revoked ? <Tag tone="neg">Revoked</Tag> : <Tag tone="pos">Active</Tag>) },
+    { key: 'status', header: 'Status', cell: (k) => (k.revoked ? <Tag tone="neg">Revoked</Tag> : k.expires_at && k.expires_at <= new Date() ? <Tag tone="warn">Expired</Tag> : k.key_type === 'GOVERNMENT' && !government ? <Tag tone="warn">Paused</Tag> : <Tag tone="pos">Active</Tag>) },
     {
       key: 'actions',
       header: <span className="sr-only">Actions</span>,

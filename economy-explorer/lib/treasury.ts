@@ -200,3 +200,9 @@ export const setFirmTaxExempt = (id: number, exempt: boolean) =>
   call<FirmOperationResult>(`/api/v1/admin/firms/${id}/tax-exemption`, 'PATCH', { exempt });
 export const syncFirmAccounts = (id: number) =>
   call<FirmOperationResult>(`/api/v1/admin/firms/${id}/sync-accounts`, 'POST');
+
+export const interveneDebit = (id: string, expected: string, next: string, reason: string) =>
+  callVoid(`/api/v1/admin/direct-debits/${id}`, 'POST', { expected, next, reason });
+
+export const setKeyLimits = (id: string, revision: number, payment: string, daily: string, reason: string) =>
+  callVoid(`/api/v1/admin/api-keys/${id}/limits`, 'POST', { revision, payment, daily, reason });

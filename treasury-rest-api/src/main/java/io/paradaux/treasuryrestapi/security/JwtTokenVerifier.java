@@ -219,6 +219,7 @@ public class JwtTokenVerifier {
         if ("GOVERNMENT".equals(claimedType) && !flags.isEnabled("treasury.government_api_keys")) {
             throw new TokenException(HttpStatus.NOT_FOUND, "FEATURE_DISABLED", "This feature is unavailable.");
         }
+        if ("GOVERNMENT".equals(claimedType)) apiKeyMapper.recordGovernmentUse(keyId);
         return new VerifiedToken(keyId, ownerUuid, claimedType, accountId, firmId);
     }
 }

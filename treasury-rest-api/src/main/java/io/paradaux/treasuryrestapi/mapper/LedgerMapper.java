@@ -14,6 +14,26 @@ import java.util.List;
 @Mapper
 public interface LedgerMapper {
 
+    // A single row per key serializes spending against concurrent settlements and limit edits.
+    @Insert("INSERT INTO government_key_policy (key_id) VALUES (#{id}) ON DUPLICATE KEY UPDATE key_id=VALUES(key_id)")
+    void ensurePolicy(long id);
+
+    @org.apache.ibatis.annotations.Update("""
+            UPDATE government_key_policy
+               SET spent = IF(spent_day = UTC_DATE(), spent, 0) + #{amount}, spent_day = UTC_DATE(),
+                   last_payment_at = UTC_TIMESTAMP(3)
+             WHERE key_id = #{id}
+               AND (payment_limit IS NULL OR payment_limit >= #{amount})
+               AND (daily_limit IS NULL OR daily_limit >= IF(spent_day = UTC_DATE(), spent, 0) + #{amount})
+            """)
+    int consume(@Param("id") long id, @Param("amount") java.math.BigDecimal amount);
+
+    @Insert("""
+            INSERT INTO government_key_payment (key_id, txn_id, amount, paid_at)
+            SELECT key_id, #{txn}, #{amount}, last_payment_at FROM government_key_policy WHERE key_id=#{id}
+            """)
+    void track(@Param("id") long id, @Param("txn") long txn, @Param("amount") java.math.BigDecimal amount);
+
     // ── Inserts ──────────────────────────────────────────────────────────────
 
     @Options(useGeneratedKeys = true, keyProperty = "txnId", keyColumn = "txn_id")

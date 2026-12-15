@@ -9,6 +9,7 @@ const GROUPS: SidebarGroup[] = [
   { items: [
     { label: 'Overview', href: '/me' },
     { label: 'Transactions', href: '/me/transactions' },
+    { label: 'Direct debits', href: '/me/direct-debits' },
     { label: 'Statements', href: '/me/statements' },
     { label: 'Taxes and fines', href: '/me/taxes' },
   ] },
@@ -20,11 +21,11 @@ const GROUPS: SidebarGroup[] = [
 ];
 
 /** The workspace sidebar. A section stays current on its sub-pages (a statement month, a webhook). */
-export function MeSidebar({ children }: { children: ReactNode }) {
+export function MeSidebar({ children, debits }: { children: ReactNode; debits?: boolean }) {
   const path = usePathname();
   const nav = GROUPS.map((g) => ({
     ...g,
-    items: g.items.map((i) => ({ ...i, current: i.href === '/me' ? path === '/me' : path === i.href || path.startsWith(`${i.href}/`) })),
+    items: g.items.filter(i => debits || i.href !== '/me/direct-debits').map((i) => ({ ...i, current: i.href === '/me' ? path === '/me' : path === i.href || path.startsWith(`${i.href}/`) })),
   }));
   return <SidebarLayout title="My finances" nav={nav}>{children}</SidebarLayout>;
 }

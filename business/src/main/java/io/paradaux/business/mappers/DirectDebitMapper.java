@@ -56,7 +56,7 @@ public interface DirectDebitMapper {
     @Select("SELECT " + MANDATE_COLUMNS + """
              FROM direct_debit_mandate
             WHERE payer_uuid_bin = uuid_to_bin(#{payer})
-              AND status IN ('PENDING','ACTIVE','SUSPENDED')
+              AND status IN ('PENDING','ACTIVE','SUSPENDED','HELD')
             ORDER BY mandate_id DESC
             """)
     List<DirectDebitMandate> listOpenForPayer(@Param("payer") String payerUuid);
@@ -64,7 +64,7 @@ public interface DirectDebitMapper {
     @Select("SELECT " + MANDATE_COLUMNS + """
              FROM direct_debit_mandate
             WHERE firm_id = #{firmId}
-              AND status IN ('PENDING','ACTIVE','SUSPENDED')
+              AND status IN ('PENDING','ACTIVE','SUSPENDED','HELD')
             ORDER BY mandate_id DESC
             """)
     List<DirectDebitMandate> listOpenForFirm(@Param("firmId") int firmId);
@@ -106,7 +106,7 @@ public interface DirectDebitMapper {
                SET status = #{status}, ended_at = #{now}, ended_by_uuid_bin = uuid_to_bin(#{by}),
                    end_reason = #{reason}, next_due_at = NULL
              WHERE mandate_id = #{id}
-               AND status IN ('PENDING','ACTIVE','SUSPENDED')
+               AND status IN ('PENDING','ACTIVE','SUSPENDED','HELD')
             """)
     int end(
             @Param("id") long mandateId,

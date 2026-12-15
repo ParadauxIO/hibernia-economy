@@ -43,7 +43,9 @@ That's it. The next settled transaction on that account/firm will arrive at your
 > API (`/api/v1/webhooks`, scoped to an API key) — see
 > [Using the economy API](/docs/guides/api) and the Swagger reference. A business key
 > restricted to one account subscribes only to that account; a firm-wide key
-> subscribes to all live linked accounts.
+> subscribes to all live linked accounts. A [government key](/docs/guides/government-api-keys)
+> subscribes to its department account. If staff pause government keys, those
+> deliveries queue until access resumes. Webhooks created on the site keep running.
 
 ## Send it to Discord (the easy way)
 
