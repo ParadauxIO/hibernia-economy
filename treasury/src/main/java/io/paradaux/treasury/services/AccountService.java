@@ -23,6 +23,9 @@ public interface AccountService {
 
     BigDecimal getBalanceByOwnerUuid(UUID ownerUuid);
 
+    /** Background display snapshot with Vault-compatible redirects and collision checks. */
+    Map<UUID, BigDecimal> getDisplayBalances(Collection<UUID> playerUuids);
+
     boolean hasFunds(int accountId, BigDecimal amount);
 
     // ---- Account lookups ----

@@ -88,9 +88,44 @@ export default async function proxy(req: NextRequest, event: NextFetchEvent) {
       const unfurl = await anonymousUnfurl(req);
       if (unfurl) return unfurl;
     }
-    return authenticatedPage(req, event);
+    const res = await authenticatedPage(req, event);
+    return extendsSession(req) ? res : withoutSessionRefresh(res);
   }
   return handleRequest(req);
+}
+
+/**
+ * Whether this request may extend the session. Auth.js re-issues the session
+ * cookie on every request through `auth()`. A background request that is still
+ * in flight when the user logs out (an RSC prefetch, a client-side navigation,
+ * a server action, an API call) would land that cookie after the logout cleared
+ * it and sign them straight back in (PAR-599). So only a real document load
+ * extends the session.
+ *
+ * Next strips its own router headers (`rsc`, `next-router-prefetch`, …) from the
+ * request before the proxy sees it, so a prefetch can't be recognised by those.
+ * The browser's Sec-Fetch-Dest survives: fetch()-based requests send `empty`,
+ * navigations send `document`. A speculative prerender is a document too, but
+ * says so in Sec-Purpose.
+ */
+export function extendsSession(req: Pick<NextRequest, 'headers'>): boolean {
+  if (req.headers.get('sec-fetch-dest') !== 'document') return false;
+  const purpose = `${req.headers.get('sec-purpose') ?? ''} ${req.headers.get('purpose') ?? ''}`;
+  return !/\bprefetch\b/i.test(purpose);
+}
+
+const SESSION_COOKIE = /^(?:__Secure-)?authjs\.session-token(?:\.\d+)?=/;
+
+/** Drop the session cookie Auth.js re-issued on this response, keeping every other cookie. */
+export function withoutSessionRefresh<T extends Response | null | undefined | void>(res: T): T {
+  if (!res) return res;
+  const cookies = res.headers.getSetCookie();
+  if (!cookies.some((cookie) => SESSION_COOKIE.test(cookie))) return res;
+  res.headers.delete('set-cookie');
+  for (const cookie of cookies) {
+    if (!SESSION_COOKIE.test(cookie)) res.headers.append('set-cookie', cookie);
+  }
+  return res;
 }
 
 function hasSessionCookie(req: NextRequest) {

@@ -185,6 +185,67 @@ class FindResultsMenuTest extends ServerTest {
         assertThat(player.getOpenInventory().getTopInventory().getItem(1)).isNull();
     }
 
+    @Test
+    void rendersOnlyTheVisiblePageOfResultIconsAndReusesThem() {
+        var presentation = mock(FindPresentation.class);
+        when(presentation.title(any(), any()))
+                .thenAnswer(
+                        call -> net.kyori.adventure.text.Component.text(((FoundShop) call.getArgument(0)).itemKey()));
+        when(presentation.lore(any(), any())).thenReturn(List.of());
+        when(presentation.command(any(), anyBoolean())).thenReturn("compass");
+        var menu = manager(MockBukkit.createMockPlugin(), presentation);
+        var state = state();
+        state.setResults(java.util.stream.IntStream.range(0, 100)
+                .mapToObj(i -> new FoundShop(
+                        "STONE" + i,
+                        "Stone",
+                        "STONE",
+                        false,
+                        null,
+                        "Owner",
+                        BigDecimal.ONE,
+                        null,
+                        1,
+                        64,
+                        10,
+                        "world",
+                        i,
+                        64,
+                        1,
+                        10,
+                        null,
+                        false))
+                .toList());
+        var player = server.addPlayer();
+        menu.open(player, FindResultsMenu.class, new FindResultsMenu.State(state));
+        verify(presentation, times(45)).lore(any(), any());
+        click(menu, player, 50, ClickType.LEFT);
+        verify(presentation, times(90)).lore(any(), any());
+        var second = player.getOpenInventory().getTopInventory();
+        assertThat(second.getItem(0).getItemMeta().displayName())
+                .isEqualTo(net.kyori.adventure.text.Component.text("STONE45")
+                        .decoration(net.kyori.adventure.text.format.TextDecoration.ITALIC, false));
+        click(menu, player, 48, ClickType.LEFT);
+        verify(presentation, times(90)).lore(any(), any());
+        assertThat(player.getOpenInventory()
+                        .getTopInventory()
+                        .getItem(44)
+                        .getItemMeta()
+                        .displayName())
+                .isEqualTo(net.kyori.adventure.text.Component.text("STONE44")
+                        .decoration(net.kyori.adventure.text.format.TextDecoration.ITALIC, false));
+        click(menu, player, 50, ClickType.LEFT);
+        click(menu, player, 50, ClickType.LEFT);
+        verify(presentation, times(100)).lore(any(), any());
+        var last = player.getOpenInventory().getTopInventory();
+        assertThat(last.getItem(9)).isNotNull();
+        assertThat(last.getItem(10)).isNull();
+        click(menu, player, 9, ClickType.LEFT);
+        server.getScheduler().performOneTick();
+        verify(presentation).navigate(player, state.results().get(99), true);
+        verify(presentation, times(100)).title(any(), any());
+    }
+
     @org.junit.jupiter.params.ParameterizedTest
     @org.junit.jupiter.params.provider.EnumSource(
             value = ClickType.class,

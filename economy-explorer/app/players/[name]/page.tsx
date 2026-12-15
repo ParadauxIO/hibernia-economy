@@ -59,7 +59,7 @@ export default async function PlayerPage({ params }: { params: Params }) {
       title={name}
       subtitle={<RoleSummary firms={profile.firms} known={!!player} />}
       actions={<div className="entity-actions">
-        <CopyButton value={path} label="Copy link" />
+        <CopyButton value={path} link label="Copy link" />
         {self && <Link href="/me" className="btn">My finances</Link>}
         {staff && <Link href={`/admin/players/${uuid}`} className="btn">Admin view</Link>}
       </div>}

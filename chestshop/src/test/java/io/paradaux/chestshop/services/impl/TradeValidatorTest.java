@@ -40,6 +40,7 @@ import org.bukkit.block.Block;
 import org.bukkit.block.Container;
 import org.bukkit.block.Sign;
 import org.bukkit.entity.Player;
+import org.bukkit.inventory.DoubleChestInventory;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.PlayerInventory;
@@ -1685,6 +1686,39 @@ class TradeValidatorTest {
         }
     }
 
+    /** Paper builds a new inventory for a double chest on every read, and two of them are never equal. */
+    @Test
+    void validateWorld_secondPass_acceptsADoubleChestThatIsStillTheSame() {
+        Inventory left = mock(Inventory.class);
+        Inventory right = mock(Inventory.class);
+
+        PendingTransaction ctx = secondPassOver(doubleChest(left, right), doubleChest(left, right));
+
+        assertThat(ctx.isCancelled()).isFalse();
+    }
+
+    @Test
+    void validateWorld_secondPass_rejectsADoubleChestThatChanged() {
+        Inventory left = mock(Inventory.class);
+        Inventory right = mock(Inventory.class);
+        Inventory other = mock(Inventory.class);
+
+        for (Inventory now : new Inventory[] {doubleChest(other, right), doubleChest(left, other), left}) {
+            PendingTransaction ctx = secondPassOver(doubleChest(left, right), now);
+
+            assertThat(ctx.getTransactionOutcome()).isEqualTo(TransactionOutcome.INVALID_SHOP);
+        }
+    }
+
+    @Test
+    void validateWorld_secondPass_rejectsASingleChestThatBecameADoubleChest() {
+        Inventory left = mock(Inventory.class);
+
+        PendingTransaction ctx = secondPassOver(left, doubleChest(left, mock(Inventory.class)));
+
+        assertThat(ctx.getTransactionOutcome()).isEqualTo(TransactionOutcome.INVALID_SHOP);
+    }
+
     @Test
     void validateWorld_secondPass_rejectsAShopWhoseChestIsGone() {
         try (MockedStatic<SignService> ss = mockStatic(SignService.class)) {
@@ -1788,6 +1822,37 @@ class TradeValidatorTest {
 
             assertThat(ctx.isCancelled()).isFalse();
             org.mockito.Mockito.verifyNoInteractions(shopBlocks);
+        }
+    }
+
+    private static DoubleChestInventory doubleChest(Inventory left, Inventory right) {
+        DoubleChestInventory chest = mock(DoubleChestInventory.class);
+        when(chest.getLeftSide()).thenReturn(left);
+        when(chest.getRightSide()).thenReturn(right);
+        return chest;
+    }
+
+    /** Runs the second pass over a trade priced against {@code before} whose shop now holds {@code now}. */
+    private PendingTransaction secondPassOver(Inventory before, Inventory now) {
+        try (MockedStatic<SignService> ss = mockStatic(SignService.class)) {
+            setupWholeTradeConfig();
+            when(inventoryService.hasItems(any(), any())).thenReturn(true);
+            PendingTransaction ctx = pending(
+                    BUY,
+                    false,
+                    sign(location(mock(World.class))),
+                    player("Notch", UUID.randomUUID()),
+                    owner(),
+                    before,
+                    new ItemStack[] {item(Material.STONE, 1)},
+                    new BigDecimal("5"));
+            Sign live = liveSignOf(ctx, ss, "b5", "b5");
+            Container container = mock(Container.class);
+            when(container.getInventory()).thenReturn(now);
+            when(shopBlocks.findConnectedContainer(live)).thenReturn(container);
+
+            validator.validateWorld(ctx, false);
+            return ctx;
         }
     }
 
