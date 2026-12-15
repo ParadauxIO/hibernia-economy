@@ -134,7 +134,11 @@ public final class TreasurySuggestions {
                                     for (var player : online)
                                         if (!gov.contains(player.name())) choices.add(player.name());
                                     choices.addAll(names);
-                                    return complete(b, choices);
+                                    // Paper sends no response packet for an empty suggestion list.
+                                    return complete(b, choices)
+                                            .thenApply(matches -> matches.isEmpty()
+                                                    ? b.suggest("<target>").build()
+                                                    : matches);
                                 })));
         for (String path : List.of(
                 "fine create player <account>",

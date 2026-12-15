@@ -103,7 +103,7 @@ class FirmAttributeAuthorizationTest {
         assertThat(messages).noneMatch(m -> m.contains("Successfully set"));
     }
     private static void permissionDenied(List<String> messages) {
-        assertThat(messages).contains("You don't have permission to do that.");
+        assertThat(messages).anyMatch(m -> m.startsWith("command.unknown.argument"));
         assertThat(messages).noneMatch(m -> m.contains("Successfully set"));
     }
     private static void revoke(MockPlayer player, String node) {

@@ -169,7 +169,7 @@ class FirmTabCompletionTest {
                 try (MockPlayer j = MockPlayer.connectLocal(joiner)) {
                     Ledger.waitForPersonalBalance(j.getUuid(), TIMEOUT);
                     Barrier.settle(o, j);
-                    List<String> names = o.suggest("/business debit propose recurring " + firm + " "
+                    List<String> names = o.suggest("/business staff invite " + firm + " "
                             + joiner.substring(0, 5), TIMEOUT);
                     assertThat(names).contains(joiner);
                 }

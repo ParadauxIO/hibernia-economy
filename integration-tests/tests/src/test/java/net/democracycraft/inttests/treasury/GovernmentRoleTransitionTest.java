@@ -104,12 +104,12 @@ class GovernmentRoleTransitionTest {
             long checkpoint = Ledger.transactionCheckpoint();
             assertThat(command(actor, "/" + root + " account balance " + name)).anyMatch(m -> m.contains(name + " balance: $23.45"));
             denyPermission(actor, "treasury.gov.account.view");
-            assertDenied(command(actor, "/" + root + " account balance " + name));
-            assertDenied(command(actor, "/" + root + " account history " + name));
+            assertHidden(command(actor, "/" + root + " account balance " + name));
+            assertHidden(command(actor, "/" + root + " account history " + name));
             Perms.grant(actor.getUsername(), "treasury.gov.account.view");
             assertThat(command(actor, "/" + root + " account balance " + name)).anyMatch(m -> m.contains(name + " balance: $23.45"));
             denyPermission(actor, "treasury.gov.account.manage");
-            assertDenied(command(actor, "/" + root + " account viewer add " + name + " " + target.getUsername()));
+            assertHidden(command(actor, "/" + root + " account viewer add " + name + " " + target.getUsername()));
             assertThat(activeLevel(account, target.getUuid())).isNull();
             Perms.grant(actor.getUsername(), "treasury.gov.account.manage");
             assertThat(command(actor, "/" + root + " account viewer add " + name + " " + target.getUsername()))
@@ -147,6 +147,12 @@ class GovernmentRoleTransitionTest {
         player.chatCommand(command);
         Barrier.settle();
         return player.collectedMessages();
+    }
+
+    // A revoked node removes the branch from Brigadier before the account-level guard runs.
+    private static void assertHidden(List<String> messages) {
+        assertThat(messages).anyMatch(m -> m.startsWith("command.unknown.argument"));
+        assertThat(messages).noneMatch(m -> m.contains("balance:") || m.contains("Paid"));
     }
 
     private static void assertDenied(List<String> messages) {

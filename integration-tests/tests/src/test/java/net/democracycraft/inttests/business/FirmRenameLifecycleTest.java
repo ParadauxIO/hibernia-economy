@@ -34,7 +34,7 @@ class FirmRenameLifecycleTest {
             long checkpoint = Ledger.transactionCheckpoint();
             revoke(admin);
             assertThat(command(admin, "/" + root + " admin rename " + original + " " + renamed))
-                    .contains("You don't have permission to do that.");
+                    .anyMatch(m -> m.startsWith("command.unknown.argument"));
             assertThat(BusinessLedger.firmDisplayName(id)).hasValue(original);
             Perms.grant(admin.getUsername(), "business.admin.rename");
             renamed(command(admin, "/" + root + " admin rename " + id + " " + renamed), original, renamed);
@@ -55,7 +55,7 @@ class FirmRenameLifecycleTest {
             assertThat(BusinessLedger.firmDisplayName(id)).hasValue(upper);
             revoke(admin);
             assertThat(command(admin, "/" + root + " admin rename " + id + " " + original))
-                    .contains("You don't have permission to do that.");
+                    .anyMatch(m -> m.startsWith("command.unknown.argument"));
             assertThat(BusinessLedger.firmDisplayName(id)).hasValue(upper);
             assertThat(BusinessLedger.firmProprietor(id)).hasValue(owner.getUuid());
             assertThat(BusinessLedger.firmProprietor(otherId)).hasValue(otherOwner.getUuid());

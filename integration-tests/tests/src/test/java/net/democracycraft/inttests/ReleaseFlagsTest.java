@@ -21,6 +21,8 @@ import org.junit.jupiter.api.Test;
 
 /** Exercise both consumers of the disposable server's release flags through real player commands. */
 class ReleaseFlagsTest {
+    // Brigadier hides disabled branches before dispatch, including on legacy spellings.
+    private static final String HIDDEN = "command.unknown.argument";
     private static final Duration TIMEOUT = Duration.ofSeconds(15);
 
     @Test
@@ -38,10 +40,11 @@ class ReleaseFlagsTest {
             });
             int firmId = BusinessLedger.waitForFirm(firm, TIMEOUT);
             BigDecimal opening = BusinessLedger.firmDefaultBalance(firmId).orElseThrow();
-            String disabled = "aren't available yet";
-            command(payer, "/business debits", disabled);
+            command(payer, "/business debits", HIDDEN);
             try (var flag = enable("business.direct_debits")) {
-                awaitSwitch(payer, "/business debits", disabled, "No open direct debits");
+                awaitSwitch(payer, "/business debits", HIDDEN, "No open direct debits");
+                assertThat(seller.suggest("/business debit propose recurring " + firm + " "
+                        + customer.substring(0, 5), TIMEOUT)).contains(customer);
                 String propose = "/business debit propose ondemand " + firm + " " + customer + " monthly 20 Club dues";
                 String declined = propose(seller, payer, propose);
                 command(payer, "/business debit reject " + declined, "Declined direct debit #" + declined);
@@ -73,7 +76,7 @@ class ReleaseFlagsTest {
                 assertThat(BusinessLedger.firmDefaultBalance(firmId).orElseThrow())
                         .isEqualByComparingTo(opening.add(new BigDecimal("20")));
             }
-            awaitSwitch(payer, "/business debits", "No open direct debits", disabled);
+            awaitSwitch(payer, "/business debits", "No open direct debits", HIDDEN);
         }
     }
 
@@ -97,13 +100,12 @@ class ReleaseFlagsTest {
             String permission = "treasuryapi.government.issue";
             Perms.grant(issuer, permission);
             try {
-                String disabled = "Government API keys are currently unavailable";
-                command(player, "/treasuryapi government issue " + account, disabled);
+                command(player, "/treasuryapi government issue " + account, HIDDEN);
                 assertThat(ApiTokens.latestKeyFor(player.getUuid(), "GOVERNMENT")).isNull();
                 ApiTokens.IssuedKey key;
                 String rotated;
                 try (var flag = enable("treasury.government_api_keys")) {
-                    awaitSwitch(player, "/treasuryapi government issue " + personal, disabled,
+                    awaitSwitch(player, "/treasuryapi government issue " + personal, HIDDEN,
                             "Choose an active government account");
                     assertThat(ApiTokens.latestKeyFor(player.getUuid(), "GOVERNMENT")).isNull();
                     key = ApiTokens.issueGovernment(player, account);
@@ -157,7 +159,7 @@ class ReleaseFlagsTest {
                         () -> RestApi.getTransactions(rotated, account, null, null).error(), "FEATURE_DISABLED", TIMEOUT);
                 assertThat(RestApi.postRotate(rotated).status()).isEqualTo(404);
                 awaitSwitch(player, "/treasuryapi government issue " + personal,
-                        "Choose an active government account", disabled);
+                        "Choose an active government account", HIDDEN);
                 command(player, "/treasuryapi government list", "Your Government API Keys");
                 command(player, "/treasuryapi government revoke " + key.keyId(), "has been revoked");
                 assertThat(ApiTokens.keyById(key.keyId()).revoked()).isTrue();
