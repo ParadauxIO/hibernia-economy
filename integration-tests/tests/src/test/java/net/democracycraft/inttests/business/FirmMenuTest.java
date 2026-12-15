@@ -47,10 +47,16 @@ class FirmMenuTest {
             var funded = Menus.open(player, () -> player.chatCommand("/firm menu " + id));
             NbtMap deposit = Dialogs.await(player, () -> click(player, funded, 11), d -> Dialogs.title(d).equals("Money"));
             var personal = Ledger.personalBalance(player.getUuid()).orElseThrow();
-            Dialogs.click(player, deposit, "Submit", Map.of("operation", "DEPOSIT", "target", "", "amount", "1.25"));
+            long checkpoint = Ledger.transactionCheckpoint();
+            Dialogs.click(player, deposit, "Submit", Map.of(
+                    "operation", "DEPOSIT", "target", "", "amount", "1.25", "memo", "Invoice 42"));
             player.awaitMessageContaining("Paid", TIMEOUT);
             BusinessLedger.waitForFirmDefaultBalance(id, new java.math.BigDecimal("1.25"), TIMEOUT);
             assertThat(Ledger.personalBalance(player.getUuid()).orElseThrow()).isEqualByComparingTo(personal.subtract(new java.math.BigDecimal("1.25")));
+
+            assertThat(Ledger.initiatedPostingsAfter(player.getUuid(), checkpoint))
+                    .hasSize(2)
+                    .allSatisfy(posting -> assertThat(posting.message()).endsWith(": Invoice 42"));
 
             var next = Menus.open(player, () -> player.chatCommand("/firm menu " + id));
             NbtMap money = Dialogs.await(player, () -> click(player, next, 11), d -> Dialogs.title(d).equals("Money"));

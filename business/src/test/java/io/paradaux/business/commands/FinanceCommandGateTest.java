@@ -86,7 +86,7 @@ class FinanceCommandGateTest {
         when(staff.hasPermission(12, actor, RolePermission.FINANCIAL)).thenReturn(true);
 
         run(Operation.FIRM_WITHDRAW);
-        verify(transactions).withdraw(12, actor, BigDecimal.TEN);
+        verify(transactions).withdraw(12, actor, BigDecimal.TEN, null);
         run(Operation.SALES);
         verify(sales).listSales(argThat(query -> query.getFirmId().equals(12)));
         verify(message).send(player, "business.sales.empty", "firm", "Acme");

@@ -1302,96 +1302,102 @@
       "kind": "permission",
       "source": "business/src/main/java/io/paradaux/business/commands/AccountCommands.java",
       "line": 234,
-      "value": "\"business.account.addmember\""
-    },
-    {
-      "kind": "permission",
-      "source": "business/src/main/java/io/paradaux/business/commands/AccountCommands.java",
-      "line": 262,
-      "value": "\"business.account.removemember\""
-    },
-    {
-      "kind": "permission",
-      "source": "business/src/main/java/io/paradaux/business/commands/AccountCommands.java",
-      "line": 290,
-      "value": "\"business.account.addauthorizer\""
-    },
-    {
-      "kind": "permission",
-      "source": "business/src/main/java/io/paradaux/business/commands/AccountCommands.java",
-      "line": 318,
-      "value": "\"business.account.removeauthorizer\""
-    },
-    {
-      "kind": "permission",
-      "source": "business/src/main/java/io/paradaux/business/commands/AccountCommands.java",
-      "line": 346,
       "value": "\"business.account.members\""
     },
     {
       "kind": "permission",
       "source": "business/src/main/java/io/paradaux/business/commands/AccountCommands.java",
-      "line": 383,
+      "line": 271,
       "value": "\"business.account.authorizers\""
     },
     {
       "kind": "permission",
       "source": "business/src/main/java/io/paradaux/business/commands/AccountCommands.java",
-      "line": 433,
+      "line": 321,
       "value": "\"business.account.finance\""
     },
     {
       "kind": "permission",
       "source": "business/src/main/java/io/paradaux/business/commands/AccountCommands.java",
-      "line": 457,
+      "line": 345,
       "value": "\"business.account.finance\""
     },
     {
       "kind": "permission",
       "source": "business/src/main/java/io/paradaux/business/commands/AccountCommands.java",
-      "line": 487,
+      "line": 357,
       "value": "\"business.account.finance\""
     },
     {
       "kind": "permission",
       "source": "business/src/main/java/io/paradaux/business/commands/AccountCommands.java",
-      "line": 513,
+      "line": 388,
       "value": "\"business.account.finance\""
     },
     {
       "kind": "permission",
       "source": "business/src/main/java/io/paradaux/business/commands/AccountCommands.java",
-      "line": 526,
+      "line": 400,
       "value": "\"business.account.finance\""
     },
     {
       "kind": "permission",
       "source": "business/src/main/java/io/paradaux/business/commands/AccountCommands.java",
-      "line": 566,
+      "line": 427,
+      "value": "\"business.account.finance\""
+    },
+    {
+      "kind": "permission",
+      "source": "business/src/main/java/io/paradaux/business/commands/AccountCommands.java",
+      "line": 440,
+      "value": "\"business.account.finance\""
+    },
+    {
+      "kind": "permission",
+      "source": "business/src/main/java/io/paradaux/business/commands/AccountCommands.java",
+      "line": 480,
       "value": "\"business.pay\""
     },
     {
       "kind": "permission",
       "source": "business/src/main/java/io/paradaux/business/commands/AccountCommands.java",
-      "line": 597,
+      "line": 492,
+      "value": "\"business.pay\""
+    },
+    {
+      "kind": "permission",
+      "source": "business/src/main/java/io/paradaux/business/commands/AccountCommands.java",
+      "line": 524,
       "value": "\"business.account.finance\""
     },
     {
       "kind": "permission",
       "source": "business/src/main/java/io/paradaux/business/commands/AccountCommands.java",
-      "line": 628,
+      "line": 537,
       "value": "\"business.account.finance\""
     },
     {
       "kind": "permission",
       "source": "business/src/main/java/io/paradaux/business/commands/AccountCommands.java",
-      "line": 686,
+      "line": 570,
       "value": "\"business.account.finance\""
     },
     {
       "kind": "permission",
       "source": "business/src/main/java/io/paradaux/business/commands/AccountCommands.java",
-      "line": 695,
+      "line": 583,
+      "value": "\"business.account.finance\""
+    },
+    {
+      "kind": "permission",
+      "source": "business/src/main/java/io/paradaux/business/commands/AccountCommands.java",
+      "line": 642,
+      "value": "\"business.account.finance\""
+    },
+    {
+      "kind": "permission",
+      "source": "business/src/main/java/io/paradaux/business/commands/AccountCommands.java",
+      "line": 651,
       "value": "\"business.account.finance\""
     },
     {
@@ -1496,64 +1502,12 @@
         "firm",
         "company"
       ],
-      "route": "account addmember <firm> <accountId> <player>"
-    },
-    {
-      "kind": "command",
-      "source": "business/src/main/java/io/paradaux/business/commands/AccountCommands.java",
-      "line": 261,
-      "roots": [
-        "db",
-        "democracybusiness",
-        "business",
-        "firm",
-        "company"
-      ],
-      "route": "account removemember <firm> <accountId> <player>"
-    },
-    {
-      "kind": "command",
-      "source": "business/src/main/java/io/paradaux/business/commands/AccountCommands.java",
-      "line": 289,
-      "roots": [
-        "db",
-        "democracybusiness",
-        "business",
-        "firm",
-        "company"
-      ],
-      "route": "account addauthorizer <firm> <accountId> <player>"
-    },
-    {
-      "kind": "command",
-      "source": "business/src/main/java/io/paradaux/business/commands/AccountCommands.java",
-      "line": 317,
-      "roots": [
-        "db",
-        "democracybusiness",
-        "business",
-        "firm",
-        "company"
-      ],
-      "route": "account removeauthorizer <firm> <accountId> <player>"
-    },
-    {
-      "kind": "command",
-      "source": "business/src/main/java/io/paradaux/business/commands/AccountCommands.java",
-      "line": 345,
-      "roots": [
-        "db",
-        "democracybusiness",
-        "business",
-        "firm",
-        "company"
-      ],
       "route": "account members <firm> <accountId>"
     },
     {
       "kind": "command",
       "source": "business/src/main/java/io/paradaux/business/commands/AccountCommands.java",
-      "line": 382,
+      "line": 270,
       "roots": [
         "db",
         "democracybusiness",
@@ -1566,7 +1520,7 @@
     {
       "kind": "command",
       "source": "business/src/main/java/io/paradaux/business/commands/AccountCommands.java",
-      "line": 432,
+      "line": 320,
       "roots": [
         "db",
         "democracybusiness",
@@ -1579,7 +1533,7 @@
     {
       "kind": "command",
       "source": "business/src/main/java/io/paradaux/business/commands/AccountCommands.java",
-      "line": 456,
+      "line": 344,
       "roots": [
         "db",
         "democracybusiness",
@@ -1592,7 +1546,20 @@
     {
       "kind": "command",
       "source": "business/src/main/java/io/paradaux/business/commands/AccountCommands.java",
-      "line": 486,
+      "line": 356,
+      "roots": [
+        "db",
+        "democracybusiness",
+        "business",
+        "firm",
+        "company"
+      ],
+      "route": "account deposit <firm> <accountId> <amount> <memo>"
+    },
+    {
+      "kind": "command",
+      "source": "business/src/main/java/io/paradaux/business/commands/AccountCommands.java",
+      "line": 387,
       "roots": [
         "db",
         "democracybusiness",
@@ -1605,7 +1572,20 @@
     {
       "kind": "command",
       "source": "business/src/main/java/io/paradaux/business/commands/AccountCommands.java",
-      "line": 512,
+      "line": 399,
+      "roots": [
+        "db",
+        "democracybusiness",
+        "business",
+        "firm",
+        "company"
+      ],
+      "route": "account withdraw <firm> <accountId> <amount> <memo>"
+    },
+    {
+      "kind": "command",
+      "source": "business/src/main/java/io/paradaux/business/commands/AccountCommands.java",
+      "line": 426,
       "roots": [
         "db",
         "democracybusiness",
@@ -1618,7 +1598,7 @@
     {
       "kind": "command",
       "source": "business/src/main/java/io/paradaux/business/commands/AccountCommands.java",
-      "line": 525,
+      "line": 439,
       "roots": [
         "db",
         "democracybusiness",
@@ -1631,7 +1611,7 @@
     {
       "kind": "command",
       "source": "business/src/main/java/io/paradaux/business/commands/AccountCommands.java",
-      "line": 565,
+      "line": 479,
       "roots": [
         "db",
         "democracybusiness",
@@ -1644,7 +1624,20 @@
     {
       "kind": "command",
       "source": "business/src/main/java/io/paradaux/business/commands/AccountCommands.java",
-      "line": 596,
+      "line": 491,
+      "roots": [
+        "db",
+        "democracybusiness",
+        "business",
+        "firm",
+        "company"
+      ],
+      "route": "account pay into <firm> <accountId> <amount> <memo>"
+    },
+    {
+      "kind": "command",
+      "source": "business/src/main/java/io/paradaux/business/commands/AccountCommands.java",
+      "line": 523,
       "roots": [
         "db",
         "democracybusiness",
@@ -1657,7 +1650,20 @@
     {
       "kind": "command",
       "source": "business/src/main/java/io/paradaux/business/commands/AccountCommands.java",
-      "line": 627,
+      "line": 536,
+      "roots": [
+        "db",
+        "democracybusiness",
+        "business",
+        "firm",
+        "company"
+      ],
+      "route": "account pay player <firm> <accountId> <player> <amount> <memo>"
+    },
+    {
+      "kind": "command",
+      "source": "business/src/main/java/io/paradaux/business/commands/AccountCommands.java",
+      "line": 569,
       "roots": [
         "db",
         "democracybusiness",
@@ -1670,7 +1676,20 @@
     {
       "kind": "command",
       "source": "business/src/main/java/io/paradaux/business/commands/AccountCommands.java",
-      "line": 685,
+      "line": 582,
+      "roots": [
+        "db",
+        "democracybusiness",
+        "business",
+        "firm",
+        "company"
+      ],
+      "route": "account pay business <firm> <accountId> <target> <amount> <memo>"
+    },
+    {
+      "kind": "command",
+      "source": "business/src/main/java/io/paradaux/business/commands/AccountCommands.java",
+      "line": 641,
       "roots": [
         "db",
         "democracybusiness",
@@ -1683,7 +1702,7 @@
     {
       "kind": "command",
       "source": "business/src/main/java/io/paradaux/business/commands/AccountCommands.java",
-      "line": 694,
+      "line": 650,
       "roots": [
         "db",
         "democracybusiness",
@@ -2240,61 +2259,73 @@
     {
       "kind": "permission",
       "source": "business/src/main/java/io/paradaux/business/commands/MiscCommands.java",
-      "line": 128,
+      "line": 77,
       "value": "\"business.finance\""
     },
     {
       "kind": "permission",
       "source": "business/src/main/java/io/paradaux/business/commands/MiscCommands.java",
-      "line": 156,
-      "value": "\"business.finance\""
-    },
-    {
-      "kind": "permission",
-      "source": "business/src/main/java/io/paradaux/business/commands/MiscCommands.java",
-      "line": 86,
+      "line": 98,
       "value": "\"business.pay\""
     },
     {
       "kind": "permission",
       "source": "business/src/main/java/io/paradaux/business/commands/MiscCommands.java",
-      "line": 211,
+      "line": 107,
+      "value": "\"business.pay\""
+    },
+    {
+      "kind": "permission",
+      "source": "business/src/main/java/io/paradaux/business/commands/MiscCommands.java",
+      "line": 140,
       "value": "\"business.finance\""
     },
     {
       "kind": "permission",
       "source": "business/src/main/java/io/paradaux/business/commands/MiscCommands.java",
-      "line": 229,
+      "line": 152,
       "value": "\"business.finance\""
     },
     {
       "kind": "permission",
       "source": "business/src/main/java/io/paradaux/business/commands/MiscCommands.java",
-      "line": 241,
+      "line": 181,
       "value": "\"business.finance\""
     },
     {
       "kind": "permission",
       "source": "business/src/main/java/io/paradaux/business/commands/MiscCommands.java",
-      "line": 299,
+      "line": 193,
       "value": "\"business.finance\""
     },
     {
       "kind": "permission",
       "source": "business/src/main/java/io/paradaux/business/commands/MiscCommands.java",
-      "line": 307,
+      "line": 249,
       "value": "\"business.finance\""
     },
     {
       "kind": "permission",
       "source": "business/src/main/java/io/paradaux/business/commands/MiscCommands.java",
-      "line": 351,
+      "line": 267,
       "value": "\"business.finance\""
     },
     {
       "kind": "permission",
       "source": "business/src/main/java/io/paradaux/business/commands/MiscCommands.java",
-      "line": 359,
+      "line": 279,
+      "value": "\"business.finance\""
+    },
+    {
+      "kind": "permission",
+      "source": "business/src/main/java/io/paradaux/business/commands/MiscCommands.java",
+      "line": 337,
+      "value": "\"business.finance\""
+    },
+    {
+      "kind": "permission",
+      "source": "business/src/main/java/io/paradaux/business/commands/MiscCommands.java",
+      "line": 345,
       "value": "\"business.finance\""
     },
     {
@@ -2313,32 +2344,6 @@
     {
       "kind": "command",
       "source": "business/src/main/java/io/paradaux/business/commands/MiscCommands.java",
-      "line": 84,
-      "roots": [
-        "db",
-        "democracybusiness",
-        "business",
-        "firm",
-        "company"
-      ],
-      "route": "deposit <firm> <amount>"
-    },
-    {
-      "kind": "command",
-      "source": "business/src/main/java/io/paradaux/business/commands/MiscCommands.java",
-      "line": 93,
-      "roots": [
-        "db",
-        "democracybusiness",
-        "business",
-        "firm",
-        "company"
-      ],
-      "route": "deposit <firm> <amount> <memo>"
-    },
-    {
-      "kind": "command",
-      "source": "business/src/main/java/io/paradaux/business/commands/MiscCommands.java",
       "line": 68,
       "roots": [
         "db",
@@ -2352,7 +2357,33 @@
     {
       "kind": "command",
       "source": "business/src/main/java/io/paradaux/business/commands/MiscCommands.java",
-      "line": 85,
+      "line": 76,
+      "roots": [
+        "db",
+        "democracybusiness",
+        "business",
+        "firm",
+        "company"
+      ],
+      "route": "withdraw <firm> <amount> <memo>"
+    },
+    {
+      "kind": "command",
+      "source": "business/src/main/java/io/paradaux/business/commands/MiscCommands.java",
+      "line": 96,
+      "roots": [
+        "db",
+        "democracybusiness",
+        "business",
+        "firm",
+        "company"
+      ],
+      "route": "deposit <firm> <amount>"
+    },
+    {
+      "kind": "command",
+      "source": "business/src/main/java/io/paradaux/business/commands/MiscCommands.java",
+      "line": 97,
       "roots": [
         "db",
         "democracybusiness",
@@ -2365,7 +2396,33 @@
     {
       "kind": "command",
       "source": "business/src/main/java/io/paradaux/business/commands/MiscCommands.java",
-      "line": 127,
+      "line": 105,
+      "roots": [
+        "db",
+        "democracybusiness",
+        "business",
+        "firm",
+        "company"
+      ],
+      "route": "deposit <firm> <amount> <memo>"
+    },
+    {
+      "kind": "command",
+      "source": "business/src/main/java/io/paradaux/business/commands/MiscCommands.java",
+      "line": 106,
+      "roots": [
+        "db",
+        "democracybusiness",
+        "business",
+        "firm",
+        "company"
+      ],
+      "route": "pay into <firm> <amount> <memo>"
+    },
+    {
+      "kind": "command",
+      "source": "business/src/main/java/io/paradaux/business/commands/MiscCommands.java",
+      "line": 139,
       "roots": [
         "db",
         "democracybusiness",
@@ -2378,7 +2435,20 @@
     {
       "kind": "command",
       "source": "business/src/main/java/io/paradaux/business/commands/MiscCommands.java",
-      "line": 155,
+      "line": 151,
+      "roots": [
+        "db",
+        "democracybusiness",
+        "business",
+        "firm",
+        "company"
+      ],
+      "route": "pay player <firm> <player> <amount> <memo>"
+    },
+    {
+      "kind": "command",
+      "source": "business/src/main/java/io/paradaux/business/commands/MiscCommands.java",
+      "line": 180,
       "roots": [
         "db",
         "democracybusiness",
@@ -2391,7 +2461,20 @@
     {
       "kind": "command",
       "source": "business/src/main/java/io/paradaux/business/commands/MiscCommands.java",
-      "line": 210,
+      "line": 192,
+      "roots": [
+        "db",
+        "democracybusiness",
+        "business",
+        "firm",
+        "company"
+      ],
+      "route": "pay business <firm> <target> <amount> <memo>"
+    },
+    {
+      "kind": "command",
+      "source": "business/src/main/java/io/paradaux/business/commands/MiscCommands.java",
+      "line": 248,
       "roots": [
         "db",
         "democracybusiness",
@@ -2404,7 +2487,7 @@
     {
       "kind": "command",
       "source": "business/src/main/java/io/paradaux/business/commands/MiscCommands.java",
-      "line": 228,
+      "line": 266,
       "roots": [
         "db",
         "democracybusiness",
@@ -2417,7 +2500,7 @@
     {
       "kind": "command",
       "source": "business/src/main/java/io/paradaux/business/commands/MiscCommands.java",
-      "line": 240,
+      "line": 278,
       "roots": [
         "db",
         "democracybusiness",
@@ -2430,7 +2513,7 @@
     {
       "kind": "command",
       "source": "business/src/main/java/io/paradaux/business/commands/MiscCommands.java",
-      "line": 298,
+      "line": 336,
       "roots": [
         "db",
         "democracybusiness",
@@ -2443,7 +2526,7 @@
     {
       "kind": "command",
       "source": "business/src/main/java/io/paradaux/business/commands/MiscCommands.java",
-      "line": 306,
+      "line": 344,
       "roots": [
         "db",
         "democracybusiness",

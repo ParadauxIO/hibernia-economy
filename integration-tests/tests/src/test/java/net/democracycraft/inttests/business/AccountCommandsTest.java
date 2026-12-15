@@ -254,7 +254,7 @@ class AccountCommandsTest {
     }
 
     @Test
-    void accountTransactionsShowsHeaderAfterDeposit() {
+    void accountTransactionsShowsHeaderAndDepositMemo() {
         String owner = Usernames.fresh("AtO");
         String firm = freshFirmName("AcTx");
 
@@ -267,12 +267,13 @@ class AccountCommandsTest {
                 int defaultId = BusinessLedger.firmDefaultAccountId(firmId).orElseThrow();
 
                 Barrier.settle();
-                p.chatCommand("/business account deposit " + firm + " " + defaultId + " 25");
+                p.chatCommand("/business account deposit " + firm + " " + defaultId + " 25 Invoice 42");
                 p.awaitMessageContaining("Deposited", TIMEOUT);
 
                 Barrier.settle();
                 p.chatCommand("/business account transactions " + firm + " " + defaultId);
                 p.awaitMessage(m -> m.contains("Transactions for " + firm + " account " + defaultId), TIMEOUT);
+                p.awaitMessageContaining("Business deposit: Invoice 42", TIMEOUT);
             });
         }
     }

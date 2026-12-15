@@ -350,13 +350,26 @@ public class AccountCommands implements CommandHandler {
             @Arg("firm") FirmName firmRef,
             @Arg("accountId") Integer accountId,
             @Arg("amount") BigDecimal amount) {
+        accountDeposit(sender, firmRef, accountId, amount, null);
+    }
+
+    @Route("account deposit <firm> <accountId> <amount> <memo>")
+    @Permission("business.account.finance")
+    @Async
+    @Description("Deposit from your personal account into a specific firm account with a memo")
+    public void accountDeposit(
+            @Sender Player sender,
+            @Arg("firm") FirmName firmRef,
+            @Arg("accountId") Integer accountId,
+            @Arg("amount") BigDecimal amount,
+            @GreedyArg("memo") String memo) {
         var resolved = firmGate.resolveForFinances(sender, firmRef.value());
         if (resolved.isEmpty()) return;
         Firm firm = resolved.get();
 
         // The service throws framework semantic exceptions that the ErrorRenderer maps
         // to the player's locale via each exception's key (plugin-architecture/0002).
-        audit.depositToAccount(firm.getFirmId(), accountId, sender.getUniqueId(), amount);
+        audit.depositToAccount(firm.getFirmId(), accountId, sender.getUniqueId(), amount, memo);
         String formatted = treasury.formatAmount(amount);
         message.send(
                 sender,
@@ -380,11 +393,24 @@ public class AccountCommands implements CommandHandler {
             @Arg("firm") FirmName firmRef,
             @Arg("accountId") Integer accountId,
             @Arg("amount") BigDecimal amount) {
+        accountWithdraw(sender, firmRef, accountId, amount, null);
+    }
+
+    @Route("account withdraw <firm> <accountId> <amount> <memo>")
+    @Permission("business.account.finance")
+    @Async
+    @Description("Withdraw from a specific firm account into your personal account with a memo")
+    public void accountWithdraw(
+            @Sender Player sender,
+            @Arg("firm") FirmName firmRef,
+            @Arg("accountId") Integer accountId,
+            @Arg("amount") BigDecimal amount,
+            @GreedyArg("memo") String memo) {
         var resolved = firmGate.resolveForFinances(sender, firmRef.value());
         if (resolved.isEmpty()) return;
         Firm firm = resolved.get();
 
-        audit.withdrawFromAccount(firm.getFirmId(), accountId, sender.getUniqueId(), amount);
+        audit.withdrawFromAccount(firm.getFirmId(), accountId, sender.getUniqueId(), amount, memo);
         String formatted = treasury.formatAmount(amount);
         message.send(
                 sender,
@@ -459,6 +485,19 @@ public class AccountCommands implements CommandHandler {
             @Arg("firm") FirmName firmRef,
             @Arg("accountId") Integer accountId,
             @Arg("amount") BigDecimal amount) {
+        accountPayInto(sender, firmRef, accountId, amount, null);
+    }
+
+    @Route("account pay into <firm> <accountId> <amount> <memo>")
+    @Permission("business.pay")
+    @Async
+    @Description("Pay money from your personal account into a specific firm account with a memo")
+    public void accountPayInto(
+            @Sender Player sender,
+            @Arg("firm") FirmName firmRef,
+            @Arg("accountId") Integer accountId,
+            @Arg("amount") BigDecimal amount,
+            @GreedyArg("memo") String memo) {
         String firmName = firmRef.value();
         Firm firm = firms.getFirmByNameOrId(firmName);
         if (firm == null) {
@@ -466,7 +505,7 @@ public class AccountCommands implements CommandHandler {
             return;
         }
 
-        audit.payIntoAccount(firm.getFirmId(), accountId, sender.getUniqueId(), amount);
+        audit.payIntoAccount(firm.getFirmId(), accountId, sender.getUniqueId(), amount, memo);
         String formatted = treasury.formatAmount(amount);
         message.send(
                 sender,
@@ -491,11 +530,26 @@ public class AccountCommands implements CommandHandler {
             @Arg("accountId") Integer accountId,
             @Arg("player") FirmPlayer target,
             @Arg("amount") BigDecimal amount) {
+        accountPayPlayer(sender, firmRef, accountId, target, amount, null);
+    }
+
+    @Route("account pay player <firm> <accountId> <player> <amount> <memo>")
+    @Permission("business.account.finance")
+    @Async
+    @Description("Pay money from a specific firm account to a player with a memo")
+    public void accountPayPlayer(
+            @Sender Player sender,
+            @Arg("firm") FirmName firmRef,
+            @Arg("accountId") Integer accountId,
+            @Arg("player") FirmPlayer target,
+            @Arg("amount") BigDecimal amount,
+            @GreedyArg("memo") String memo) {
         var resolved = firmGate.resolveForFinances(sender, firmRef.value());
         if (resolved.isEmpty()) return;
         Firm firm = resolved.get();
 
-        audit.payPlayerFromAccount(firm.getFirmId(), accountId, target.getUniqueId(), sender.getUniqueId(), amount);
+        audit.payPlayerFromAccount(
+                firm.getFirmId(), accountId, target.getUniqueId(), sender.getUniqueId(), amount, memo);
         String formatted = treasury.formatAmount(amount);
         message.send(
                 sender,
@@ -522,6 +576,20 @@ public class AccountCommands implements CommandHandler {
             @Arg("accountId") Integer accountId,
             @Arg("target") OnlineFirmName targetRef,
             @Arg("amount") BigDecimal amount) {
+        accountPayBusiness(sender, firmRef, accountId, targetRef, amount, null);
+    }
+
+    @Route("account pay business <firm> <accountId> <target> <amount> <memo>")
+    @Permission("business.account.finance")
+    @Async
+    @Description("Pay money from a specific firm account to another business with a memo")
+    public void accountPayBusiness(
+            @Sender Player sender,
+            @Arg("firm") FirmName firmRef,
+            @Arg("accountId") Integer accountId,
+            @Arg("target") OnlineFirmName targetRef,
+            @Arg("amount") BigDecimal amount,
+            @GreedyArg("memo") String memo) {
         String firmName = firmRef.value();
         String targetFirm = targetRef.value();
         Firm firm = firms.getFirmByNameOrId(firmName);
@@ -543,7 +611,7 @@ public class AccountCommands implements CommandHandler {
 
         if (!firmGate.requireFinanceAccess(sender, firm)) return;
 
-        audit.payFirmFromAccount(firm.getFirmId(), accountId, targetF.getFirmId(), sender.getUniqueId(), amount);
+        audit.payFirmFromAccount(firm.getFirmId(), accountId, targetF.getFirmId(), sender.getUniqueId(), amount, memo);
         String formatted = treasury.formatAmount(amount);
         message.send(
                 sender,

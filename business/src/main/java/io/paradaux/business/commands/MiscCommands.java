@@ -70,11 +70,23 @@ public class MiscCommands implements CommandHandler {
     @Async
     @Description("Withdraw from a firm's treasury account into your personal account")
     public void withdraw(@Sender Player sender, @Arg("firm") FirmName firmRef, @Arg("amount") BigDecimal amount) {
+        withdraw(sender, firmRef, amount, null);
+    }
+
+    @Route("withdraw <firm> <amount> <memo>")
+    @Permission("business.finance")
+    @Async
+    @Description("Withdraw from a firm's treasury account into your personal account with a memo")
+    public void withdraw(
+            @Sender Player sender,
+            @Arg("firm") FirmName firmRef,
+            @Arg("amount") BigDecimal amount,
+            @GreedyArg("memo") String memo) {
         var resolved = firmGate.resolveNamedForFinances(sender, firmRef.value());
         if (resolved.isEmpty()) return;
         Firm f = resolved.get();
 
-        audit.withdraw(f.getFirmId(), sender.getUniqueId(), amount);
+        audit.withdraw(f.getFirmId(), sender.getUniqueId(), amount, memo);
         String formatted = treasury.formatAmount(amount);
         message.send(sender, "business.finance.withdraw.success", "firm", f.getDisplayName(), "amount", formatted);
     }
@@ -133,11 +145,24 @@ public class MiscCommands implements CommandHandler {
             @Arg("firm") FirmName firmRef,
             @Arg("player") FirmPlayer target,
             @Arg("amount") BigDecimal amount) {
+        payPlayer(sender, firmRef, target, amount, null);
+    }
+
+    @Route("pay player <firm> <player> <amount> <memo>")
+    @Permission("business.finance")
+    @Async
+    @Description("Pay money from a business to a player with a memo")
+    public void payPlayer(
+            @Sender Player sender,
+            @Arg("firm") FirmName firmRef,
+            @Arg("player") FirmPlayer target,
+            @Arg("amount") BigDecimal amount,
+            @GreedyArg("memo") String memo) {
         var resolved = firmGate.resolveNamedForFinances(sender, firmRef.value());
         if (resolved.isEmpty()) return;
         Firm f = resolved.get();
 
-        audit.payPlayer(f.getFirmId(), target.getUniqueId(), sender.getUniqueId(), amount);
+        audit.payPlayer(f.getFirmId(), target.getUniqueId(), sender.getUniqueId(), amount, memo);
         String formatted = treasury.formatAmount(amount);
         message.send(
                 sender,
@@ -161,6 +186,19 @@ public class MiscCommands implements CommandHandler {
             @Arg("firm") FirmName firmRef,
             @Arg("target") OnlineFirmName targetRef,
             @Arg("amount") BigDecimal amount) {
+        payBusiness(sender, firmRef, targetRef, amount, null);
+    }
+
+    @Route("pay business <firm> <target> <amount> <memo>")
+    @Permission("business.finance")
+    @Async
+    @Description("Pay money from one business to another with a memo")
+    public void payBusiness(
+            @Sender Player sender,
+            @Arg("firm") FirmName firmRef,
+            @Arg("target") OnlineFirmName targetRef,
+            @Arg("amount") BigDecimal amount,
+            @GreedyArg("memo") String memo) {
         String firm = firmRef.value();
         String targetFirm = targetRef.value();
         Firm f = firms.getFirmByNameOrId(firm);
@@ -182,7 +220,7 @@ public class MiscCommands implements CommandHandler {
 
         if (!firmGate.requireFinanceAccess(sender, f)) return;
 
-        audit.payFirm(f.getFirmId(), targetF.getFirmId(), sender.getUniqueId(), amount);
+        audit.payFirm(f.getFirmId(), targetF.getFirmId(), sender.getUniqueId(), amount, memo);
         String formatted = treasury.formatAmount(amount);
         message.send(
                 sender,

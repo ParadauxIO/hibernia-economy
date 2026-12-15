@@ -34,6 +34,8 @@ public interface FirmTransactionService {
 
     long withdraw(Integer firmId, UUID playerUuid, BigDecimal amount);
 
+    long withdraw(Integer firmId, UUID playerUuid, BigDecimal amount, String memo);
+
     // Aggregate methods (across all firm accounts)
 
     BigDecimal getAggregateBalance(Integer firmId);
@@ -52,7 +54,11 @@ public interface FirmTransactionService {
 
     long depositToAccount(Integer firmId, Integer accountId, UUID playerUuid, BigDecimal amount);
 
+    long depositToAccount(Integer firmId, Integer accountId, UUID playerUuid, BigDecimal amount, String memo);
+
     long withdrawFromAccount(Integer firmId, Integer accountId, UUID playerUuid, BigDecimal amount);
+
+    long withdrawFromAccount(Integer firmId, Integer accountId, UUID playerUuid, BigDecimal amount, String memo);
 
     /**
      * Move money directly between two live accounts linked to the same firm.
@@ -85,6 +91,8 @@ public interface FirmTransactionService {
      */
     long payIntoAccount(Integer firmId, Integer accountId, UUID payerUuid, BigDecimal amount);
 
+    long payIntoAccount(Integer firmId, Integer accountId, UUID payerUuid, BigDecimal amount, String memo);
+
     /**
      * Firm pays a player out of its default account into the target's personal
      * account. {@code actorUuid} must have Treasury access to the source account
@@ -95,12 +103,17 @@ public interface FirmTransactionService {
      */
     long payPlayer(Integer firmId, UUID targetPlayerUuid, UUID actorUuid, BigDecimal amount);
 
+    long payPlayer(Integer firmId, UUID targetPlayerUuid, UUID actorUuid, BigDecimal amount, String memo);
+
     /**
      * Firm pays a player out of a specific firm account. As {@link #payPlayer}
      * but targets an explicit source account that must belong to the firm.
      */
     long payPlayerFromAccount(
             Integer firmId, Integer accountId, UUID targetPlayerUuid, UUID actorUuid, BigDecimal amount);
+
+    long payPlayerFromAccount(
+            Integer firmId, Integer accountId, UUID targetPlayerUuid, UUID actorUuid, BigDecimal amount, String memo);
 
     /**
      * Firm pays another firm: source firm's default account → target firm's
@@ -126,4 +139,12 @@ public interface FirmTransactionService {
      */
     long payFirmFromAccount(
             Integer sourceFirmId, Integer sourceAccountId, Integer targetFirmId, UUID actorUuid, BigDecimal amount);
+
+    long payFirmFromAccount(
+            Integer sourceFirmId,
+            Integer sourceAccountId,
+            Integer targetFirmId,
+            UUID actorUuid,
+            BigDecimal amount,
+            String memo);
 }
