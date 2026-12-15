@@ -80,7 +80,7 @@ You need the same finance permission and source-account spending authority as fo
 withdrawal. The optional memo is saved in the transaction history. Transfers to the
 same account, to another firm's account, or for more than the source balance are rejected.
 
-## Pay people and other firms
+## Pay people, firms and government accounts
 
 Pay a wage from a firm account straight to a player:
 
@@ -93,6 +93,19 @@ Pay another business:
 ```text
 /business account pay business Acme <accountId> RivalCorp 2500
 ```
+
+Use `pay government` with a government account name or `pay account` with a
+Treasury account number. The first example pays from Acme’s default account.
+The second pays from Acme’s account #42 directly into account #87.
+
+```text
+/business pay government Acme DCGovernment 150 Permit fee
+/business account pay account Acme 42 87 150 Permit fee
+```
+
+Both commands work with either source. Check the recipient number before paying,
+especially when several accounts share a display name. For another account owned
+by Acme, use `/business account transfer`.
 
 > [!NOTE]
 > Spending the firm's money — withdrawing or paying out — needs the **FINANCIAL** or

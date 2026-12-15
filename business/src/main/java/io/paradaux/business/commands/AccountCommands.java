@@ -18,10 +18,12 @@ import io.paradaux.treasury.api.TreasuryApi;
 import io.paradaux.treasury.model.Page;
 import io.paradaux.treasury.model.economy.Account;
 import io.paradaux.treasury.model.economy.AccountMember;
+import io.paradaux.treasury.model.economy.AccountType;
 import io.paradaux.treasury.model.economy.TransactionEntry;
 import java.math.BigDecimal;
 import java.util.List;
 import java.util.Locale;
+import java.util.function.Supplier;
 import org.bukkit.entity.Player;
 
 @Singleton
@@ -624,6 +626,10 @@ public class AccountCommands implements CommandHandler {
                 targetF.getDisplayName(),
                 "amount",
                 formatted);
+        notifyRecipient(sender, firm, targetF, formatted);
+    }
+
+    private void notifyRecipient(Player sender, Firm firm, Firm targetF, String formatted) {
         notifications.notifyFirmExcept(
                 targetF.getFirmId(),
                 sender.getUniqueId(),
@@ -634,6 +640,148 @@ public class AccountCommands implements CommandHandler {
                 formatted,
                 "sender",
                 firm.getDisplayName());
+    }
+
+    @Route("pay account <firm> <targetId> <amount>")
+    @Permission("business.finance")
+    @Async
+    @Description("Pay a Treasury account by number from the default firm account")
+    public void payAccount(
+            @Sender Player sender,
+            @Arg("firm") FirmName firmRef,
+            @Arg("targetId") Integer targetId,
+            @Arg("amount") BigDecimal amount) {
+        payAccount(sender, firmRef, targetId, amount, null);
+    }
+
+    @Route("pay account <firm> <targetId> <amount> <memo>")
+    @Permission("business.finance")
+    @Async
+    @Description("Pay a Treasury account by number from the default firm account with a memo")
+    public void payAccount(
+            @Sender Player sender,
+            @Arg("firm") FirmName firmRef,
+            @Arg("targetId") Integer targetId,
+            @Arg("amount") BigDecimal amount,
+            @GreedyArg("memo") String memo) {
+        doPayAccount(sender, firmRef, null, () -> treasury.getAccountById(targetId), amount, memo);
+    }
+
+    @Route("pay government <firm> <name> <amount>")
+    @Permission("business.finance")
+    @Async
+    @Description("Pay a government account by name from the default firm account")
+    public void payGovernment(
+            @Sender Player sender,
+            @Arg("firm") FirmName firmRef,
+            @Arg("name") String name,
+            @Arg("amount") BigDecimal amount) {
+        payGovernment(sender, firmRef, name, amount, null);
+    }
+
+    @Route("pay government <firm> <name> <amount> <memo>")
+    @Permission("business.finance")
+    @Async
+    @Description("Pay a government account by name from the default firm account with a memo")
+    public void payGovernment(
+            @Sender Player sender,
+            @Arg("firm") FirmName firmRef,
+            @Arg("name") String name,
+            @Arg("amount") BigDecimal amount,
+            @GreedyArg("memo") String memo) {
+        doPayAccount(sender, firmRef, null, () -> treasury.getGovernmentAccountByName(name), amount, memo);
+    }
+
+    @Route("account pay account <firm> <accountId> <targetId> <amount>")
+    @Permission("business.account.finance")
+    @Async
+    @Description("Pay a Treasury account by number from a specific firm account")
+    public void accountPayAccount(
+            @Sender Player sender,
+            @Arg("firm") FirmName firmRef,
+            @Arg("accountId") Integer accountId,
+            @Arg("targetId") Integer targetId,
+            @Arg("amount") BigDecimal amount) {
+        accountPayAccount(sender, firmRef, accountId, targetId, amount, null);
+    }
+
+    @Route("account pay account <firm> <accountId> <targetId> <amount> <memo>")
+    @Permission("business.account.finance")
+    @Async
+    @Description("Pay a Treasury account by number from a specific firm account with a memo")
+    public void accountPayAccount(
+            @Sender Player sender,
+            @Arg("firm") FirmName firmRef,
+            @Arg("accountId") Integer accountId,
+            @Arg("targetId") Integer targetId,
+            @Arg("amount") BigDecimal amount,
+            @GreedyArg("memo") String memo) {
+        doPayAccount(sender, firmRef, accountId, () -> treasury.getAccountById(targetId), amount, memo);
+    }
+
+    @Route("account pay government <firm> <accountId> <name> <amount>")
+    @Permission("business.account.finance")
+    @Async
+    @Description("Pay a government account by name from a specific firm account")
+    public void accountPayGovernment(
+            @Sender Player sender,
+            @Arg("firm") FirmName firmRef,
+            @Arg("accountId") Integer accountId,
+            @Arg("name") String name,
+            @Arg("amount") BigDecimal amount) {
+        accountPayGovernment(sender, firmRef, accountId, name, amount, null);
+    }
+
+    @Route("account pay government <firm> <accountId> <name> <amount> <memo>")
+    @Permission("business.account.finance")
+    @Async
+    @Description("Pay a government account by name from a specific firm account with a memo")
+    public void accountPayGovernment(
+            @Sender Player sender,
+            @Arg("firm") FirmName firmRef,
+            @Arg("accountId") Integer accountId,
+            @Arg("name") String name,
+            @Arg("amount") BigDecimal amount,
+            @GreedyArg("memo") String memo) {
+        doPayAccount(sender, firmRef, accountId, () -> treasury.getGovernmentAccountByName(name), amount, memo);
+    }
+
+    private void doPayAccount(
+            Player sender,
+            FirmName firmRef,
+            Integer sourceId,
+            Supplier<Account> lookup,
+            BigDecimal amount,
+            String memo) {
+        var resolved = sourceId == null
+                ? firmGate.resolveNamedForFinances(sender, firmRef.value())
+                : firmGate.resolveForFinances(sender, firmRef.value());
+        if (resolved.isEmpty()) return;
+        Firm firm = resolved.get();
+        Account target = lookup.get();
+        if (target == null) {
+            message.send(sender, "business.finance.pay.unknown-account");
+            return;
+        }
+
+        Integer recipientId = target.getAccountType() == AccountType.BUSINESS
+                ? accounts.getFirmIdByAccountId(target.getAccountId())
+                : null;
+        Firm recipient = recipientId == null ? null : firms.getFirmById(recipientId);
+        audit.payAccount(firm.getFirmId(), sourceId, target, sender.getUniqueId(), amount, memo);
+        String formatted = treasury.formatAmount(amount);
+        message.send(
+                sender,
+                "business.finance.pay.account.success",
+                "firm",
+                firm.getDisplayName(),
+                "targetId",
+                target.getAccountId(),
+                "target",
+                target.getDisplayName(),
+                "amount",
+                formatted);
+        if (recipient != null) notifyRecipient(sender, firm, recipient, formatted);
     }
 
     // ---- ACCOUNT TRANSACTIONS ---------------------------------------------------

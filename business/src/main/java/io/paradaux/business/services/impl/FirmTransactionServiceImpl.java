@@ -554,6 +554,26 @@ public class FirmTransactionServiceImpl implements FirmTransactionService {
     }
 
     @Override
+    public long payAccount(
+            Integer firmId, Integer sourceId, Account target, UUID actorUuid, BigDecimal amount, String memo) {
+        requireValidAmount(amount);
+        if (sourceId == null) {
+            sourceId = resolveAccountId(firmId);
+        } else {
+            validateAccountBelongsToFirm(firmId, sourceId);
+        }
+        int targetId = target.getAccountId();
+        if (sourceId == targetId || firmAccounts.isFirmAccount(firmId, targetId)) {
+            throw new BadCommandException(KEY_SAME_FIRM);
+        }
+        if (target.isArchived()) {
+            throw new ConflictException(KEY_ARCHIVED);
+        }
+        String base = "Business payment: " + firmName(firmId) + " #" + sourceId + " -> account #" + targetId;
+        return payOut(sourceId, targetId, actorUuid, amount, reasonWithMemo(base, memo));
+    }
+
+    @Override
     public long transferBetweenAccounts(
             Integer firmId,
             Integer fromAccountId,
@@ -614,6 +634,12 @@ public class FirmTransactionServiceImpl implements FirmTransactionService {
         requireValidAmount(amount);
 
         Account source = treasury.getAccountById(sourceAccountId);
+        if (source == null) {
+            throw new NotFoundException(KEY_NO_ACCOUNT);
+        }
+        if (source.isArchived()) {
+            throw new ConflictException(KEY_ARCHIVED);
+        }
 
         if (!treasury.canAccessAccount(actorUuid, sourceAccountId)) {
             throw new NoPermissionException(KEY_NO_PERMISSION);

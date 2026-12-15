@@ -11,6 +11,8 @@ import io.paradaux.business.services.*;
 import io.paradaux.business.threading.BusinessMessages;
 import io.paradaux.treasury.api.SalesQueryApi;
 import io.paradaux.treasury.api.TreasuryApi;
+import io.paradaux.treasury.model.economy.Account;
+import io.paradaux.treasury.model.economy.AccountType;
 import java.math.BigDecimal;
 import java.util.UUID;
 import org.bukkit.entity.Player;
@@ -26,10 +28,14 @@ class FinanceCommandGateTest {
         TRANSFER,
         PAY_PLAYER,
         PAY_BUSINESS,
+        PAY_ACCOUNT,
+        PAY_GOVERNMENT,
         TRANSACTIONS,
         FIRM_WITHDRAW,
         FIRM_PAY_PLAYER,
         FIRM_PAY_BUSINESS,
+        FIRM_PAY_ACCOUNT,
+        FIRM_PAY_GOVERNMENT,
         SEND,
         FIRM_TRANSACTIONS,
         SALES,
@@ -47,8 +53,9 @@ class FinanceCommandGateTest {
     private final BusinessMessages message = mock(BusinessMessages.class);
     private final Player player = mock(Player.class);
     private final FirmGate gate = new FirmGate(firms, staff, message);
+    private final FirmAccountService firmAccounts = mock(FirmAccountService.class);
     private final AccountCommands accounts =
-            new AccountCommands(null, firms, gate, transactions, treasury, message, notifications, null);
+            new AccountCommands(firmAccounts, firms, gate, transactions, treasury, message, notifications, null);
     private final MiscCommands misc = new MiscCommands(firms, gate, transactions, treasury, message, notifications);
     private final SalesCommands salesCommands =
             new SalesCommands(sales, null, firms, staff, treasury, config, message, gate);
@@ -62,10 +69,14 @@ class FinanceCommandGateTest {
             case WITHDRAW -> accounts.accountWithdraw(player, source, 42, BigDecimal.TEN);
             case TRANSFER -> accounts.accountTransfer(player, source, 42, 51, BigDecimal.TEN);
             case PAY_PLAYER -> accounts.accountPayPlayer(player, source, 42, null, BigDecimal.TEN);
+            case PAY_ACCOUNT -> accounts.accountPayAccount(player, source, 42, 88, BigDecimal.TEN);
+            case PAY_GOVERNMENT -> accounts.accountPayGovernment(player, source, 42, "State", BigDecimal.TEN);
             case PAY_BUSINESS -> accounts.accountPayBusiness(player, source, 42, target, BigDecimal.TEN);
             case TRANSACTIONS -> accounts.accountTransactions(player, source, 42);
             case FIRM_WITHDRAW -> misc.withdraw(player, source, BigDecimal.TEN);
             case FIRM_PAY_PLAYER -> misc.payPlayer(player, source, null, BigDecimal.TEN);
+            case FIRM_PAY_ACCOUNT -> accounts.payAccount(player, source, 88, BigDecimal.TEN);
+            case FIRM_PAY_GOVERNMENT -> accounts.payGovernment(player, source, "State", BigDecimal.TEN);
             case FIRM_PAY_BUSINESS -> misc.payBusiness(player, source, target, BigDecimal.TEN);
             case SEND -> misc.send(player, source, target, BigDecimal.TEN);
             case FIRM_TRANSACTIONS -> misc.transactions(player, source);
@@ -73,6 +84,51 @@ class FinanceCommandGateTest {
             case SUMMARY -> salesCommands.salesSummary(player, source);
             case EXPORT -> salesCommands.salesExport(player, source, 30);
         }
+    }
+
+    @Test
+    void paysOnlyTheRequestedAccountTypeAndSource() {
+        UUID actor = UUID.randomUUID();
+        Firm source = new Firm();
+        source.setFirmId(12);
+        when(player.getUniqueId()).thenReturn(actor);
+        when(firms.getFirmByNameOrId("Acme")).thenReturn(source);
+        when(staff.hasPermission(12, actor, RolePermission.FINANCIAL)).thenReturn(true);
+        Account government = Account.builder().accountId(77).displayName("88").build();
+        Firm recipient = new Firm();
+        recipient.setFirmId(99);
+        recipient.setDisplayName("Globex");
+        source.setDisplayName("Acme");
+        when(firmAccounts.getFirmIdByAccountId(88)).thenReturn(99);
+        when(firms.getFirmById(99)).thenReturn(recipient);
+        when(treasury.formatAmount(BigDecimal.TEN)).thenReturn("$10.00");
+        Account numbered = Account.builder()
+                .accountType(AccountType.BUSINESS)
+                .accountId(88)
+                .displayName("Savings")
+                .build();
+        when(treasury.getGovernmentAccountByName("88")).thenReturn(government);
+        when(treasury.getAccountById(88)).thenReturn(numbered);
+
+        accounts.payGovernment(player, new FirmName("Acme"), "88", BigDecimal.TEN, "permit fee");
+        verify(transactions).payAccount(12, null, government, actor, BigDecimal.TEN, "permit fee");
+        run(Operation.PAY_ACCOUNT);
+        verify(transactions).payAccount(12, 42, numbered, actor, BigDecimal.TEN, null);
+
+        verify(notifications)
+                .notifyFirmExcept(
+                        99,
+                        actor,
+                        "business.notify.transfer.incoming",
+                        "firm",
+                        "Globex",
+                        "amount",
+                        "$10.00",
+                        "sender",
+                        "Acme");
+        run(Operation.PAY_GOVERNMENT);
+        verify(message).send(player, "business.finance.pay.unknown-account");
+        verifyNoMoreInteractions(transactions);
     }
 
     @Test
@@ -118,8 +174,13 @@ class FinanceCommandGateTest {
     void missingSourceStopsWithoutSideEffects(Operation operation) {
         run(operation);
         switch (operation) {
-            case FIRM_WITHDRAW, FIRM_PAY_PLAYER, FIRM_PAY_BUSINESS, SEND, FIRM_TRANSACTIONS ->
-                verify(message).send(player, "business.firm.not-found", "firm", "Acme");
+            case FIRM_WITHDRAW,
+                    FIRM_PAY_PLAYER,
+                    FIRM_PAY_BUSINESS,
+                    FIRM_PAY_ACCOUNT,
+                    FIRM_PAY_GOVERNMENT,
+                    SEND,
+                    FIRM_TRANSACTIONS -> verify(message).send(player, "business.firm.not-found", "firm", "Acme");
             default -> verify(message).send(player, "business.general.firm-not-found");
         }
         verifyNoMoreInteractions(message);

@@ -252,6 +252,37 @@ class RealTreasuryFirmFlowsIT extends IntegrationTestBase {
     }
 
     @Test
+    void payAccount_settlesGovernmentAndNumberedPaymentsWithoutUsingPersonalFunds() {
+        UUID owner = UUID.randomUUID();
+        UUID recipient = UUID.randomUUID();
+        Firm firm = firms.createFirm("Acme", owner);
+        Firm other = firms.createFirm("Other", recipient);
+        Account reserve = treasury.createAccount(AccountType.BUSINESS, recipient, "Reserve");
+        mapper(FirmAccountsMapper.class).insertFirmAccount(other.getFirmId(), reserve.getAccountId());
+        Account government = treasury.getGovernmentAccountByName("DCGovernment");
+        BigDecimal before = treasury.getBalanceByAccountId(government.getAccountId());
+        transactions.deposit(firm.getFirmId(), owner, new BigDecimal("100.00"));
+        int personal = treasury.resolveOrCreatePersonal(owner).getAccountId();
+        BigDecimal personalBefore = treasury.getBalanceByAccountId(personal);
+
+        transactions.payAccount(firm.getFirmId(), null, government, owner, new BigDecimal("25.75"), "permit");
+        transactions.payAccount(
+                firm.getFirmId(),
+                firm.getDefaultAccountId(),
+                treasury.getAccountById(reserve.getAccountId()),
+                owner,
+                new BigDecimal("50.00"),
+                null);
+
+        assertThat(treasury.getBalanceByAccountId(government.getAccountId()))
+                .isEqualByComparingTo(before.add(new BigDecimal("25.75")));
+        assertThat(treasury.getBalanceByAccountId(reserve.getAccountId())).isEqualByComparingTo("50.00");
+        assertThat(treasury.getBalanceByAccountId(other.getDefaultAccountId())).isEqualByComparingTo("0");
+        assertThat(treasury.getBalanceByAccountId(firm.getDefaultAccountId())).isEqualByComparingTo("24.25");
+        assertThat(treasury.getBalanceByAccountId(personal)).isEqualByComparingTo(personalBefore);
+    }
+
+    @Test
     void accountTransfer_movesOnlyFirmBalances_andRecordsMemo() {
         UUID owner = UUID.randomUUID();
         Firm firm = firms.createFirm("Acme", owner);
