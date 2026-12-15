@@ -102,6 +102,25 @@ public class AccountServiceImpl implements AccountService {
 
     @Override
     @Transactional
+    public Map<UUID, BigDecimal> getDisplayBalances(Collection<UUID> playerUuids) {
+        Map<UUID, Integer> resolved = new LinkedHashMap<>();
+        for (UUID uuid : playerUuids) {
+            Integer accountId = findRedirectedAccount(uuid).orElse(null);
+            if (accountId == null && !hasGovernmentNameCollision(uuid)) {
+                accountId = findPersonalAccountId(uuid);
+            }
+            resolved.put(uuid, accountId);
+        }
+        var ids = resolved.values().stream().filter(Objects::nonNull).distinct().toList();
+        Map<Integer, BigDecimal> balances = getBalancesByIds(ids);
+        Map<UUID, BigDecimal> result = new LinkedHashMap<>();
+        resolved.forEach((uuid, id) ->
+                result.put(uuid, id == null ? BigDecimal.ZERO : balances.getOrDefault(id, BigDecimal.ZERO)));
+        return result;
+    }
+
+    @Override
+    @Transactional
     public boolean hasFunds(int accountId, BigDecimal amount) {
         AccountBalance b = accountMapper.readBalance(accountId);
         if (b == null) return false;

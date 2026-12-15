@@ -51,6 +51,34 @@ class AccountServiceImplTest {
         svc = new AccountServiceImpl(accountMapper, membershipMapper, redirectCache, new PersonalAccountCache(), econ);
     }
 
+    @Test
+    void displayBalancesRouteRedirectsRejectCollisionsAndBatchBalanceReads() {
+        UUID redirected = UUID.randomUUID();
+        UUID collision = UUID.randomUUID();
+        UUID personal = UUID.randomUUID();
+        UUID missing = UUID.randomUUID();
+        when(redirectCache.get(redirected)).thenReturn(10);
+        when(redirectCache.get(collision)).thenReturn(null);
+        when(redirectCache.get(personal)).thenReturn(null);
+        when(redirectCache.get(missing)).thenReturn(null);
+        when(accountMapper.findPersonalAccountId(missing)).thenReturn(null);
+        when(accountMapper.hasGovernmentNameCollision(collision)).thenReturn(true);
+        when(accountMapper.findPersonalAccountId(personal)).thenReturn(20);
+        when(accountMapper.readBalances(List.of(10, 20)))
+                .thenReturn(List.of(
+                        new AccountBalance(10, new BigDecimal("123.45"), 0),
+                        new AccountBalance(20, new BigDecimal("67.89"), 0)));
+        var result = svc.getDisplayBalances(List.of(redirected, collision, personal, missing));
+        assertThat(result.get(redirected)).isEqualByComparingTo("123.45");
+        assertThat(result.get(personal)).isEqualByComparingTo("67.89");
+        assertThat(result.get(collision)).isEqualByComparingTo("0");
+        assertThat(result.get(missing)).isEqualByComparingTo("0");
+        verify(accountMapper, never()).hasGovernmentNameCollision(redirected);
+        verify(accountMapper, never()).findPersonalAccountId(collision);
+        verify(accountMapper, never()).readBalance(org.mockito.ArgumentMatchers.anyInt());
+        verify(accountMapper).readBalances(List.of(10, 20));
+    }
+
     // ---- Balance reads ----
 
     @Test
