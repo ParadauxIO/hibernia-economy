@@ -111,6 +111,7 @@ export interface AuthorizedWebhook {
   apiKeyId: Generated<number | null>;
   consecutiveFailures: Generated<number>;
   createdAt: Generated<Date>;
+  debitEvents: Generated<number>;
   /**
    * set when auto-disabled after repeated delivery failures
    */
