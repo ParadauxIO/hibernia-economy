@@ -93,7 +93,7 @@ export default async function ItemPage({ params, searchParams }: { params: Param
       subtitle={s.trades > 0
         ? <>Traded {s.trades.toLocaleString('en-US')} times, {range.label.toLowerCase()}. Prices are averages of real trades, not live quotes.</>
         : <>No trades {range.label.toLowerCase()}. Prices below are what shops are asking now.</>}
-      actions={<div className="entity-actions"><CopyButton value={self} label="Copy link" /></div>}
+      actions={<div className="entity-actions"><CopyButton value={self} link label="Copy link" /></div>}
     />
     <RangePicker value={range.value} max={range.range.to} />
 
