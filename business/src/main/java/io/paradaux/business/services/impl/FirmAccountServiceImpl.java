@@ -395,9 +395,11 @@ public class FirmAccountServiceImpl implements FirmAccountService {
         // Run independently of authorization. Never fail reconciliation on a diagnostic read.
         try {
             if (roles.shadowEnabled()) {
+                long started = System.nanoTime();
                 long count = roles.shadowDifferences();
-                String message =
-                        "Firm permissions shadow comparison: " + count + " differences (firm_permission_drift)";
+                long elapsedMs = java.util.concurrent.TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - started);
+                String message = "Firm permissions shadow comparison: " + count
+                        + " differences (firm_permission_drift) in " + elapsedMs + " ms";
                 if (count == 0) LOG.info(message);
                 else LOG.warning(message);
             }

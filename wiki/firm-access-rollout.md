@@ -67,14 +67,22 @@ Access become available at enforcement. Granular writes require a second switch.
 2. Deploy compatible Explorer and REST builds. They can run against V60 while
    waiting for Treasury startup. Check account views, webhook dispatch and
    the existing role commands. Deploy Treasury, Business, ChestShop and
-   TreasuryAPI together. Verify Flyway V61 and V62, view and trigger creation,
+   TreasuryAPI together. Verify Flyway through V63, view and trigger creation,
    and procedure execution rights for Business and REST. Confirm every
    server, worker and reader has upgraded before changing flags.
-3. Enable only `business.permissions.shadow`. Business logs a count every
-   minute. Run [the report](../ops/firm-access-report.sql) privately. Compare
+3. Confirm V63 and the Business build with the five-second query timeout are
+   installed. Run `SET STATEMENT max_statement_time=5 FOR SELECT COUNT(*) FROM firm_permission_drift`
+   once in MariaDB. If it times out, leave shadow off and investigate the plan.
+   Enable only `business.permissions.shadow`. Business logs a difference count
+   and elapsed milliseconds on each recovery pass, normally once per minute.
+   If a comparison fails, the pass continues with membership recovery. A
+   timeout or missing sample provides no evidence of agreement. Disable
+   shadow if comparisons time out or interfere with normal workloads. Run [the report](../ops/firm-access-report.sql) privately. Compare
    the frozen expansion and counts to the baseline. Review existing ADMIN
    editors, custom combinations and owner rows. The second result compares
    current bundle expansions and stored Treasury tiers to candidate grants.
+   V63 excludes archived accounts in both directions. Removed firm links on
+   live accounts still surface stale member and authorizer grants.
    Check discrepancies against actual employment before using account sync.
    The comparison covers grants and projections. Independently exercise
    commands, keys and webhooks on staging. Observe at least 24–48 hours of
