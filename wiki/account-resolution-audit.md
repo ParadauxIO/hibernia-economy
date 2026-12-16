@@ -41,7 +41,7 @@ renames. This adds a database lookup to legacy player-wallet resolution.
 
 | Surface | Evidence and disposition |
 | --- | --- |
-| `/pay`, `/pay-account` | `PayCommand` rejects a colliding name; account-ID form is explicit. `PayTargetResolver` supplies suggestions, not money routing. |
+| `/pay`, `/pay-account` | `PayCommand` rejects a colliding name; the typed form selects a player, government, business or account ID explicitly. `PayTargetResolver` supplies suggestions, not money routing. |
 | `/gov payout`, government transfers | `GovCommand` guards the player-name recipient; government arguments resolve as GOVERNMENT. |
 | REST by-player and player transfers | `AccountService.resolvePlayerAccount`, `TransferService.transferToPlayer` preserve existing name guards and explicit UUID behavior; `LegacyNameCollisionGuardTest` covers both. |
 | Vault read/create/deposit/withdraw | `VaultEconomyAdapter` and `LedgerServiceImpl.resolveVaultAccountId`: redirect first, otherwise refuse current-name collisions before personal fallback. |
@@ -73,6 +73,48 @@ creation. It reports collisions without blocking player login or moving funds.
 Global cross-kind name uniqueness was withdrawn under PAR-501 on 2026-10-25;
 V40/V41 remain retired. This work does not restore that feature. ADT-193 is Done
 and is no longer a release blocker for this audit.
+
+## Pre-merge review — 2026-12-16
+
+[PR #216](https://github.com/ParadauxIO/hibernia-economy/pull/216) merged the
+guards and recurring check. Tasklie recorded `0217f8e`, which includes #216, as live in
+`democracycraft-plugins` at 08:07 UTC. Verify the last successful audit in
+server logs separately. For [PR #280](https://github.com/ParadauxIO/hibernia-economy/pull/280)
+at `b5c196fe`, the payment commands distinguish these cases.
+
+| Command | Expected result for a shared player and government name |
+| --- | --- |
+| `/pay`, `/gov payout` | Refuse before opening a wallet or moving money, whether Bukkit or only the directory knows the player. |
+| `/gov account pay player` (proposed) | Explicitly pay PERSONAL. Never substitute a firm or government. |
+| `/gov account transfer` | Resolve the named government. |
+| `/gov payout-account`, `/gov account pay account` (proposed alias) | Use the specified account ID. |
+
+### Checking the Realty side
+
+The pinned [PartyResolver](https://github.com/MCCitiesNetwork/realty/blob/0ff2936b4922bd64fa98eae713ea96940b649d11/realty-paper/src/main/java/io/github/md5sha256/realty/command/util/PartyResolver.java)
+accepts a bare online or cached player name for a new assignment, including
+a government name. Use the explicit `--government` flag and verified account
+ID when assigning an approved government party.
+The proposed PAR-144 Realty fix refuses these collisions when Treasury is
+available. It preserves player-only fields, explicit UUIDs and existing contracts. Realty V19 migrated old
+landlord UUIDs into personal parties, so an upgrade alone cannot settle this.
+
+1. Replace the example regions with lease names from ledger memos. On a
+   read-only Realty connection with V23 or later, run
+   [realty-collision-review.sql](../ops/realty-collision-review.sql). The
+   economy connection cannot see the Realty tables. The query was tested locally
+   with V1–V24 and synthetic data.
+2. Match region **and world** to the contract. Compare history event times
+   with ledger trade times after checking the two time zones. A history-only
+   match can indicate a removed region. Missing or incomplete rows and
+   conflicting worlds require manual review.
+3. For PERSONAL compare the landlord UUID to the collision inventory. For
+   ACCOUNT or GROUP check the backing ID and kind against the intended Treasury
+   wallet. Confirm the beneficiary with the property operator before changing
+   any assignment.
+4. Review credits, refunds and earlier corrections on both wallets. A memo
+   alone cannot prove which world or beneficiary was intended. Keep transaction
+   IDs and the reconciliation worksheet in the private operator record.
 
 ## Read-only inventory — 2026-11-08
 

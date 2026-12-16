@@ -498,6 +498,30 @@ class GovCommandTest {
         }
     }
 
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void payout_refusesPlayerGovernmentCollisionBeforeChoosingAnyWallet(boolean cached) {
+        sourceAccount();
+        String name = "Health";
+        when(accounts.governmentAccountExists(name)).thenReturn(true);
+        try (var bukkit = org.mockito.Mockito.mockStatic(org.bukkit.Bukkit.class)) {
+            if (cached) {
+                bukkit.when(() -> org.bukkit.Bukkit.getOfflinePlayerIfCached(name))
+                        .thenReturn(player);
+                when(player.hasPlayedBefore()).thenReturn(true);
+            } else {
+                when(directory.resolveUuidByName(name)).thenReturn(java.util.Optional.of(PLAYER_ID));
+            }
+
+            command.payout(console, "Police", name, AMOUNT);
+        }
+
+        verify(message).send(console, "treasury.gov.payout.ambiguous", "name", name);
+        verify(accounts, never()).getOrCreatePersonalAccountId(any());
+        verify(accounts, never()).resolveBusinessAccountByToken(anyString());
+        verifyNoInteractions(ledger);
+    }
+
     private void prepareMoneyMove(boolean payout, boolean asPlayer) {
         sourceAccount();
         if (payout) when(accounts.getAccountById(TARGET_ID)).thenReturn(account(TARGET_ID, "Health", false));
