@@ -6,7 +6,10 @@ import java.util.List;
 import java.util.UUID;
 
 public interface ApiKeyService {
-    /** Issues a key for one active government account. Caller must enforce treasuryapi.government.issue. */
+    /**
+     * Issues a key for one active government account the issuer can spend from.
+     * The caller must enforce {@code treasuryapi.government.issue}.
+     */
     ApiKey issueGovernmentKey(int accountId, UUID ownerUuid);
 
     ApiKey issuePersonalKey(int accountId, UUID ownerUuid);
@@ -21,15 +24,17 @@ public interface ApiKeyService {
      * authoritative authorization boundary (treasury-api-plugin/plugin-architecture/0005):
      * it enforces that the acting player may manage the key — the current owner of a
      * PERSONAL/GOVERNMENT key, or a current proprietor of a BUSINESS key's firm — regardless of
-     * caller. Throws {@code NotFoundException} if no such key exists,
+     * caller. Government keys also require current spend access to the account.
+     * Throws {@code NotFoundException} if no such key exists,
      * {@code NoPermissionException} if the acting player may not manage it, and
      * {@code ConflictException} if the key is revoked (revocation is terminal).
      */
     ApiKey reissueKey(int keyId, UUID actingUuid);
 
     /**
-     * Revokes the key on behalf of {@code actingUuid}. Same authorization invariant as
-     * {@link #reissueKey(int, UUID)}: throws {@code NotFoundException} if absent and
+     * Revokes the key on behalf of {@code actingUuid}. Requires the same ownership as
+     * {@link #reissueKey(int, UUID)} even if spend access has been lost.
+     * Throws {@code NotFoundException} if absent and
      * {@code NoPermissionException} if the acting player may not manage the key.
      */
     void revokeKey(int keyId, UUID actingUuid);

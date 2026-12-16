@@ -75,7 +75,7 @@ public class ApiKeyServiceImpl implements ApiKeyService {
     @Transactional
     public ApiKey issueGovernmentKey(int accountId, UUID ownerUuid) {
         requireGovernmentEnabled();
-        requireGovernmentAccount(accountId);
+        requireGovernmentSpendAccess(accountId, ownerUuid);
         return issue(KeyType.GOVERNMENT, accountId, null, ownerUuid);
     }
 
@@ -85,10 +85,13 @@ public class ApiKeyServiceImpl implements ApiKeyService {
         }
     }
 
-    private void requireGovernmentAccount(Integer accountId) {
+    private void requireGovernmentSpendAccess(Integer accountId, UUID actor) {
         var account = accountId == null ? null : treasuryApi.getAccountById(accountId);
         if (account == null || account.getAccountType() != AccountType.GOVERNMENT || account.isArchived()) {
             throw new NoPermissionException("treasuryapi.government.issue.invalid-account");
+        }
+        if (!treasuryApi.canSpendFromAccount(actor, accountId)) {
+            throw new NoPermissionException("treasuryapi.government.issue.no-access");
         }
     }
 
@@ -150,7 +153,7 @@ public class ApiKeyServiceImpl implements ApiKeyService {
 
         if (existing.getKeyType() == KeyType.GOVERNMENT) {
             requireGovernmentEnabled();
-            requireGovernmentAccount(existing.getAccountId());
+            requireGovernmentSpendAccess(existing.getAccountId(), actingUuid);
         }
 
         String newJwtId = UUID.randomUUID().toString();
