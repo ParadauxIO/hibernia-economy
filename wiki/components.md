@@ -729,11 +729,11 @@ or keys fail closed. Listing/revocation and admin invalidation remain available;
 queued webhooks pause without consuming attempts and resume when enabled.
 
 The API-key plugin issues `GOVERNMENT` keys with a required `account_id` and no
-`firm_id`, using the existing schema. Issuance validates an active government
-account through `TreasuryApi`; command authorization uses the dedicated
-`treasuryapi.government.issue` node (default false, including operators), also
-required for in-game reissue. No production role grants are added. The issuer
-owns key management; list/revoke do not need issuance permission.
+`firm_id`, using the existing schema. In-game issue and reissue require both
+`treasuryapi.government.issue` (default false, including operators) and
+member or authorizer access to the active government account. Treasury
+checks direct and group membership through `MembershipService.canSpend`.
+Issuers can list and revoke their own keys even after losing spend access.
 
 REST verification requires an exact positive integer account claim matching the
 persisted scope. Transfers and webhooks use that account; transaction reads must

@@ -108,6 +108,9 @@ public interface TreasuryApi {
 
     boolean isOwnerForAccountId(UUID uuid, int accountId);
 
+    /** Whether the player is a member or authorizer, directly or through a group. */
+    boolean canSpendFromAccount(UUID uuid, int accountId);
+
     boolean canAccessAccount(UUID uuid, int accountId);
 
     boolean accountHasBalance(UUID uuid, int accountId);

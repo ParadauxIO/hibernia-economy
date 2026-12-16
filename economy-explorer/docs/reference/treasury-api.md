@@ -54,8 +54,8 @@ propagate through the shared flag cache; already-admitted work may finish.
 
 Issuance and in-game reissue also require `treasuryapi.government.issue`, default
 `false` even for operators. Keep this permission ungranted to production government
-roles. This is a privileged issuance capability for any active government account;
-account membership alone does not grant it. List and revoke use
+roles. The issuer must also be a member or authorizer of the active government
+account, directly or through a group. List and revoke use
 `treasuryapi.government.list` and `.revoke` (default `true`), limited to your own keys.
 
 Government keys debit only their designated account, read only its private

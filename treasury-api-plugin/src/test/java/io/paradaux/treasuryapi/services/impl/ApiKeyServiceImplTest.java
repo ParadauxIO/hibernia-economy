@@ -132,6 +132,7 @@ class ApiKeyServiceImplTest {
                         .accountId(42)
                         .accountType(io.paradaux.treasury.model.economy.AccountType.GOVERNMENT)
                         .build());
+        when(treasuryApi.canSpendFromAccount(owner, 42)).thenReturn(true);
         ApiKey issued = service(mapper(7)).issueGovernmentKey(42, owner);
         assertEquals(KeyType.GOVERNMENT, issued.getKeyType());
         assertEquals(42, issued.getAccountId());
@@ -151,6 +152,27 @@ class ApiKeyServiceImplTest {
         assertThrows(NoPermissionException.class, () -> service(mapper).revokeKey(7, UUID.randomUUID()));
         service(mapper).revokeKey(7, owner);
         verify(mapper).revoke(7);
+    }
+
+    @Test
+    void governmentKeysRequireSpendAccessForIssueAndReissueButNotRevocation() {
+        UUID owner = UUID.randomUUID();
+        when(treasuryApi.getAccountById(42))
+                .thenReturn(io.paradaux.treasury.model.economy.Account.builder()
+                        .accountId(42)
+                        .accountType(io.paradaux.treasury.model.economy.AccountType.GOVERNMENT)
+                        .build());
+        ApiKey key = personalKey(7, owner);
+        key.setKeyType(KeyType.GOVERNMENT);
+        key.setAccountId(42);
+        ApiKeyMapper mapper = trackingMapper(key);
+        var service = service(mapper);
+        assertThrows(NoPermissionException.class, () -> service.issueGovernmentKey(42, owner));
+        assertThrows(NoPermissionException.class, () -> service.reissueKey(7, owner));
+        service.revokeKey(7, owner);
+        verify(mapper, org.mockito.Mockito.times(2)).findById(7);
+        verify(mapper).revoke(7);
+        verifyNoMoreInteractions(mapper);
     }
 
     @Test
@@ -176,6 +198,7 @@ class ApiKeyServiceImplTest {
                         org.mockito.ArgumentMatchers.any(),
                         org.mockito.ArgumentMatchers.any(),
                         org.mockito.ArgumentMatchers.any());
+        verify(treasuryApi, never()).canSpendFromAccount(owner, 42);
         // Revocation remains available even after the account is archived.
         service(mapper).revokeKey(7, owner);
         verify(mapper).revoke(7);
@@ -194,6 +217,7 @@ class ApiKeyServiceImplTest {
                             .build());
             assertThrows(NoPermissionException.class, () -> service(mapper).issueGovernmentKey(42, UUID.randomUUID()));
         }
+        verify(treasuryApi, never()).canSpendFromAccount(org.mockito.ArgumentMatchers.any(), anyInt());
         org.mockito.Mockito.verifyNoInteractions(mapper);
     }
 

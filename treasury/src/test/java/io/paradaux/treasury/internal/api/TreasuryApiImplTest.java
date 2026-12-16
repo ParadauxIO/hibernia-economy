@@ -135,6 +135,13 @@ class TreasuryApiImplTest {
     // ---- Access control ----
 
     @Test
+    void canSpendFromAccount_delegates() {
+        UUID u = UUID.randomUUID();
+        when(membershipService.canSpend(1, u)).thenReturn(true);
+        assertThat(api.canSpendFromAccount(u, 1)).isTrue();
+    }
+
+    @Test
     void isAccountMember_delegates() {
         UUID u = UUID.randomUUID();
         when(accountService.isAccountMember(u, 1)).thenReturn(true);
