@@ -19,9 +19,12 @@ import io.paradaux.hibernia.framework.exceptions.InternalException;
 import io.paradaux.hibernia.framework.exceptions.NoPermissionException;
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
+import org.apache.ibatis.session.TransactionIsolationLevel;
 import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
+import org.mybatis.guice.transactional.Transactional;
 
 @Singleton
 public class FirmStaffServiceImpl implements FirmStaffService {
@@ -75,7 +78,7 @@ public class FirmStaffServiceImpl implements FirmStaffService {
             throw new BadCommandException("No such firm");
         }
 
-        if (!hasPermission(firm.getFirmId(), actorId, RolePermission.ADMIN)) {
+        if (!hasPermission(firm.getFirmId(), actorId, RolePermission.STAFF_REMOVE)) {
             throw new NoPermissionException("No permission.");
         }
 
@@ -101,9 +104,9 @@ public class FirmStaffServiceImpl implements FirmStaffService {
         Firm firm = firms.getFirmById(firmId);
         if (firm == null) throw new BadCommandException("No such firm");
 
-        // Public-API contract: caller must hold ADMIN on the firm. The invite-
+        // public-API contract: caller must hold STAFF_INVITE on the firm. The invite-
         // acceptance flow uses hireEmployeeFromInvite to skip this check.
-        if (!hasPermission(firm.getFirmId(), actorId, RolePermission.ADMIN)) {
+        if (!hasPermission(firm.getFirmId(), actorId, RolePermission.STAFF_INVITE)) {
             throw new NoPermissionException("No permission.");
         }
 
@@ -134,11 +137,13 @@ public class FirmStaffServiceImpl implements FirmStaffService {
     }
 
     @Override
+    @Transactional(isolationLevel = TransactionIsolationLevel.READ_COMMITTED)
     public String promoteEmployee(String firmName, UUID playerId, UUID actorId) {
         return promoteEmployee(firms.getFirmByNameOrId(firmName), playerId, actorId);
     }
 
     @Override
+    @Transactional(isolationLevel = TransactionIsolationLevel.READ_COMMITTED)
     public String promoteEmployee(int firmId, UUID playerId, UUID actorId) {
         return promoteEmployee(firms.getFirmById(firmId), playerId, actorId);
     }
@@ -152,7 +157,8 @@ public class FirmStaffServiceImpl implements FirmStaffService {
             throw new BadCommandException("You cannot do this to yourself.");
         }
 
-        if (!hasPermission(firm.getFirmId(), actorId, RolePermission.ADMIN)) {
+        roles.lockAccess(firm.getFirmId());
+        if (!hasPermission(firm.getFirmId(), actorId, RolePermission.STAFF_PROMOTE)) {
             throw new NoPermissionException("No permission.");
         }
 
@@ -183,15 +189,18 @@ public class FirmStaffServiceImpl implements FirmStaffService {
         }
 
         accounts.syncAllFirmAccounts(firm.getFirmId());
+        roles.recordAssignment(firm.getFirmId(), actorId.toString(), playerId + " " + currentRole + " → " + nextRole);
         return nextRole;
     }
 
     @Override
+    @Transactional(isolationLevel = TransactionIsolationLevel.READ_COMMITTED)
     public String demoteEmployee(String firmName, UUID playerId, UUID actorId) {
         return demoteEmployee(firms.getFirmByNameOrId(firmName), playerId, actorId);
     }
 
     @Override
+    @Transactional(isolationLevel = TransactionIsolationLevel.READ_COMMITTED)
     public String demoteEmployee(int firmId, UUID playerId, UUID actorId) {
         return demoteEmployee(firms.getFirmById(firmId), playerId, actorId);
     }
@@ -206,7 +215,8 @@ public class FirmStaffServiceImpl implements FirmStaffService {
         }
 
         // FIX: throw if actor LACKS permission
-        if (!hasPermission(firm.getFirmId(), actorId, RolePermission.ADMIN)) {
+        roles.lockAccess(firm.getFirmId());
+        if (!hasPermission(firm.getFirmId(), actorId, RolePermission.STAFF_DEMOTE)) {
             throw new NoPermissionException("No permission.");
         }
 
@@ -236,6 +246,7 @@ public class FirmStaffServiceImpl implements FirmStaffService {
         }
 
         accounts.syncAllFirmAccounts(firm.getFirmId());
+        roles.recordAssignment(firm.getFirmId(), actorId.toString(), playerId + " " + currentRole + " → " + nextRole);
         return nextRole;
     }
 
@@ -305,6 +316,37 @@ public class FirmStaffServiceImpl implements FirmStaffService {
                 .toList());
     }
 
+    @Override
+    @Transactional(isolationLevel = TransactionIsolationLevel.READ_COMMITTED)
+    public void assignRole(String name, UUID target, String role, UUID actor) {
+        Firm firm = firms.getFirmByNameOrId(name);
+        if (firm == null) throw new BadCommandException("No such firm.");
+        int id = firm.getFirmId();
+        if (!roles.granularEnabled()) throw new BadCommandException("Direct assignment is not enabled yet.");
+        if (roles.lockAccess(id) == null || !hasPermission(id, actor, RolePermission.STAFF_ASSIGN))
+            throw new NoPermissionException("You cannot assign roles here.");
+        Integer rank = roles.getRank(id, role);
+        if (rank == null || Objects.equals(rank, roles.findMinRankOrder(id)) || firms.isProprietor(id, target))
+            throw new BadCommandException("Choose a non-owner role and employee.");
+        String previous = getCurrentRole(id, target);
+        if (staff.updateCurrentRole(id, target.toString(), role) != 1)
+            throw new BadCommandException("No current employee found.");
+        roles.recordAssignment(id, actor.toString(), target + " " + previous + " → " + role);
+        accounts.syncAllFirmAccounts(id);
+    }
+
+    @Override
+    public Set<String> roleActions(int firmId, String name) {
+        var grants = roles.listPermissionsByRole(firmId, name);
+        return java.util.Arrays.stream(RolePermission.values())
+                .filter(p -> p != RolePermission.DEFAULT && p.actions().contains(p))
+                .filter(p -> grants.stream()
+                        .anyMatch(g ->
+                                g.getPermission() != null && g.getPermission().grants(p)))
+                .map(RolePermission::getNode)
+                .collect(java.util.stream.Collectors.toSet());
+    }
+
     public boolean hasPermission(Integer firmId, UUID playerId, RolePermission permission) {
         if (firms.isProprietor(firmId, playerId)) return true;
         if (!isEmployedBy(firmId, playerId)) return false;
@@ -315,7 +357,7 @@ public class FirmStaffServiceImpl implements FirmStaffService {
         List<FirmRolePermission> perms = roles.listPermissionsByRole(firmId, roleName.trim());
 
         for (FirmRolePermission rp : perms) {
-            if (rp.getPermission() == permission) return true;
+            if (rp.getPermission() != null && rp.getPermission().grants(permission)) return true;
         }
         return false;
     }

@@ -18,7 +18,7 @@ class FirmDashboardTest {
     private final DialogManager dialogs = mock(DialogManager.class);
     private final MenuFlow flow = mock(MenuFlow.class);
     private final Player player = mock(Player.class);
-    private final FirmDashboard menu = new FirmDashboard(message, dialogs);
+    private final FirmDashboard menu = new FirmDashboard(message, dialogs, key -> true);
     private final FirmMenu.State state =
             new FirmMenu.State(42, "Acme", "$100", List.of("12 · Main ★"), List.of("Alex · Owner"));
 
@@ -96,6 +96,13 @@ class FirmDashboardTest {
 
     @Test
     void dashboardOpensOneUsherFormWithAFreshSubmissionGuard() {
+        assertThat(menu.main(state, flow).items(0).get(20).action()).isEqualTo("access");
+        assertThat(new FirmDashboard(message, dialogs, key -> false)
+                        .main(state, flow)
+                        .items(0)
+                        .get(20)
+                        .action())
+                .isNull();
         assertThat(menu.main(state, flow).items(0).get(11).action()).isEqualTo("money");
         menu.money(state, flow);
         menu.money(state, flow);

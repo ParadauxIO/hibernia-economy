@@ -48,7 +48,7 @@ class MenuCommandsTest {
             var message = mock(io.paradaux.hibernia.framework.i18n.Message.class);
             when(message.component(anyString())).thenReturn(net.kyori.adventure.text.Component.empty());
             when(message.component(anyString(), any(), any())).thenReturn(net.kyori.adventure.text.Component.empty());
-            var view = new FirmDashboard(message, null).main(state.getValue(), flow);
+            var view = new FirmDashboard(message, null, key -> false).main(state.getValue(), flow);
             assertThat(view.items(0).values())
                     .filteredOn(i -> "select".equals(i.action()))
                     .extracting(i -> i.payload())

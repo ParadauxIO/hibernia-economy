@@ -6,6 +6,7 @@ import io.paradaux.business.commands.resolvers.FirmName;
 import io.paradaux.business.commands.resolvers.OnlineFirmName;
 import io.paradaux.business.internal.model.Firm;
 import io.paradaux.business.internal.model.FirmPlayer;
+import io.paradaux.business.model.RolePermission;
 import io.paradaux.business.services.FirmAccountService;
 import io.paradaux.business.services.FirmNotificationService;
 import io.paradaux.business.services.FirmPlayerService;
@@ -328,7 +329,7 @@ public class AccountCommands implements CommandHandler {
     @Description("Show the balance of a specific firm account")
     public void accountBalance(
             @Sender Player sender, @Arg("firm") FirmName firmRef, @Arg("accountId") Integer accountId) {
-        var resolved = firmGate.resolveForFinances(sender, firmRef.value());
+        var resolved = firmGate.resolveForAction(sender, firmRef.value(), RolePermission.FINANCE_BALANCE);
         if (resolved.isEmpty()) return;
         Firm firm = resolved.get();
 
@@ -813,7 +814,7 @@ public class AccountCommands implements CommandHandler {
             @Arg("firm") FirmName firmRef,
             @Arg("accountId") Integer accountId,
             @Arg("page") Integer page) {
-        var resolved = firmGate.resolveForFinances(sender, firmRef.value());
+        var resolved = firmGate.resolveForAction(sender, firmRef.value(), RolePermission.FINANCE_HISTORY);
         if (resolved.isEmpty()) return;
         Firm firm = resolved.get();
 

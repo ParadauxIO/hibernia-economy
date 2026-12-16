@@ -8,16 +8,18 @@ public interface FirmStaffMapper {
 
     /** Same grants as the staff permission check, batched across all active firms for Tab. */
     @Select("""
+            <script>
             SELECT f.display_name FROM firm f WHERE f.is_archived = 0 AND
                (f.proprietor_uuid_bin = uuid_to_bin(#{actor}) OR EXISTS (
                  SELECT 1 FROM firm_employee e JOIN firm_role r ON r.role_id = e.role_id
-                   JOIN firm_role_permission rp ON rp.role_id = r.role_id
-                  WHERE e.firm_id = f.firm_id AND e.player_uuid_bin = uuid_to_bin(#{actor})
-                    AND e.is_current = 1 AND r.deleted_at IS NULL AND rp.deleted_at IS NULL
-                    AND (rp.permission = 'ADMIN' OR (#{finance} AND rp.permission = 'FINANCIAL'))))
+                   JOIN firm_active_permission rp ON rp.role_id = r.role_id
+                  WHERE e.firm_id = f.firm_id AND r.firm_id = f.firm_id AND e.player_uuid_bin = uuid_to_bin(#{actor})
+                    AND e.is_current = 1 AND r.deleted_at IS NULL AND rp.permission IN
+                    <foreach collection="grants" item="grant" open="(" separator="," close=")">#{grant}</foreach>))
             ORDER BY f.display_name
+            </script>
             """)
-    List<String> permittedFirms(@Param("actor") String actor, @Param("finance") boolean finance);
+    List<String> permittedFirms(@Param("actor") String actor, @Param("grants") List<String> grants);
 
     // Match findRoleAbove / findRoleBelow. The lowest rank_order belongs to the proprietor.
     @Select("""
@@ -27,7 +29,7 @@ public interface FirmStaffMapper {
             JOIN economy_players p ON p.player_uuid_bin = e.player_uuid_bin
             WHERE e.firm_id = #{firmId} AND e.is_current = 1 AND r.deleted_at IS NULL
               AND e.player_uuid_bin <> uuid_to_bin(#{actor}) AND f.is_archived = 0
-              AND ((#{action} = 'FIRE' AND e.player_uuid_bin <> f.proprietor_uuid_bin)
+              AND (#{action} = 'INSPECT' OR (#{action} IN ('FIRE','ASSIGN') AND e.player_uuid_bin <> f.proprietor_uuid_bin)
                 OR EXISTS (SELECT 1 FROM firm_role dest WHERE dest.firm_id = e.firm_id AND dest.deleted_at IS NULL
                     AND ((#{action} = 'DEMOTE' AND dest.rank_order > r.rank_order)
                       OR (#{action} = 'PROMOTE' AND dest.rank_order < r.rank_order
@@ -41,7 +43,7 @@ public interface FirmStaffMapper {
     @Select("""
             SELECT r.name
             FROM firm_employee e
-            JOIN firm_role r ON e.role_id = r.role_id
+            JOIN firm_role r ON e.role_id = r.role_id AND r.firm_id=e.firm_id AND r.deleted_at IS NULL
             WHERE e.firm_id = #{firmId}
               AND e.player_uuid_bin = uuid_to_bin(#{playerUuid})
               AND e.is_current = 1
@@ -52,7 +54,7 @@ public interface FirmStaffMapper {
             UPDATE firm_employee e
             JOIN firm_role r
               ON r.firm_id = e.firm_id
-             AND r.name = #{newRole}
+             AND r.name = #{newRole} AND r.deleted_at IS NULL
                SET e.role_id = r.role_id
              WHERE e.firm_id = #{firmId}
                AND e.player_uuid_bin = uuid_to_bin(#{playerUuid})
@@ -81,7 +83,7 @@ public interface FirmStaffMapper {
                    uuid_to_bin(#{actorUuid})
               FROM firm_role r
              WHERE r.firm_id = #{firmId}
-               AND r.name = #{roleName}
+               AND r.name = #{roleName} AND r.deleted_at IS NULL
             """)
     int insertEmployment(
             @Param("firmId") int firmId,
@@ -110,7 +112,7 @@ public interface FirmStaffMapper {
                    bin_to_uuid(e.removed_by_uuid_bin)       AS removedBy,
                    e.is_current                             AS current
               FROM firm_employee e
-              JOIN firm_role r ON e.role_id = r.role_id
+              JOIN firm_role r ON e.role_id = r.role_id AND r.firm_id=e.firm_id AND r.deleted_at IS NULL
              WHERE e.firm_id = #{firmId}
                AND e.is_current = 1
              ORDER BY e.joined_at ASC

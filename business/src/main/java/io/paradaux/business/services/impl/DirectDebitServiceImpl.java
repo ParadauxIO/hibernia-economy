@@ -107,6 +107,13 @@ public class DirectDebitServiceImpl implements DirectDebitService {
         return flags.isEnabled(FEATURE_FLAG);
     }
 
+    @Override
+    public List<DirectDebitMandate> recentRequests() {
+        requireEnabled();
+        LocalDateTime now = now();
+        return mapper.recentRequests(now.minusMinutes(2), now);
+    }
+
     // ---- Mandate lifecycle -----------------------------------------------------
 
     @Override
@@ -146,7 +153,7 @@ public class DirectDebitServiceImpl implements DirectDebitService {
 
         LocalDateTime now = now();
         if (mapper.listOpenForPayer(payerId.toString()).stream()
-                .anyMatch(m -> m.getFirmId() == firmId
+                .anyMatch(m -> java.util.Objects.equals(m.getFirmId(), firmId)
                         && m.getStatus() == DirectDebitStatus.PENDING
                         && m.getExpiresAt().isAfter(now))) {
             throw new ConflictException("business.debit.propose.pending-exists");
@@ -192,15 +199,16 @@ public class DirectDebitServiceImpl implements DirectDebitService {
             throw new ConflictException("business.debit.not-pending", "id", mandateId);
         }
         DirectDebitMandate accepted = mapper.findMandate(mandateId);
-        notifications.notifyFirm(
-                accepted.getFirmId(),
-                "business.debit.notify.accepted",
-                "id",
-                mandateId,
-                "payer",
-                playerName(payerId),
-                "firm",
-                firmName(accepted.getFirmId()));
+        if (accepted.getFirmId() != null)
+            notifications.notifyFirm(
+                    accepted.getFirmId(),
+                    "business.debit.notify.accepted",
+                    "id",
+                    mandateId,
+                    "payer",
+                    playerName(payerId),
+                    "firm",
+                    firmName(accepted.getFirmId()));
         return accepted;
     }
 
@@ -234,15 +242,16 @@ public class DirectDebitServiceImpl implements DirectDebitService {
                 != 1) {
             throw new ConflictException("business.debit.already-ended", "id", mandateId);
         }
-        notifications.notifyFirm(
-                mandate.getFirmId(),
-                "business.debit.notify.revoked",
-                "id",
-                mandateId,
-                "payer",
-                playerName(payerId),
-                "firm",
-                firmName(mandate.getFirmId()));
+        if (mandate.getFirmId() != null)
+            notifications.notifyFirm(
+                    mandate.getFirmId(),
+                    "business.debit.notify.revoked",
+                    "id",
+                    mandateId,
+                    "payer",
+                    playerName(payerId),
+                    "firm",
+                    payeeName(mandate));
         return mapper.findMandate(mandateId);
     }
 
@@ -260,7 +269,7 @@ public class DirectDebitServiceImpl implements DirectDebitService {
     public DirectDebitMandate cancelByFirm(int firmId, long mandateId, UUID actorId) {
         requireEnabled();
         DirectDebitMandate mandate = mapper.findMandate(mandateId);
-        if (mandate == null || mandate.getFirmId() != firmId) {
+        if (mandate == null || !java.util.Objects.equals(mandate.getFirmId(), firmId)) {
             throw new NotFoundException("business.debit.not-found", "id", mandateId);
         }
         if (mapper.end(mandateId, DirectDebitStatus.CANCELLED.name(), actorId.toString(), "Cancelled by firm", now())
@@ -340,6 +349,22 @@ public class DirectDebitServiceImpl implements DirectDebitService {
 
         int collected = 0;
         int failed = 0;
+        // API reservations count against the same cap as command charges. Claim once,
+        // then let normal stale-reservation recovery handle a crash after the claim.
+        for (long id : mapper.queuedCharges(JOB_BATCH)) {
+            try {
+                if (mapper.claimCharge(id, now) != 1) continue;
+                Reservation reservation = store.lockStale(id).orElseThrow();
+                var charge = reservation.collection();
+                Transfer result = transfer(reservation, UUID.fromString(charge.getInitiatorUuid()), true);
+                store.settleOnDemand(id, result.txnId(), result.failure(), now());
+                if (result.txnId() == null) failed++;
+                else collected++;
+                notifyOnDemand(reservation.mandate(), charge.getAmount(), result.txnId() != null);
+            } catch (RuntimeException e) {
+                log.warn("Direct debit: processing charge {} failed", id, e);
+            }
+        }
         for (long mandateId : mapper.dueRecurring(now, JOB_BATCH)) {
             try {
                 Optional<Boolean> outcome = collectRecurring(mandateId);
@@ -406,8 +431,7 @@ public class DirectDebitServiceImpl implements DirectDebitService {
         BigDecimal amount = reservation.collection().getAmount();
         try {
             if (checkBeforeTransfer) {
-                Firm firm = firms.getFirmById(mandate.getFirmId());
-                if (firm == null || !firmAccounts.isFirmAccount(mandate.getFirmId(), mandate.getPayeeAccountId())) {
+                if (!available(mandate)) {
                     mapper.end(
                             mandate.getMandateId(),
                             DirectDebitStatus.CANCELLED.name(),
@@ -420,7 +444,7 @@ public class DirectDebitServiceImpl implements DirectDebitService {
                     return new Transfer(null, "Insufficient funds");
                 }
             }
-            String message = "Direct debit: " + firmName(mandate.getFirmId()) + " — " + mandate.getReference()
+            String message = "Direct debit: " + payeeName(mandate) + " — " + mandate.getReference()
                     + (reservation.collection().getMemo() == null
                             ? ""
                             : " (" + reservation.collection().getMemo() + ")")
@@ -463,7 +487,7 @@ public class DirectDebitServiceImpl implements DirectDebitService {
                         "id",
                         mandate.getMandateId(),
                         "firm",
-                        firmName(mandate.getFirmId()),
+                        payeeName(mandate),
                         "amount",
                         treasury.formatAmount(amount));
             }
@@ -479,7 +503,7 @@ public class DirectDebitServiceImpl implements DirectDebitService {
                 "id",
                 mandate.getMandateId(),
                 "firm",
-                firmName(mandate.getFirmId()),
+                payeeName(mandate),
                 "amount",
                 treasury.formatAmount(amount),
                 "reference",
@@ -492,14 +516,14 @@ public class DirectDebitServiceImpl implements DirectDebitService {
             return;
         }
         UUID payer = UUID.fromString(mandate.getPayerUuid());
-        String firm = firmName(mandate.getFirmId());
+        String firm = payeeName(mandate);
         String formatted = treasury.formatAmount(amount);
         message.send(
                 payer, "business.debit.notify.failed", "id", mandate.getMandateId(), "firm", firm, "amount", formatted);
         if (outcome == RecurringOutcome.SUSPENDED) {
             message.send(payer, "business.debit.notify.suspended", "id", mandate.getMandateId(), "firm", firm);
         }
-        if (outcome != RecurringOutcome.RETRY_SCHEDULED) {
+        if (mandate.getFirmId() != null && outcome != RecurringOutcome.RETRY_SCHEDULED) {
             notifications.notifyFirm(
                     mandate.getFirmId(),
                     outcome == RecurringOutcome.SUSPENDED
@@ -537,6 +561,23 @@ public class DirectDebitServiceImpl implements DirectDebitService {
 
     private LocalDateTime now() {
         return LocalDateTime.now(clock.withZone(ZoneOffset.UTC));
+    }
+
+    private String payeeName(DirectDebitMandate mandate) {
+        if (mandate.getFirmId() != null) return firmName(mandate.getFirmId());
+        var account = treasury.getAccountById(mandate.getPayeeAccountId());
+        return "Government · " + (account == null ? "#" + mandate.getPayeeAccountId() : account.getDisplayName());
+    }
+
+    private boolean available(DirectDebitMandate mandate) {
+        if (mandate.getFirmId() != null) {
+            return firms.getFirmById(mandate.getFirmId()) != null
+                    && firmAccounts.isFirmAccount(mandate.getFirmId(), mandate.getPayeeAccountId());
+        }
+        Account account = treasury.getAccountById(mandate.getPayeeAccountId());
+        return account != null
+                && !account.isArchived()
+                && account.getAccountType() == io.paradaux.treasury.model.economy.AccountType.GOVERNMENT;
     }
 
     private String firmName(int firmId) {

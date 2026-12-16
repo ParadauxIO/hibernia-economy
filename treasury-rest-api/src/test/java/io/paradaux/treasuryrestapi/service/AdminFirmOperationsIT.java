@@ -152,4 +152,40 @@ class AdminFirmOperationsIT extends EmbeddedDbIT {
         assertThat(service.releaseName(token(), 10).nameReleased()).isTrue();
         assertThatThrownBy(() -> service.syncAccounts(token(), 10, OLD)).isInstanceOf(ApiException.class);
     }
+
+    @Test
+    void delegatedEditorCanElevateThenLoseAccessAndStaleRowsDoNotRestoreSpending() {
+        seed();
+        jdbc().update(
+                        "INSERT INTO feature_flags(name,description,enabled) VALUES('business.role_edits','test',1),('business.permissions.enabled','test',1) ON DUPLICATE KEY UPDATE enabled=1");
+        insertFirmRole(3, 10, "Editor", 3, false, false, false);
+        insertRolePermission(3, "ADMIN", false);
+        jdbc().update("UPDATE firm_employee SET role_id=3 WHERE player_uuid_bin=uuid_to_bin(?)", FINANCE.toString());
+        var spend = new AdminFirmOperationsService.RoleEdit(
+                "SAVE", "Editor", "Editor", 3, java.util.List.of("money.spend", "roles.manage"), 0L);
+        assertThatThrownBy(() -> service.editAccess(token(), 10, NEXT, spend)).isInstanceOf(ApiException.class);
+        service.editAccess(token(), 10, FINANCE, spend);
+        String query = "SELECT COUNT(*) FROM account_read_access_api WHERE subject_uuid_bin=uuid_to_bin(?)";
+        assertThat(jdbc().queryForObject(query, Integer.class, FINANCE.toString()))
+                .isEqualTo(2);
+        assertThatThrownBy(() -> service.editAccess(token(), 10, FINANCE, spend))
+                .isInstanceOf(ApiException.class);
+        long revision = jdbc().queryForObject("SELECT MAX(id) FROM firm_access_history", Long.class);
+        var read = new AdminFirmOperationsService.RoleEdit(
+                "SAVE", "Editor", "Editor", 3, java.util.List.of("finance.read"), revision);
+        service.editAccess(token(), 10, FINANCE, read);
+        jdbc().update(
+                        "UPDATE account_access SET removed_at=NULL,level='AUTHORIZER' WHERE subject_uuid_bin=uuid_to_bin(?)",
+                        FINANCE.toString());
+        assertThat(jdbc().queryForObject(query, Integer.class, FINANCE.toString()))
+                .isZero();
+        assertThat(jdbc().queryForObject(
+                                "SELECT COUNT(*) FROM account_read_access_web WHERE subject_uuid_bin=uuid_to_bin(?)",
+                                Integer.class,
+                                FINANCE.toString()))
+                .isEqualTo(2);
+        assertThatThrownBy(() -> service.editAccess(token(), 10, FINANCE, read)).isInstanceOf(ApiException.class);
+        assertThat(jdbc().queryForObject("SELECT COUNT(*) FROM firm_access_history", Integer.class))
+                .isEqualTo(2);
+    }
 }

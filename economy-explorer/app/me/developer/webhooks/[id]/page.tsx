@@ -63,7 +63,7 @@ export default async function WebhookDetailPage({ params }: { params: Promise<{ 
           <table className="data-table">
             <thead>
               <tr>
-                <th>Txn</th>
+                <th>Transaction or event</th>
                 <th className="amount">Account</th>
                 <th>Status</th>
                 <th className="amount">Attempts</th>
@@ -77,7 +77,7 @@ export default async function WebhookDetailPage({ params }: { params: Promise<{ 
               {deliveries.length === 0 && <tr><td colSpan={8} className="empty">No deliveries yet.</td></tr>}
               {deliveries.map((d) => (
                 <tr key={d.deliveryId}>
-                  <td className="mono">{d.txnId}</td>
+                  <td className="mono">{d.debitEvent ? `Debit #${d.mandateId} · ${d.debitEvent}` : `#${d.txnId}`}</td>
                   <td className="amount mono">#{d.accountId}</td>
                   <td>{statusBadge(d.status)}</td>
                   <td className="amount mono">{fmtN(d.attempts)}</td>

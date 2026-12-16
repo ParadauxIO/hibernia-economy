@@ -21,11 +21,13 @@ const GROUPS: SidebarGroup[] = [
 ];
 
 /** The workspace sidebar. A section stays current on its sub-pages (a statement month, a webhook). */
-export function MeSidebar({ children, debits }: { children: ReactNode; debits?: boolean }) {
+export function MeSidebar({ children, debits, pending }: { children: ReactNode; debits?: boolean; pending?: number }) {
   const path = usePathname();
   const nav = GROUPS.map((g) => ({
     ...g,
-    items: g.items.filter(i => debits || i.href !== '/me/direct-debits').map((i) => ({ ...i, current: i.href === '/me' ? path === '/me' : path === i.href || path.startsWith(`${i.href}/`) })),
+    items: g.items.filter(i => debits || i.href !== '/me/direct-debits').map((i) => ({ ...i,
+      label: pending && i.href === '/me/direct-debits' ? `Direct debits (${pending})` : i.label,
+      current: i.href === '/me' ? path === '/me' : path === i.href || path.startsWith(`${i.href}/`) })),
   }));
   return <SidebarLayout title="My finances" nav={nav}>{children}</SidebarLayout>;
 }

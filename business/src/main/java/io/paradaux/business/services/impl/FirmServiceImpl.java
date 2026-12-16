@@ -85,10 +85,6 @@ public class FirmServiceImpl implements FirmService {
         this.chatProvider = chatProvider;
     }
 
-    private boolean canAdministerFirm(int firmId, UUID actorId) {
-        return staffProvider.get().hasPermission(firmId, actorId, RolePermission.ADMIN);
-    }
-
     /**
      * Creates a firm with default roles, permissions, and a Treasury account.
      *
@@ -163,8 +159,15 @@ public class FirmServiceImpl implements FirmService {
         }
 
         // Add the default permissions for every role
-        for (FirmRolePermission permission : FirmRoleDefaults.getDefaultPermissions(firm.getFirmId())) {
-            roles.addRolePermission(permission);
+        if (roles.useGranularDefaults()) {
+            for (FirmRolePermission permission : FirmRoleDefaults.getDefaultPermissions(firm.getFirmId())) {
+                if (permission.getPermission() == RolePermission.DEFAULT) roles.addRolePermission(permission);
+                else roles.addNode(permission);
+            }
+        } else {
+            for (FirmRolePermission permission : FirmRoleDefaults.legacyPermissions(firm.getFirmId())) {
+                roles.addRolePermission(permission);
+            }
         }
 
         // Create a treasury account via the TreasuryApi
@@ -426,7 +429,7 @@ public class FirmServiceImpl implements FirmService {
         if (firm == null) {
             throw new BadCommandException("Firm not found.");
         }
-        if (!canAdministerFirm(firm.getFirmId(), actorId)) {
+        if (!staffProvider.get().hasPermission(firm.getFirmId(), actorId, RolePermission.PROFILE_HQ)) {
             throw new NoPermissionException("You don't have permission to manage this firm.");
         }
         // Reject HQ regions the region provider (Realty) doesn't recognise so
@@ -456,7 +459,7 @@ public class FirmServiceImpl implements FirmService {
         if (firm == null) {
             throw new BadCommandException("Firm not found.");
         }
-        if (!canAdministerFirm(firm.getFirmId(), actorId)) {
+        if (!staffProvider.get().hasPermission(firm.getFirmId(), actorId, RolePermission.PROFILE_DISCORD)) {
             throw new NoPermissionException("You don't have permission to manage this firm.");
         }
         // Validate server-side too (ADT discord-url-unvalidated-to-ui): this value is

@@ -206,3 +206,21 @@ export const interveneDebit = (id: string, expected: string, next: string, reaso
 
 export const setKeyLimits = (id: string, revision: number, payment: string, daily: string, reason: string) =>
   callVoid(`/api/v1/admin/api-keys/${id}/limits`, 'POST', { revision, payment, daily, reason });
+
+export const decideDebit = (id: string, approve: boolean) =>
+  callVoid(`/api/v1/admin/direct-debits/${id}/decision?approve=${approve}`, 'POST');
+
+export const payFineNotice = (id: string) =>
+  callVoid(`/api/v1/admin/fine-notices/${id}/pay`, 'POST');
+
+export type RoleEdit = {
+  operation: 'SAVE' | 'DELETE' | 'CREATE';
+  name: string;
+  newName: string | null;
+  rank: number;
+  actions: string[];
+  revision: number;
+};
+
+export const editFirmRole = (id: number, edit: RoleEdit) =>
+  call<FirmOperationResult>(`/api/v1/admin/firms/${id}/access`, 'POST', edit);

@@ -73,7 +73,7 @@ class AccountTransferCommandTest {
 
     @Test
     void financialStaffCanTransferWithMemo() {
-        when(staff.hasPermission(12, actor, RolePermission.FINANCIAL)).thenReturn(true);
+        when(staff.hasPermission(12, actor, RolePermission.MONEY_SPEND)).thenReturn(true);
         commands.accountTransfer(player, name, 42, 51, BigDecimal.TEN, "July reserve funding");
         verify(transfers).transferBetweenAccounts(12, 42, 51, actor, BigDecimal.TEN, "July reserve funding");
     }

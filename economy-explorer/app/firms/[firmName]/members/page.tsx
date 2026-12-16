@@ -43,7 +43,7 @@ function Roster({ members }: { members: FirmMembers }) {
     { key: 'joined', header: 'Joined', secondary: true, cell: (e) => <DateWithYear value={e.joined_at} /> },
   ];
   const roles: Column<FirmMembers['roles'][number]>[] = [
-    { key: 'role', header: 'Role', cell: (r) => <>{r.name}{r.proprietor_like ? <span className="dt-sub"> · proprietor-level</span> : null}{r.default_role ? <span className="dt-sub"> · default</span> : null}</> },
+    { key: 'role', header: 'Role', cell: (r) => <>{r.name}{r.default_role ? <span className="dt-sub"> · default</span> : null}</> },
     { key: 'members', header: 'Members', numeric: true, cell: (r) => r.members.toLocaleString('en-US') },
     { key: 'perms', header: 'Permissions', secondary: true, cell: (r) => r.permissions.length ? r.permissions.map((p) => p.charAt(0) + p.slice(1).toLowerCase()).join(', ') : <span className="muted">—</span> },
   ];

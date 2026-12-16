@@ -28,7 +28,7 @@ import org.bukkit.entity.Player;
  * In-game firm sales over Treasury's {@code chestshop_sale} tracker (PAR-177 /
  * PAR-178): {@code /firm sales <firm> [page]} (paginated list) and
  * {@code /firm sales summary <firm> [days]} (aggregate report). Reads only,
- * gated to the firm's proprietor or staff with FINANCIAL/ADMIN — sales figures
+ * gated to the firm's proprietor or staff with the corresponding sales permission — sales figures
  * are the firm's books, not public. Every route is @Async (DB/IPC).
  */
 @Singleton
@@ -112,7 +112,7 @@ public class SalesCommands implements CommandHandler {
     @Async
     @Description("Get an economy-explorer link to a firm's sales report")
     public void salesExport(@Sender Player sender, @Arg("firm") FirmName firmRef, @Arg("days") Integer days) {
-        var resolved = firmGate.resolveForFinances(sender, firmRef.value());
+        var resolved = firmGate.resolveForAction(sender, firmRef.value(), RolePermission.SALES_EXPORT);
         if (resolved.isEmpty()) return;
         Firm firm = resolved.get();
 
@@ -162,7 +162,7 @@ public class SalesCommands implements CommandHandler {
     // ---- internals ----
 
     private void listSales(Player sender, FirmName firmRef, int page) {
-        var resolved = firmGate.resolveForFinances(sender, firmRef.value());
+        var resolved = firmGate.resolveForAction(sender, firmRef.value(), RolePermission.SALES_READ);
         if (resolved.isEmpty()) return;
         Firm firm = resolved.get();
 
@@ -214,7 +214,7 @@ public class SalesCommands implements CommandHandler {
     }
 
     private void summary(Player sender, FirmName firmRef, int days) {
-        var resolved = firmGate.resolveForFinances(sender, firmRef.value());
+        var resolved = firmGate.resolveForAction(sender, firmRef.value(), RolePermission.SALES_SUMMARY);
         if (resolved.isEmpty()) return;
         Firm firm = resolved.get();
         if (days < 1) days = DEFAULT_SUMMARY_DAYS;
@@ -284,6 +284,6 @@ public class SalesCommands implements CommandHandler {
     private boolean canManageSales(Firm firm, Player player) {
         UUID uuid = player.getUniqueId();
         return firms.isProprietor(firm.getFirmId(), uuid)
-                || staff.hasPermission(firm.getFirmId(), uuid, RolePermission.ADMIN);
+                || staff.hasPermission(firm.getFirmId(), uuid, RolePermission.SALES_CONFIGURE);
     }
 }

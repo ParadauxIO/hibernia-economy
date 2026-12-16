@@ -84,7 +84,7 @@ moderation — see [Permission nodes](#permission-nodes).
 | `/business staff list <firm>` | List the firm's employees. |
 | `/business staff promote <firm> <player>` | Move an employee up one role. |
 | `/business staff demote <firm> <player>` | Move an employee down one role. |
-| `/business fire <firm> <player>` | Remove an employee (needs the ADMIN role). |
+| `/business fire <firm> <player>` | Remove an employee (needs staff.remove). |
 | `/business resign <firm>` | Quit a firm you work for. |
 
 ```text
@@ -97,27 +97,26 @@ walkthrough.
 
 ## Roles
 
-Roles group permissions and set the promotion ladder. A new firm starts with five
-roles, each seeded with a permission:
+Every employee has one role. Lower rank numbers come first in the promotion order.
+Only the actions selected for the role grant access. The proprietor has full access
+through ownership and alone can transfer or disband the firm.
 
-| Role | Rank | Seeded permission |
-|---|---|---|
-| **Proprietor** | 1 | `ADMIN` |
-| **Co-Proprietor** | 2 | `ADMIN` |
-| **Manager** | 3 | `FINANCIAL` |
-| **Supervisor** | 4 | `CHESTSHOP` |
-| **Employee** | 5 | `DEFAULT` |
+Open **Firms → your firm → Access** in Explorer to see each role, its employees
+and its permissions. Select a role, review the gains and losses and save.
+If someone else changed access, reload before editing again.
+Reassign every employee before deleting a role. A recreated role starts fresh.
 
-New hires join as **Employee**, and a **lower** rank number is more senior. The four
-permissions are:
+**Give role editing only to people you trust with all the firm's money.**
+Someone with `roles.manage` can give themselves any firm permission.
+Someone with `staff.assign` can assign any non-owner role, including one
+that grants full control. Assigning a role never transfers ownership.
 
-- **`ADMIN`** — manage staff/roles and spend from the firm's accounts. Creating/archiving
-  accounts and selecting the default remain proprietor-only.
-- **`FINANCIAL`** — see the firm's accounts and spend from them (withdraw and pay out).
-- **`CHESTSHOP`** — create and manage the firm's ChestShops (enforced by the ChestShop
-  plugin).
-- **`DEFAULT`** — a baseline marker that grants nothing on its own. It's auto-attached to
-  every new custom role you create, and it's what the Employee role carries.
+New firms have five ranks. The proprietor starts with exclusive editing rights.
+Co-Proprietors can manage staff, edit the profile, authorize payments, read sales,
+configure sales notifications and subscribe to webhooks. Managers can spend,
+read sales and subscribe to webhooks. Supervisors operate shops. Employees
+start with no special permissions. New hires join the lowest rank, so review
+that role before inviting anyone.
 
 See **[Permissions & roles](/docs/concepts/permissions-and-roles)** for the full
 breakdown.
@@ -132,23 +131,28 @@ breakdown.
 | `/business staff role permission remove <firm> <role> <permission>` | Remove a permission from a role. |
 | `/business staff role permission list <firm> <role>` | List a role's permissions. |
 
+New hires start at the highest numbered rank. Before using this example on a
+new firm, move Employee to rank 7 in Explorer and save. Confirm rank 6 is free.
+
 ```text
-/business staff role create Acme Treasurer 3
-/business staff role permission add Acme Treasurer FINANCIAL
+/business staff role create Acme Treasurer 6
+/business staff role permission add Acme Treasurer money.spend
 ```
 
-Managing roles needs the **ADMIN** permission.
+Managing roles needs `roles.manage`. Reassign staff before deleting a role.
+Use `/firm assign <firm> <player> <role>` with `staff.assign` for direct changes.
+Firm members can run `/firm access <firm> <player> <action>` to check a grant.
 
 ## Accounts
 
 A firm can hold several accounts. Who can use them comes from firm roles, not from
-per-account lists you edit: `FINANCIAL` staff are **members** and `ADMIN` staff are
+per-account lists you edit: `money.spend` staff are **members** and `money.authorize` staff are
 members and **authorizers**, on every account.
 
 | Command | What it does |
 |---|---|
-| `/business account alias <firm> <accountId> <alias>` | Set a unique, letters-only shop alias for an account (proprietor only). Use `A:alias` when creating a shop. |
-| `/business account clearalias <firm> <accountId>` | Clear an account’s shop alias (proprietor only); signs using that alias stop working until updated. |
+| `/business account alias <firm> <accountId> <alias>` | Set a unique, letters-only shop alias for an account (`account.alias`). Use `A:alias` when creating a shop. |
+| `/business account clearalias <firm> <accountId>` | Clear an account’s shop alias (`account.alias`); signs using that alias stop working until updated. |
 | `/business account list <firm>` | List the firm's accounts with IDs and shop codes. |
 | `/business account create <firm> <name>` | Open a new account. |
 | `/business account setdefault <firm> <accountId>` | Choose which account the short money commands use. |
@@ -168,7 +172,7 @@ and memo together, up to 255 characters in total.
 | Command | What it does |
 |---|---|
 | `/business account deposit <firm> <accountId> <amount> [memo]` | Put your money into the account. |
-| `/business account withdraw <firm> <accountId> <amount> [memo]` | Take money out (`FINANCIAL` or `ADMIN`). |
+| `/business account withdraw <firm> <accountId> <amount> [memo]` | Take money out (`money.spend` or `money.authorize`). |
 | `/business account transfer <firm> <fromAccountId> <toAccountId> <amount> [memo]` | Move money directly between two live accounts of the same firm; requires spending authority on the source. |
 | `/business account pay into <firm> <accountId> <amount> [memo]` | Pay your own money into the account. |
 | `/business account pay player <firm> <accountId> <player> <amount> [memo]` | Pay a player from the account. |
@@ -183,9 +187,9 @@ and memo together, up to 255 characters in total.
 
 > [!NOTE]
 > Paying money **into** an account (`pay into`/`deposit`) is open to anyone. **Spending**
-> — `withdraw` and any `pay` *out* of the firm — needs the **FINANCIAL** or **ADMIN**
-> permission. Role sync adds `FINANCIAL`-role staff to every firm account as members and
-> `ADMIN`-role staff as members and authorizers; authorizer status only matters on an
+> — `withdraw` and any `pay` *out* of the firm — needs the **money.spend** or **money.authorize**
+> permission. Role sync adds `money.spend`-role staff to every firm account as members and
+> `money.authorize`-role staff as members and authorizers; authorizer status only matters on an
 > account set to require authorization, which firm accounts aren't unless server staff
 > change it. Account access can't be edited by hand; give the player a role with the
 > right permission instead.
@@ -268,15 +272,15 @@ Handing the firm to someone else is a confirmed, two-sided handshake:
 ## Sales
 
 Read-only reporting over the firm's ChestShop sales. Viewing is gated to the firm's
-**proprietor** or staff with the **FINANCIAL** or **ADMIN** role — sales figures are the
+**proprietor** or staff with the corresponding sales permission — sales figures are the
 firm's books, not public.
 
 | Command | What it does |
 |---|---|
 | `/business sales <firm> [page]` | List the firm's recent ChestShop sales (paginated). |
 | `/business sales summary <firm> [days]` | Aggregate sales report — totals, top items, top customers (default 30 days). |
-| `/business sales export <firm> <days>` | Get an Economy Explorer link to the firm's sales report for the last `<days>` days (capped by `sales.max-export-days`). The page shows the window it is filtered to, with a link to switch to all time. |
-| `/business sales toggle <firm>` | Turn real-time sale notifications on/off for the firm (owner/admin). |
+| `/business sales export <firm> <days>` | Get an Economy Explorer link to the firm's sales report for the last `<days>` days (capped by `sales.max-export-days`). The command and the report require `sales.export` or ownership. Explorer also checks website access. |
+| `/business sales toggle <firm>` | Turn real-time sale notifications on/off for the firm (owner or `sales.configure`). |
 
 ## Chat
 
@@ -302,7 +306,7 @@ Business uses **two** layers of access:
    in-firm role layer below, so the node only governs whether a player may *attempt* the
    command at all.
 2. **In-firm role permission** — for actions on a specific firm, the plugin then checks
-   the actor's [role permission](#roles) (`ADMIN` / `FINANCIAL`). The firm **owner
+   the actor’s [role permission](#roles). The firm **owner
    (proprietor) bypasses this layer entirely**.
 
 So a player needs the LuckPerms node **and** (for firm-specific actions) the right
@@ -314,30 +318,33 @@ in-firm role.
 | `/business disband` | `business.disband` | owner only |
 | `/business info` | `business.info` | — |
 | `/business list` · `list <player>` · `list all` | `business.list` · `business.list.other` · `business.list.all` | — |
-| `/business deposit` · `balance` · `withdraw` · `pay player` · `pay business` · `pay government` · `pay account` · `send` · `transactions` | `business.finance` | `ADMIN` or `FINANCIAL` |
+| `/business deposit` · `balance` · `withdraw` · `pay player` · `pay business` · `pay government` · `pay account` · `send` · `transactions` | `business.finance` | `finance.history` for history, `money.spend` to spend |
 | `/business pay` (into a firm) | `business.pay` | — |
-| `/business offer` / `hire` · `offer rescind` | `business.staff.offer` · `business.staff.offer.rescind` | `ADMIN` |
+| `/business offer` / `hire` · `offer rescind` | `business.staff.offer` · `business.staff.offer.rescind` | `staff.invite`, `staff.rescind` |
 | `/business offer accept` · `reject` | `business.staff.offer.accept` · `business.staff.offer.reject` | — (the invitee) |
-| `/business fire` | `business.staff.fire` | `ADMIN` |
+| `/business fire` | `business.staff.fire` | `staff.remove` |
 | `/business resign` | `business.staff.resign` | — |
-| `/business staff promote` · `demote` | `business.staff.promote` · `business.staff.demote` | `ADMIN` |
+| `/business staff promote` · `demote` | `business.staff.promote` · `business.staff.demote` | `staff.promote`, `staff.demote` |
+| `/firm assign` | `business.staff.promote` | `staff.assign` |
+| `/firm access` | `business.staff.role.list` | Firm member or proprietor |
 | `/business staff list` | `business.staff.list` | — |
-| `/business staff role create` · `rename` · `delete` | `business.staff.role.create` · `.rename` · `.delete` | `ADMIN` |
-| `/business staff role permission add` · `remove` · `list` | `business.staff.role.permission.add` · `.remove` · `.list` | `ADMIN` (add/remove) |
+| `/business staff role create` · `rename` · `delete` | `business.staff.role.create` · `.rename` · `.delete` | `roles.manage` |
+| `/business staff role permission add` · `remove` · `list` | `business.staff.role.permission.add` · `.remove` · `.list` | `roles.manage` (add/remove) |
 | `/business staff role list` | `business.staff.role.list` | — |
-| `/business account create` · `setdefault` · `archive` | `business.account.create` · `.setdefault` · `.archive` | **owner only** |
+| `/business account create` · `setdefault` · `archive` | `business.account.create` · `.setdefault` · `.archive` | `account.create`, `account.default`, `account.archive` |
+| `/business account alias` · `clearalias` | `business.account.alias` | `account.alias` |
 | `/business account sync` | `business.account.sync` | — (operator) |
 | `/business account list` · `members` · `authorizers` | `business.account.list` · `.members` · `.authorizers` | — |
 | `/business account pay into` | `business.pay` | — |
-| `/business account deposit` · `withdraw` · `transfer` · `pay player` · `pay business` · `pay government` · `pay account` · `balance` · `transactions` | `business.account.finance` | `ADMIN` or `FINANCIAL` |
+| `/business account deposit` · `withdraw` · `transfer` · `pay player` · `pay business` · `pay government` · `pay account` · `balance` · `transactions` | `business.account.finance` | `finance.balance` for balances, `finance.history` for history, `money.spend` for deposits and spending |
 | `/business transfer begin` · `confirm` · `cancel` | `business.transfer.begin` · `.confirm` · `.cancel` | owner only |
 | `/business transfer complete` · `reject` | `business.transfer.complete` · `.reject` | — (the recipient) |
-| `/business attribute set hq` · `discord` | `business.attribute.hq` · `business.attribute.discord` | `ADMIN` |
+| `/business attribute set hq` · `discord` | `business.attribute.hq` · `business.attribute.discord` | `profile.hq`, `profile.discord` |
 | `/business tax info` | `business.tax.info` | — |
 | `/business tax exempt` | `business.tax.exempt` | operator action |
-| `/business sales` · `sales summary` | `business.sales` | proprietor / `ADMIN` / `FINANCIAL` |
-| `/business sales export` | `business.sales.export` | proprietor / `ADMIN` / `FINANCIAL` |
-| `/business sales toggle` | `business.sales.toggle` | owner / `ADMIN` |
+| `/business sales` · `sales summary` | `business.sales` | proprietor / `sales.read`, `sales.summary` |
+| `/business sales export` | `business.sales.export` | proprietor / `sales.export` |
+| `/business sales toggle` | `business.sales.toggle` | owner / `sales.configure` |
 | `/business chat` | `business.chat` | firm member |
 | `/business admin disband` | `business.admin.disband` | — (operator, bypasses firm roles) |
 | `/business admin releasename` | `business.admin.releasename` | — (operator; disbanded firms only) |
@@ -351,8 +358,7 @@ in-firm role.
 > `business.*` node defaults to everyone (`default: true`)** — including `business.use` —
 > so players can run businesses out of the box; only the staff-override nodes
 > `business.admin.*` and `business.tax.exempt` default to operator-only. The "owner only"
-> rows are enforced in the plugin itself — only a firm's **proprietor** can manage its
-> accounts and their access, regardless of LuckPerms nodes or in-firm role. The
+> rows require the proprietor. The
 > `business.admin.*` overrides go the other way: they let operators act on any firm,
 > ignoring proprietorship and firm roles entirely.
 

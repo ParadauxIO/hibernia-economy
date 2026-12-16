@@ -10,7 +10,7 @@ import { findAdminWebhook } from '@/lib/sql/admin';
 import type { AdminWebhookRow } from '@/lib/sql/webhook';
 import { assertPublicHttpsUrl } from '@/lib/util/ssrf';
 import { findAccountsForPlayer } from '@/lib/sql/me';
-import { hasFirmFinancialAccess } from '@/lib/sql/firm';
+import { hasFirmAction } from '@/lib/sql/firmAccess';
 import { findAccount } from '@/lib/sql/ledger';
 import {
   createWebhook,
@@ -38,7 +38,7 @@ function requireLinkedUuid(viewer: Viewer): string {
 
 /**
  * Create a webhook scoped to the player's own personal account or a firm they
- * have FINANCIAL/ADMIN access to. Scope is re-derived/authorised server-side —
+ * have webhook.manage access to. Scope is re-derived/authorised server-side —
  * never trust a client-supplied account id.
  */
 export async function createWebhookAction(args: {
@@ -60,8 +60,8 @@ export async function createWebhookAction(args: {
 
     if (args.scope === 'firm') {
       const fid = args.firmId;
-      if (!fid || !(await hasFirmFinancialAccess(fid, uuid))) {
-        throw new ForbiddenError('You do not have financial access to that firm.');
+      if (!fid || !(await hasFirmAction(fid, uuid, 'webhook.manage'))) {
+        throw new ForbiddenError('You do not have webhook access to that firm.');
       }
       keyType = 'BUSINESS';
       firmId = fid;

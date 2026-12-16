@@ -627,7 +627,7 @@ public class TransferService {
      * string length (parse cost), then the scale and integer-digit count to the
      * DECIMAL(19,2) ledger column, rejecting anything out of range as a clean 400.
      */
-    private static BigDecimal validatedAmount(String raw) {
+    static BigDecimal validatedAmount(String raw) {
         if (raw == null || raw.isBlank()) {
             log.warn("Transfer rejected: missing amount");
             throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_AMOUNT", "Field 'amount' is required.");

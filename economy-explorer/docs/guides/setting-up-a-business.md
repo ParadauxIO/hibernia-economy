@@ -72,7 +72,7 @@ See how much the firm is holding:
 
 Hiring is a two-step handshake. You send an offer; the player accepts it.
 
-You (as owner or an ADMIN) send the offer:
+You (as owner or with staff.invite) send the offer:
 
 ```text
 /business offer Acme Steve
@@ -103,52 +103,28 @@ To let someone go — or to leave a firm yourself:
 
 ## Roles and permissions
 
-Every employee has a **role**, and every role grants a set of **permissions**. Your
-firm starts with five roles, from most senior (rank 1) to most junior (rank 5):
+Every employee has one role. Lower rank numbers come first in the promotion order.
+Only the actions selected for the role grant access. The proprietor has full access
+through ownership and alone can transfer or disband the firm.
 
-| Role | Rank | Default permission | Can do |
-|---|---|---|---|
-| **Proprietor** | 1 | `ADMIN` | Staff/role management and spending; account administration stays proprietor-only |
-| **Co-Proprietor** | 2 | `ADMIN` | Staff/role management and spending; account administration stays proprietor-only |
-| **Manager** | 3 | `FINANCIAL` | Read finances; spending also needs account authorization |
-| **Supervisor** | 4 | `CHESTSHOP` | Run the firm's ChestShops |
-| **Employee** | 5 | `DEFAULT` | Basic membership — no special powers |
+Open **Firms → your firm → Access** in Explorer to see each role, its employees
+and its permissions. Select a role, review the gains and losses and save.
+If someone else changed access, reload before editing again.
+Reassign every employee before deleting a role. A recreated role starts fresh.
 
-> [!NOTE]
-> The **lower** the rank number, the more senior the role — rank 1 sits at the top.
-> The firm **owner** can always do everything, regardless of role.
+**Give role editing only to people you trust with all the firm's money.**
+Someone with `roles.manage` can give themselves any firm permission.
+Someone with `staff.assign` can assign any non-owner role, including one
+that grants full control. Assigning a role never transfers ownership.
 
-The four permissions a role can hold:
+New firms have five ranks. The proprietor starts with exclusive editing rights.
+Co-Proprietors can manage staff, edit the profile, authorize payments, read sales,
+configure sales notifications and subscribe to webhooks. Managers can spend,
+read sales and subscribe to webhooks. Supervisors operate shops. Employees
+start with no special permissions. New hires join the lowest rank, so review
+that role before inviting anyone.
 
-| Permission | What it lets the holder do |
-|---|---|
-| `ADMIN` | Manage staff/roles and spend the firm's money; not proprietor-only account controls |
-| `FINANCIAL` | Move the firm's money — deposit, withdraw, and pay |
-| `CHESTSHOP` | Create and use ChestShops that belong to the firm |
-| `DEFAULT` | Basic membership only |
-
-Move people up and down the ladder (promote moves toward rank 1):
-
-```text
-/business staff promote Acme Steve
-/business staff demote Acme Steve
-```
-
-Want a custom role — say a "Treasurer" who can handle money but not hire people?
-Create it with a rank number, then give it the `FINANCIAL` permission:
-
-```text
-/business staff role create Acme Treasurer 3
-/business staff role permission add Acme Treasurer FINANCIAL
-```
-
-The number (`3`) is the role's rank, used by promote/demote. Each rank can belong to only one role, so pick a number no other role is using; the
-command tells you which role holds a rank that's taken. Deleting a role frees its rank.
-List your roles and their permissions any time:
-
-```text
-/business staff role list Acme
-```
+See the [full permission list and migration guide](/docs/concepts/permissions-and-roles).
 
 ## Pay your staff
 
@@ -159,9 +135,10 @@ Pay a wage straight from a firm account to a player:
 ```
 
 Find the `<accountId>` with `/business account list Acme` (see next section). Paying
-out requires the **FINANCIAL** or **ADMIN** permission (or being the proprietor).
-Staff with either permission are added to every firm account automatically. Account
-creation and default-account selection are proprietor-only.
+out requires the **money.spend** or **money.authorize** permission (or being the proprietor).
+Spending access covers every firm account. You can delegate opening accounts with
+`account.create` and choosing the default with `account.default`. Each permission
+works independently of spending access.
 
 ## Using more than one account
 
@@ -190,10 +167,9 @@ Move money in and out of a specific account:
 ```
 
 > [!NOTE]
-> **Who has access.** Your staff are kept in sync with every account automatically
-> based on their role: `FINANCIAL` staff are **members**, `ADMIN` staff are members
-> and **authorizers**, and both can see and spend. Nobody is added by hand — promote
-> or demote someone, or change their role's permissions, to change it.
+> **Who has access.** Grant `finance.read` for read-only access across all accounts.
+> Staff with `money.spend` can also spend. Staff with `money.authorize` can also
+> authorize payments. Change their role or its permissions to adjust access.
 
 ## Connect a ChestShop to your firm
 
@@ -212,7 +188,7 @@ DIAMOND
 ```
 
 Now every sale routes into that firm account instead of your personal balance. To
-build firm shops, an employee needs the **CHESTSHOP** permission — the **Supervisor**
+build firm shops, an employee needs the **chestshop.create** permission — the **Supervisor**
 role has it by default, and the firm owner can always build firm shops.
 
 > [!TIP]

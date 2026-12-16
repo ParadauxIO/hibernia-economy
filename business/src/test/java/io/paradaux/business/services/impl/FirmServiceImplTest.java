@@ -214,7 +214,11 @@ class FirmServiceImplTest {
         verify(accounts).insertFirmAccount(42, 7);
         // 5 default roles + 5 default permissions
         verify(roles, times(5)).insertRole(any());
-        verify(roles, times(5)).addRolePermission(any());
+        verify(
+                        roles,
+                        times(io.paradaux.business.internal.model.FirmRoleDefaults.legacyPermissions(1)
+                                .size()))
+                .addRolePermission(any());
         verify(firms).updateFirm(result);
     }
 
@@ -961,7 +965,7 @@ class FirmServiceImplTest {
         Firm firm = new Firm();
         firm.setFirmId(5);
         when(firms.getFirmByName("Acme")).thenReturn(firm);
-        when(staffService.hasPermission(5, actor, RolePermission.ADMIN)).thenReturn(true);
+        when(staffService.hasPermission(5, actor, RolePermission.PROFILE_HQ)).thenReturn(true);
         when(areas.isValidPlot("plaza-1")).thenReturn(true);
 
         svc.updateFirmHq("Acme", "plaza-1", actor);
@@ -979,7 +983,7 @@ class FirmServiceImplTest {
         Firm firm = new Firm();
         firm.setFirmId(5);
         when(firms.getFirmByName("Acme")).thenReturn(firm);
-        when(staffService.hasPermission(5, actor, RolePermission.ADMIN)).thenReturn(true);
+        when(staffService.hasPermission(5, actor, RolePermission.PROFILE_HQ)).thenReturn(true);
         when(areas.isValidPlot("nowhere")).thenReturn(false);
 
         assertThatThrownBy(() -> svc.updateFirmHq("Acme", "nowhere", actor)).isInstanceOf(BadCommandException.class);
@@ -991,7 +995,8 @@ class FirmServiceImplTest {
         Firm firm = new Firm();
         firm.setFirmId(5);
         when(firms.getFirmByName("Acme")).thenReturn(firm);
-        when(staffService.hasPermission(eq(5), any(), eq(RolePermission.ADMIN))).thenReturn(false);
+        when(staffService.hasPermission(eq(5), any(), eq(RolePermission.PROFILE_HQ)))
+                .thenReturn(false);
         assertThatThrownBy(() -> svc.updateFirmHq("Acme", "plaza-1", UUID.randomUUID()))
                 .isInstanceOf(NoPermissionException.class);
         verify(firms, never()).updateFirm(any());
@@ -1017,7 +1022,8 @@ class FirmServiceImplTest {
         Firm firm = new Firm();
         firm.setFirmId(8);
         when(firms.getFirmByName("Acme")).thenReturn(firm);
-        when(staffService.hasPermission(8, actor, RolePermission.ADMIN)).thenReturn(true);
+        when(staffService.hasPermission(8, actor, RolePermission.PROFILE_DISCORD))
+                .thenReturn(true);
 
         svc.updateFirmDiscord("Acme", "https://discord.gg/abc", actor);
 
@@ -1032,7 +1038,8 @@ class FirmServiceImplTest {
         Firm firm = new Firm();
         firm.setFirmId(8);
         when(firms.getFirmByName("Acme")).thenReturn(firm);
-        when(staffService.hasPermission(eq(8), any(), eq(RolePermission.ADMIN))).thenReturn(false);
+        when(staffService.hasPermission(eq(8), any(), eq(RolePermission.PROFILE_DISCORD)))
+                .thenReturn(false);
         assertThatThrownBy(() -> svc.updateFirmDiscord("Acme", "x", UUID.randomUUID()))
                 .isInstanceOf(NoPermissionException.class);
         verify(firms, never()).updateFirm(any());
@@ -1141,7 +1148,7 @@ class FirmServiceImplTest {
         Firm firm = new Firm();
         firm.setFirmId(5);
         when(firms.getFirmById(5)).thenReturn(firm);
-        when(staffService.hasPermission(5, actor, RolePermission.ADMIN)).thenReturn(true);
+        when(staffService.hasPermission(5, actor, RolePermission.PROFILE_HQ)).thenReturn(true);
         when(areas.isValidPlot("plaza-1")).thenReturn(true);
 
         svc.updateFirmHq(5, "plaza-1", actor);
@@ -1157,7 +1164,8 @@ class FirmServiceImplTest {
         Firm firm = new Firm();
         firm.setFirmId(8);
         when(firms.getFirmById(8)).thenReturn(firm);
-        when(staffService.hasPermission(8, actor, RolePermission.ADMIN)).thenReturn(true);
+        when(staffService.hasPermission(8, actor, RolePermission.PROFILE_DISCORD))
+                .thenReturn(true);
 
         svc.updateFirmDiscord(8, "https://discord.gg/abc", actor);
 

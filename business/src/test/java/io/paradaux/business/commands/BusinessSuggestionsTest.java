@@ -77,7 +77,7 @@ class BusinessSuggestionsTest {
     void transferExcludesSourceAndArchivedAccountsAndRechecksAccess() throws Exception {
         String path = "firm account transfer <firm> <fromAccountId> <toAccountId>";
         when(ctx.getArgument("fromAccountId", Integer.class)).thenReturn(41);
-        when(firms.isProprietor(12, actor)).thenReturn(true, false);
+        when(staff.hasPermission(12, actor, RolePermission.MONEY_SPEND)).thenReturn(true, false);
         when(accounts.listAccounts(12))
                 .thenReturn(List.of(
                         Account.builder().accountId(41).displayName("Source").build(),
@@ -112,7 +112,7 @@ class BusinessSuggestionsTest {
     @Test
     void permissionSuggestionsDependOnRoleAndOperation() throws Exception {
         when(ctx.getArgument("role", String.class)).thenReturn("Manager");
-        when(staff.hasPermission(12, actor, RolePermission.ADMIN)).thenReturn(true);
+        when(staff.hasPermission(12, actor, RolePermission.ROLES_MANAGE)).thenReturn(true);
         when(roles.getFirmRoles(12)).thenReturn(List.of(new FirmRole(12, "Manager", 2)));
         when(roles.getFirmRolePermissions(12, "Manager"))
                 .thenReturn(List.of(new FirmRolePermission(12, "Manager", RolePermission.FINANCIAL)));
@@ -122,6 +122,35 @@ class BusinessSuggestionsTest {
         assertThat(complete("firm staff role permission add <firm> <role> <permission>"))
                 .extracting(Suggestion::getText)
                 .contains("ADMIN", "CHESTSHOP")
-                .doesNotContain("FINANCIAL");
+                .doesNotContain("FINANCIAL", "DEFAULT", "money.spend");
+
+        when(requests.granularEnabled()).thenReturn(true);
+        when(roles.getFirmRolePermissions(12, "Manager"))
+                .thenReturn(List.of(new FirmRolePermission(12, "Manager", RolePermission.FINANCE_BALANCE)));
+        assertThat(complete("firm role permission remove <firm> <role> <permission>"))
+                .extracting(Suggestion::getText)
+                .containsExactly("finance.balance");
+        assertThat(complete("firm role permission add <firm> <role> <permission>"))
+                .extracting(Suggestion::getText)
+                .contains("money.spend")
+                .doesNotContain("finance.balance", "ADMIN", "DEFAULT");
+    }
+
+    @Test
+    void balanceGrantDoesNotExposePaymentSources() throws Exception {
+        when(requests.permittedFirms(actor.toString(), RolePermission.FINANCE_BALANCE))
+                .thenReturn(List.of("Acme"));
+        when(staff.hasPermission(12, actor, RolePermission.FINANCE_BALANCE)).thenReturn(true);
+        when(accounts.listAccounts(12))
+                .thenReturn(List.of(
+                        Account.builder().accountId(7).displayName("Payroll").build()));
+        assertThat(complete("firm account balance <firm>"))
+                .extracting(Suggestion::getText)
+                .containsExactly("Acme");
+        assertThat(complete("firm account balance <firm> <accountId>"))
+                .extracting(Suggestion::getText)
+                .containsExactly("7");
+        assertThat(complete("firm account pay player <firm>")).isEmpty();
+        assertThat(complete("firm account pay player <firm> <accountId>")).isEmpty();
     }
 }

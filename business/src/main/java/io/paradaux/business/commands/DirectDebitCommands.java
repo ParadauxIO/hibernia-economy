@@ -121,6 +121,8 @@ public class DirectDebitCommands
         message.send(
                 payer.getUniqueId(),
                 "business.debit.propose.received",
+                "expires",
+                mandate.getExpiresAt().toLocalDate(),
                 "id",
                 mandate.getMandateId(),
                 "firm",
@@ -232,7 +234,7 @@ public class DirectDebitCommands
         }
         message.send(sender, "business.debit.list.payer-header");
         for (DirectDebitMandate m : mandates) {
-            Firm firm = firms.getAnyFirmById(m.getFirmId());
+
             message.send(
                     sender,
                     "business.debit.list.payer-line",
@@ -241,7 +243,7 @@ public class DirectDebitCommands
                     "status",
                     status(m),
                     "firm",
-                    firm == null ? "#" + m.getFirmId() : firm.getDisplayName(),
+                    payee(m),
                     "terms",
                     terms(m),
                     "reference",
@@ -298,11 +300,20 @@ public class DirectDebitCommands
     }
 
     /** e.g. "500.00 every week" or "up to 1,000.00 per month, charged on demand". */
-    private String terms(DirectDebitMandate m) {
+    public String terms(DirectDebitMandate m) {
         String period = m.getPeriod().name().toLowerCase(Locale.ROOT);
         return m.getKind() == DirectDebitKind.RECURRING
                 ? treasury.formatAmount(m.getAmount()) + " " + period
                 : "up to " + treasury.formatAmount(m.getCap()) + " " + period + ", on demand";
+    }
+
+    public String payee(DirectDebitMandate m) {
+        if (m.getFirmId() == null) {
+            var account = treasury.getAccountById(m.getPayeeAccountId());
+            return "Government · " + (account == null ? "#" + m.getPayeeAccountId() : account.getDisplayName());
+        }
+        Firm firm = firms.getAnyFirmById(m.getFirmId());
+        return firm == null ? "#" + m.getFirmId() : firm.getDisplayName();
     }
 
     private String playerName(String uuid) {

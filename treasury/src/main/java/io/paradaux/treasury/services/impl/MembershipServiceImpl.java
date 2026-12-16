@@ -111,7 +111,7 @@ public class MembershipServiceImpl implements MembershipService {
     public void addAuthorizer(int accountId, UUID authorizerUuid, UUID addedByUuid) {
         // An authorizer is a member who can also manage access, so they must
         // already be a member; promotion just raises the level on their row.
-        if (membershipMapper.isMember(accountId, authorizerUuid) == 0) {
+        if (membershipMapper.hasStoredMember(accountId, authorizerUuid) == 0) {
             throw new IllegalStateException("UUID must be a member before being made an authorizer");
         }
         membershipMapper.promoteToAuthorizer(accountId, authorizerUuid);

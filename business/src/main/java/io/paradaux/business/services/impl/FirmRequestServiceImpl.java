@@ -80,7 +80,7 @@ public class FirmRequestServiceImpl implements FirmRequestService {
             throw new NotFoundException("Firm not found.");
         }
 
-        if (!staff.hasPermission(firm.getFirmId(), actorId, RolePermission.ADMIN)) {
+        if (!staff.hasPermission(firm.getFirmId(), actorId, RolePermission.STAFF_INVITE)) {
             throw new NoPermissionException("You do not have permission to do this.");
         }
 
@@ -139,7 +139,7 @@ public class FirmRequestServiceImpl implements FirmRequestService {
             throw new NotFoundException("Firm not found.");
         }
 
-        if (!staff.hasPermission(firm.getFirmId(), actorId, RolePermission.ADMIN)) {
+        if (!staff.hasPermission(firm.getFirmId(), actorId, RolePermission.STAFF_RESCIND)) {
             throw new NoPermissionException("You do not have permission to do this.");
         }
 
@@ -195,12 +195,12 @@ public class FirmRequestServiceImpl implements FirmRequestService {
         UUID inviter = UUID.fromString(inviterStr);
 
         // The offer is contingent on the inviter still holding hiring authority
-        // (ADT-70): re-check that the inviter still has ADMIN — the same permission
+        // (ADT-70): re-check that the inviter still has STAFF_INVITE — the same permission
         // offerEmployment required. An admin who was demoted, removed, or left the
         // firm after sending the invite can no longer hire, so the offer is no
         // longer valid. We leave the row pending (don't reject) so it becomes
         // acceptable again if a valid admin's authority is restored, or expires.
-        if (!staff.hasPermission(firm.getFirmId(), inviter, RolePermission.ADMIN)) {
+        if (!staff.hasPermission(firm.getFirmId(), inviter, RolePermission.STAFF_INVITE)) {
             throw new BadCommandException("This offer is no longer valid — the person who invited you no longer has "
                     + "permission to hire for this firm.");
         }

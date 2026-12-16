@@ -167,26 +167,28 @@ class BusinessApiImplTest {
 
     @Test
     void firms_setHq_requiresAdmin() {
-        when(staffService.hasPermission(7, actor, RolePermission.ADMIN)).thenReturn(false);
+        when(staffService.hasPermission(7, actor, RolePermission.PROFILE_HQ)).thenReturn(false);
         assertThatThrownBy(() -> api.firms().setHq(7, "plot", actor)).isInstanceOf(IllegalStateException.class);
     }
 
     @Test
     void firms_setHq_succeedsForAdmin() {
-        when(staffService.hasPermission(7, actor, RolePermission.ADMIN)).thenReturn(true);
+        when(staffService.hasPermission(7, actor, RolePermission.PROFILE_HQ)).thenReturn(true);
         api.firms().setHq(7, "plot", actor);
         verify(firmService).updateFirmHq(7, "plot", actor);
     }
 
     @Test
     void firms_setDiscord_requiresAdmin() {
-        when(staffService.hasPermission(7, actor, RolePermission.ADMIN)).thenReturn(false);
+        when(staffService.hasPermission(7, actor, RolePermission.PROFILE_DISCORD))
+                .thenReturn(false);
         assertThatThrownBy(() -> api.firms().setDiscord(7, "url", actor)).isInstanceOf(IllegalStateException.class);
     }
 
     @Test
     void firms_setDiscord_succeedsForAdmin() {
-        when(staffService.hasPermission(7, actor, RolePermission.ADMIN)).thenReturn(true);
+        when(staffService.hasPermission(7, actor, RolePermission.PROFILE_DISCORD))
+                .thenReturn(true);
         api.firms().setDiscord(7, "url", actor);
         verify(firmService).updateFirmDiscord(7, "url", actor);
     }
@@ -286,8 +288,9 @@ class BusinessApiImplTest {
 
     @Test
     void staff_hasPermission_delegates() {
-        when(staffService.hasPermission(7, target, RolePermission.ADMIN)).thenReturn(true);
-        assertThat(api.staff().hasPermission(7, target, RolePermission.ADMIN)).isTrue();
+        when(staffService.hasPermission(7, target, RolePermission.PROFILE_HQ)).thenReturn(true);
+        assertThat(api.staff().hasPermission(7, target, RolePermission.PROFILE_HQ))
+                .isTrue();
     }
 
     @Test
@@ -323,15 +326,15 @@ class BusinessApiImplTest {
     @Test
     void staff_hasPermissionForAccount_unknown_returnsFalse() {
         when(accountService.getFirmIdByAccountId(99)).thenReturn(null);
-        assertThat(api.staff().hasPermissionForAccount(99, target, RolePermission.ADMIN))
+        assertThat(api.staff().hasPermissionForAccount(99, target, RolePermission.PROFILE_HQ))
                 .isFalse();
     }
 
     @Test
     void staff_hasPermissionForAccount_resolvesAndChecks() {
         when(accountService.getFirmIdByAccountId(99)).thenReturn(7);
-        when(staffService.hasPermission(7, target, RolePermission.ADMIN)).thenReturn(true);
-        assertThat(api.staff().hasPermissionForAccount(99, target, RolePermission.ADMIN))
+        when(staffService.hasPermission(7, target, RolePermission.PROFILE_HQ)).thenReturn(true);
+        assertThat(api.staff().hasPermissionForAccount(99, target, RolePermission.PROFILE_HQ))
                 .isTrue();
     }
 
@@ -346,7 +349,7 @@ class BusinessApiImplTest {
     @Test
     void roles_getRolePermissions_delegates() {
         when(roleService.getFirmRolePermissions(7, "Lead"))
-                .thenReturn(List.of(new FirmRolePermission(7, "Lead", RolePermission.ADMIN)));
+                .thenReturn(List.of(new FirmRolePermission(7, "Lead", RolePermission.PROFILE_HQ)));
         assertThat(api.roles().getRolePermissions(7, "Lead")).hasSize(1);
     }
 
@@ -505,7 +508,7 @@ class BusinessApiImplTest {
         var roleSnapshots = api.roles().getRoles(7);
         var permissionSnapshots = api.roles().getRolePermissions(7, "Lead");
         role.setRoleRankOrder(9);
-        permission.setPermission(RolePermission.ADMIN);
+        permission.setPermission(RolePermission.PROFILE_HQ);
         roles.clear();
         permissions.clear();
         assertThat(roleSnapshots).containsExactly(new io.paradaux.business.model.FirmRole(7, "Lead", 2));

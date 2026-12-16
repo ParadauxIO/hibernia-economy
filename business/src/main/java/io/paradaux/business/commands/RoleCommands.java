@@ -5,10 +5,14 @@ import com.google.inject.Singleton;
 import io.paradaux.business.commands.resolvers.FirmName;
 import io.paradaux.business.internal.model.FirmRole;
 import io.paradaux.business.internal.model.FirmRolePermission;
+import io.paradaux.business.internal.model.config.FirmConfiguration;
+import io.paradaux.business.model.RolePermission;
 import io.paradaux.business.services.FirmRoleService;
+import io.paradaux.business.services.FirmService;
 import io.paradaux.business.threading.BusinessMessages;
 import io.paradaux.hibernia.framework.commander.annotations.*;
 import io.paradaux.hibernia.framework.commander.spi.CommandHandler;
+import io.paradaux.treasury.api.FeatureFlagApi;
 import java.util.List;
 import java.util.UUID;
 import org.bukkit.entity.Player;
@@ -18,12 +22,23 @@ import org.bukkit.entity.Player;
 public class RoleCommands implements CommandHandler {
 
     private final FirmRoleService roles;
+    private final FirmConfiguration config;
+    private final FirmService firms;
     private final BusinessMessages message;
+    private final FeatureFlagApi flags;
 
     @Inject
-    public RoleCommands(FirmRoleService roles, BusinessMessages message) {
+    public RoleCommands(
+            FirmRoleService roles,
+            BusinessMessages message,
+            FirmConfiguration config,
+            FirmService firms,
+            FeatureFlagApi flags) {
+        this.config = config;
+        this.firms = firms;
         this.roles = roles;
         this.message = message;
+        this.flags = flags;
     }
 
     @Route("role create <firm> <role> <order>")
@@ -38,7 +53,6 @@ public class RoleCommands implements CommandHandler {
             @Arg("order") Integer order) {
         String firm = firmRef.value();
         UUID actor = sender.getUniqueId();
-        // createRole now grants the DEFAULT permission atomically (ADT-56).
         roles.createRole(firm, role, order, actor);
         message.send(sender, "business.staff.role.create.sender", "role", role, "firm", firm);
     }
@@ -80,10 +94,10 @@ public class RoleCommands implements CommandHandler {
             @Sender Player sender,
             @Arg("firm") FirmName firmRef,
             @Arg("role") String role,
-            @Arg("permission") String permission) {
+            @Arg("permission") RolePermission permission) {
         String firm = firmRef.value();
         UUID actor = sender.getUniqueId();
-        roles.addRolePermission(firm, role, permission, actor);
+        roles.addRolePermission(firm, role, permission.getNode(), actor);
         message.send(
                 sender,
                 "business.staff.role.add-permission.sender",
@@ -104,10 +118,10 @@ public class RoleCommands implements CommandHandler {
             @Sender Player sender,
             @Arg("firm") FirmName firmRef,
             @Arg("role") String role,
-            @Arg("permission") String permission) {
+            @Arg("permission") RolePermission permission) {
         String firm = firmRef.value();
         UUID actor = sender.getUniqueId();
-        roles.removeRolePermission(firm, role, permission, actor);
+        roles.removeRolePermission(firm, role, permission.getNode(), actor);
         message.send(
                 sender,
                 "business.staff.role.remove-permission.sender",
@@ -128,6 +142,16 @@ public class RoleCommands implements CommandHandler {
         List<FirmRole> firmRoles = roles.getFirmRoles(firm, sender.getUniqueId());
         message.send(sender, "business.staff.role.list.header", "firm", firm);
 
+        if (flags.isEnabled("business.permissions.enabled") && config.hasSalesExplorerUrl()) {
+            String name = firms.getFirmByNameOrId(firm).getDisplayName();
+            String encoded = java.net.URLEncoder.encode(name, java.nio.charset.StandardCharsets.UTF_8)
+                    .replace("+", "%20");
+            message.send(
+                    sender,
+                    "business.staff.role.editor",
+                    "url",
+                    config.getSalesExplorerUrl().replaceAll("/+$", "") + "/firms/" + encoded + "/access");
+        }
         for (FirmRole role : firmRoles) {
             message.send(
                     sender,

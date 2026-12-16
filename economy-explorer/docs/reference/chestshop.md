@@ -163,7 +163,7 @@ To make a shop pay a company instead of a person, put the firm account's code (s
 like `B:G`, from `/business account list`) on the owner line. The bit after `B:` is a
 short base-36 code for the account, **not** its decimal number, so copy it exactly.
 Building firm shops needs the
-**CHESTSHOP** permission in that firm. Full walkthrough:
+**chestshop.create** permission in that firm. Full walkthrough:
 **[ChestShops for your firm](/docs/guides/chestshop-business)**.
 
 ## Government shops

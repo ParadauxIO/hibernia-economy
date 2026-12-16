@@ -6,6 +6,7 @@ import io.paradaux.business.commands.resolvers.FirmName;
 import io.paradaux.business.commands.resolvers.OnlineFirmName;
 import io.paradaux.business.internal.model.Firm;
 import io.paradaux.business.internal.model.FirmPlayer;
+import io.paradaux.business.model.RolePermission;
 import io.paradaux.business.services.*;
 import io.paradaux.business.threading.BusinessMessages;
 import io.paradaux.hibernia.framework.commander.annotations.*;
@@ -348,7 +349,7 @@ public class MiscCommands implements CommandHandler {
     @Async
     @Description("Show firm transaction history")
     public void transactions(@Sender Player sender, @Arg("firm") FirmName firmRef, @Arg("page") Integer page) {
-        var resolved = firmGate.resolveNamedForFinances(sender, firmRef.value());
+        var resolved = firmGate.resolveForAction(sender, firmRef.value(), RolePermission.FINANCE_HISTORY);
         if (resolved.isEmpty()) return;
         Firm f = resolved.get();
 

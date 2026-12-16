@@ -67,11 +67,16 @@ public final class BusinessSuggestions {
         FIRE,
         PROMOTE,
         DEMOTE,
-        FINANCE,
-        ADMIN
+        FIRMS,
+        MEMBER,
+        VIEW_ROLE_FIRMS,
+        VIEW_ROLES,
+        ASSIGN,
+        ASSIGN_ROLE,
+        INSPECT
     }
 
-    record Query(UUID actor, Kind kind, String firm, String role) {}
+    record Query(UUID actor, Kind kind, String firm, String role, RolePermission action) {}
 
     record Choice(String value, String label) {
         Choice(String value) {
@@ -148,8 +153,9 @@ public final class BusinessSuggestions {
                 "withdraw",
                 "deposit")) {
             String path = "firm account " + action + " <firm>";
-            result.put(path, lookup(Kind.FINANCE));
-            if (!action.equals("transfer")) result.put(path + " <accountId>", lookup(Kind.ACCOUNTS));
+            var permission = financeAction(action);
+            result.put(path, permitted(permission));
+            if (!action.equals("transfer")) result.put(path + " <accountId>", lookup(Kind.ACCOUNTS, permission));
         }
         result.put("firm account transfer <firm> <fromAccountId>", lookup(Kind.ACCOUNTS));
         result.put(
@@ -158,7 +164,8 @@ public final class BusinessSuggestions {
                         ctx,
                         b,
                         Kind.ACCOUNTS,
-                        ctx.getArgument("fromAccountId", Integer.class).toString()));
+                        ctx.getArgument("fromAccountId", Integer.class).toString(),
+                        RolePermission.MONEY_SPEND));
         for (String action : List.of(
                 "pay player",
                 "pay business",
@@ -169,7 +176,7 @@ public final class BusinessSuggestions {
                 "balance",
                 "transactions",
                 "withdraw")) {
-            result.put("firm " + action + " <firm>", lookup(Kind.FINANCE));
+            result.put("firm " + action + " <firm>", permitted(financeAction(action)));
         }
         for (String kind : List.of("gov", "government")) {
             for (String path : List.of(
@@ -185,18 +192,24 @@ public final class BusinessSuggestions {
             }
         }
         for (String action : List.of("fire", "staff fire", "staff promote", "staff demote")) {
-            result.put("firm " + action + " <firm>", lookup(Kind.ADMIN));
-            result.put(
-                    "firm " + action + " <firm> <user>",
-                    lookup(Kind.valueOf(action.replace("staff ", "").toUpperCase(Locale.ROOT))));
+            Kind operation = Kind.valueOf(action.replace("staff ", "").toUpperCase(Locale.ROOT));
+            result.put("firm " + action + " <firm>", permitted(staffAction(operation)));
+            result.put("firm " + action + " <firm> <user>", lookup(operation));
         }
         for (String root : List.of("firm role ", "firm staff role ")) {
             for (String action : List.of(
                     "rename", "delete", "list", "create", "permission add", "permission remove", "permission list")) {
                 String path = root + action + " <firm>";
-                result.put(path, lookup(Kind.ADMIN));
-                if (!action.equals("create") && !action.equals("list"))
-                    result.put(path + " <role>", lookup(action.equals("delete") ? Kind.DELETABLE : Kind.ROLES));
+                boolean viewing = action.endsWith("list");
+                result.put(path, viewing ? lookup(Kind.VIEW_ROLE_FIRMS) : permitted(RolePermission.ROLES_MANAGE));
+                if (!action.equals("create") && !action.equals("list")) {
+                    Kind kind = switch (action) {
+                        case "delete" -> Kind.DELETABLE;
+                        case "permission list" -> Kind.VIEW_ROLES;
+                        default -> Kind.ROLES;
+                    };
+                    result.put(path + " <role>", lookup(kind));
+                }
             }
             result.put(root + "permission add <firm> <role> <permission>", lookup(Kind.GRANT));
             result.put(root + "permission remove <firm> <role> <permission>", lookup(Kind.REVOKE));
@@ -252,7 +265,7 @@ public final class BusinessSuggestions {
         result.put("firm debit cancel <firm> <id>", lookup(Kind.CANCEL));
         result.put("firm debit charge <firm> <id>", lookup(Kind.CHARGE));
         for (String action : List.of("charge", "cancel", "list", "propose recurring", "propose ondemand")) {
-            result.put("firm debit " + action + " <firm>", lookup(Kind.FINANCE));
+            result.put("firm debit " + action + " <firm>", permitted(RolePermission.MONEY_SPEND));
         }
         for (String type : List.of("recurring", "ondemand")) {
             result.put(
@@ -268,27 +281,41 @@ public final class BusinessSuggestions {
         for (String action :
                 List.of("set alias", "alias", "clear alias", "clearalias", "default", "setdefault", "archive")) {
             String path = "firm account " + action + " <firm>";
-            result.put(path, lookup(Kind.OWNER));
-            result.put(path + " <accountId>", lookup(action.equals("archive") ? Kind.ARCHIVE : Kind.MANAGE_ACCOUNT));
+            var permission = switch (action) {
+                case "archive" -> RolePermission.ACCOUNT_ARCHIVE;
+                case "default", "setdefault" -> RolePermission.ACCOUNT_DEFAULT;
+                default -> RolePermission.ACCOUNT_ALIAS;
+            };
+            result.put(path, permitted(permission));
+            result.put(
+                    path + " <accountId>",
+                    lookup(action.equals("archive") ? Kind.ARCHIVE : Kind.MANAGE_ACCOUNT, permission));
         }
         for (String action : List.of("members", "authorizers", "sync")) {
             String path = "firm account " + action + " <firm>";
-            result.put(path, lookup(Kind.ADMIN));
-            result.put(path + " <accountId>", lookup(Kind.ACCOUNTS));
+            result.put(path, permitted(RolePermission.MONEY_AUTHORIZE));
+            result.put(path + " <accountId>", lookup(Kind.ACCOUNTS, RolePermission.MONEY_AUTHORIZE));
         }
         for (String action :
                 List.of("set hq", "set discord", "attribute set hq", "attribute set discord", "offer rescind")) {
-            result.put("firm " + action + " <firm>", lookup(Kind.ADMIN));
+            result.put(
+                    "firm " + action + " <firm>",
+                    permitted(
+                            action.endsWith("hq")
+                                    ? RolePermission.PROFILE_HQ
+                                    : action.endsWith("discord")
+                                            ? RolePermission.PROFILE_DISCORD
+                                            : RolePermission.STAFF_RESCIND));
         }
         for (String path : List.of("set hq", "attribute set hq", "admin set hq"))
             result.put("firm " + path + " <firm> <plot>", lookup(Kind.PLOTS));
-        result.put("firm account create <firm>", lookup(Kind.OWNER));
+        result.put("firm account create <firm>", permitted(RolePermission.ACCOUNT_CREATE));
         result.put("firm disband <firm>", lookup(Kind.OWNER));
         for (String path : List.of("firm admin release-name <firmId>", "firm admin releasename <firmId>"))
             result.put(path, lookup(Kind.RELEASE));
         for (String action : List.of("staff invite", "offer", "hire")) {
             String path = "firm " + action + " <firm>";
-            result.put(path, lookup(Kind.ADMIN));
+            result.put(path, permitted(RolePermission.STAFF_INVITE));
             result.put(path + " <user>", lookup(Kind.INVITE));
         }
         result.put("firm offer rescind <firm> <user>", lookup(Kind.OUTGOING));
@@ -309,22 +336,66 @@ public final class BusinessSuggestions {
         for (String root : List.of("firm role ", "firm staff role "))
             result.put(root + "create <firm> <role> <order>", lookup(Kind.ORDER));
         for (String action : List.of("sales", "sales summary", "sales export", "sales toggle"))
-            result.put("firm " + action + " <firm>", lookup(Kind.FINANCE));
+            result.put("firm " + action + " <firm>", permitted(financeAction(action)));
         for (String action : List.of("sales summary", "sales export"))
             result.put(
                     "firm " + action + " <firm> <days>",
                     (ctx, b) -> complete(
                             b, List.of(new Choice("1"), new Choice("7"), new Choice("14"), new Choice("30")), ""));
-        result.put("firm send <source>", lookup(Kind.FINANCE));
+        result.put("firm send <source>", permitted(RolePermission.MONEY_SPEND));
+        for (String root : List.of("firm staff assign", "firm assign")) {
+            result.put(root + " <firm>", permitted(RolePermission.STAFF_ASSIGN));
+            result.put(root + " <firm> <user>", lookup(Kind.ASSIGN));
+            result.put(root + " <firm> <user> <role>", lookup(Kind.ASSIGN_ROLE));
+        }
+        result.put("firm access <firm>", lookup(Kind.MEMBER));
+        result.put("firm access <firm> <user>", lookup(Kind.INSPECT));
         return Map.copyOf(result);
     }
 
     private SuggestionProvider<CommandSourceStack> lookup(Kind kind) {
-        return (ctx, b) -> suggest(ctx, b, kind, "");
+        return lookup(kind, RolePermission.MONEY_SPEND);
+    }
+
+    private static RolePermission financeAction(String action) {
+        return switch (action) {
+            case "balance" -> RolePermission.FINANCE_BALANCE;
+            case "transactions" -> RolePermission.FINANCE_HISTORY;
+            case "sales" -> RolePermission.SALES_READ;
+            case "sales summary" -> RolePermission.SALES_SUMMARY;
+            case "sales export" -> RolePermission.SALES_EXPORT;
+            case "sales toggle" -> RolePermission.SALES_CONFIGURE;
+            default -> RolePermission.MONEY_SPEND;
+        };
+    }
+
+    private static RolePermission staffAction(Kind kind) {
+        return switch (kind) {
+            case PLOTS -> RolePermission.PROFILE_HQ;
+            case OUTGOING -> RolePermission.STAFF_RESCIND;
+            case INVITE -> RolePermission.STAFF_INVITE;
+            case FIRE -> RolePermission.STAFF_REMOVE;
+            case ASSIGN, ASSIGN_ROLE -> RolePermission.STAFF_ASSIGN;
+            case PROMOTE -> RolePermission.STAFF_PROMOTE;
+            case DEMOTE -> RolePermission.STAFF_DEMOTE;
+            default -> RolePermission.ROLES_MANAGE;
+        };
+    }
+
+    private SuggestionProvider<CommandSourceStack> permitted(RolePermission action) {
+        return lookup(Kind.FIRMS, action);
+    }
+
+    private SuggestionProvider<CommandSourceStack> lookup(Kind kind, RolePermission action) {
+        return (ctx, b) -> suggest(ctx, b, kind, "", action);
     }
 
     private CompletableFuture<Suggestions> suggest(
-            CommandContext<CommandSourceStack> ctx, SuggestionsBuilder builder, Kind kind, String excluded) {
+            CommandContext<CommandSourceStack> ctx,
+            SuggestionsBuilder builder,
+            Kind kind,
+            String excluded,
+            RolePermission action) {
         if (kind == Kind.RELEASE)
             return queries.query(
                             "release",
@@ -335,11 +406,11 @@ public final class BusinessSuggestions {
                             complete(builder, items.stream().map(Choice::new).toList(), excluded));
         if (!(ctx.getSource().getSender() instanceof Player player)) return builder.buildFuture();
         String firm = switch (kind) {
-            case OWNER, SENT, RECEIVED, OFFERS, FINANCE, ADMIN, PENDING, RESUME, REVOKE_DEBIT -> "";
+            case OWNER, SENT, RECEIVED, OFFERS, FIRMS, MEMBER, VIEW_ROLE_FIRMS, PENDING, RESUME, REVOKE_DEBIT -> "";
             default -> ctx.getArgument("firm", String.class);
         };
         String role = kind == Kind.GRANT || kind == Kind.REVOKE ? ctx.getArgument("role", String.class) : "";
-        Query query = new Query(player.getUniqueId(), kind, firm, role);
+        Query query = new Query(player.getUniqueId(), kind, firm, role, action);
         if (pending.size() >= 256) return builder.buildFuture();
         var future = pending.computeIfAbsent(query, q -> CompletableFuture.supplyAsync(() -> load(q), executor));
         var loaded = future.whenComplete((ignored, error) -> pending.remove(query, future))
@@ -358,7 +429,15 @@ public final class BusinessSuggestions {
                     .thenCompose(items -> complete(builder, items, excluded));
         }
         if (plugin != null
-                && EnumSet.of(Kind.FIRE, Kind.PROMOTE, Kind.DEMOTE, Kind.OUTGOING, Kind.SENT_USER, Kind.RECEIVED_USER)
+                && EnumSet.of(
+                                Kind.FIRE,
+                                Kind.PROMOTE,
+                                Kind.DEMOTE,
+                                Kind.ASSIGN,
+                                Kind.INSPECT,
+                                Kind.OUTGOING,
+                                Kind.SENT_USER,
+                                Kind.RECEIVED_USER)
                         .contains(kind)) {
             return loaded.thenApplyAsync(
                             items -> items.stream()
@@ -374,10 +453,15 @@ public final class BusinessSuggestions {
     }
 
     List<Choice> load(Query q) {
-        if (q.kind() == Kind.OWNER)
+        if (q.kind() == Kind.VIEW_ROLE_FIRMS && !choices.granularEnabled()) {
+            return choices.permittedFirms(q.actor().toString(), RolePermission.ROLES_MANAGE).stream()
+                    .map(Choice::new)
+                    .toList();
+        }
+        if (q.kind() == Kind.OWNER || q.kind() == Kind.MEMBER || q.kind() == Kind.VIEW_ROLE_FIRMS)
             return firms.listOwnedOrMemberFirms(q.actor()).stream()
                     .filter(f -> !Boolean.TRUE.equals(f.getArchived())
-                            && q.actor().toString().equalsIgnoreCase(f.getProprietorUuid()))
+                            && (q.kind() != Kind.OWNER || q.actor().toString().equalsIgnoreCase(f.getProprietorUuid())))
                     .map(f -> new Choice(f.getDisplayName()))
                     .toList();
         if (EnumSet.of(Kind.SENT, Kind.SENT_USER, Kind.RECEIVED, Kind.RECEIVED_USER)
@@ -396,8 +480,8 @@ public final class BusinessSuggestions {
             return choices.pendingFirmNames(q.actor().toString()).stream()
                     .map(Choice::new)
                     .toList();
-        if (q.kind() == Kind.FINANCE || q.kind() == Kind.ADMIN) {
-            return choices.permittedFirms(q.actor().toString(), q.kind() == Kind.FINANCE).stream()
+        if (q.kind() == Kind.FIRMS) {
+            return choices.permittedFirms(q.actor().toString(), q.action()).stream()
                     .map(Choice::new)
                     .toList();
         }
@@ -418,9 +502,7 @@ public final class BusinessSuggestions {
                     ? List.of(new Choice(q.actor().toString()))
                     : List.of();
         if (q.kind() == Kind.ACCOUNTS || q.kind() == Kind.MANAGE_ACCOUNT || q.kind() == Kind.ARCHIVE) {
-            if (q.kind() == Kind.ACCOUNTS
-                    ? !CommandSupport.canAccessFirmFinances(firms, staff, id, q.actor())
-                    : !firms.isProprietor(id, q.actor())) return List.of();
+            if (!staff.hasPermission(id, q.actor(), q.action())) return List.of();
             if (q.kind() == Kind.ARCHIVE && firm.getDefaultAccountId() == null) return List.of();
             return accounts.listAccounts(id).stream()
                     .filter(a -> !a.isArchived()
@@ -429,7 +511,9 @@ public final class BusinessSuggestions {
                     .map(a -> new Choice(Integer.toString(a.getAccountId()), a.getDisplayName()))
                     .toList();
         }
-        if (!staff.hasPermission(id, q.actor(), RolePermission.ADMIN)) return List.of();
+        if (q.kind() == Kind.INSPECT || (q.kind() == Kind.VIEW_ROLES && choices.granularEnabled())) {
+            if (!firms.isProprietor(id, q.actor()) && !staff.isEmployedBy(id, q.actor())) return List.of();
+        } else if (!staff.hasPermission(id, q.actor(), staffAction(q.kind()))) return List.of();
         if (q.kind() == Kind.PLOTS)
             return plots.suggestions(q.actor()).stream().map(Choice::new).toList();
         if (q.kind() == Kind.OUTGOING)
@@ -441,7 +525,11 @@ public final class BusinessSuggestions {
             choices.unavailable(id).forEach(uuid -> excluded.add(new Choice(uuid)));
             return excluded;
         }
-        if (q.kind() == Kind.FIRE || q.kind() == Kind.PROMOTE || q.kind() == Kind.DEMOTE) {
+        if (q.kind() == Kind.ASSIGN
+                || q.kind() == Kind.INSPECT
+                || q.kind() == Kind.FIRE
+                || q.kind() == Kind.PROMOTE
+                || q.kind() == Kind.DEMOTE) {
             return choices.actionCandidates(id, q.actor().toString(), q.kind().name()).stream()
                     .map(Choice::new)
                     .toList();
@@ -457,7 +545,7 @@ public final class BusinessSuggestions {
                     .mapToObj(i -> new Choice(Long.toString(i)))
                     .toList();
         }
-        if (q.kind() == Kind.DELETABLE) {
+        if (q.kind() == Kind.DELETABLE || q.kind() == Kind.ASSIGN_ROLE) {
             var highest =
                     available.stream().mapToInt(r -> r.getRoleRankOrder()).min().orElse(Integer.MIN_VALUE);
             return available.stream()
@@ -465,13 +553,17 @@ public final class BusinessSuggestions {
                     .map(r -> new Choice(r.getRoleName()))
                     .toList();
         }
-        if (q.kind() == Kind.ROLES)
+        if (q.kind() == Kind.ROLES || q.kind() == Kind.VIEW_ROLES)
             return available.stream().map(r -> new Choice(r.getRoleName())).toList();
         if (available.stream().noneMatch(r -> r.getRoleName().equalsIgnoreCase(q.role()))) return List.of();
         var granted = EnumSet.noneOf(RolePermission.class);
         roles.getFirmRolePermissions(id, q.role()).forEach(p -> granted.add(p.getPermission()));
-        return (q.kind() == Kind.GRANT ? EnumSet.complementOf(granted) : granted)
-                .stream().map(p -> new Choice(p.name())).toList();
+        boolean granular = choices.granularEnabled();
+        return Arrays.stream(RolePermission.values())
+                .filter(p -> p != RolePermission.DEFAULT && p.actions().contains(p) == granular)
+                .filter(p -> granted.contains(p) == (q.kind() == Kind.REVOKE))
+                .map(p -> new Choice(p.getNode()))
+                .toList();
     }
 
     private static List<Choice> mandates(Kind action, List<DirectDebitMandate> mandates) {

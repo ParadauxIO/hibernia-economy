@@ -9,7 +9,7 @@ import { monthFirstDay, monthOf } from './meFlows';
 import { coverageMap, coverageOf, firmRolesFor } from './me';
 
 // /me/firms (spec §8.6): firms the player owns or works for. With finance
-// access (proprietor, or a role with FINANCIAL or ADMIN, plus the
+// access (proprietor, or a role with a finance tier, plus the
 // firm.financials.read permission) each firm's balance and this month's net
 // are shown, labelled as the firm's money. They are never added to the
 // player's own balance (spec §3 rule 5).
@@ -35,10 +35,6 @@ export interface MyFirm {
 
 export interface MyFirmsResult { firms: MyFirm[]; month: string; coverage: RangeCoverage }
 
-function hasFinance(isProprietor: boolean, permissions: string[]): boolean {
-  return isProprietor || permissions.includes('FINANCIAL') || permissions.includes('ADMIN');
-}
-
 /** 1–3 queries: firm roles (cached), firm balances and month flows for finance firms. */
 export async function getMyFirmsPage(viewer: Viewer, uuid: string, now: Date = new Date()): Promise<MyFirmsResult> {
   const today = utcDay(now);
@@ -47,7 +43,7 @@ export async function getMyFirmsPage(viewer: Viewer, uuid: string, now: Date = n
   const [roles, map] = await Promise.all([firmRolesFor(uuid), coverageMap()]);
   const coverage = coverageOf(map, 'account_day', range);
   const rbac = hasPermission(viewer, 'firm.financials.read') || hasPermission(viewer, 'firm.financials.read.all');
-  const financeIds = rbac ? roles.filter((r) => hasFinance(r.is_proprietor === 1, (r.permissions ?? '').split(','))).map((r) => r.firm_id) : [];
+  const financeIds = rbac ? roles.filter((r) => r.financial_access === 1).map((r) => r.firm_id) : [];
   const [balances, flows] = await Promise.all([
     selectFirmAccountBalances(financeIds),
     coverage.covered ? selectFirmFlows(financeIds, range.from, range.to) : Promise.resolve([]),

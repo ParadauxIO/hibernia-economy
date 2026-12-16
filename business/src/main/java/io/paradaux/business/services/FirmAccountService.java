@@ -49,8 +49,8 @@ public interface FirmAccountService {
     /**
      * Syncs all current staff to the specified account based on their roles:
      * - Owner: always member + authorizer
-     * - ADMIN permission: member + authorizer
-     * - FINANCIAL permission: member only
+     * - MONEY_AUTHORIZE: member + authorizer
+     * - MONEY_SPEND: member only
      * Removes access for staff who no longer qualify.
      */
     void syncAccountMembers(Integer firmId, Integer accountId);

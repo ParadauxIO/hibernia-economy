@@ -101,8 +101,9 @@ public class FirmAccountServiceImpl implements FirmAccountService {
         if (firm == null || Boolean.TRUE.equals(firm.getArchived())) {
             throw new BadCommandException("Firm not found");
         }
-        if (!firmService.isProprietor(firmId, actorId)) {
-            throw new NoPermissionException("Only the proprietor can manage shop aliases");
+        if (!firmService.isProprietor(firmId, actorId)
+                && !roles.hasAction(firmId, actorId.toString(), RolePermission.ACCOUNT_ALIAS)) {
+            throw new NoPermissionException("You need permission to manage shop aliases");
         }
         if (!firmAccounts.isFirmAccount(firmId, accountId)) {
             throw new BadCommandException("This account does not belong to the firm");
@@ -150,8 +151,9 @@ public class FirmAccountServiceImpl implements FirmAccountService {
             throw new BadCommandException("Firm not found");
         }
 
-        if (!firmService.isProprietor(firmId, actorId)) {
-            throw new NoPermissionException("Only the proprietor can create accounts");
+        if (!firmService.isProprietor(firmId, actorId)
+                && !roles.hasAction(firmId, actorId.toString(), RolePermission.ACCOUNT_CREATE)) {
+            throw new NoPermissionException("You need permission to create accounts");
         }
 
         // Serialise the duplicate-name check + create per firm so two concurrent
@@ -179,7 +181,8 @@ public class FirmAccountServiceImpl implements FirmAccountService {
             // Create Treasury account
             Account account;
             try {
-                account = treasury.createAccount(AccountType.BUSINESS, actorId, accountName);
+                account = treasury.createAccount(
+                        AccountType.BUSINESS, UUID.fromString(firm.getProprietorUuid()), accountName);
             } catch (RuntimeException e) {
                 // Treasury has its own framework exception classes; render through Business's handler.
                 NameReservationErrors.userMessage(e).ifPresent(message -> {
@@ -225,8 +228,9 @@ public class FirmAccountServiceImpl implements FirmAccountService {
             throw new BadCommandException("Firm not found");
         }
 
-        if (!firmService.isProprietor(firmId, actorId)) {
-            throw new NoPermissionException("Only the proprietor can set the default account");
+        if (!firmService.isProprietor(firmId, actorId)
+                && !roles.hasAction(firmId, actorId.toString(), RolePermission.ACCOUNT_DEFAULT)) {
+            throw new NoPermissionException("You need permission to set the default account");
         }
 
         if (!firmAccounts.isFirmAccount(firmId, accountId)) {
@@ -247,8 +251,9 @@ public class FirmAccountServiceImpl implements FirmAccountService {
             throw new BadCommandException("Firm not found");
         }
 
-        if (!firmService.isProprietor(firmId, actorId)) {
-            throw new NoPermissionException("Only the proprietor can archive accounts");
+        if (!firmService.isProprietor(firmId, actorId)
+                && !roles.hasAction(firmId, actorId.toString(), RolePermission.ACCOUNT_ARCHIVE)) {
+            throw new NoPermissionException("You need permission to archive accounts");
         }
 
         if (!firmAccounts.isFirmAccount(firmId, accountId)) {
@@ -333,8 +338,8 @@ public class FirmAccountServiceImpl implements FirmAccountService {
                 return resolved;
             });
 
-            boolean hasAdmin = permissions.contains(RolePermission.ADMIN);
-            boolean hasFinancial = permissions.contains(RolePermission.FINANCIAL);
+            boolean hasAdmin = permissions.stream().anyMatch(p -> p.grants(RolePermission.MONEY_AUTHORIZE));
+            boolean hasFinancial = permissions.stream().anyMatch(p -> p.grants(RolePermission.MONEY_SPEND));
 
             if (hasAdmin) {
                 expectedMembers.add(employeeUuid);
@@ -387,6 +392,18 @@ public class FirmAccountServiceImpl implements FirmAccountService {
 
     @Override
     public void reconcileLinkedAccounts() {
+        // Run independently of authorization. Never fail reconciliation on a diagnostic read.
+        try {
+            if (roles.shadowEnabled()) {
+                long count = roles.shadowDifferences();
+                String message =
+                        "Firm permissions shadow comparison: " + count + " differences (firm_permission_drift)";
+                if (count == 0) LOG.info(message);
+                else LOG.warning(message);
+            }
+        } catch (RuntimeException e) {
+            LOG.log(Level.WARNING, "Firm permission comparison failed", e);
+        }
         // The persisted links are the recovery worklist. Scan every pass instead
         // of relying on an exception-time dirty flag: a crash can happen before
         // that flag is written, and an enclosing Business transaction can roll

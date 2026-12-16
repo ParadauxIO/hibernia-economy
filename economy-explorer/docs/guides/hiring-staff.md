@@ -15,7 +15,7 @@ and control what each role is allowed to do. This guide assumes you've already
 
 Hiring is a two-step handshake: you send an offer, the player accepts it.
 
-You (the owner, or anyone with the **ADMIN** role) send the offer:
+You (the owner, or anyone with `staff.invite`) send the offer:
 
 ```text
 /business offer Acme Steve
@@ -28,8 +28,9 @@ You (the owner, or anyone with the **ADMIN** role) send the offer:
 ```
 
 > [!WARNING]
-> Offers **expire after 5 minutes**. If it lapses, just send another. You can take one
-> back early with `/business offer rescind Acme Steve`, and Steve can turn it down with
+> Offers **expire after 5 minutes**. The inviter must still have hiring permission
+> when the player accepts. The proprietor or staff with `staff.rescind` can withdraw
+> an offer with `/business offer rescind Acme Steve`. Steve can decline with
 > `/business offer reject Acme`.
 
 New hires start on your lowest role (**Employee** by default). See your team any time:
@@ -40,52 +41,62 @@ New hires start on your lowest role (**Employee** by default). See your team any
 
 ## Understand roles
 
-Every employee holds one **role**, and each role grants a set of **permissions**. Your
-firm came with five roles ready to go, from most senior (rank 1) to most junior (rank 5):
+Every employee has one role. Lower rank numbers come first in the promotion order.
+Only the actions selected for the role grant access. The proprietor has full access
+through ownership and alone can transfer or disband the firm.
 
-| Role | Rank | Default permission | What it can do |
-|---|---|---|---|
-| **Proprietor** | 1 (top) | `ADMIN` | Staff/role management and spending; account administration stays proprietor-only |
-| **Co-Proprietor** | 2 | `ADMIN` | Staff/role management and spending; account administration stays proprietor-only |
-| **Manager** | 3 | `FINANCIAL` | See the firm's accounts and spend from them |
-| **Supervisor** | 4 | `CHESTSHOP` | Run the firm's ChestShops |
-| **Employee** | 5 (lowest) | `DEFAULT` | Basic membership — no special powers |
+Open **Firms → your firm → Access** in Explorer to see each role, its employees
+and its permissions. Select a role, review the gains and losses and save.
+If someone else changed access, reload before editing again.
+Reassign every employee before deleting a role. A recreated role starts fresh.
 
-A **lower** rank number is more senior — `promote` moves someone toward rank 1, `demote`
-toward rank 5. The firm **owner** can always do everything regardless of role.
+**Give role editing only to people you trust with all the firm's money.**
+Someone with `roles.manage` can give themselves any firm permission.
+Someone with `staff.assign` can assign any non-owner role, including one
+that grants full control. Assigning a role never transfers ownership.
 
-The four permissions any role can hold:
+New firms have five ranks. The proprietor starts with exclusive editing rights.
+Co-Proprietors can manage staff, edit the profile, authorize payments, read sales,
+configure sales notifications and subscribe to webhooks. Managers can spend,
+read sales and subscribe to webhooks. Supervisors operate shops. Employees
+start with no special permissions. New hires join the lowest rank, so review
+that role before inviting anyone.
 
-| Permission | Lets the holder… |
-|---|---|
-| `ADMIN` | Manage staff/roles and spend the firm's money; not proprietor-only account controls |
-| `FINANCIAL` | Move the firm's money — deposit, withdraw, and pay |
-| `CHESTSHOP` | Create and use ChestShops that belong to the firm |
-| `DEFAULT` | Nothing special — just be a member |
+See the [full permission list and migration guide](/docs/concepts/permissions-and-roles).
 
 ## Promote and demote
 
-Move people up or down the ladder one rank at a time:
+Use `staff.promote` or `staff.demote` to move someone one rank at a time.
+Use `staff.assign` to assign a role directly. Inspect a permission by player and action, including offline staff.
+The answer applies to every account in the firm.
 
 ```text
 /business staff promote Acme Steve
 /business staff demote Acme Steve
+/firm assign Acme Steve Manager
+/firm access Acme Steve money.spend
 ```
 
 ## Build your own roles
 
-The starter roles are a fine default, but you'll often want something tailored — say a
-**Treasurer** who can handle money but not hire people. Create the role with a rank
-number, then grant it a permission:
+Suppose you want a **Treasurer** who can spend firm money. First open **Firms →
+Acme → Access** in Explorer. On a new firm, select **Employee**, change its rank
+from 5 to 7 and save. This leaves rank 6 free for Treasurer while new hires
+still start as Employees. On a customised firm, check the ranks before choosing
+an unused number.
+
+Choose **New role**, enter **Treasurer** at rank 6, search for `money.spend` and
+tick it. Review the implied access and select **Save role**. You can also create
+the role and grant the permission in game after making space in the ranks.
 
 ```text
-/business staff role create Acme Treasurer 3
-/business staff role permission add Acme Treasurer FINANCIAL
+/business staff role create Acme Treasurer 6
+/business staff role permission add Acme Treasurer money.spend
 ```
 
-The number is the role's rank, used by promote/demote (lower number = more senior).
-Each rank can belong to only one role, so pick a number no other role is using; the
-command tells you which role holds a rank that's taken. Deleting a role frees its rank. Review your roles and what each can do:
+Before promoting someone, check the next role’s permissions. In this example,
+promoting an Employee makes them a Treasurer with spending access. To review
+your roles and grants, run these commands.
 
 ```text
 /business staff role list Acme
@@ -100,7 +111,7 @@ You can also `rename` and `delete` roles — see the
 To let an employee go, or to leave a firm you work for:
 
 ```text
-/business fire Acme Steve     # you remove an employee (needs ADMIN)
+/business fire Acme Steve     # you remove an employee (needs staff.remove)
 /business resign Acme         # you quit a firm you work for
 ```
 

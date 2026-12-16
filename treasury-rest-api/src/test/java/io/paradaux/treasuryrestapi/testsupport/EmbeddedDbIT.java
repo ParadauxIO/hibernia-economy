@@ -178,6 +178,18 @@ public abstract class EmbeddedDbIT {
     protected void insertTestTokenKey(
             int keyId, String keyType, UUID owner, String jwtId, boolean revoked, java.time.LocalDateTime expiresAt) {
         insertApiKey(keyId, keyType, owner, jwtId, revoked, expiresAt);
+        if ("BUSINESS".equals(keyType)) {
+            exec(
+                    "INSERT IGNORE INTO firm (firm_id, display_name, proprietor_uuid_bin) VALUES (?, 'Token firm', ?)",
+                    ps -> {
+                        ps.setLong(1, TestTokens.BUSINESS_FIRM);
+                        ps.setBytes(2, EmbeddedMariaDb.uuidBytes(owner));
+                    });
+            exec("UPDATE api_keys SET firm_id=? WHERE key_id=?", ps -> {
+                ps.setLong(1, TestTokens.BUSINESS_FIRM);
+                ps.setInt(2, keyId);
+            });
+        }
         if ("GOVERNMENT".equals(keyType)) {
             exec(
                     "INSERT IGNORE INTO accounts (account_id, account_type, owner_uuid_bin, display_name) VALUES (?, 'GOVERNMENT', ?, 'Test government')",

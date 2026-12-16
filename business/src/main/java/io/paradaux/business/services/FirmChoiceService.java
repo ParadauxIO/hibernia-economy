@@ -2,16 +2,20 @@ package io.paradaux.business.services;
 
 import com.google.inject.Inject;
 import io.paradaux.business.mappers.FirmRequestMapper;
+import io.paradaux.business.mappers.FirmRoleMapper;
 import io.paradaux.business.mappers.FirmStaffMapper;
+import io.paradaux.business.model.RolePermission;
 import java.util.*;
 
 /** Read-only projections for command completion. Never returns credentials or confirmation tokens. */
 public final class FirmChoiceService {
     private final FirmRequestMapper requests;
     private final FirmStaffMapper employees;
+    private final FirmRoleMapper roles;
 
     @Inject
-    public FirmChoiceService(FirmRequestMapper requests, FirmStaffMapper employees) {
+    public FirmChoiceService(FirmRequestMapper requests, FirmStaffMapper employees, FirmRoleMapper roles) {
+        this.roles = roles;
         this.requests = requests;
         this.employees = employees;
     }
@@ -36,8 +40,16 @@ public final class FirmChoiceService {
         return requests.unavailable(id);
     }
 
-    public List<String> permittedFirms(String actor, boolean finance) {
-        return employees.permittedFirms(actor, finance);
+    public boolean granularEnabled() {
+        return roles.granularEnabled();
+    }
+
+    public List<String> permittedFirms(String actor, RolePermission action) {
+        var grants = Arrays.stream(RolePermission.values())
+                .filter(p -> p.grants(action))
+                .map(RolePermission::getNode)
+                .toList();
+        return employees.permittedFirms(actor, grants);
     }
 
     public List<String> actionCandidates(int id, String actor, String action) {
