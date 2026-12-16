@@ -188,14 +188,11 @@ public class SalesCommands implements CommandHandler {
         for (SaleRow r : rows) {
             // Row direction is the customer's action; show it from the firm's side:
             // the customer BUYing means the firm SOLD, and vice versa.
-            String action = "BUY".equals(r.getDirection()) ? "Sold" : "Bought";
             message.send(
                     sender,
-                    "business.sales.line",
+                    "BUY".equals(r.getDirection()) ? "business.sales.line.sold" : "business.sales.line.bought",
                     "time",
                     TIME_FMT.format(r.getOccurredAt()),
-                    "action",
-                    action,
                     "qty",
                     r.getQuantity(),
                     "item",

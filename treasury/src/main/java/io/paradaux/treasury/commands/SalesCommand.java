@@ -10,10 +10,9 @@ import io.paradaux.treasury.api.market.SalesQuery;
 import io.paradaux.treasury.api.market.SalesSummary;
 import io.paradaux.treasury.api.market.TopItem;
 import io.paradaux.treasury.services.AccountService;
-import org.bukkit.entity.Player;
-
 import java.time.format.DateTimeFormatter;
 import java.util.List;
+import org.bukkit.entity.Player;
 
 /**
  * {@code /sales} — a player's own ChestShop sales (PAR-181), over Treasury's
@@ -31,6 +30,7 @@ public class SalesCommand implements CommandHandler {
     private static final int MAX_SUMMARY_DAYS = 3650;
     /** Upper bound on a typed page, so {@code (page - 1) * PAGE_SIZE} can't overflow int. */
     private static final int MAX_PAGE = 100_000;
+
     private static final int TOP_N = 5;
     private static final DateTimeFormatter TIME_FMT = DateTimeFormatter.ofPattern("MMM d HH:mm");
 
@@ -103,15 +103,21 @@ public class SalesCommand implements CommandHandler {
         for (SaleRow r : rows) {
             // Row direction is the customer's action; the shop owner's side is the
             // inverse — a customer BUY means the owner Sold.
-            String action = "BUY".equals(r.getDirection()) ? "Sold" : "Bought";
-            message.send(sender, "treasury.sales.line",
-                    "time", TIME_FMT.format(r.getOccurredAt()),
-                    "action", action,
-                    "qty", r.getQuantity(),
-                    "item", r.getItemName(),
-                    "customer", r.getCustomerName() != null ? r.getCustomerName() : "Unknown",
-                    "total", accountService.formatAmount(r.getTotalPrice()),
-                    "tax", accountService.formatAmount(r.getTaxAmount()));
+            message.send(
+                    sender,
+                    "BUY".equals(r.getDirection()) ? "treasury.sales.line.sold" : "treasury.sales.line.bought",
+                    "time",
+                    TIME_FMT.format(r.getOccurredAt()),
+                    "qty",
+                    r.getQuantity(),
+                    "item",
+                    r.getItemName(),
+                    "customer",
+                    r.getCustomerName() != null ? r.getCustomerName() : "Unknown",
+                    "total",
+                    accountService.formatAmount(r.getTotalPrice()),
+                    "tax",
+                    accountService.formatAmount(r.getTaxAmount()));
         }
 
         if (offset + rows.size() < total) {
@@ -129,23 +135,42 @@ public class SalesCommand implements CommandHandler {
         SalesSummary s = sales.summarize(query, TOP_N);
 
         message.send(sender, "treasury.sales.summary.header", "days", days);
-        message.send(sender, "treasury.sales.summary.totals",
-                "sales", s.getSaleCount(),
-                "units", s.getTotalUnits(),
-                "volume", accountService.formatAmount(s.getTotalVolume()),
-                "tax", accountService.formatAmount(s.getTotalTax()));
-        message.send(sender, "treasury.sales.summary.split",
-                "sold", s.getBuyCount(), "soldVolume", accountService.formatAmount(s.getBuyVolume()),
-                "bought", s.getSellCount(), "boughtVolume", accountService.formatAmount(s.getSellVolume()));
+        message.send(
+                sender,
+                "treasury.sales.summary.totals",
+                "sales",
+                s.getSaleCount(),
+                "units",
+                s.getTotalUnits(),
+                "volume",
+                accountService.formatAmount(s.getTotalVolume()),
+                "tax",
+                accountService.formatAmount(s.getTotalTax()));
+        message.send(
+                sender,
+                "treasury.sales.summary.split",
+                "sold",
+                s.getBuyCount(),
+                "soldVolume",
+                accountService.formatAmount(s.getBuyVolume()),
+                "bought",
+                s.getSellCount(),
+                "boughtVolume",
+                accountService.formatAmount(s.getSellVolume()));
 
         List<TopItem> topItems = s.getTopItems();
         if (topItems != null && !topItems.isEmpty()) {
             message.send(sender, "treasury.sales.summary.top-items-header");
             for (TopItem it : topItems) {
-                message.send(sender, "treasury.sales.summary.top-item",
-                        "item", it.getItemName() != null ? it.getItemName() : it.getItemKey(),
-                        "units", it.getUnits(),
-                        "volume", accountService.formatAmount(it.getVolume()));
+                message.send(
+                        sender,
+                        "treasury.sales.summary.top-item",
+                        "item",
+                        it.getItemName() != null ? it.getItemName() : it.getItemKey(),
+                        "units",
+                        it.getUnits(),
+                        "volume",
+                        accountService.formatAmount(it.getVolume()));
             }
         }
     }

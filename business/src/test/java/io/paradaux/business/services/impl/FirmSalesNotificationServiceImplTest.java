@@ -17,6 +17,7 @@ import io.paradaux.business.services.FirmNotificationService;
 import io.paradaux.business.services.FirmPlayerService;
 import io.paradaux.business.services.FirmPropertyService;
 import io.paradaux.business.services.FirmService;
+import io.paradaux.hibernia.testsupport.MessageText;
 import io.paradaux.treasury.api.TreasuryApi;
 import io.paradaux.treasury.api.market.ChestShopSaleRecord;
 import java.math.BigDecimal;
@@ -25,6 +26,8 @@ import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -59,16 +62,20 @@ class FirmSalesNotificationServiceImplTest {
         lenient().when(firms.getAnyFirmByNameOrId("7")).thenReturn(firm(7, "Costco"));
     }
 
-    @Test
-    void singleSale_sendsSingleLine() {
+    @ParameterizedTest
+    @CsvSource({"BUY, sold, Sold 2x Dirt to Alex", "SELL, bought, Bought 2x Dirt from Alex"})
+    void singleSale_describesTradeFromOwnerPerspective(String direction, String action, String expected) {
         when(properties.getBoolean(7, FirmSalesNotificationServiceImpl.NOTIFY_KEY))
                 .thenReturn(Optional.of(true));
-        when(players.findByUuid(any(UUID.class))).thenReturn(Optional.of(firmPlayer("Steve")));
+        when(players.findByUuid(any(UUID.class))).thenReturn(Optional.of(firmPlayer("Alex")));
 
-        svc.record(sale(7, "BUY", "Cobblestone", 64, "128.00"));
+        svc.record(sale(7, direction, "Dirt", 2, "2.00"));
         svc.flush();
 
-        verify(notifications).notifyFirm(eq(7), eq("business.sales.notify.single"), any(Object[].class));
+        String key = "business.sales.notify.single." + action;
+        ArgumentCaptor<Object[]> values = ArgumentCaptor.forClass(Object[].class);
+        verify(notifications).notifyFirm(eq(7), eq(key), values.capture());
+        assertThat(MessageText.plain(key, values.getValue())).contains(expected);
     }
 
     @Test

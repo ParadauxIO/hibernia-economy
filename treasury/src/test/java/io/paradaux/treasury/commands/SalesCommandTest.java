@@ -1,22 +1,5 @@
 package io.paradaux.treasury.commands;
 
-import io.paradaux.hibernia.framework.i18n.Message;
-import io.paradaux.treasury.api.SalesQueryApi;
-import io.paradaux.treasury.api.market.SalesQuery;
-import io.paradaux.treasury.api.market.SalesSummary;
-import io.paradaux.treasury.services.AccountService;
-import org.bukkit.entity.Player;
-import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.ArgumentCaptor;
-import org.mockito.Mock;
-import org.mockito.junit.jupiter.MockitoExtension;
-
-import java.math.BigDecimal;
-import java.util.List;
-import java.util.UUID;
-
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
@@ -24,14 +7,42 @@ import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import io.paradaux.hibernia.framework.i18n.Message;
+import io.paradaux.hibernia.testsupport.MessageText;
+import io.paradaux.treasury.api.SalesQueryApi;
+import io.paradaux.treasury.api.market.SaleRow;
+import io.paradaux.treasury.api.market.SalesQuery;
+import io.paradaux.treasury.api.market.SalesSummary;
+import io.paradaux.treasury.services.AccountService;
+import java.math.BigDecimal;
+import java.time.LocalDateTime;
+import java.util.List;
+import java.util.UUID;
+import org.bukkit.entity.Player;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.mockito.ArgumentCaptor;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+
 /** {@code /sales} takes its page and day window straight from chat; both must be clamped. */
 @ExtendWith(MockitoExtension.class)
 class SalesCommandTest {
 
-    @Mock SalesQueryApi sales;
-    @Mock AccountService accountService;
-    @Mock Message message;
-    @Mock Player sender;
+    @Mock
+    SalesQueryApi sales;
+
+    @Mock
+    AccountService accountService;
+
+    @Mock
+    Message message;
+
+    @Mock
+    Player sender;
 
     private SalesCommand command;
 
@@ -46,6 +57,28 @@ class SalesCommandTest {
         ArgumentCaptor<SalesQuery> query = ArgumentCaptor.forClass(SalesQuery.class);
         verify(sales).listSales(query.capture());
         return query.getValue();
+    }
+
+    @ParameterizedTest
+    @CsvSource({"BUY, sold, Sold 2x Dirt to Alex", "SELL, bought, Bought 2x Dirt from Alex"})
+    void sales_describesTradeFromOwnerPerspective(String direction, String action, String expected) {
+        SaleRow row = SaleRow.builder()
+                .occurredAt(LocalDateTime.of(2026, 1, 1, 12, 0))
+                .direction(direction)
+                .quantity(2)
+                .itemName("Dirt")
+                .customerName("Alex")
+                .totalPrice(BigDecimal.TEN)
+                .taxAmount(BigDecimal.ZERO)
+                .build();
+        when(sales.listSales(any())).thenReturn(List.of(row));
+
+        command.sales(sender);
+
+        String key = "treasury.sales.line." + action;
+        ArgumentCaptor<Object[]> values = ArgumentCaptor.forClass(Object[].class);
+        verify(message).send(eq(sender), eq(key), values.capture());
+        assertThat(MessageText.plain(key, values.getValue())).contains(expected);
     }
 
     @Test
@@ -78,8 +111,8 @@ class SalesCommandTest {
     }
 
     private static SalesSummary emptySummary() {
-        return new SalesSummary(0, 0, BigDecimal.ZERO, BigDecimal.ZERO,
-                0, BigDecimal.ZERO, 0, BigDecimal.ZERO, null, null);
+        return new SalesSummary(
+                0, 0, BigDecimal.ZERO, BigDecimal.ZERO, 0, BigDecimal.ZERO, 0, BigDecimal.ZERO, null, null);
     }
 
     private SalesQuery summarizedQuery() {
