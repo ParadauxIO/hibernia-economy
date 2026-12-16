@@ -190,8 +190,14 @@ class ReleaseFlagsTest {
         Await.untilTrue(command + " to reflect the flag", () -> {
             if (System.nanoTime() - nextProbe[0] < 0) return false;
             nextProbe[0] = System.nanoTime() + Duration.ofSeconds(1).toNanos();
-            return player.awaitMessageAfter(() -> player.chatCommand(command),
-                    line -> line.contains(before) || line.contains(after), TIMEOUT).contains(after);
+            // The refresh can land between Brigadier parsing and the async handler's second
+            // flag check. A disabled-handler reply is transient. Only the requested final
+            // state (including HIDDEN after shutdown) completes the probe.
+            String reply = player.awaitMessageAfter(() -> player.chatCommand(command),
+                    line -> line.contains(before) || line.contains(after)
+                            || (after.equals(HIDDEN) && (line.contains("Direct debits aren't available yet")
+                            || line.contains("Government API keys are currently unavailable"))), TIMEOUT);
+            return reply.contains(after);
         }, TIMEOUT);
     }
 
