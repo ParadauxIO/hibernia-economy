@@ -152,6 +152,17 @@ class FirmMembershipRecoveryTest {
     }
 
     @Test
+    void shadowTimeoutStillRepairsMembership() {
+        when(roles.shadowEnabled()).thenReturn(true);
+        when(roles.shadowDifferences())
+                .thenThrow(new org.apache.ibatis.exceptions.PersistenceException("query timeout"));
+        service().reconcileLinkedAccounts();
+        verify(roles).shadowDifferences();
+        assertThat(members).containsExactlyInAnyOrder(owner, hired, demoted);
+        assertThat(authorizers).containsExactlyInAnyOrder(owner, hired);
+    }
+
+    @Test
     void retryReadsCurrentRolesInsteadOfReplayingFailedGrants() {
         failedOperation = "addAuthorizer";
         failOnce.set(true);

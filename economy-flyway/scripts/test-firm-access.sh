@@ -25,6 +25,7 @@ SQL
 migrations=economy-flyway/src/main/resources/db/migration
 db < "$migrations"/V61__firm_actions.sql
 db < "$migrations"/V62__firm_access_editor.sql
+db < "$migrations"/V63__firm_shadow_comparison.sql
 expect() {
   local actual
   actual=$(db -e "$2")
@@ -52,6 +53,26 @@ expect 0 "SELECT active FROM firm_permission_mode"
 expect 1 "SELECT COUNT(*) FROM firm_role_permission WHERE role_id=1002 AND permission='ADMIN' AND deleted_at IS NULL"
 db -e "UPDATE feature_flags SET enabled=1 WHERE name='business.permissions.shadow'"
 expect 3 "SELECT COUNT(*) FROM firm_permission_drift"
+# Ignore both directions of archived drift. A removed link on a live account
+# still changes effective access, so its stale stored memberships must surface.
+db -e "UPDATE accounts SET is_archived=1 WHERE account_id=1001"
+expect 0 "SELECT COUNT(*) FROM firm_permission_drift"
+db -e "UPDATE firm_accounts SET removed_at=NOW() WHERE account_id=1001"
+expect 0 "SELECT COUNT(*) FROM firm_permission_drift"
+db -e "UPDATE accounts SET is_archived=0 WHERE account_id=1001"
+expect 2 "SELECT COUNT(*) FROM firm_permission_drift WHERE account_id=1001 AND candidate_value IS NULL"
+db -e "UPDATE firm_accounts SET removed_at=NULL WHERE account_id=1001"
+# Overlapping sources must produce one difference per effective action.
+db -e "INSERT INTO firm_role_permission(role_id,permission) VALUES(1002,'FINANCIAL');
+ DELETE FROM firm_node_grant WHERE role_id=1002 AND source='ADMIN' AND permission='money.spend'"
+expect 0 "SELECT COUNT(*) FROM firm_permission_drift WHERE role_id=1002"
+db -e "DELETE FROM firm_node_grant WHERE role_id=1002 AND permission='money.spend';
+ INSERT INTO firm_node_grant VALUES(1002,'ADMIN','chestshop.stock'),(1002,'FINANCIAL','chestshop.stock')"
+expect 1 "SELECT COUNT(*) FROM firm_permission_drift WHERE role_id=1002 AND legacy_value='money.spend'"
+expect 1 "SELECT COUNT(*) FROM firm_permission_drift WHERE role_id=1002 AND candidate_value='chestshop.stock'"
+db -e "DELETE FROM firm_role_permission WHERE role_id=1002 AND permission='FINANCIAL';
+ UPDATE firm_role_permission SET deleted_at=NULL WHERE role_id=1002 AND permission='ADMIN'"
+expect 3 "SELECT COUNT(*) FROM firm_permission_drift"
 # Existing commands must continue working and mirror overlapping grants.
 db -e "START TRANSACTION; CALL change_firm_role(1001,$owner,'ADD','Stock',NULL,NULL,'finance.read,money.spend,sales.export,sales.read,sales.summary,webhook.manage',NULL); COMMIT"
 expect 1 "SELECT COUNT(*) FROM firm_role_grants WHERE role_id=1004 AND permission='money.spend'"
@@ -72,6 +93,7 @@ db -e "START TRANSACTION; CALL change_firm_role(1001,$director,'SAVE','Director'
 reject 45002 "$owner,'SAVE','Books','Books',2,'money.spend',0"
 reject 45001 "$director,'ADD','Books',NULL,NULL,'money.spend',1"
 db < "$migrations"/V61__firm_actions.sql
+db < "$migrations"/V63__firm_shadow_comparison.sql
 expect 10 "SELECT COUNT(*) FROM firm_access_migration"
 expect 2 "SELECT COUNT(*) FROM firm_access_history"
 if db -e "UPDATE feature_flags SET enabled=0 WHERE name='business.permissions.enabled'" 2>/dev/null; then

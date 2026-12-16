@@ -44,6 +44,7 @@ public interface FirmRoleMapper {
     boolean shadowEnabled();
 
     @Select("SELECT COUNT(*) FROM firm_permission_drift")
+    @Options(timeout = 5)
     long shadowDifferences();
 
     // Filter unknown actions before MyBatis converts names to enum values.
