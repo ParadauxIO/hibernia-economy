@@ -32,8 +32,8 @@ class PersonalSalesCommandTest {
                 Barrier.settle();
                 var lines = owner.collectedMessages().stream().filter(m -> m.contains("x Dirt")).toList();
                 assertThat(lines).hasSize(2);
-                assertThat(lines.get(0)).contains("Bought 2x Dirt", customer.getUsername(), "$11.00", "tax $0.00");
-                assertThat(lines.get(1)).contains("Sold 3x Dirt", customer.getUsername(), "$37.00", "tax $0.00");
+                assertThat(lines.get(0)).contains("Bought 2x Dirt from " + customer.getUsername(), "$11.00", "tax $0.00");
+                assertThat(lines.get(1)).contains("Sold 3x Dirt to " + customer.getUsername(), "$37.00", "tax $0.00");
             }
             for (String command : new String[]{"sales summary", "sales summary 1"}) {
                 owner.drainMessages();
