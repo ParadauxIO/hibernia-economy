@@ -1,5 +1,6 @@
 package io.paradaux.business.commands;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.*;
 
 import io.paradaux.business.commands.resolvers.FirmName;
@@ -9,16 +10,22 @@ import io.paradaux.business.internal.model.config.FirmConfiguration;
 import io.paradaux.business.model.RolePermission;
 import io.paradaux.business.services.*;
 import io.paradaux.business.threading.BusinessMessages;
+import io.paradaux.hibernia.testsupport.MessageText;
 import io.paradaux.treasury.api.SalesQueryApi;
 import io.paradaux.treasury.api.TreasuryApi;
+import io.paradaux.treasury.api.market.SaleRow;
 import io.paradaux.treasury.model.economy.Account;
 import io.paradaux.treasury.model.economy.AccountType;
 import java.math.BigDecimal;
+import java.time.LocalDateTime;
+import java.util.List;
 import java.util.UUID;
 import org.bukkit.entity.Player;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.mockito.ArgumentCaptor;
 
 class FinanceCommandGateTest {
     enum Operation {
@@ -84,6 +91,34 @@ class FinanceCommandGateTest {
             case SUMMARY -> salesCommands.salesSummary(player, source);
             case EXPORT -> salesCommands.salesExport(player, source, 30);
         }
+    }
+
+    @ParameterizedTest
+    @CsvSource({"BUY, sold, Sold 2x Dirt to Alex", "SELL, bought, Bought 2x Dirt from Alex"})
+    void sales_describesTradeFromOwnerPerspective(String direction, String action, String expected) {
+        Firm firm = new Firm();
+        firm.setFirmId(12);
+        when(firms.getFirmByNameOrId("Acme")).thenReturn(firm);
+        UUID actor = UUID.randomUUID();
+        when(player.getUniqueId()).thenReturn(actor);
+        when(staff.hasPermission(12, actor, RolePermission.SALES_READ)).thenReturn(true);
+        SaleRow row = SaleRow.builder()
+                .occurredAt(LocalDateTime.of(2026, 1, 1, 12, 0))
+                .direction(direction)
+                .quantity(2)
+                .itemName("Dirt")
+                .customerName("Alex")
+                .totalPrice(BigDecimal.TEN)
+                .taxAmount(BigDecimal.ZERO)
+                .build();
+        when(sales.listSales(any())).thenReturn(List.of(row));
+
+        run(Operation.SALES);
+
+        String key = "business.sales.line." + action;
+        ArgumentCaptor<Object[]> values = ArgumentCaptor.forClass(Object[].class);
+        verify(message).send(eq(player), eq(key), values.capture());
+        assertThat(MessageText.plain(key, values.getValue())).contains(expected);
     }
 
     @Test

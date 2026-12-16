@@ -127,11 +127,11 @@ public class FirmSalesNotificationServiceImpl implements FirmSalesNotificationSe
         if (count == 1 && first != null) {
             notifications.notifyFirm(
                     firmId,
-                    "business.sales.notify.single",
+                    "BUY".equals(first.direction())
+                            ? "business.sales.notify.single.sold"
+                            : "business.sales.notify.single.bought",
                     "firm",
                     firmName,
-                    "action",
-                    action(first.direction()),
                     "qty",
                     first.quantity(),
                     "item",
