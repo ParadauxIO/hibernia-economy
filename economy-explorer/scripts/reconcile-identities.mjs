@@ -31,8 +31,8 @@ async function inventory(issuer) {
   }
   const token = await json(issuer + '/protocol/openid-connect/token', {
     method: 'POST', body: new URLSearchParams({
-      grant_type: 'client_credentials', client_id: required('RECONCILE_CLIENT_ID'),
-      client_secret: required('RECONCILE_CLIENT_SECRET'),
+      grant_type: 'client_credentials', client_id: process.env.RECONCILE_CLIENT_ID,
+      client_secret: process.env.RECONCILE_CLIENT_SECRET,
     }),
   });
   if (!token.access_token) throw Error('Missing service token');
@@ -89,24 +89,26 @@ export async function reconcile(db, subjects, target, approved) {
   }
 }
 
-function required(key) {
-  if (!process.env[key]) throw Error('Missing ' + key);
-  return process.env[key];
-}
-
 async function main() {
   const args = process.argv.slice(2);
   if (args.length && (args.length !== 2 || args[0] !== '--apply' || !/^[a-f0-9]{64}$/.test(args[1]))) {
     throw Error('Expected no arguments or --apply <reviewed digest>');
   }
-  const issuer = required('AUTH_KEYCLOAK_ISSUER').replace(/\/$/, '');
-  const host = required('DB_HOST'), database = required('DB_NAME'), port = Number(process.env.DB_PORT || 3306);
+  const keys = ['AUTH_KEYCLOAK_ISSUER', 'DB_HOST', 'DB_NAME', 'DB_USERNAME', 'DB_PASSWORD',
+    'RECONCILE_CLIENT_ID', 'RECONCILE_CLIENT_SECRET'];
+  if (args.length) keys.push('RECONCILE_EXPECTED_USERS');
+  for (const key of keys) {
+    if (!process.env[key]) throw Error('Missing ' + key);
+  }
+  // Bind approval to the destination and link decisions only. Credentials may rotate between runs.
+  const issuer = process.env.AUTH_KEYCLOAK_ISSUER.replace(/\/$/, '');
+  const host = process.env.DB_HOST, database = process.env.DB_NAME, port = Number(process.env.DB_PORT || 3306);
   const subjects = await inventory(issuer);
   console.log({ realmUsers: subjects.size });
-  if (args.length && Number(required('RECONCILE_EXPECTED_USERS')) !== subjects.size) {
+  if (args.length && Number(process.env.RECONCILE_EXPECTED_USERS) !== subjects.size) {
     throw Error('Inventory does not match the independently verified realm count');
   }
-  const db = await mysql.createConnection({ host, database, port, user: required('DB_USERNAME'), password: required('DB_PASSWORD') });
+  const db = await mysql.createConnection({ host, database, port, user: process.env.DB_USERNAME, password: process.env.DB_PASSWORD });
   try {
     console.log(await reconcile(db, subjects, [issuer, host, port, database], args[1]));
   } finally { await db.end(); }

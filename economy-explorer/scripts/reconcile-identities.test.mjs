@@ -37,6 +37,7 @@ test('V63 repair preserves proof, holds both conflicting subjects and backs up e
     const { counts, digest } = await reconcile(db, subjects, database);
     assert.deepEqual(counts, { keep: 1, missing: 2, review: 2, needProof: 1 });
     await assert.rejects(reconcile(db, subjects, 'wrong-target', digest), /Plan changed/);
+    await assert.rejects(reconcile(db, new Set([...subjects, 'orphan']), database, digest), /Plan changed/);
     await db.query("CREATE TRIGGER stop_delete BEFORE DELETE ON explorer_identity FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='simulated write failure'");
     await assert.rejects(reconcile(db, subjects, database, digest), /simulated write failure/);
     const [[original]] = await db.query('SELECT COUNT(*) n FROM explorer_identity');
