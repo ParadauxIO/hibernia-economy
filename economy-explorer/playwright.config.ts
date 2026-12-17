@@ -55,6 +55,14 @@ export default defineConfig({
         AUTH_KEYCLOAK_ISSUER: 'https://identity.example.test/realms/test',
         AUTH_KEYCLOAK_ID: 'explorer',
         SITE_URL: baseURL,
+        // Nothing here may depend on a third party (see launchOptions below). The
+        // logo is inline, because a refused request is a console error and some
+        // specs assert there are none. The server-side lookups (player heads, the
+        // footer's player count) fail at once and take their fallback paths:
+        // fetch refuses port 9.
+        SERVER_ICON: process.env.SERVER_ICON || 'data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%2224%22 height=%2224%22/%3E',
+        AVATAR_URL_TEMPLATE: 'http://127.0.0.1:9/avatar/{uuid}/{size}',
+        MC_STATUS_API: 'http://127.0.0.1:9/status',
       },
     },
   }),
@@ -62,7 +70,14 @@ export default defineConfig({
     baseURL,
     // Workers reload this config after E2E_BASE_URL has been set, so retain
     // the managed fixture path in their inherited environment.
-    ...(process.env.E2E_LINKED_STORAGE && { storageState: process.env.E2E_LINKED_STORAGE }),
+    ...(process.env.E2E_LINKED_STORAGE && {
+      storageState: process.env.E2E_LINKED_STORAGE,
+      // The managed browser talks to the app and nothing else. Pages hotlink the
+      // server logo and item icons, and page.goto waits for `load`: one stalled
+      // response from those hosts times out an unrelated test (PAR-607).
+      // Not keyed on `managed`, which is false when the workers reload this file.
+      launchOptions: { args: ['--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1'] },
+    }),
     trace: 'on-first-retry',
     screenshot: 'only-on-failure',
   },
