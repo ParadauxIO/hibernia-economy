@@ -16,7 +16,10 @@ the migration directly.
 2. In `economy-explorer`, install the locked dependencies with `npm ci`. Supply
    `DB_HOST`, `DB_PORT`, `DB_USERNAME`, `DB_PASSWORD`, `DB_NAME`,
    `AUTH_KEYCLOAK_ISSUER`, `RECONCILE_CLIENT_ID` and `RECONCILE_CLIENT_SECRET`
-   through the environment. The maintenance DB user needs SELECT, CREATE,
+   through the environment. Set `RECONCILE_REALM_URL` independently to the
+   public issuer URL from the reviewed tenant configuration. The tool checks
+   it against Explorer’s configured issuer before sending credentials.
+   The maintenance DB user needs SELECT, CREATE,
    INSERT and DELETE. Keep secrets out of command arguments and logs.
 3. Run `node scripts/reconcile-identities.mjs` without arguments. Compare the
    aggregate counts against an independent inventory. The digest covers the

@@ -94,7 +94,7 @@ async function main() {
   if (args.length && (args.length !== 2 || args[0] !== '--apply' || !/^[a-f0-9]{64}$/.test(args[1]))) {
     throw Error('Expected no arguments or --apply <reviewed digest>');
   }
-  const keys = ['AUTH_KEYCLOAK_ISSUER', 'DB_HOST', 'DB_NAME', 'DB_USERNAME', 'DB_PASSWORD',
+  const keys = ['AUTH_KEYCLOAK_ISSUER', 'RECONCILE_REALM_URL', 'DB_HOST', 'DB_NAME', 'DB_USERNAME', 'DB_PASSWORD',
     'RECONCILE_CLIENT_ID', 'RECONCILE_CLIENT_SECRET'];
   if (args.length) keys.push('RECONCILE_EXPECTED_USERS');
   for (const key of keys) {
@@ -102,6 +102,8 @@ async function main() {
   }
   // Bind approval to the destination and link decisions only. Credentials may rotate between runs.
   const issuer = process.env.AUTH_KEYCLOAK_ISSUER.replace(/\/$/, '');
+  const expectedRealm = process.env.RECONCILE_REALM_URL.replace(/\/$/, '');
+  if (issuer !== expectedRealm) throw Error('Configured issuer does not match the reviewed realm');
   const host = process.env.DB_HOST, database = process.env.DB_NAME, port = Number(process.env.DB_PORT || 3306);
   const subjects = await inventory(issuer);
   console.log({ realmUsers: subjects.size });
@@ -110,7 +112,7 @@ async function main() {
   }
   const db = await mysql.createConnection({ host, database, port, user: process.env.DB_USERNAME, password: process.env.DB_PASSWORD });
   try {
-    console.log(await reconcile(db, subjects, [issuer, host, port, database], args[1]));
+    console.log(await reconcile(db, subjects, [expectedRealm, host, port, database], args[1]));
   } finally { await db.end(); }
 }
 

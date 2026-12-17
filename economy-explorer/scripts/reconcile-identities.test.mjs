@@ -1,8 +1,22 @@
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import mysql from 'mysql2/promise';
 import { classify, realmSubjects, reconcile } from './reconcile-identities.mjs';
+
+test('rejects a different realm before requesting a service token or connecting to the database', () => {
+  const script = fileURLToPath(new URL('./reconcile-identities.mjs', import.meta.url));
+  const result = spawnSync(process.execPath, [script], { encoding: 'utf8', env: {
+    AUTH_KEYCLOAK_ISSUER: 'https://id.example/realms/other',
+    RECONCILE_REALM_URL: 'https://id.example/realms/expected',
+    DB_HOST: 'localhost', DB_NAME: 'example', DB_USERNAME: 'example', DB_PASSWORD: 'unused',
+    RECONCILE_CLIENT_ID: 'test', RECONCILE_CLIENT_SECRET: 'unused',
+  } });
+  assert.equal(result.status, 1);
+  assert.equal(result.stderr.trim(), 'Configured issuer does not match the reviewed realm');
+});
 
 test('incomplete or overlapping pages cannot authorize a repair', async () => {
   for (const bad of [[], [{ id: 'one' }]]) {
