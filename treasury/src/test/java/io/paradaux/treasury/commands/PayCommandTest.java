@@ -82,6 +82,18 @@ class PayCommandTest {
     }
 
     @Test
+    void pay_refusesDirectoryOnlyPlayerWithGovernmentNameBeforeOpeningAWallet() {
+        when(playerDirectory.resolveUuidByName(COLLIDING_NAME)).thenReturn(java.util.Optional.of(UUID.randomUUID()));
+        when(accountService.governmentAccountExists(COLLIDING_NAME)).thenReturn(true);
+
+        command.pay(sender, new PayTarget(COLLIDING_NAME), new BigDecimal("100"));
+
+        verify(message).send(sender, "treasury.pay.ambiguous", "target", COLLIDING_NAME);
+        verify(accountService, never()).getOrCreatePersonalAccountId(any());
+        org.mockito.Mockito.verifyNoInteractions(ledgerService);
+    }
+
+    @Test
     void pay_paysGovernmentWhenNameIsGovOnly_uncachedPlayer() {
         // No cached player for the name → falls through to the gov account.
         bukkit.when(() -> Bukkit.getOfflinePlayerIfCached(COLLIDING_NAME)).thenReturn(null);
