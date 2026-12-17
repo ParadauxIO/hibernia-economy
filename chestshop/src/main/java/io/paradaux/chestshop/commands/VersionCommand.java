@@ -33,6 +33,7 @@ public class VersionCommand implements CommandHandler {
         message.send(sender, "chestshop.VERSION", "name", ChestShop.getPluginName(), "version", ChestShop.getVersion());
     }
 
+    @Route("admin reload")
     @Route("reload")
     @Description("Reload the ChestShop configuration")
     public void reload(@Sender CommandSender sender) {

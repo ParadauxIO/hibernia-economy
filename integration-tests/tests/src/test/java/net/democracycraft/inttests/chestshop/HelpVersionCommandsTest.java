@@ -20,13 +20,14 @@ class HelpVersionCommandsTest {
             denyAdmin(name);
             String ordinary = help(player, root);
             assertThat(ordinary).contains("help (page 1/1)", "/chestshop notify", "/chestshop toggle preview")
-                    .doesNotContain("/chestshop give", "/chestshop metrics", "/chestshop reload", "/chestshop resync", "/chestshop version");
+                    .doesNotContain("/chestshop admin", "/chestshop version");
             Perms.grant(name, "chestshop.admin");
             String first = help(player, root + " help");
-            assertThat(first).contains("help (page 1/2)", "/chestshop give", "/chestshop metrics", "/chestshop bypass");
+            assertThat(first).contains("help (page 1/2)", "/chestshop admin give", "/chestshop admin metrics", "/chestshop admin bypass");
             String last = help(player, root + " help 2");
-            assertThat(last).contains("help (page 2/2)", "/chestshop reload", "/chestshop resync", "/chestshop version",
+            assertThat(last).contains("help (page 2/2)", "/chestshop version",
                     "/chestshop toggle hologram", "/chestshop toggle preview", "/chestshop toggle visibility");
+            assertThat(first + last).contains("/chestshop admin reload", "/chestshop admin resync");
             assertThat(help(player, root + " help 0")).isEqualTo(first);
             assertThat(help(player, root + " help 999")).isEqualTo(last);
             denyAdmin(name);

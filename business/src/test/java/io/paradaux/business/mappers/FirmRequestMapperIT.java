@@ -49,6 +49,48 @@ class FirmRequestMapperIT extends IntegrationTestBase {
         }
     }
 
+    @Test
+    void suggestionsOnlyIncludeLiveInvitationsForTheRecipient() {
+        requests.createInvite(firmId, invited.toString(), inviter.toString(), dbNow().plusMinutes(5));
+        assertThat(requests.pendingFirmNames(invited.toString())).containsExactly("Acme");
+        assertThat(requests.pendingFirmNames(inviter.toString())).isEmpty();
+        requests.rejectInvite(firmId, invited.toString());
+        assertThat(requests.pendingFirmNames(invited.toString())).isEmpty();
+        requests.createInvite(firmId, invited.toString(), inviter.toString(), dbNow().minusMinutes(1));
+        assertThat(requests.pendingFirmNames(invited.toString())).isEmpty();
+    }
+
+    @Test
+    void suggestionsFollowTheActorAndTheStageOfTheTransfer() throws Exception {
+        insertPlayer(invited, "Mira");
+        String owner = inviter.toString(), target = invited.toString();
+        requests.createInvite(firmId, target, owner, dbNow().plusMinutes(5));
+        assertThat(requests.outgoing(firmId)).containsExactly("Mira");
+        assertThat(requests.unavailable(firmId)).singleElement().asString().isEqualToIgnoringCase(target);
+        assertThat(requests.releasable()).doesNotContain(firmId);
+        requests.createTransferRequest(firmId, target, "approval", dbNow().plusMinutes(5));
+        assertThat(requests.transfers(owner, "", false, false)).containsExactly("Acme");
+        assertThat(requests.transfers(target, "", false, false)).isEmpty();
+        assertThat(requests.transfers(owner, "Acme", false, false)).containsExactly("Mira");
+        assertThat(requests.transfers(target, "", true, true)).isEmpty();
+        requests.confirmTransfer(firmId, target, "approval");
+        assertThat(requests.transfers(owner, "", false, false)).isEmpty();
+        assertThat(requests.transfers(target, "", true, true)).containsExactly("Acme");
+        requests.acceptTransfer(firmId, target);
+        assertThat(requests.transfers(target, "", true, true)).isEmpty();
+    }
+
+    @Test
+    void onlyTheRecipientCanDeclineAfterConfirmation() {
+        String target = invited.toString();
+        requests.createTransferRequest(firmId, target, "confirm", dbNow().plusMinutes(5));
+        requests.confirmTransfer(firmId, target, "confirm");
+        assertThat(requests.declineTransfer(firmId, inviter.toString())).isZero();
+        assertThat(requests.declineTransfer(firmId, target)).isOne();
+        assertThat(requests.acceptTransfer(firmId, target)).isZero();
+        assertThat(requests.declineTransfer(firmId, target)).isZero();
+    }
+
     // ---------- invites ----------
 
     @Test

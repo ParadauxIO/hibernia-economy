@@ -74,14 +74,13 @@ class FirmMenuTest {
         assertThat(menu.accounts(flow).inputs().getFirst().options())
                 .extracting(o -> o.id())
                 .containsExactly("CREATE_ACCOUNT", "DEFAULT_ACCOUNT");
-        assertThat(FirmMenu.Operation.HIRE.command(42, "Alex", null)).isEqualTo("firm hire 42 Alex");
-        assertThat(FirmMenu.Operation.FIRE.command(42, "Alex", null)).isEqualTo("firm fire 42 Alex");
-        assertThat(FirmMenu.Operation.DEFAULT_ACCOUNT.command(42, "12", null))
-                .isEqualTo("firm account setdefault 42 12");
+        assertThat(FirmMenu.Operation.HIRE.command(42, "Alex", null)).isEqualTo("firm staff invite 42 Alex");
+        assertThat(FirmMenu.Operation.FIRE.command(42, "Alex", null)).isEqualTo("firm staff fire 42 Alex");
+        assertThat(FirmMenu.Operation.DEFAULT_ACCOUNT.command(42, "12", null)).isEqualTo("firm account default 42 12");
         assertThat(FirmMenu.Operation.CREATE_ACCOUNT.command(42, "Savings", null))
                 .isEqualTo("firm account create 42 Savings");
         assertThat(FirmMenu.Operation.DEPOSIT.command(42, "ignored", "1.00")).isEqualTo("firm deposit 42 1.00");
-        assertThat(FirmMenu.Operation.PAY_FIRM.command(42, "99", "2")).isEqualTo("firm pay business 42 99 2");
+        assertThat(FirmMenu.Operation.PAY_FIRM.command(42, "99", "2")).isEqualTo("firm pay firm 42 99 2");
     }
 
     @Test
@@ -95,6 +94,6 @@ class FirmMenuTest {
         assertThatThrownBy(() -> menu.submit("ADMIN", "Alex", "1", null, state, flow))
                 .isInstanceOf(BadCommandException.class);
         menu.submit("FIRE", "Alex", null, null, state, flow);
-        verify(player).performCommand("firm fire 42 Alex");
+        verify(player).performCommand("firm staff fire 42 Alex");
     }
 }

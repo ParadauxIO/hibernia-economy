@@ -4,11 +4,10 @@ import com.google.inject.Inject;
 import com.google.inject.Singleton;
 import io.paradaux.treasury.model.economy.Account;
 import io.paradaux.treasury.services.AccountService;
+import java.util.Locale;
 import org.bukkit.Bukkit;
 import org.bukkit.OfflinePlayer;
 import org.bukkit.command.CommandSender;
-
-import java.util.Locale;
 
 /**
  * Resolves an explicitly-typed account reference — {@code <type> <token>} where
@@ -93,8 +92,8 @@ public final class AccountResolver {
                 return new Resolved(a.getAccountId(), "account #" + id + " (" + a.getDisplayName() + ")");
             }
             default -> {
-                sender.sendMessage("§c<" + side + "Type> must be one of: player, government, business, account "
-                        + "(got '" + type + "').");
+                sender.sendMessage(
+                        "§c<" + side + "Type> must be one of: player, gov, firm, account " + "(got '" + type + "').");
                 return null;
             }
         }

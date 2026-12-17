@@ -1,20 +1,64 @@
 package io.paradaux.business.mappers;
 
-import org.apache.ibatis.annotations.*;
 import java.time.LocalDateTime;
+import org.apache.ibatis.annotations.*;
 
 public interface FirmRequestMapper {
 
+    @Select("""
+        SELECT DISTINCT CASE WHEN #{firm}='' THEN f.display_name ELSE p.current_name END AS choice
+        FROM firm_transfer_requests t JOIN firm f ON f.firm_id=t.firm_id
+        JOIN economy_players p ON p.player_uuid_bin=t.to_uuid_bin
+        WHERE f.is_archived=0 AND t.expires_at>NOW() AND t.from_uuid_bin=f.proprietor_uuid_bin
+          AND (#{firm}='' OR f.display_name=#{firm} OR CAST(f.firm_id AS CHAR)=#{firm})
+          AND ((#{incoming} AND t.to_uuid_bin=uuid_to_bin(#{actor}))
+            OR (NOT #{incoming} AND t.from_uuid_bin=uuid_to_bin(#{actor})))
+          AND t.status=IF(#{confirmed},'CONFIRMED','PENDING')
+        ORDER BY choice
+        """)
+    java.util.List<String> transfers(
+            @Param("actor") String actor,
+            @Param("firm") String firm,
+            @Param("incoming") boolean incoming,
+            @Param("confirmed") boolean confirmed);
+
+    @Select("""
+        SELECT DISTINCT p.current_name FROM firm_invites i JOIN economy_players p ON p.player_uuid_bin=i.player_uuid_bin
+        WHERE i.firm_id=#{firmId} AND i.status='PENDING' AND i.expires_at>NOW()
+        ORDER BY p.current_name
+        """)
+    java.util.List<String> outgoing(@Param("firmId") int firmId);
+
+    @Select("""
+        SELECT bin_to_uuid(player_uuid_bin) FROM firm_employee WHERE firm_id=#{id} AND is_current=1
+        UNION SELECT bin_to_uuid(player_uuid_bin) FROM firm_invites
+        WHERE firm_id=#{id} AND status='PENDING' AND expires_at>NOW()
+        """)
+    java.util.List<String> unavailable(@Param("id") int id);
+
+    @Select("SELECT firm_id FROM firm WHERE is_archived=1 AND name_released=0 ORDER BY firm_id")
+    java.util.List<Integer> releasable();
+
     // ======================== INVITES ========================
+
+    @Select("""
+            SELECT DISTINCT f.display_name
+              FROM firm_invites i JOIN firm f ON f.firm_id = i.firm_id
+             WHERE i.player_uuid_bin = uuid_to_bin(#{playerUuid})
+               AND i.status = 'PENDING' AND i.expires_at > NOW() AND f.is_archived = 0
+             ORDER BY f.display_name
+            """)
+    java.util.List<String> pendingFirmNames(@Param("playerUuid") String playerUuid);
 
     @Insert("""
             INSERT INTO firm_invites (firm_id, player_uuid_bin, invited_by_uuid_bin, status, created_at, expires_at)
             VALUES (#{firmId}, uuid_to_bin(#{playerUuid}), uuid_to_bin(#{invitedBy}), 'PENDING', CURRENT_TIMESTAMP, #{expiresAt})
             """)
-    int createInvite(@Param("firmId") int firmId,
-                     @Param("playerUuid") String playerUuid,
-                     @Param("invitedBy") String invitedBy,
-                     @Param("expiresAt") LocalDateTime expiresAt);
+    int createInvite(
+            @Param("firmId") int firmId,
+            @Param("playerUuid") String playerUuid,
+            @Param("invitedBy") String invitedBy,
+            @Param("expiresAt") LocalDateTime expiresAt);
 
     @Select("""
         SELECT CASE WHEN EXISTS (
@@ -26,8 +70,7 @@ public interface FirmRequestMapper {
              LIMIT 1
         ) THEN TRUE ELSE FALSE END
         """)
-    Boolean hasPendingJobOffer(@Param("firmId") int firmId,
-                               @Param("playerUuid") String playerUuid);
+    Boolean hasPendingJobOffer(@Param("firmId") int firmId, @Param("playerUuid") String playerUuid);
 
     /**
      * Accept an invite iff it is PENDING and not expired.
@@ -41,8 +84,7 @@ public interface FirmRequestMapper {
                AND status = 'PENDING'
                AND expires_at > NOW()
             """)
-    int acceptInvite(@Param("firmId") int firmId,
-                     @Param("playerUuid") String playerUuid);
+    int acceptInvite(@Param("firmId") int firmId, @Param("playerUuid") String playerUuid);
 
     /**
      * Reject (now "DENY") an invite iff it is PENDING and not expired.
@@ -56,8 +98,7 @@ public interface FirmRequestMapper {
                AND status = 'PENDING'
                AND expires_at > NOW()
             """)
-    int rejectInvite(@Param("firmId") int firmId,
-                     @Param("playerUuid") String playerUuid);
+    int rejectInvite(@Param("firmId") int firmId, @Param("playerUuid") String playerUuid);
 
     @Update("""
                 UPDATE firm_invites
@@ -67,8 +108,7 @@ public interface FirmRequestMapper {
                    AND status = 'PENDING'
                    AND expires_at > NOW()
             """)
-    int rescindInvite(@Param("firmId") int firmId,
-                      @Param("playerUuid") String playerUuid);
+    int rescindInvite(@Param("firmId") int firmId, @Param("playerUuid") String playerUuid);
 
     /**
      * Expire this firm+player's invite if it is PENDING but past its expiry. Such a
@@ -84,8 +124,7 @@ public interface FirmRequestMapper {
                AND status = 'PENDING'
                AND expires_at <= NOW()
             """)
-    int expireStaleInvite(@Param("firmId") int firmId,
-                          @Param("playerUuid") String playerUuid);
+    int expireStaleInvite(@Param("firmId") int firmId, @Param("playerUuid") String playerUuid);
 
     /**
      * Expire any invites that are not yet ACCEPTED or DENIED
@@ -108,8 +147,7 @@ public interface FirmRequestMapper {
              ORDER BY created_at DESC
              LIMIT 1
             """)
-    String getInviter(@Param("firmId") int firmId,
-                      @Param("playerUuid") String playerUuid);
+    String getInviter(@Param("firmId") int firmId, @Param("playerUuid") String playerUuid);
 
     @Select("""
                 SELECT bin_to_uuid(invited_by_uuid_bin) AS invitedBy
@@ -122,8 +160,7 @@ public interface FirmRequestMapper {
                  LIMIT 1
                  FOR UPDATE
             """)
-    String lockPendingInviter(@Param("firmId") int firmId,
-                              @Param("playerUuid") String playerUuid);
+    String lockPendingInviter(@Param("firmId") int firmId, @Param("playerUuid") String playerUuid);
 
     // ==================== TRANSFER REQUESTS ====================
 
@@ -143,10 +180,11 @@ public interface FirmRequestMapper {
               FROM firm f
              WHERE f.firm_id = #{firmId}
             """)
-    int createTransferRequest(@Param("firmId") int firmId,
-                              @Param("toUuid") String toUuid,
-                              @Param("token") String token,
-                              @Param("expiresAt") LocalDateTime expiresAt);
+    int createTransferRequest(
+            @Param("firmId") int firmId,
+            @Param("toUuid") String toUuid,
+            @Param("token") String token,
+            @Param("expiresAt") LocalDateTime expiresAt);
 
     /**
      * Record a forced proprietor override ({@code /firm admin set proprietor}) as
@@ -168,11 +206,12 @@ public interface FirmRequestMapper {
                     CURRENT_TIMESTAMP,
                     CURRENT_TIMESTAMP)
             """)
-    int recordAdminOverride(@Param("firmId") int firmId,
-                            @Param("fromUuid") String fromUuid,
-                            @Param("toUuid") String toUuid,
-                            @Param("actorUuid") String actorUuid,
-                            @Param("token") String token);
+    int recordAdminOverride(
+            @Param("firmId") int firmId,
+            @Param("fromUuid") String fromUuid,
+            @Param("toUuid") String toUuid,
+            @Param("actorUuid") String actorUuid,
+            @Param("token") String token);
 
     /**
      * Expire this firm's in-flight transfer if it is past its expiry. Such a row can
@@ -217,12 +256,10 @@ public interface FirmRequestMapper {
                AND status = 'PENDING'
                AND expires_at > NOW()
             """)
-    int confirmTransfer(@Param("firmId") int firmId,
-                        @Param("toUuid") String toUuid,
-                        @Param("token") String token);
+    int confirmTransfer(@Param("firmId") int firmId, @Param("toUuid") String toUuid, @Param("token") String token);
 
     /**
-     * Reject a transfer (now modelled as CANCELLED) iff token matches, it is PENDING, and not expired.
+     * Cancel the named, unexpired request before its owner confirms it.
      * Returns 1 if flipped to CANCELLED, 0 otherwise.
      */
     @Update("""
@@ -233,8 +270,16 @@ public interface FirmRequestMapper {
                AND status = 'PENDING'
                AND expires_at > NOW()
             """)
-    int rejectTransfer(@Param("firmId") int firmId,
-                       @Param("toUuid") String toUuid);
+    int rejectTransfer(@Param("firmId") int firmId, @Param("toUuid") String toUuid);
+
+    /** Only the recipient may decline a confirmed handover. Preserve pending declines. */
+    @Update("""
+            UPDATE firm_transfer_requests
+               SET status = 'CANCELLED'
+             WHERE firm_id = #{firmId} AND to_uuid_bin = uuid_to_bin(#{actor})
+               AND status IN ('PENDING','CONFIRMED') AND expires_at > NOW()
+            """)
+    int declineTransfer(@Param("firmId") int firmId, @Param("actor") String actor);
 
     /**
      * Accept a transfer iff it is CONFIRMED and not expired.
@@ -248,8 +293,7 @@ public interface FirmRequestMapper {
                AND status = 'CONFIRMED'
                AND expires_at > NOW()
             """)
-    int acceptTransfer(@Param("firmId") int firmId,
-                       @Param("toUuid") String toUuid);
+    int acceptTransfer(@Param("firmId") int firmId, @Param("toUuid") String toUuid);
 
     // House-keeping methods
 
@@ -266,5 +310,4 @@ public interface FirmRequestMapper {
                AND expires_at <= NOW()
             """)
     int expireStaleTransfers();
-
 }

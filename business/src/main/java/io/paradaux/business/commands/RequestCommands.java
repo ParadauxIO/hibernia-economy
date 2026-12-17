@@ -43,6 +43,7 @@ public class RequestCommands implements CommandHandler {
         this.mainThread = mainThread;
     }
 
+    @Route("staff invite <firm> <user>")
     @Route("offer <firm> <user>")
     @Route("hire <firm> <user>")
     @Permission("business.staff.offer")
@@ -148,6 +149,7 @@ public class RequestCommands implements CommandHandler {
 
     // --------------------- TRANSFER PROPRIETORSHIP ---------------------
 
+    @Route("owner begin <firm> <user>")
     @Route("transfer begin <firm> <user>")
     @Permission("business.transfer.begin")
     @Async
@@ -158,6 +160,7 @@ public class RequestCommands implements CommandHandler {
         message.send(sender, "business.firm.transfer.begin", "firm", firm, "target", displayName(target), "code", code);
     }
 
+    @Route("owner confirm <firm> <user> <code>")
     @Route("transfer confirm <firm> <user> <code>")
     @Permission("business.transfer.confirm")
     @Async
@@ -197,6 +200,7 @@ public class RequestCommands implements CommandHandler {
         }
     }
 
+    @Route("owner cancel <firm> <user>")
     @Route("transfer cancel <firm> <user>")
     @Permission("business.transfer.cancel")
     @Async
@@ -220,6 +224,7 @@ public class RequestCommands implements CommandHandler {
         }
     }
 
+    @Route("owner complete <firm> <user>")
     @Route("transfer complete <firm> <user>")
     @Permission("business.transfer.complete")
     @Async
@@ -239,6 +244,7 @@ public class RequestCommands implements CommandHandler {
                 firm);
     }
 
+    @Route("owner reject <firm> <user>")
     @Route("transfer reject <firm> <user>")
     @Permission("business.transfer.reject")
     @Async

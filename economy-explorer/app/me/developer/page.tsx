@@ -35,7 +35,7 @@ export default async function DeveloperPage() {
 
     <Section title="API keys" description={<>Keys are issued in game and their tokens are shown only once, so they can’t be shown here. <Link href="/docs/guides/api" prefetch={false}>Using the economy API</Link></>}>
       {keys.length === 0 ? <ol className="me-steps">
-        <li>In game, run <code className="me-code">/treasuryapi personal issue</code> for your personal account, or <code className="me-code">/treasuryapi business issue &lt;firm&gt;</code> for a firm you own.</li>
+        <li>In game, run <code className="me-code">/treasuryapi key personal issue</code> for your personal account, or <code className="me-code">/treasuryapi key firm issue &lt;firm&gt;</code> for a firm you own.</li>
         <li>Copy the token from chat. It is shown once and never stored.</li>
         <li>Send it as <code className="me-code">Authorization: Bearer &lt;token&gt;</code>. Keys last 180 days; rotate them through the API before then.</li>
       </ol> : <>

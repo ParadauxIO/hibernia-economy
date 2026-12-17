@@ -28,7 +28,7 @@ export function RecoveryForm() {
       {code && !approved && <>
         <h2>Confirm in Minecraft</h2>
         <p>Run this command within five minutes, then follow the confirmation instructions in chat:</p>
-        <p className="mono" style={{ overflowWrap: 'anywhere' }}>/treasuryapi ui recover {code}</p>
+        <p className="mono" style={{ overflowWrap: 'anywhere' }}>/treasuryapi explorer recover {code}</p>
         <p><strong>Only use a code from this page that you opened yourself.</strong> Never approve a code someone sends you; it would let them change your password.</p>
         <button className="btn btn-primary" disabled={pending} onClick={() => start(async () => update(await checkRecovery()))}>I confirmed in-game</button>
         {result?.state === 'pending' && <p role="status">Waiting for in-game confirmation. Keep this browser open.</p>}

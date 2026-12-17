@@ -178,6 +178,7 @@ public class MiscCommands implements CommandHandler {
 
     // ---- PAY: BUSINESS -> BUSINESS ----------------------------------------------
 
+    @Route("pay firm <firm> <target> <amount>")
     @Route("pay business <firm> <target> <amount>")
     @Permission("business.finance")
     @Async
@@ -190,6 +191,7 @@ public class MiscCommands implements CommandHandler {
         payBusiness(sender, firmRef, targetRef, amount, null);
     }
 
+    @Route("pay firm <firm> <target> <amount> <memo>")
     @Route("pay business <firm> <target> <amount> <memo>")
     @Permission("business.finance")
     @Async

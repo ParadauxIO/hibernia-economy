@@ -90,6 +90,7 @@ public final class FirmMenu implements DialogHandler {
     private DialogView.Builder form(String title, DialogFlow flow, Operation... operations) {
         var allowed = Arrays.stream(operations)
                 .filter(o -> flow.player().hasPermission(o.permission))
+                .filter(o -> o != Operation.PAY_INTO || !flow.player().hasPermission(Operation.DEPOSIT.permission))
                 .toList();
         var view = DialogView.multiAction(title)
                 .columns(2)
@@ -147,13 +148,12 @@ public final class FirmMenu implements DialogHandler {
         DEPOSIT("deposit", "business.finance", "business.menu.deposit", true, false),
         WITHDRAW("withdraw", "business.finance", "business.menu.withdraw", true, false),
         PAY_PLAYER("pay player", "business.finance", "business.menu.pay-player", true, true),
-        PAY_FIRM("pay business", "business.finance", "business.menu.pay-firm", true, true),
-        PAY_INTO("pay into", "business.pay", "business.menu.pay-into", true, false),
-        HIRE("hire", "business.staff.offer", "business.menu.hire", false, true),
-        FIRE("fire", "business.staff.fire", "business.menu.fire", false, true),
+        PAY_FIRM("pay firm", "business.finance", "business.menu.pay-firm", true, true),
+        PAY_INTO("deposit", "business.pay", "business.menu.pay-into", true, false),
+        HIRE("staff invite", "business.staff.offer", "business.menu.hire", false, true),
+        FIRE("staff fire", "business.staff.fire", "business.menu.fire", false, true),
         CREATE_ACCOUNT("account create", "business.account.create", "business.menu.create-account", false, true),
-        DEFAULT_ACCOUNT(
-                "account setdefault", "business.account.setdefault", "business.menu.default-account", false, true);
+        DEFAULT_ACCOUNT("account default", "business.account.setdefault", "business.menu.default-account", false, true);
         final String route, permission, label;
         final boolean money, needsTarget;
 

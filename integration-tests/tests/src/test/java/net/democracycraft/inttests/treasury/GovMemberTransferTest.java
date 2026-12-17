@@ -9,6 +9,8 @@ import net.democracycraft.inttests.support.RconClient;
 import net.democracycraft.inttests.support.Ops;
 import net.democracycraft.inttests.support.Usernames;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import java.math.BigDecimal;
 import java.time.Duration;
@@ -37,7 +39,25 @@ class GovMemberTransferTest {
     }
 
     @Test
-    void memberCanPayoutFromAccountTheyBelongTo() {
+    void consolePayoutAndTypedPaymentUseTheSameSourceAndTarget() {
+        String recipient = Usernames.fresh("GovC"), account = acct("Cons");
+        try (MockPlayer player = MockPlayer.connectLocal(recipient)) {
+            BigDecimal start = Ledger.waitForPersonalBalance(player.getUuid(), TIMEOUT);
+            RconClient.send("gov account create " + account);
+            Ledger.waitForGovernmentAccount(account, TIMEOUT);
+            RconClient.send("gov account transfer DCGovernment " + account + " 1000 reserve");
+            waitForGovBalanceAtLeast(account, new BigDecimal("1000"));
+            RconClient.send("gov payout " + account + " " + recipient + " 100 old script");
+            Ledger.waitForPersonalBalance(player.getUuid(), start.add(new BigDecimal("100")), TIMEOUT);
+            RconClient.send("gov account pay player " + account + " " + recipient + " 100 new script");
+            Ledger.waitForPersonalBalance(player.getUuid(), start.add(new BigDecimal("200")), TIMEOUT);
+            assertThat(Ledger.governmentBalance(account).orElseThrow()).isEqualByComparingTo("800");
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"/gov payout ", "/gov account pay player "})
+    void memberCanPayoutFromAccountTheyBelongTo(String command) {
         String owner = Usernames.fresh("GtO");
         String member = Usernames.fresh("GtM");
         String recipient = Usernames.fresh("GtR");
@@ -68,7 +88,8 @@ class GovMemberTransferTest {
             Perms.grant(member, "treasury.gov");
             try {
                 m.drainMessages();
-                m.chatCommand("/gov payout " + account + " " + recipient + " 250 dept stipend");
+                assertThat(m.suggest(command, TIMEOUT)).contains(account).doesNotContain("DCGovernment");
+                m.chatCommand(command + account + " " + recipient + " 250 dept stipend");
 
                 Ledger.waitForPersonalBalance(r.getUuid(),
                         recipientStart.add(new BigDecimal("250.00")), TIMEOUT);
@@ -117,6 +138,8 @@ class GovMemberTransferTest {
                 o.drainMessages();
                 o.chatCommand("/gov account member addgroup " + account + " " + typedGroup);
                 o.awaitMessageContaining("as a member", TIMEOUT);
+                assertThat(o.suggest("/gov access member remove " + account + " group ", TIMEOUT))
+                        .contains(typedGroup);
             });
             // The group carries the command node, as a real "department" group would.
             RconClient.send("lp group " + lpGroup + " permission set treasury.gov true");
@@ -126,6 +149,7 @@ class GovMemberTransferTest {
             Perms.awaitHas(member, "treasury.gov");
             try {
                 m.drainMessages();
+                assertThat(m.suggest("/gov account pay player ", TIMEOUT)).contains(account).doesNotContain("DCGovernment");
                 m.chatCommand("/gov payout " + account + " " + recipient + " 250 dept stipend");
 
                 Ledger.waitForPersonalBalance(r.getUuid(),

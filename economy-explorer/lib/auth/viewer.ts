@@ -118,7 +118,7 @@ export const getViewer = cache(async (): Promise<Viewer> => {
   // roles are never granted on the error path.
   try {
     // Resolve the durable identity link (keyed on keycloak_sub). The plugin
-    // ordinarily writes this row on `/treasuryapi ui link <code>` redemption; if
+    // ordinarily writes this row on `/treasuryapi explorer link <code>` redemption; if
     // the session carries a minecraft_uuid claim we keep the row current.
     //
     // Read first, write only on drift. The old code upserted on *every*

@@ -39,6 +39,7 @@ public class ReloadCommand implements CommandHandler {
      * scheduled jobs, and listeners — those still need a server restart (or a
      * plugin manager that re-enables the plugin).
      */
+    @Route("admin reload")
     @Route("reload")
     @Permission("business.admin.reload")
     @Async // config reload does disk I/O — keep it off the server thread (ADT-56).

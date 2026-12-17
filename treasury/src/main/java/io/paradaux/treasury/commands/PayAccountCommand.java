@@ -15,7 +15,7 @@ import org.bukkit.entity.Player;
  * account, so a player and a same-named business/government account are never
  * confused (the ambiguity {@code /pay} can hit):
  *
- *   /pay-account <player|business|government|account> <name|id> <amount> [memo]
+ *   /pay-account <player|firm|gov|account> <name|id> <amount> [memo]
  *   e.g. /pay-account business Acme 500 invoice 42
  *        /pay-account player Steve 100
  *
@@ -46,7 +46,7 @@ public class PayAccountCommand implements CommandHandler {
     @Route("")
     @Description("Pay a specific account by type")
     public void root(@Sender Player sender) {
-        sender.sendMessage("§eUsage: §f/pay-account <player|business|government|account> <name|id> <amount> [memo]");
+        sender.sendMessage("§eUsage: §f/pay-account <player|firm|gov|account> <name|id> <amount> [memo]");
     }
 
     @Route("<type> <account> <amount>")

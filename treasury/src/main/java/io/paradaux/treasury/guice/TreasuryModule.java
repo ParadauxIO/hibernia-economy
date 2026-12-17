@@ -1,12 +1,17 @@
 package io.paradaux.treasury.guice;
 
 import com.google.inject.AbstractModule;
+import com.google.inject.Provides;
 import com.google.inject.Singleton;
+import com.google.inject.name.Named;
+import com.mojang.brigadier.suggestion.SuggestionProvider;
+import io.papermc.paper.command.brigadier.CommandSourceStack;
 import io.paradaux.treasury.Treasury;
 import io.paradaux.treasury.api.MarketApi;
 import io.paradaux.treasury.api.SalesQueryApi;
 import io.paradaux.treasury.api.ShopQueryApi;
 import io.paradaux.treasury.api.TaxApi;
+import io.paradaux.treasury.commands.TreasurySuggestions;
 import io.paradaux.treasury.events.FirstPlayerJoinEvent;
 import io.paradaux.treasury.events.PlayerLoginListener;
 import io.paradaux.treasury.internal.api.MarketApiImpl;
@@ -21,6 +26,7 @@ import io.paradaux.treasury.services.cache.AccountRedirectCache;
 import io.paradaux.treasury.services.cache.PersonalAccountCache;
 import io.paradaux.treasury.services.cache.PluginSystemAccountCache;
 import io.paradaux.treasury.services.impl.*;
+import java.util.Map;
 import net.luckperms.api.LuckPerms;
 import org.bukkit.Server;
 
@@ -36,6 +42,12 @@ public class TreasuryModule extends AbstractModule {
 
     public TreasuryModule(Treasury treasury) {
         this.treasury = treasury;
+    }
+
+    @Provides
+    @Named("hibernia.suggestions")
+    Map<String, SuggestionProvider<CommandSourceStack>> commandSuggestions(TreasurySuggestions suggestions) {
+        return suggestions.providers();
     }
 
     @Override

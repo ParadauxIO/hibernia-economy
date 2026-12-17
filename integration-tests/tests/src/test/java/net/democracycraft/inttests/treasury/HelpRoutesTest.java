@@ -18,7 +18,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  *
  * <ol>
  *   <li>Generated indexes: {@code /treasury help [page]} and
- *       {@code /government} / {@code /government help [page]} are rendered at
+ *       {@code /government} / {@code /gov help [page]} are rendered at
  *       runtime by the framework's {@code HelpGenerator} from the routes that
  *       are actually registered — header {@code "/<root> help (page n/N)"},
  *       then one {@code "/<root> <route> — <description>"} line per route, 8
@@ -58,7 +58,7 @@ class HelpRoutesTest {
                     .contains("/treasury help — ")
                     .contains("/treasury help <page> — ")
                     .doesNotContain("/treasury admin")
-                    .doesNotContain("/treasury reload");
+                    .doesNotContain("/treasury admin reload");
         }
     }
 
@@ -72,7 +72,7 @@ class HelpRoutesTest {
                         .contains("/treasury admin balance <type> <id>")
                         .contains("/treasury admin info <type> <id>")
                         .contains("/treasury admin ingest <source>")
-                        .contains("/treasury reload");
+                        .contains("/treasury admin reload");
             });
         }
     }
@@ -114,8 +114,8 @@ class HelpRoutesTest {
 
     @Test
     void fineHelpShowsIssueUsage() {
-        // /fine issue names the government account the fine is paid into.
-        assertAdminHelpContains("/fine help", "Fine Help", "issue <account> <player> <amount> <reason>");
+        // /fine create player names the government account the fine is paid into.
+        assertAdminHelpContains("/fine help", "Fine Help", "create player <account> <player> <amount> <reason>");
     }
 
     @Test
@@ -123,7 +123,7 @@ class HelpRoutesTest {
         assertAdminHelpContains("/tax help", "Tax Help", "status");
     }
 
-    // ============================================================ /government help
+    // ============================================================ /gov help
 
     @Test
     void govHelpIndexCoversEverySubcommandGroup() {
@@ -131,27 +131,27 @@ class HelpRoutesTest {
         // member, viewer, authorizer and transfer groups.
         try (MockPlayer p = connect("Thg")) {
             Ops.run(p.getUsername(), () -> {
-                String all = allPages(p, "/gov help", "/government help");
+                String all = allPages(p, "/gov help", "/gov help");
                 assertThat(all)
-                        .contains("/government account create")
-                        .contains("/government account member add")
-                        .contains("/government account viewer add")
-                        .contains("/government account auth add")
-                        .contains("/government account transfer")
-                        .contains("/government payout");
+                        .contains("/gov account create")
+                        .contains("/gov access member add")
+                        .contains("/gov access viewer add")
+                        .contains("/gov access authorizer add")
+                        .contains("/gov account transfer")
+                        .contains("/gov account pay player");
             });
         }
     }
 
     @Test
     void govRootShowsHelpIndex() {
-        // The user's specific complaint — /government no longer goes silent.
+        // The user's specific complaint — /gov no longer goes silent.
         try (MockPlayer p = connect("Gvr")) {
             p.drainMessages();
             Ops.run(p.getUsername(), () -> {
                 p.chatCommand("/government");
-                String r = p.awaitMessageContaining("/government help (page 1/", TIMEOUT);
-                assertThat(r).contains("/government account");
+                String r = p.awaitMessageContaining("/gov help (page 1/", TIMEOUT);
+                assertThat(r).contains("/gov access");
             });
         }
     }
@@ -162,8 +162,8 @@ class HelpRoutesTest {
             p.drainMessages();
             Ops.run(p.getUsername(), () -> {
                 p.chatCommand("/gov help");
-                String r = p.awaitMessageContaining("/government help (page 1/", TIMEOUT);
-                assertThat(r).contains("/government account");
+                String r = p.awaitMessageContaining("/gov help (page 1/", TIMEOUT);
+                assertThat(r).contains("/gov access");
             });
         }
     }
@@ -172,13 +172,13 @@ class HelpRoutesTest {
     void govHelpListsAccountSubcommands() {
         try (MockPlayer p = connect("Gva")) {
             Ops.run(p.getUsername(), () -> {
-                String all = allPages(p, "/gov help", "/government help");
+                String all = allPages(p, "/gov help", "/gov help");
                 assertThat(all)
-                        .contains("/government account create <name>")
-                        .contains("/government account archive <name>")
-                        .contains("/government account list")
-                        .contains("/government account balance <name>")
-                        .contains("/government account history <name>");
+                        .contains("/gov account create <name>")
+                        .contains("/gov account archive <name>")
+                        .contains("/gov account list")
+                        .contains("/gov account balance <name>")
+                        .contains("/gov account transactions <name>");
             });
         }
     }
@@ -187,13 +187,13 @@ class HelpRoutesTest {
     void govHelpListsMemberSubcommands() {
         try (MockPlayer p = connect("Gvm")) {
             Ops.run(p.getUsername(), () -> {
-                String all = allPages(p, "/gov help", "/government help");
+                String all = allPages(p, "/gov help", "/gov help");
                 assertThat(all)
-                        .contains("/government account member add <account> <player>")
-                        .contains("/government account member remove <account> <player>")
-                        .contains("/government account member addgroup <account> <group>")
-                        .contains("/government account member removegroup <account> <group>")
-                        .contains("/government account member list <account>");
+                        .contains("/gov access member add <account> player <player>")
+                        .contains("/gov access member remove <account> player <player>")
+                        .contains("/gov access member add <account> group <group>")
+                        .contains("/gov access member remove <account> group <group>")
+                        .contains("/gov access member list <account>");
             });
         }
     }
@@ -202,13 +202,13 @@ class HelpRoutesTest {
     void govHelpListsAuthSubcommands() {
         try (MockPlayer p = connect("Gvu")) {
             Ops.run(p.getUsername(), () -> {
-                String all = allPages(p, "/gov help", "/government help");
+                String all = allPages(p, "/gov help", "/gov help");
                 assertThat(all)
-                        .contains("/government account auth add <account> <player>")
-                        .contains("/government account auth remove <account> <player>")
-                        .contains("/government account auth addgroup <account> <group>")
-                        .contains("/government account auth removegroup <account> <group>")
-                        .contains("/government account auth list <account>");
+                        .contains("/gov access authorizer add <account> player <player>")
+                        .contains("/gov access authorizer remove <account> player <player>")
+                        .contains("/gov access authorizer add <account> group <group>")
+                        .contains("/gov access authorizer remove <account> group <group>")
+                        .contains("/gov access authorizer list <account>");
             });
         }
     }
@@ -217,11 +217,11 @@ class HelpRoutesTest {
     void govHelpListsTransferSubcommands() {
         try (MockPlayer p = connect("Gvt")) {
             Ops.run(p.getUsername(), () -> {
-                String all = allPages(p, "/gov help", "/government help");
+                String all = allPages(p, "/gov help", "/gov help");
                 assertThat(all)
-                        .contains("/government account transfer <from> <to> <amount>")
-                        .contains("/government pay <from> <to> <amount>")
-                        .contains("/government payout <from> <to> <amount>");
+                        .contains("/gov account transfer <from> <to> <amount>")
+                        .contains("/gov account pay firm <from> <to> <amount>")
+                        .contains("/gov account pay player <from> <to> <amount>");
             });
         }
     }
@@ -371,7 +371,7 @@ class HelpRoutesTest {
     /**
      * Walk every page of a generated help index ({@code <command> [page]}) and
      * return the pages concatenated. {@code headerRoot} is the canonical root the
-     * header prints (aliases render under it), e.g. {@code "/government help"}.
+     * header prints (aliases render under it), e.g. {@code "/gov help"}.
      */
     private static String allPages(MockPlayer p, String command, String headerRoot) {
         p.drainMessages();

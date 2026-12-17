@@ -13,4 +13,9 @@ public interface BusinessAccountLookup {
      * @return default account ID, or null when no active firm with that name exists
      */
     Integer findDefaultAccount(String name);
+
+    /** Cached public firm names available for payment completion. Never perform blocking lookups here. */
+    default java.util.Set<String> activeFirmNames() {
+        return java.util.Set.of();
+    }
 }
