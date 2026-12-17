@@ -38,7 +38,7 @@ test('protected pages offer login while API and export data remain blocked', asy
 test('logging out removes directory and personal balances', async ({ page, context, baseURL }) => {
   test.skip(!process.env.E2E_AUTH_SECRET, 'requires a disposable signed test session');
   const name = baseURL!.startsWith('https:') ? '__Secure-authjs.session-token' : 'authjs.session-token';
-  const token = await encode({ secret: process.env.E2E_AUTH_SECRET!, salt: name, token: {
+  const token = await encode({ secret: process.env.E2E_AUTH_SECRET!, salt: name, token: { identityVersion: 1,
     sub: 'e2e-access-alice', minecraftUuid: '00000000-0000-0000-0000-00000000a1ce', minecraftName: 'Alice',
   } });
   await context.addCookies([{ name, value: token, url: baseURL!, httpOnly: true, sameSite: 'Lax' }]);
@@ -62,7 +62,7 @@ test('a prefetch still in flight at logout cannot sign the user back in (PAR-599
   // that is still in flight when the user logs out would land that cookie after
   // the logout cleared it, signing them back in. Only document loads may extend it.
   const name = baseURL!.startsWith('https:') ? '__Secure-authjs.session-token' : 'authjs.session-token';
-  const token = await encode({ secret: process.env.E2E_AUTH_SECRET!, salt: name, token: {
+  const token = await encode({ secret: process.env.E2E_AUTH_SECRET!, salt: name, token: { identityVersion: 1,
     sub: 'e2e-access-alice', minecraftUuid: '00000000-0000-0000-0000-00000000a1ce', minecraftName: 'Alice',
   } });
   const api = await playwright.request.newContext({ baseURL: baseURL!, extraHTTPHeaders: { cookie: `${name}=${token}` } });
@@ -109,3 +109,27 @@ for (const directory of ['/accounts', '/players', '/firms']) {
     await expect(page.locator(GATE)).toHaveCount(0);
   });
 }
+
+test('legacy cookies expire and fresh sessions on two devices retain the confirmed link', async ({ browser, baseURL }) => {
+  test.skip(!process.env.E2E_LINKED_STORAGE, 'requires managed disposable fixtures');
+  const name = 'authjs.session-token';
+  for (const version of [undefined, 1, 1]) {
+    const device = await browser.newContext();
+    try {
+      const value = await encode({ secret: process.env.E2E_AUTH_SECRET!, salt: name, token: {
+        sub: 'e2e-access-alice', identityVersion: version,
+        minecraftUuid: '00000000-0000-0000-0000-00000000ffff',
+      } });
+      await device.addCookies([{ name, value, url: baseURL!, httpOnly: true }]);
+      const page = await device.newPage();
+      await page.goto(baseURL + '/link');
+      if (!version) {
+        await expect(page.getByText('Sign in first, then come back here to generate a code.')).toBeVisible();
+      } else {
+        await expect(page.getByText('00000000-0000-0000-0000-00000000a1ce')).toBeVisible();
+        await page.reload();
+        await expect(page.getByRole('heading', { name: 'Already linked' })).toBeVisible();
+      }
+    } finally { await device.close(); }
+  }
+});

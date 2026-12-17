@@ -18,7 +18,7 @@ const baseURL = process.env.E2E_BASE_URL ?? 'http://127.0.0.1:3100';
 
 async function signInOfficial(context: BrowserContext) {
   const name = baseURL.startsWith('https:') ? '__Secure-authjs.session-token' : 'authjs.session-token';
-  const token = await encode({ secret: secret!, salt: name, token: { sub: `gov-e2e-${GOV_OFFICIAL}`, minecraftUuid: GOV_OFFICIAL, minecraftName: GOV_OFFICIAL_NAME } });
+  const token = await encode({ secret: secret!, salt: name, token: { identityVersion: 1, sub: `gov-e2e-${GOV_OFFICIAL}`, minecraftUuid: GOV_OFFICIAL, minecraftName: GOV_OFFICIAL_NAME } });
   await context.addCookies([{ name, value: token, url: baseURL, httpOnly: true, sameSite: 'Lax' }]);
 }
 async function shim(context: BrowserContext, role: string) {

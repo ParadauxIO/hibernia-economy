@@ -382,8 +382,12 @@ Click a column heading to sort by it, and click it again to reverse the order.
 
 ## Recover your website password
 
-You need an existing web account linked to your Minecraft player. If no account
-is linked, or multiple accounts are linked, contact staff.
+Recovery needs an active link between your web login and Minecraft player.
+If Minecraft reports no active link, sign in with your existing login if possible,
+or register a new login. Open [Link your account](/link) and confirm your own
+code in game. This restores access to your Minecraft finances. It does not
+change the password on a previous login. Contact staff if you need that login
+or see a link conflict.
 
 Select **Forgot your password?** on the Explorer sign-in prompt,
 or open [Recover your account](/recover). `/recover` is a website path, not an

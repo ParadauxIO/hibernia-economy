@@ -206,7 +206,8 @@ def sanitize(connection):
     schema = SCHEMAS[0]
     tables = set(query(connection, "SHOW TABLES", schema).splitlines())
     statements = []
-    for table in ("webhook_delivery", "webhook_subscription", "explorer_link_code", "explorer_identity"):
+    for table in ("webhook_delivery", "webhook_subscription", "explorer_link_code", "explorer_identity",
+                  "explorer_identity_review", "explorer_identity_backup_v63", "explorer_password_recovery"):
         if table in tables:
             statements.append(f"DELETE FROM `{table}`;")
     if "api_keys" in tables:

@@ -58,6 +58,8 @@ jobs:
         run: npm run typecheck
       - name: Lint
         run: npm run lint
+      - name: Rehearse identity repair and rollback
+        run: node --test scripts/reconcile-identities.test.mjs
       # Thresholds live in vitest.config.mts.
       - name: Unit + integration tests with coverage
         run: npm run coverage

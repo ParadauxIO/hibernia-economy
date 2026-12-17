@@ -11,6 +11,7 @@ export async function requireLinkedViewer(path = '/', search: Record<string, str
   }
   const callbackUrl = path + (query.size ? `?${query}` : '');
   if (viewer.anon) redirect(`/api/auth/signin?${new URLSearchParams({ callbackUrl })}`);
+  if (viewer.identityUnavailable) throw new Error('Link verification unavailable. Try again later.');
   if (!viewer.linked || !viewer.minecraftUuid) redirect(`/link?${new URLSearchParams({ callbackUrl })}`);
   return viewer;
 }

@@ -17,7 +17,22 @@ describe('OIDC identity in the stateless session', () => {
         access_token: 'must-not-be-retained', refresh_token: 'must-not-be-retained' },
       profile: { sub: 'stable-keycloak-subject', minecraft_uuid: 'player-uuid', minecraft_name: 'Player' },
     });
-    expect(token).toEqual({ sub: 'stable-keycloak-subject', minecraftUuid: 'player-uuid', minecraftName: 'Player' });
+    expect(token).toEqual({ identityVersion: 1, sub: 'stable-keycloak-subject', minecraftUuid: 'player-uuid', minecraftName: 'Player' });
     expect(await jwt({ token: token!, user: { id: 'ignored' }, account: null })).toEqual(token);
   });
+});
+
+it('rejects pre-migration sessions even when they have a Minecraft claim', async () => {
+  const jwt = captured.config!.callbacks!.jwt!;
+  expect(await jwt({ token: { sub: 'legacy', minecraftUuid: 'uuid' }, user: { id: 'legacy' }, account: null })).toBeNull();
+});
+
+it('keeps the same subject across devices and reauthentication after expiry', async () => {
+  const jwt = captured.config!.callbacks!.jwt!;
+  for (const id of ['desktop', 'mobile', 'new-login']) {
+    expect(await jwt({ token: { sub: id }, user: { id },
+      account: { type: 'oidc', provider: 'keycloak', providerAccountId: 'stable' },
+      profile: { sub: 'stable' },
+    })).toMatchObject({ sub: 'stable', identityVersion: 1 });
+  }
 });

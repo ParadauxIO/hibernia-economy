@@ -184,6 +184,12 @@ CREATE TABLE explorer_link_code (code TEXT) ENGINE=InnoDB;
 INSERT INTO explorer_link_code VALUES ('live-code');
 CREATE TABLE explorer_identity (id INT) ENGINE=InnoDB;
 INSERT INTO explorer_identity VALUES (1);
+CREATE TABLE explorer_password_recovery LIKE explorer_identity;
+INSERT INTO explorer_password_recovery VALUES (1);
+CREATE TABLE explorer_identity_review LIKE explorer_identity;
+INSERT INTO explorer_identity_review VALUES (1);
+CREATE TABLE explorer_identity_backup_v63 LIKE explorer_identity;
+INSERT INTO explorer_identity_backup_v63 VALUES (1);
 CREATE TABLE firm_transfer_requests (status VARCHAR(20), token VARCHAR(64)) ENGINE=InnoDB;
 INSERT INTO firm_transfer_requests VALUES ('PENDING', 'pending-token'), ('ACCEPTED', 'accepted-token');
 """, economy)
@@ -206,7 +212,7 @@ INSERT INTO firm_transfer_requests VALUES ('PENDING', 'pending-token'), ('ACCEPT
         self.assertEqual(refresh.query(self.connection, "SELECT key_id,key_type,revoked,token IS NULL FROM api_keys", economy), '1\tSERVICE\t0\t1')
         self.assertEqual(refresh.query(self.connection, "SELECT GROUP_CONCAT(status ORDER BY status) FROM firm_transfer_requests", economy), 'ACCEPTED,EXPIRED')
         self.assertEqual(refresh.query(self.connection, "SELECT COUNT(*) FROM firm_transfer_requests WHERE token IN ('pending-token','accepted-token')", economy), '0')
-        for table in ('webhook_delivery', 'webhook_subscription', 'explorer_link_code', 'explorer_identity'):
+        for table in ('webhook_delivery', 'webhook_subscription', 'explorer_link_code', 'explorer_identity', 'explorer_password_recovery', 'explorer_identity_review', 'explorer_identity_backup_v63'):
             self.assertEqual(refresh.query(self.connection, f'SELECT COUNT(*) FROM {table}', economy), '0')
         with (destination / f'{economy}.sql').open('a') as f:
             f.write('-- corrupted\n')
