@@ -31,13 +31,14 @@ import {
 export const ME_CACHE_MS = 30_000;
 const ME_MAX_STALE_MS = 60_000;
 
-export type MeGate = { ok: true; uuid: string; name: string | null } | { ok: false; kind: 'private' | 'login' | 'link' };
+export type MeGate = { ok: true; uuid: string; name: string | null } | { ok: false; kind: 'private' | 'login' | 'link' | 'unavailable' };
 
 /**
  * The /me gates in order: missing permission, then anonymous, then unlinked.
  * Every /me page calls this itself; the layout's sidebar is presentation only.
  */
 export function meGate(viewer: Viewer, permission: 'player.read' | 'webhooks.read' = 'player.read'): MeGate {
+  if (!viewer.anon && viewer.identityUnavailable) return { ok: false, kind: 'unavailable' };
   if (!viewer.anon && !hasPermission(viewer, permission)) return { ok: false, kind: 'private' };
   if (viewer.anon) return { ok: false, kind: 'login' };
   if (!viewer.linked || !viewer.minecraftUuid) return { ok: false, kind: 'link' };

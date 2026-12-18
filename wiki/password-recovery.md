@@ -1,5 +1,7 @@
 # Browser password recovery (Java and Bedrock)
 
+For legacy logins, follow the [V64 identity repair](explorer-identity-repair.md) before upgrading.
+
 V56 adds the `explorer_password_recovery` table. Browser recovery replaces the
 chat temporary-password flow and is available without a feature flag.
 The legacy `/treasuryapi ui resetpassword` and

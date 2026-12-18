@@ -1,3 +1,4 @@
+import { seedLink } from './seed-link';
 import { test, expect, type BrowserContext } from '@playwright/test';
 import { encode } from 'next-auth/jwt';
 import { randomUUID } from 'node:crypto';
@@ -10,7 +11,8 @@ test.skip(!secret, 'Requires a local signed-session test app');
 
 async function signIn(context: BrowserContext, uuid: string) {
   const name = 'authjs.session-token';
-  const value = await encode({ secret: secret!, salt: name, token: { sub: `flags-${uuid}`, minecraftUuid: uuid, minecraftName: 'FlagOperator' } });
+  await seedLink(`flags-${uuid}`, uuid);
+  const value = await encode({ secret: secret!, salt: name, token: { identityVersion: 1, sub: `flags-${uuid}`, minecraftUuid: uuid, minecraftName: 'FlagOperator' } });
   await context.clearCookies();
   await context.addCookies([{ name, value, url: baseURL, httpOnly: true, sameSite: 'Lax' }]);
 }

@@ -54,11 +54,11 @@ public interface ExplorerUiMapper {
     @Delete("DELETE FROM explorer_link_code WHERE code = #{code} AND expires_at > NOW()")
     int claimLinkCode(@Param("code") String code);
 
-    @Insert(
-            "INSERT INTO explorer_identity (keycloak_sub, player_uuid_bin, minecraft_name, linked_by) "
-                    + "VALUES (#{sub}, #{uuid}, #{name}, #{linkedBy}) "
-                    + "ON DUPLICATE KEY UPDATE player_uuid_bin = VALUES(player_uuid_bin), minecraft_name = VALUES(minecraft_name)")
-    void upsertIdentity(
+    @Insert("INSERT INTO explorer_identity (keycloak_sub, player_uuid_bin, minecraft_name, linked_by) "
+            + "SELECT #{sub}, #{uuid}, #{name}, #{linkedBy} FROM DUAL "
+            + "WHERE NOT EXISTS (SELECT 1 FROM explorer_identity_review "
+            + "WHERE keycloak_sub = #{sub} OR player_uuid_bin = #{uuid})")
+    int insertIdentity(
             @Param("sub") String sub,
             @Param("uuid") UUID uuid,
             @Param("name") String name,

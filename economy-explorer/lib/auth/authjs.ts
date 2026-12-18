@@ -35,7 +35,9 @@ export const { auth, handlers, signIn, signOut } = NextAuth({
       // First sign-in carries the ID-token profile: lift the minecraft claim onto
       // the session JWT. On later requests account/profile are absent and the value
       // already on the token is preserved.
-      if (account && profile) {
+      if (account) {
+        if (account.provider !== 'keycloak' || !profile?.sub || profile.sub !== account.providerAccountId) return null;
+        token.identityVersion = 1;
         // Auth.js creates a local user ID even without an adapter. Its default
         // token.sub is therefore not the stable OIDC subject used by our identity
         // links. providerAccountId comes from the verified provider response.
@@ -44,7 +46,8 @@ export const { auth, handlers, signIn, signOut } = NextAuth({
         if (typeof p.minecraft_uuid === 'string') token.minecraftUuid = p.minecraft_uuid;
         if (typeof p.minecraft_name === 'string') token.minecraftName = p.minecraft_name;
       }
-      return token;
+      // A refresh cannot prove the origin of a pre-migration subject. Force OIDC sign-in.
+      return token.identityVersion === 1 && token.sub ? token : null;
     },
     async session({ session, token }) {
       session.keycloakSub = typeof token.sub === 'string' ? token.sub : undefined;

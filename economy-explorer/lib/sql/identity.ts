@@ -1,5 +1,5 @@
 import 'server-only';
-import { db, binToUuid, uuidToBin } from '@/lib/db';
+import { db, binToUuid } from '@/lib/db';
 
 export interface ExplorerIdentity {
   keycloakSub: string;
@@ -24,30 +24,4 @@ export async function findIdentityBySub(sub: string): Promise<ExplorerIdentity |
     linkedAt: row.linked_at,
     linkedBy: row.linked_by,
   };
-}
-
-/**
- * Mirrors ExplorerIdentityMapper.upsert. Called on first authenticated request
- * once the access token carries a minecraft_uuid claim (interim: populated by
- * in-game link flow; future: by the Minecraft IdP).
- */
-export async function upsertIdentity(args: {
-  sub: string;
-  playerUuid: string;
-  minecraftName: string | null;
-  linkedBy: string | null;
-}): Promise<void> {
-  await db
-    .insertInto('explorer_identity')
-    .values({
-      keycloak_sub: args.sub,
-      player_uuid_bin: uuidToBin(args.playerUuid),
-      minecraft_name: args.minecraftName,
-      linked_by: args.linkedBy,
-    })
-    .onDuplicateKeyUpdate({
-      player_uuid_bin: uuidToBin(args.playerUuid),
-      minecraft_name: args.minecraftName ?? undefined,
-    })
-    .execute();
 }

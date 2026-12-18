@@ -17,6 +17,7 @@ export interface ViewerCtx {
   canSeeGovernment: boolean;
   /** A Minecraft identity is linked to this login. */
   linked: boolean;
+  identityUnavailable?: boolean;
   role: string | null;
   permissions: readonly Permission[];
   minecraftName: string | null;
@@ -45,6 +46,7 @@ export function viewerSnapshot(viewer: Viewer, nav: { governmentInScope: boolean
     canInvestigate: hasPermission(viewer, 'transactions.read'),
     canSeeGovernment: canSeeGovernment(viewer, nav.governmentInScope),
     linked: viewer.linked,
+    ...(viewer.identityUnavailable ? { identityUnavailable: true } : {}),
     role: viewer.role,
     permissions: viewer.permissions,
     minecraftName: viewer.minecraftName,

@@ -85,7 +85,7 @@ public class ExplorerUiServiceImpl implements ExplorerUiService {
     @Override
     public LinkOutcome redeemLinkCode(String code, UUID playerUuid, String playerName) {
         String normalized = code.trim().toUpperCase(Locale.ROOT);
-        // Read the sub first so it's available for upsertIdentity, but the read is
+        // Read the sub first so it's available for insertIdentity, but the read is
         // NOT the single-use guard — the conditional DELETE below is. Both /link
         // routes are @Async, so two concurrent redemptions can both pass this
         // SELECT; the authoritative claim is claimLinkCode's affected-row count.
@@ -102,7 +102,18 @@ public class ExplorerUiServiceImpl implements ExplorerUiService {
             throw new NotFoundException("treasuryapi.ui.link.invalid");
         }
 
-        mapper.upsertIdentity(sub, playerUuid, playerName, "in-game:" + playerName);
+        try {
+            if (mapper.insertIdentity(sub, playerUuid, playerName, "in-game:" + playerName) != 1) {
+                throw new ConflictException("treasuryapi.ui.link.conflict");
+            }
+        } catch (org.apache.ibatis.exceptions.PersistenceException e) {
+            for (Throwable cause = e; cause != null; cause = cause.getCause()) {
+                if (cause instanceof java.sql.SQLException sql && sql.getErrorCode() == 1062) {
+                    throw new ConflictException("treasuryapi.ui.link.conflict");
+                }
+            }
+            throw e;
+        }
 
         if (keycloak.isEnabled()) {
             try {

@@ -345,6 +345,14 @@ export interface ExplorerIdentity {
   playerUuidBin: Buffer;
 }
 
+export interface ExplorerIdentityReview {
+  keycloakSub: string;
+  linkedAt: Generated<Date>;
+  linkedBy: Generated<string | null>;
+  minecraftName: Generated<string | null>;
+  playerUuidBin: Buffer;
+}
+
 export interface ExplorerLinkCode {
   code: string;
   createdAt: Generated<Date>;
@@ -910,6 +918,7 @@ export interface DB {
   explorerGroupMember: ExplorerGroupMember;
   explorerGroupSync: ExplorerGroupSync;
   explorerIdentity: ExplorerIdentity;
+  explorerIdentityReview: ExplorerIdentityReview;
   explorerLinkCode: ExplorerLinkCode;
   explorerLpGroupMember: ExplorerLpGroupMember;
   explorerPasswordRecovery: ExplorerPasswordRecovery;

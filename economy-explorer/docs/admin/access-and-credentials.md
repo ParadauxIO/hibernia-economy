@@ -12,6 +12,8 @@ an expired token, and resetting a password does not revoke API keys.
 
 ## Login and linking recovery
 
+Before upgrading a populated site to V64, run the preflight in `wiki/explorer-identity-repair.md`. Stop all link writers during the repair.
+
 1. Confirm the tenant URL and OIDC issuer/client/callback settings. A failed sign-in
    belongs to the identity/proxy layer; a successful login without personal data
    usually needs [Minecraft linking](/docs/guides/using-the-explorer#step-2--link-your-minecraft-account).

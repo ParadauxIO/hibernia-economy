@@ -1,7 +1,8 @@
+import { seedLink } from './seed-link';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { encode } from 'next-auth/jwt';
+import { GOV_OFFICIAL, GOV_OFFICIAL_NAME, seedGovFixtures } from './gov-fixtures';
 import { resetDb } from '../integration/db';
-import { seedGovFixtures } from './gov-fixtures';
 
 // Managed e2e runs (see playwright.config.ts) start from the same deterministic
 // schema + seed as the SQL integration suite, plus the government workspace
@@ -17,11 +18,14 @@ export default async function globalSetup(): Promise<void> {
   }
   await resetDb();
   await seedGovFixtures();
+  await seedLink('e2e-linked-visitor', '00000000-0000-0000-0000-00000000f001', 'Visitor');
+  await seedLink('e2e-access-alice', '00000000-0000-0000-0000-00000000a1ce', 'Alice');
+  await seedLink(`gov-e2e-${GOV_OFFICIAL}`, GOV_OFFICIAL, GOV_OFFICIAL_NAME);
   // Ordinary linked visitor with no account ownership or elevated role. Content
   // suites exercise the authenticated product; boundary specs explicitly clear it.
   const base = new URL(process.env.E2E_BASE_URL ?? 'http://127.0.0.1:3100');
   const cookie = 'authjs.session-token';
-  const value = await encode({ secret: process.env.E2E_AUTH_SECRET!, salt: cookie, token: {
+  const value = await encode({ secret: process.env.E2E_AUTH_SECRET!, salt: cookie, token: { identityVersion: 1,
     sub: 'e2e-linked-visitor', minecraftUuid: '00000000-0000-0000-0000-00000000f001', minecraftName: 'Visitor',
   } });
   await mkdir('.context', { recursive: true });

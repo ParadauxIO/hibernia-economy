@@ -20,6 +20,7 @@ export interface LinkStartResult {
 export async function linkStart(): Promise<LinkStartResult> {
   const viewer = await getViewer();
   if (viewer.anon) return { ok: false, error: 'You must be signed in to generate a link code.' };
+  if (viewer.identityUnavailable) return { ok: false, error: 'Link verification unavailable. Try again later.' };
   if (viewer.linked) return { ok: true, alreadyLinked: true, message: 'This account is already linked.' };
 
   await deleteExpiredLinkCodes();

@@ -32,17 +32,17 @@ describe('getViewer fail-soft', () => {
     vi.mocked(resolveAuthorization).mockRejectedValue(new Error('max_statement_time exceeded'));
     vi.mocked(permissionsForRoles).mockResolvedValue(['player.read', 'account.read']);
     const v = await getViewer();
-    expect(v).toMatchObject({ anon: false, role: 'player', linked: false, minecraftUuid: 'uuid-1', capabilities: ['player'] });
+    expect(v).toMatchObject({ anon: false, role: 'player', linked: true, minecraftUuid: 'uuid-1', capabilities: ['player'] });
     expect(v.permissions).toEqual(['player.read', 'account.read']);
     expect(permissionsForRoles).toHaveBeenCalledWith(['player']);
   });
 
-  it('falls back to the seeded player permissions when the database is down', async () => {
+  it('distinguishes an unavailable identity from a missing link and ignores stale claims', async () => {
     vi.mocked(findIdentityBySub).mockRejectedValue(new Error('ECONNREFUSED'));
     vi.mocked(permissionsForRoles).mockRejectedValue(new Error('ECONNREFUSED'));
     const v = await getViewer();
-    expect(v.permissions).toEqual(SEEDED_PLAYER_PERMISSIONS);
-    expect(v.permissions.length).toBeGreaterThan(0);
+    expect(v).toMatchObject({ identityUnavailable: true, minecraftUuid: null, permissions: [] });
+    expect(resolveAuthorization).not.toHaveBeenCalled();
   });
 
   it('the seeded fallback is exactly the V31 player role and nothing elevated', () => {
