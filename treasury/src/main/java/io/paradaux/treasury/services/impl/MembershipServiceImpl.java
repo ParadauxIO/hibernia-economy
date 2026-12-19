@@ -5,8 +5,12 @@ import io.paradaux.treasury.mappers.GroupMembershipMapper;
 import io.paradaux.treasury.mappers.MembershipMapper;
 import io.paradaux.treasury.model.economy.AccountMember;
 import io.paradaux.treasury.services.MembershipService;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
@@ -127,6 +131,26 @@ public class MembershipServiceImpl implements MembershipService {
     @Transactional
     public List<AccountMember> getAuthorizers(int accountId) {
         return membershipMapper.getAuthorizers(accountId);
+    }
+
+    @Override
+    public Map<Integer, List<AccountMember>> getMembersByAccountIds(Collection<Integer> accountIds) {
+        if (accountIds.isEmpty()) return Map.of();
+        return byAccount(membershipMapper.getMembersByAccountIds(List.copyOf(accountIds)));
+    }
+
+    @Override
+    public Map<Integer, List<AccountMember>> getAuthorizersByAccountIds(Collection<Integer> accountIds) {
+        if (accountIds.isEmpty()) return Map.of();
+        return byAccount(membershipMapper.getAuthorizersByAccountIds(List.copyOf(accountIds)));
+    }
+
+    private static Map<Integer, List<AccountMember>> byAccount(List<AccountMember> rows) {
+        Map<Integer, List<AccountMember>> byId = new HashMap<>();
+        for (AccountMember row : rows) {
+            byId.computeIfAbsent(row.getAccountId(), id -> new ArrayList<>()).add(row);
+        }
+        return byId;
     }
 
     // ── LP Group CRUD ──
