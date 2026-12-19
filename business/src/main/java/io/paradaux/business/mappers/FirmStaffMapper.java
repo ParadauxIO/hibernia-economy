@@ -84,4 +84,25 @@ public interface FirmStaffMapper {
              ORDER BY e.joined_at ASC
             """)
     List<FirmEmployee> listCurrentEmployeesByFirm(@Param("firmId") int firmId);
+
+    /** {@link #listCurrentEmployeesByFirm} for many firms in one round trip (PAR-609). */
+    @Select("""
+            <script>
+            SELECT e.firm_id                                AS firmId,
+                   bin_to_uuid(e.player_uuid_bin)           AS playerUuid,
+                   r.name                                   AS roleName,
+                   e.joined_at                              AS joinedAt,
+                   e.left_at                                AS leftAt,
+                   bin_to_uuid(e.added_by_uuid_bin)         AS addedBy,
+                   bin_to_uuid(e.removed_by_uuid_bin)       AS removedBy,
+                   e.is_current                             AS current
+              FROM firm_employee e
+              JOIN firm_role r ON e.role_id = r.role_id AND r.firm_id=e.firm_id AND r.deleted_at IS NULL
+             WHERE e.firm_id IN
+             <foreach item='id' collection='ids' open='(' separator=',' close=')'>#{id}</foreach>
+               AND e.is_current = 1
+             ORDER BY e.firm_id, e.joined_at ASC
+            </script>
+            """)
+    List<FirmEmployee> listCurrentEmployeesByFirms(@Param("ids") List<Integer> ids);
 }

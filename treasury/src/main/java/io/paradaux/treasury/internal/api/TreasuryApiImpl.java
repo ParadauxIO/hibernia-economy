@@ -208,6 +208,16 @@ public class TreasuryApiImpl implements TreasuryApi {
         return membershipService.getAuthorizers(accountId);
     }
 
+    @Override
+    public Map<Integer, List<AccountMember>> getMembersByAccountIds(Collection<Integer> accountIds) {
+        return membershipService.getMembersByAccountIds(accountIds);
+    }
+
+    @Override
+    public Map<Integer, List<AccountMember>> getAuthorizersByAccountIds(Collection<Integer> accountIds) {
+        return membershipService.getAuthorizersByAccountIds(accountIds);
+    }
+
     // ---- Transaction history ----
 
     @Override

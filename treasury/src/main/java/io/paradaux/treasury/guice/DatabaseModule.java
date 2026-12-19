@@ -2,14 +2,14 @@ package io.paradaux.treasury.guice;
 
 import com.google.inject.AbstractModule;
 import com.google.inject.name.Names;
+import io.paradaux.common.mybatis.NoParameterMetadataLanguageDriver;
 import io.paradaux.treasury.mappers.*;
 import io.paradaux.treasury.mappers.typehandlers.Sha256BinaryTypeHandler;
 import io.paradaux.treasury.mappers.typehandlers.UuidBinaryTypeHandler;
+import javax.sql.DataSource;
 import org.apache.ibatis.transaction.jdbc.JdbcTransactionFactory;
 import org.mybatis.guice.MyBatisModule;
 import org.mybatis.guice.datasource.helper.JdbcHelper;
-
-import javax.sql.DataSource;
 
 public class DatabaseModule extends AbstractModule {
 
@@ -24,12 +24,15 @@ public class DatabaseModule extends AbstractModule {
         bind(DataSource.class).toInstance(dataSource);
 
         install(new MyBatisModule() {
-            @Override protected void initialize() {
+            @Override
+            protected void initialize() {
                 install(JdbcHelper.MySQL);
 
                 bindTransactionFactoryType(JdbcTransactionFactory.class);
 
                 environmentId("paper-mybatis");
+                // Bind parameters without a per-parameter metadata round trip to MariaDB (PAR-610).
+                bindDefaultScriptingLanguageType(NoParameterMetadataLanguageDriver.class);
                 bindConstant()
                         .annotatedWith(Names.named("mybatis.configuration.mapUnderscoreToCamelCase"))
                         .to(true);

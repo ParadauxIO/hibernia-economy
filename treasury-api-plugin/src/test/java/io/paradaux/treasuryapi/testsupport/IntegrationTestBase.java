@@ -1,5 +1,6 @@
 package io.paradaux.treasuryapi.testsupport;
 
+import io.paradaux.common.mybatis.NoParameterMetadataLanguageDriver;
 import io.paradaux.hibernia.testsupport.db.TestDatabase;
 import io.paradaux.hibernia.testsupport.db.TestDatabaseExtension;
 import io.paradaux.treasuryapi.mappers.typehandlers.UuidBinaryTypeHandler;
@@ -74,6 +75,8 @@ public abstract class IntegrationTestBase {
             if (sharedFactory == null) {
                 Configuration cfg =
                         new Configuration(new Environment("test", new JdbcTransactionFactory(), dataSource));
+                // Same parameter binding as the production DatabaseModule (PAR-610).
+                cfg.setDefaultScriptingLanguage(NoParameterMetadataLanguageDriver.class);
                 cfg.setMapUnderscoreToCamelCase(true);
                 // Same handler the production DatabaseModule registers — UUID
                 // columns are BINARY(16) and only round-trip with it present.

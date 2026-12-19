@@ -40,6 +40,9 @@ class FirmMembershipRecoveryTest {
     private int writes;
     private Firm firm;
     private Account account;
+    private List<FirmRolePermission> rolePermissions;
+    private List<FirmEmployee> employees;
+    private Firm storedFirm;
 
     private FirmAccountServiceImpl service() {
         return new FirmAccountServiceImpl(treasury, links, firms, staff, roles, firmService);
@@ -60,15 +63,29 @@ class FirmMembershipRecoveryTest {
         firm = new Firm();
         firm.setFirmId(1);
         firm.setProprietorUuid(owner.toString());
-        when(firms.getFirmById(1)).thenReturn(firm);
+        storedFirm = firm;
+        when(firms.getFirmById(1)).thenAnswer(call -> storedFirm);
         when(links.isFirmAccount(1, 99)).thenReturn(true);
         when(links.listActiveAccountLinks()).thenReturn(List.of(link(99)));
-        when(staff.listCurrentEmployeesByFirm(1))
-                .thenReturn(List.of(employee(hired, "Admin"), employee(demoted, "Finance")));
-        when(roles.getFirmRolePermissions(1, "Admin"))
-                .thenReturn(List.of(new FirmRolePermission(1, "Admin", RolePermission.ADMIN)));
-        when(roles.getFirmRolePermissions(1, "Finance"))
-                .thenReturn(List.of(new FirmRolePermission(1, "Finance", RolePermission.FINANCIAL)));
+        employees = List.of(employee(hired, "Admin"), employee(demoted, "Finance"));
+        when(staff.listCurrentEmployeesByFirm(1)).thenAnswer(call -> employees);
+        rolePermissions = List.of(
+                new FirmRolePermission(1, "Admin", RolePermission.ADMIN),
+                new FirmRolePermission(1, "Finance", RolePermission.FINANCIAL));
+        when(roles.listFirmRolePermissionsByFirms(List.of(1))).thenAnswer(call -> rolePermissions);
+        // The sweep's batch reads see the same modelled state as the per-link reads.
+        when(firms.getFirmsByIds(anyList()))
+                .thenAnswer(call ->
+                        storedFirm != null && call.<List<Integer>>getArgument(0).contains(1)
+                                ? List.of(storedFirm)
+                                : List.of());
+        when(staff.listCurrentEmployeesByFirms(List.of(1))).thenAnswer(call -> employees);
+        when(treasury.getAccountsByIds(anyCollection()))
+                .thenAnswer(call -> onlyAccount99(call.getArgument(0), account));
+        when(treasury.getMembersByAccountIds(anyCollection()))
+                .thenAnswer(call -> onlyAccount99(call.getArgument(0), rows(members)));
+        when(treasury.getAuthorizersByAccountIds(anyCollection()))
+                .thenAnswer(call -> onlyAccount99(call.getArgument(0), rows(authorizers)));
         members.addAll(Set.of(owner, fired, demoted));
         authorizers.addAll(members);
         when(treasury.getMembers(99)).thenAnswer(call -> rows(members));
@@ -112,19 +129,19 @@ class FirmMembershipRecoveryTest {
     @Test
     void resolvesSharedRolesOncePerAccountSyncAndSeesLaterRevocations() {
         UUID colleague = UUID.randomUUID();
-        when(staff.listCurrentEmployeesByFirm(1))
-                .thenReturn(List.of(employee(hired, "Admin"), employee(colleague, "Admin")));
+        employees = List.of(employee(hired, "Admin"), employee(colleague, "Admin"));
         FirmAccountServiceImpl svc = service();
         svc.syncAccountMembers(1, 99);
         assertThat(members).containsExactlyInAnyOrder(owner, hired, colleague);
         assertThat(authorizers).containsExactlyInAnyOrder(owner, hired, colleague);
-        verify(roles, times(1)).getFirmRolePermissions(1, "Admin");
+        verify(roles, times(1)).listFirmRolePermissionsByFirms(List.of(1));
+        verify(roles, never()).getFirmRolePermissions(anyInt(), any());
 
-        when(roles.getFirmRolePermissions(1, "Admin")).thenReturn(List.of());
+        rolePermissions = List.of();
         svc.syncAccountMembers(1, 99);
         assertThat(members).containsExactly(owner);
         assertThat(authorizers).containsExactly(owner);
-        verify(roles, times(2)).getFirmRolePermissions(1, "Admin");
+        verify(roles, times(2)).listFirmRolePermissionsByFirms(List.of(1));
     }
 
     private void afterWrite(String operation) {
@@ -167,7 +184,7 @@ class FirmMembershipRecoveryTest {
         failedOperation = "addAuthorizer";
         failOnce.set(true);
         assertThatThrownBy(() -> service().syncAccountMembers(1, 99)).isInstanceOf(IllegalStateException.class);
-        when(staff.listCurrentEmployeesByFirm(1)).thenReturn(List.of());
+        employees = List.of();
         service().reconcileLinkedAccounts();
         assertThat(members).containsExactly(owner);
         assertThat(authorizers).containsExactly(owner);
@@ -190,7 +207,11 @@ class FirmMembershipRecoveryTest {
     void removedLinkIsNotRecreatedFromWorklistSnapshot() {
         when(links.isFirmAccount(1, 99)).thenReturn(false);
         service().reconcileLinkedAccounts();
-        verifyNoInteractions(treasury);
+        // The lock-free drift check may read the stale link; only the locked re-check
+        // decides whether to write, and it sees the link is gone.
+        verify(links).isFirmAccount(1, 99);
+        verify(treasury, never()).getMembers(anyInt());
+        verifyNoWrites();
     }
 
     @Test
@@ -202,7 +223,7 @@ class FirmMembershipRecoveryTest {
 
     @Test
     void missingFirmIsSkipped() {
-        when(firms.getFirmById(1)).thenReturn(null);
+        storedFirm = null;
         service().reconcileLinkedAccounts();
         verifyNoInteractions(treasury);
     }
@@ -239,6 +260,62 @@ class FirmMembershipRecoveryTest {
         assertThat(authorizers).containsExactlyInAnyOrder(owner, hired);
     }
 
+    @Test
+    void inSyncPassUsesOnlyBatchReads() {
+        FirmAccountServiceImpl svc = service();
+        svc.reconcileLinkedAccounts();
+        int completedWrites = writes;
+        clearInvocations(treasury, links, firms, staff, roles);
+
+        svc.reconcileLinkedAccounts();
+
+        assertThat(writes).isEqualTo(completedWrites);
+        verify(treasury, never()).getAccountById(anyInt());
+        verify(treasury, never()).getMembers(anyInt());
+        verify(treasury, never()).getAuthorizers(anyInt());
+        verify(links, never()).isFirmAccount(anyInt(), anyInt());
+        verify(firms, never()).getFirmById(anyInt());
+        verify(staff, never()).listCurrentEmployeesByFirm(anyInt());
+        verify(roles, never()).getFirmRolePermissions(anyInt(), any());
+        verify(treasury, times(1)).getMembersByAccountIds(List.of(99));
+        verify(treasury, times(1)).getAuthorizersByAccountIds(List.of(99));
+        verify(treasury, times(1)).getAccountsByIds(List.of(99));
+    }
+
+    @Test
+    void failedBatchReadFallsBackToCheckingEachLink() {
+        when(treasury.getMembersByAccountIds(anyCollection())).thenThrow(new IllegalStateException("offline"));
+        service().reconcileLinkedAccounts();
+        assertThat(members).containsExactlyInAnyOrder(owner, hired, demoted);
+        assertThat(authorizers).containsExactlyInAnyOrder(owner, hired);
+    }
+
+    @Test
+    void sweepReadsInBoundedBatches() {
+        List<FirmAccount> many = new ArrayList<>();
+        many.add(link(99));
+        for (int i = 1; i <= FirmAccountServiceImpl.SWEEP_BATCH; i++) many.add(link(100_000 + i));
+        when(links.listActiveAccountLinks()).thenReturn(many);
+
+        service().reconcileLinkedAccounts();
+
+        verify(firms, times(2)).getFirmsByIds(anyList());
+        verify(treasury, times(2)).getMembersByAccountIds(anyCollection());
+        assertThat(authorizers).containsExactlyInAnyOrder(owner, hired);
+    }
+
+    private void verifyNoWrites() {
+        verify(treasury, never()).addMember(anyInt(), any(), any());
+        verify(treasury, never()).removeMember(anyInt(), any());
+        verify(treasury, never()).addAuthorizer(anyInt(), any(), any());
+        verify(treasury, never()).removeAuthorizer(anyInt(), any());
+        verify(treasury, never()).reassignOwner(anyInt(), any());
+    }
+
+    private static <T> Map<Integer, T> onlyAccount99(Collection<Integer> ids, T value) {
+        return ids.contains(99) ? Map.of(99, value) : Map.of();
+    }
+
     private List<AccountMember> rows(Set<UUID> ids) {
         return ids.stream()
                 .map(id -> new AccountMember(99, id, owner, Instant.EPOCH))
@@ -251,6 +328,7 @@ class FirmMembershipRecoveryTest {
 
     private FirmEmployee employee(UUID id, String role) {
         FirmEmployee employee = new FirmEmployee();
+        employee.setFirmId(1);
         employee.setPlayerUuid(id.toString());
         employee.setRoleName(role);
         return employee;

@@ -1,8 +1,9 @@
 package io.paradaux.treasury.services;
 
 import io.paradaux.treasury.model.economy.AccountMember;
-
+import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 public interface MembershipService {
@@ -10,6 +11,7 @@ public interface MembershipService {
     // ── Checks (consult both direct-UUID rows and LP group rows) ──
 
     boolean isMember(int accountId, UUID uuid);
+
     boolean isAuthorizer(int accountId, UUID uuid);
 
     /** Read-only viewer of the account (direct UUID or LuckPerms group) — PAR-237. */
@@ -34,12 +36,22 @@ public interface MembershipService {
     // ── Individual UUID CRUD ──
 
     void addMember(int accountId, UUID memberUuid, UUID addedByUuid);
+
     void removeMember(int accountId, UUID memberUuid);
+
     List<AccountMember> getMembers(int accountId);
 
     void addAuthorizer(int accountId, UUID authorizerUuid, UUID addedByUuid);
+
     void removeAuthorizer(int accountId, UUID authorizerUuid);
+
     List<AccountMember> getAuthorizers(int accountId);
+
+    /** Current members of many accounts in one query; accounts with none are absent. */
+    Map<Integer, List<AccountMember>> getMembersByAccountIds(Collection<Integer> accountIds);
+
+    /** Current authorizers of many accounts in one query; accounts with none are absent. */
+    Map<Integer, List<AccountMember>> getAuthorizersByAccountIds(Collection<Integer> accountIds);
 
     // ── LP Group CRUD ──
 
@@ -52,20 +64,28 @@ public interface MembershipService {
     boolean isKnownGroup(String lpGroup);
 
     void addGroupMember(int accountId, String lpGroup, UUID addedByUuid);
+
     void removeGroupMember(int accountId, String lpGroup);
+
     List<String> getGroupMembers(int accountId);
 
     void addGroupAuthorizer(int accountId, String lpGroup, UUID addedByUuid);
+
     void removeGroupAuthorizer(int accountId, String lpGroup);
+
     List<String> getGroupAuthorizers(int accountId);
 
     // ── Read-only viewer tier (PAR-237) ──
 
     void addViewer(int accountId, UUID viewerUuid, UUID addedByUuid);
+
     void removeViewer(int accountId, UUID viewerUuid);
+
     List<AccountMember> getViewers(int accountId);
 
     void addGroupViewer(int accountId, String lpGroup, UUID addedByUuid);
+
     void removeGroupViewer(int accountId, String lpGroup);
+
     List<String> getGroupViewers(int accountId);
 }

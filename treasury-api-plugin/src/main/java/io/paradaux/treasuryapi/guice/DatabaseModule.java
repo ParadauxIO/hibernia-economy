@@ -6,6 +6,7 @@ import com.google.inject.Provides;
 import com.google.inject.Singleton;
 import com.google.inject.name.Names;
 import io.paradaux.common.DataSourceProvider;
+import io.paradaux.common.mybatis.NoParameterMetadataLanguageDriver;
 import io.paradaux.treasuryapi.mappers.ApiKeyMapper;
 import io.paradaux.treasuryapi.mappers.DerivedGroupMapper;
 import io.paradaux.treasuryapi.mappers.ExplorerGroupMapper;
@@ -44,6 +45,8 @@ public final class DatabaseModule extends AbstractModule {
                 addTypeHandlerClass(UuidBinaryTypeHandler.class);
 
                 environmentId("paper-mybatis");
+                // Bind parameters without a per-parameter metadata round trip to MariaDB (PAR-610).
+                bindDefaultScriptingLanguageType(NoParameterMetadataLanguageDriver.class);
                 bindConstant()
                         .annotatedWith(Names.named("mybatis.configuration.mapUnderscoreToCamelCase"))
                         .to(true);

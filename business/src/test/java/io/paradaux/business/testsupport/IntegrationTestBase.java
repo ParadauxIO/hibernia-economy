@@ -1,5 +1,6 @@
 package io.paradaux.business.testsupport;
 
+import io.paradaux.common.mybatis.NoParameterMetadataLanguageDriver;
 import io.paradaux.hibernia.testsupport.db.TestDatabase;
 import io.paradaux.hibernia.testsupport.db.TestDatabaseExtension;
 import java.sql.Connection;
@@ -74,6 +75,8 @@ public abstract class IntegrationTestBase {
             if (sharedFactory == null) {
                 Configuration cfg =
                         new Configuration(new Environment("test", new JdbcTransactionFactory(), dataSource));
+                // Same parameter binding as the production DatabaseModule (PAR-610).
+                cfg.setDefaultScriptingLanguage(NoParameterMetadataLanguageDriver.class);
                 cfg.setMapUnderscoreToCamelCase(true);
                 sharedFactory = new SqlSessionFactoryBuilder().build(cfg);
             }

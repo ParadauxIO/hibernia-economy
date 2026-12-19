@@ -366,12 +366,11 @@ class FirmAccountServiceImplTest {
         when(firmAccounts.isFirmAccount(1, 99)).thenReturn(true);
         when(staff.listCurrentEmployeesByFirm(1))
                 .thenReturn(List.of(emp(adminUuid, "Admin"), emp(financeUuid, "Finance"), emp(otherUuid, "Default")));
-        when(roles.getFirmRolePermissions(1, "Admin"))
-                .thenReturn(List.of(new FirmRolePermission(1, "Admin", RolePermission.ADMIN)));
-        when(roles.getFirmRolePermissions(1, "Finance"))
-                .thenReturn(List.of(new FirmRolePermission(1, "Finance", RolePermission.FINANCIAL)));
-        when(roles.getFirmRolePermissions(1, "Default"))
-                .thenReturn(List.of(new FirmRolePermission(1, "Default", RolePermission.DEFAULT)));
+        when(roles.listFirmRolePermissionsByFirms(List.of(1)))
+                .thenReturn(List.of(
+                        new FirmRolePermission(1, "Admin", RolePermission.ADMIN),
+                        new FirmRolePermission(1, "Finance", RolePermission.FINANCIAL),
+                        new FirmRolePermission(1, "Default", RolePermission.DEFAULT)));
         AccountAccess access = new AccountAccess(99, Set.of(), Set.of());
 
         svc.syncAccountMembers(1, 99);
@@ -409,10 +408,10 @@ class FirmAccountServiceImplTest {
         when(firms.getFirmById(1)).thenReturn(firm(1));
         when(firmAccounts.isFirmAccount(1, 99)).thenReturn(true);
         when(staff.listCurrentEmployeesByFirm(1)).thenReturn(List.of(emp(adminUuid, "Admin"), emp(demoted, "Finance")));
-        when(roles.getFirmRolePermissions(1, "Admin"))
-                .thenReturn(List.of(new FirmRolePermission(1, "Admin", RolePermission.ADMIN)));
-        when(roles.getFirmRolePermissions(1, "Finance"))
-                .thenReturn(List.of(new FirmRolePermission(1, "Finance", RolePermission.FINANCIAL)));
+        when(roles.listFirmRolePermissionsByFirms(List.of(1)))
+                .thenReturn(List.of(
+                        new FirmRolePermission(1, "Admin", RolePermission.ADMIN),
+                        new FirmRolePermission(1, "Finance", RolePermission.FINANCIAL)));
         AccountAccess access = new AccountAccess(99, Set.of(owner, demoted), Set.of(owner, demoted));
 
         svc.syncAccountMembers(1, 99);
@@ -435,7 +434,6 @@ class FirmAccountServiceImplTest {
         when(firms.getFirmById(1)).thenReturn(f);
         when(firmAccounts.listAccountsByFirm(1))
                 .thenReturn(List.of(new FirmAccount(1, 10, null), new FirmAccount(1, 11, null)));
-        when(firmAccounts.isFirmAccount(eq(1), anyInt())).thenReturn(true);
         when(staff.listCurrentEmployeesByFirm(1)).thenReturn(List.of());
         when(treasury.getMembers(anyInt())).thenReturn(List.of());
         when(treasury.getAuthorizers(anyInt())).thenReturn(List.of());
