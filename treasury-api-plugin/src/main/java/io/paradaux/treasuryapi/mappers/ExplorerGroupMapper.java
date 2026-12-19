@@ -1,14 +1,13 @@
 package io.paradaux.treasuryapi.mappers;
 
 import io.paradaux.treasuryapi.model.SyncedGroup;
+import java.util.List;
+import java.util.UUID;
 import org.apache.ibatis.annotations.Delete;
 import org.apache.ibatis.annotations.Insert;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Select;
-
-import java.util.List;
-import java.util.UUID;
 
 /**
  * Reads/writes explorer group membership for the reconciliation cron. The cron
@@ -37,11 +36,6 @@ public interface ExplorerGroupMapper {
 
     @Select("SELECT DISTINCT lp_group FROM account_group_access WHERE removed_at IS NULL")
     List<String> listAccountGroups();
-
-    @Select("SELECT player_uuid_bin FROM explorer_group_member WHERE source = 'luckperms' "
-            + "UNION SELECT player_uuid_bin FROM explorer_lp_group_member "
-            + "UNION SELECT player_uuid_bin FROM economy_players")
-    List<UUID> listSyncedPlayers();
 
     // Compare the source node on INSERT: a web edit cannot republish the old node's grants.
     @Insert("INSERT INTO explorer_group_member (group_id, player_uuid_bin, source, synced_at) "
