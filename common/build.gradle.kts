@@ -24,6 +24,10 @@ dependencies {
     // (ADT-184).
     compileOnly(libs.hikaricp)
     testImplementation(libs.hikaricp)
+    // compileOnly for the same reason: the Paper plugins bundle MyBatis 3.6, while the
+    // REST API's Spring starter brings its own 3.5.x, which has no PAR-610 lookup.
+    compileOnly(libs.mybatis.core)
+    testImplementation(libs.mybatis.core)
     // @Nullable for NullAway (common is null-checked; see static-analysis-conventions).
     // Class-retention annotations only, so compileOnly like the published *-api jars.
     compileOnly(libs.jetbrains.annotations)
