@@ -170,9 +170,6 @@ class OversightIT extends EmbeddedDbIT {
     DepartmentService departments;
 
     @Autowired
-    io.paradaux.treasuryrestapi.mapper.AccountMapper accounts;
-
-    @Autowired
     io.paradaux.treasuryrestapi.mapper.WebhookDeliveryMapper deliveries;
 
     private DirectDebitApi.Proposal request() {
@@ -272,30 +269,29 @@ class OversightIT extends EmbeddedDbIT {
     }
 
     @Test
-    void noticeModeLeavesAnOutstandingNoticeUntilThePlayerPays() throws Exception {
+    void legacyOutstandingNoticesStillSettleOnce() throws Exception {
         setupKey();
         var player = placeholderOwner(2);
         var salary = new DepartmentService.Salary("20");
         departments.salary(GOV, player, salary);
         departments.pay(GOV, player, "week1", salary);
-        var notices = new DepartmentService(dataSource, flags, accounts, transfers, "notice");
-        var fine = new DepartmentService.Fine(player, "5", "Ticket");
-        long id = notices.issue(GOV, fine, "ticket");
-        assertThat(notices.issue(GOV, fine, "ticket")).isEqualTo(id);
+        // Notices predating PAR-612 have no fine row yet.
+        exec(
+                "INSERT INTO government_fine_notice (gov_account_id,player_uuid_bin,amount,reason,issued_by_uuid_bin,issued_at,api_key_id,request_id) "
+                        + "VALUES (1,uuid_to_bin(?),5,'Old',uuid_to_bin(?),UTC_TIMESTAMP(),7,'old')",
+                ps -> {
+                    ps.setString(1, player.toString());
+                    ps.setString(2, OWNER.toString());
+                });
+        long id = ((Number) departments.fines(GOV, Long.MAX_VALUE).getFirst().get("id")).longValue();
         assertThat(matBalance(2)).isEqualByComparingTo("20");
-        assertThat(rowCount("government_fines")).isZero();
-        assertThatThrownBy(() -> notices.payFine(GOV, player, id)).isInstanceOf(ApiException.class);
-        assertThatThrownBy(() -> notices.payFine(STAFF, OWNER, id)).isInstanceOf(ApiException.class);
-        notices.payFine(STAFF, player, id);
-        assertThatThrownBy(() -> notices.payFine(STAFF, player, id)).isInstanceOf(ApiException.class);
+        assertThatThrownBy(() -> departments.payFine(GOV, player, id)).isInstanceOf(ApiException.class);
+        assertThatThrownBy(() -> departments.payFine(STAFF, OWNER, id)).isInstanceOf(ApiException.class);
+        departments.payFine(STAFF, player, id);
+        assertThatThrownBy(() -> departments.payFine(STAFF, player, id)).isInstanceOf(ApiException.class);
         assertThat(matBalance(2)).isEqualByComparingTo("15");
-        assertThat(notices.fines(GOV, Long.MAX_VALUE).getFirst().get("txnId")).isNotNull();
-    }
-
-    @Test
-    void unknownCollectionModeIsRejectedAtStartup() {
-        assertThatThrownBy(() -> new DepartmentService(dataSource, flags, accounts, transfers, "later"))
-                .isInstanceOf(IllegalArgumentException.class);
+        assertThat(departments.fines(GOV, Long.MAX_VALUE).getFirst().get("txnId"))
+                .isNotNull();
     }
 
     @Test

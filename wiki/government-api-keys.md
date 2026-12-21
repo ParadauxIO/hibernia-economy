@@ -91,8 +91,7 @@ within their account. Review which integrations should keep access
 before rollout. The [API guide](../economy-explorer/docs/guides/government-api-keys.md#department-operations)
 covers payment history, reports and withdrawals. Payroll payments count
 against existing per-key limits. Fines are collected when issued, like
-in-game `/fine`. With `GOVERNMENT_FINE_COLLECTION=notice` a fine is instead a
-notice with no ledger effect until the linked customer pays it in Explorer.
+in-game `/fine`. Notices created before PAR-612 stay payable in Explorer.
 
 For department mandates, deploy the [Business job](direct-debits.md#verify-before-enabling)
 before REST. Pausing government keys blocks API calls. Existing agreements

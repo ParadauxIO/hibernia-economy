@@ -26,22 +26,9 @@ public class DepartmentService {
     private final FeatureFlagService flags;
     private final AccountMapper accounts;
     private final TransferService transfers;
-    private final boolean collectImmediately;
 
-    /**
-     * @param collection {@code immediate} (default) debits the player when the fine is issued, like in-game
-     *     {@code /fine}; {@code notice} leaves an outstanding notice the player pays in Explorer (PAR-612)
-     */
     public DepartmentService(
-            DataSource source,
-            FeatureFlagService flags,
-            AccountMapper accounts,
-            TransferService transfers,
-            @org.springframework.beans.factory.annotation.Value("${treasury.government.fine-collection:immediate}")
-                    String collection) {
-        if (!"immediate".equalsIgnoreCase(collection) && !"notice".equalsIgnoreCase(collection))
-            throw new IllegalArgumentException("treasury.government.fine-collection must be 'immediate' or 'notice'");
-        this.collectImmediately = "immediate".equalsIgnoreCase(collection);
+            DataSource source, FeatureFlagService flags, AccountMapper accounts, TransferService transfers) {
         this.db = new JdbcTemplate(source);
         this.flags = flags;
         this.accounts = accounts;
@@ -96,14 +83,13 @@ public class DepartmentService {
                 """, Long.class, token.keyId(), key, account, fine.playerUuid().toString(), amount, reason);
         if (ids.isEmpty()) throw conflict();
         long id = ids.getFirst();
-        // A replay of a settled or withdrawn notice matches no row here, so one key never collects twice. A failed
-        // collection (insufficient funds) throws and rolls the notice back with it.
-        if (collectImmediately
-                && !db.queryForList(
-                                "SELECT 1 FROM government_fine_notice WHERE notice_id=? AND fine_id IS NULL AND cancelled_at IS NULL",
-                                Integer.class,
-                                id)
-                        .isEmpty()) {
+        // Collected at issue time like in-game /fine. A replay of a settled or withdrawn notice matches no row here,
+        // so one key never collects twice. A failed collection (insufficient funds) rolls the notice back with it.
+        if (!db.queryForList(
+                        "SELECT 1 FROM government_fine_notice WHERE notice_id=? AND fine_id IS NULL AND cancelled_at IS NULL",
+                        Integer.class,
+                        id)
+                .isEmpty()) {
             settle(id, fine.playerUuid(), token.ownerUuid(), true);
         }
         return id;
