@@ -47,6 +47,8 @@ rate-limit:
 # is single-holder via the rate-limit Redis lease; with no Redis it runs in
 # single-process mode. Disable it entirely with WEBHOOK_ENABLED=false.
 treasury:
+  government:
+    fine-collection: ${GOVERNMENT_FINE_COLLECTION:immediate}
   feed:
     settlement-lag-seconds: ${FEED_SETTLEMENT_LAG_SECONDS:3}
   webhook:

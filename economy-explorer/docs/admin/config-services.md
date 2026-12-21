@@ -72,6 +72,7 @@ into the process/container. The Docker image uses the `prod` profile.
 | Auth | `JWT_SECRET` must match TreasuryAPI; placeholder/short secrets are refused. |
 | HTTP | `SERVER_PORT=8080`, `MANAGEMENT_PORT=8081`; `TOMCAT_MAX_THREADS=200`; trusted forwarded-header handling via `SERVER_FORWARD_HEADERS_STRATEGY`. Keep management endpoints private. |
 | Rate limiting | `RATE_LIMIT_REDIS_HOST`, `_PORT`, `_PASSWORD`; without Redis limits are per-process. Use shared Redis for multiple replicas. |
+| Government fines | `GOVERNMENT_FINE_COLLECTION=immediate` debits the player when a department key issues a fine, like in-game `/fine`. `notice` leaves an outstanding notice the player pays in Explorer. |
 | Feed | `FEED_SETTLEMENT_LAG_SECONDS=3`; recent settlements are withheld to avoid cursor gaps. |
 | Webhooks | `WEBHOOK_ENABLED=true`, poll every `WEBHOOK_POLL_MS=2000`; concurrency, batch, timeout, retry and failure settings are in the template and [webhook runbook](/docs/admin/webhooks#delivery-incident-procedure). |
 

@@ -26,9 +26,22 @@ public class DepartmentService {
     private final FeatureFlagService flags;
     private final AccountMapper accounts;
     private final TransferService transfers;
+    private final boolean collectImmediately;
 
+    /**
+     * @param collection {@code immediate} (default) debits the player when the fine is issued, like in-game
+     *     {@code /fine}; {@code notice} leaves an outstanding notice the player pays in Explorer (PAR-612)
+     */
     public DepartmentService(
-            DataSource source, FeatureFlagService flags, AccountMapper accounts, TransferService transfers) {
+            DataSource source,
+            FeatureFlagService flags,
+            AccountMapper accounts,
+            TransferService transfers,
+            @org.springframework.beans.factory.annotation.Value("${treasury.government.fine-collection:immediate}")
+                    String collection) {
+        if (!"immediate".equalsIgnoreCase(collection) && !"notice".equalsIgnoreCase(collection))
+            throw new IllegalArgumentException("treasury.government.fine-collection must be 'immediate' or 'notice'");
+        this.collectImmediately = "immediate".equalsIgnoreCase(collection);
         this.db = new JdbcTemplate(source);
         this.flags = flags;
         this.accounts = accounts;
@@ -82,7 +95,18 @@ public class DepartmentService {
                 AND player_uuid_bin=uuid_to_bin(?) AND amount=? AND BINARY reason=? FOR UPDATE
                 """, Long.class, token.keyId(), key, account, fine.playerUuid().toString(), amount, reason);
         if (ids.isEmpty()) throw conflict();
-        return ids.getFirst();
+        long id = ids.getFirst();
+        // A replay of a settled or withdrawn notice matches no row here, so one key never collects twice. A failed
+        // collection (insufficient funds) throws and rolls the notice back with it.
+        if (collectImmediately
+                && !db.queryForList(
+                                "SELECT 1 FROM government_fine_notice WHERE notice_id=? AND fine_id IS NULL AND cancelled_at IS NULL",
+                                Integer.class,
+                                id)
+                        .isEmpty()) {
+            settle(id, fine.playerUuid(), token.ownerUuid(), true);
+        }
+        return id;
     }
 
     public List<Map<String, Object>> fines(VerifiedToken token, long before) {
@@ -108,6 +132,12 @@ public class DepartmentService {
     public void payFine(VerifiedToken token, UUID player, long id) {
         AdminScope.require(token);
         flags.requireEnabled("treasury.government_api_keys");
+        settle(id, player, player, false);
+    }
+
+    // Immediate collection mirrors in-game /fine: the issuer is the ledger initiator and the debit skips only
+    // the requires-authorization gate, still failing on insufficient funds.
+    private void settle(long id, UUID player, UUID initiator, boolean bypassAuthRequired) {
         var rows = db.queryForList("""
                 SELECT gov_account_id,amount,reason FROM government_fine_notice WHERE notice_id=?
                 AND player_uuid_bin=uuid_to_bin(?) AND cancelled_at IS NULL AND fine_id IS NULL FOR UPDATE
@@ -122,9 +152,9 @@ public class DepartmentService {
                 destination,
                 (BigDecimal) notice.get("amount"),
                 "Fine #" + id + ": " + notice.get("reason"),
-                player,
+                initiator,
                 null,
-                false);
+                bypassAuthRequired);
         db.update("""
                 INSERT INTO government_fines (player_uuid_bin,debtor_account_id,gov_account_id,amount,reason,txn_id,issued_by_uuid_bin)
                 SELECT player_uuid_bin,?,gov_account_id,amount,reason,?,issued_by_uuid_bin FROM government_fine_notice WHERE notice_id=?

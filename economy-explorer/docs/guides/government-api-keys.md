@@ -97,9 +97,13 @@ Send `POST /fines` with an `Idempotency-Key` and a body like this.
 {"playerUuid":"00000000-0000-0000-0000-00000000a1ce","amount":"25.00","reason":"Parking violation"}
 ```
 
-This creates an outstanding notice. The player pays the full amount in
-[Taxes and fines](/me/taxes). Settlement adds the payment to regular fine
-history. In-game fines still settle at issue time. Use `GET /fines` to see
+By default the fine is collected immediately, like an in-game `/fine`: the
+player's personal account is debited when the request succeeds, and a player
+who cannot afford it gets an error and no fine is recorded. If the operator
+sets `GOVERNMENT_FINE_COLLECTION=notice`, the request instead creates an
+outstanding notice that the player pays in full in
+[Taxes and fines](/me/taxes). Either way the payment joins regular fine
+history. Use `GET /fines` to see
 API notices, outstanding amounts, payment transaction IDs and revocations.
 Withdraw an unpaid notice with `DELETE /fines/{id}`.
 
