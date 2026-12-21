@@ -199,6 +199,34 @@ class PreviewServiceImplTest {
         verify(display).remove();
     }
 
+    @Test
+    void trackedPreviewsUseIdentityEqualityAndNeverHashTheItem() {
+        var hashes = new java.util.concurrent.atomic.AtomicInteger();
+        var item = new ItemStack(Material.DIAMOND) {
+            @Override
+            public int hashCode() {
+                hashes.incrementAndGet();
+                return super.hashCode();
+            }
+
+            @Override
+            public boolean equals(Object o) {
+                return super.equals(o);
+            }
+        };
+        var handle = mock(io.paradaux.chestshop.services.preview.PreviewRenderer.Handle.class);
+        var lines = List.of("a", "b", "c", "d");
+        var first = new PreviewServiceImpl.TrackedPreview(handle, world, 1, 2, 3, lines, item, "n");
+        var twin = new PreviewServiceImpl.TrackedPreview(handle, world, 1, 2, 3, lines, item, "n");
+        var queue = new java.util.LinkedHashSet<PreviewServiceImpl.TrackedPreview>();
+        queue.add(first);
+        queue.add(twin);
+        assertThat(queue).as("same-field previews are distinct entries").hasSize(2);
+        assertThat(queue.remove(first)).isTrue();
+        assertThat(queue).hasSize(1);
+        assertThat(hashes.get()).as("queue operations must not hash the ItemStack").isZero();
+    }
+
     private void advanceCleanup(int ticks) {
         for (int tick = 0; tick < ticks; tick++) preview.pruneInvalid();
     }

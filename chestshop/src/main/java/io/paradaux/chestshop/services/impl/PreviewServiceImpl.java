@@ -70,7 +70,7 @@ public class PreviewServiceImpl implements PreviewService {
 
     private final PreviewRenderer renderer;
 
-    private record TrackedPreview(
+    record TrackedPreview(
             PreviewRenderer.Handle handle,
             World world,
             int x,
@@ -79,6 +79,19 @@ public class PreviewServiceImpl implements PreviewService {
             List<String> lines,
             ItemStack item,
             String name) {
+        // Identity semantics (PAR-614): the validation queue adds/removes these constantly, and the
+        // generated record hashCode would hash the whole ItemStack each time. Only the same instance
+        // needs to be interchangeable; a replacement at the same position is removed before the add.
+        @Override
+        public boolean equals(Object other) {
+            return this == other;
+        }
+
+        @Override
+        public int hashCode() {
+            return System.identityHashCode(this);
+        }
+
         boolean current() {
             if (!world.isChunkLoaded(x >> 4, z >> 4)) return false;
             org.bukkit.block.Block block = world.getBlockAt(x, y, z);
