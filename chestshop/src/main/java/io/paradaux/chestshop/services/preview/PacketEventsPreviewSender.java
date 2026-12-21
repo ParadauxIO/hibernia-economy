@@ -80,7 +80,7 @@ public final class PacketEventsPreviewSender implements PreviewPacketSender {
                 new EntityData<>(SCALE, EntityDataTypes.VECTOR3F, new Vector3f(scale, scale, scale)),
                 new EntityData<>(BILLBOARD, EntityDataTypes.BYTE, BILLBOARD_CENTER),
                 new EntityData<>(
-                        ITEM, EntityDataTypes.ITEMSTACK, SpigotConversionUtil.fromBukkitItemStack(preview.item())),
+                        ITEM, EntityDataTypes.ITEMSTACK, preview.wireItem(SpigotConversionUtil::fromBukkitItemStack)),
                 new EntityData<>(ITEM_DISPLAY_CONTEXT, EntityDataTypes.BYTE, CONTEXT_GROUND));
         send(viewer, new WrapperPlayServerEntityMetadata(preview.entityId(), data));
     }

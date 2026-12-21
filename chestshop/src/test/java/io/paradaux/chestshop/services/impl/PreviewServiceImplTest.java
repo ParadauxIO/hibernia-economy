@@ -224,7 +224,9 @@ class PreviewServiceImplTest {
         assertThat(queue).as("same-field previews are distinct entries").hasSize(2);
         assertThat(queue.remove(first)).isTrue();
         assertThat(queue).hasSize(1);
-        assertThat(hashes.get()).as("queue operations must not hash the ItemStack").isZero();
+        assertThat(hashes.get())
+                .as("queue operations must not hash the ItemStack")
+                .isZero();
     }
 
     @Test
