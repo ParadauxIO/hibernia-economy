@@ -100,8 +100,8 @@ Send `POST /fines` with an `Idempotency-Key` and a body like this.
 The fine is collected immediately, like an in-game `/fine`: the player's
 personal account is debited when the request succeeds, and a player who cannot
 afford it gets an error and no fine is recorded. Notices created before this
-change stay outstanding until the player pays them in
-[Taxes and fines](/me/taxes). Use `GET /fines` to see
+change are debited when the REST API starts. One the player cannot afford stays
+outstanding in [Taxes and fines](/me/taxes) and is retried on the next start. Use `GET /fines` to see
 API notices, outstanding amounts, payment transaction IDs and revocations.
 Withdraw an unpaid notice with `DELETE /fines/{id}`.
 
