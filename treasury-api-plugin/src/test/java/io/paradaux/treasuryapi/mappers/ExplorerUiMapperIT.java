@@ -12,7 +12,7 @@ import org.junit.jupiter.api.Test;
 /**
  * Exercises {@link ExplorerUiMapper} against real MariaDB: role add/remove/list
  * (through the BINARY(16) UUID type handler), the single-use {@code claimLinkCode}
- * conditional DELETE, expiry filtering, and identity upsert.
+ * conditional DELETE, expiry filtering, and identity insertion.
  */
 class ExplorerUiMapperIT extends IntegrationTestBase {
 
@@ -96,33 +96,50 @@ class ExplorerUiMapperIT extends IntegrationTestBase {
         assertThat(mapper.claimLinkCode("STALE001")).isZero();
     }
 
-    // ---- Identity upsert ----
+    // ---- Identity uniqueness ----
 
     @Test
-    void upsertIdentity_insertsThenUpdatesOnDuplicateSub() throws Exception {
+    void insertIdentity_rejectsReassignment() throws Exception {
         UUID first = UUID.randomUUID();
         UUID second = UUID.randomUUID();
-        mapper.upsertIdentity("sub-x", first, "Alice", "in-game:Alice");
+        mapper.insertIdentity("sub-x", first, "Alice", "in-game:Alice");
         assertThat(identityPlayer("sub-x")).isEqualTo(first);
         assertThat(identityName("sub-x")).isEqualTo("Alice");
 
-        // Same keycloak_sub re-linked to a different player updates in place (no PK clash).
-        mapper.upsertIdentity("sub-x", second, "Bob", "in-game:Bob");
-        assertThat(identityPlayer("sub-x")).isEqualTo(second);
-        assertThat(identityName("sub-x")).isEqualTo("Bob");
+        org.assertj.core.api.Assertions.assertThatThrownBy(
+                        () -> mapper.insertIdentity("sub-x", second, "Bob", "in-game:Bob"))
+                .hasRootCauseInstanceOf(java.sql.SQLIntegrityConstraintViolationException.class);
+        assertThat(identityPlayer("sub-x")).isEqualTo(first);
     }
 
     @Test
-    void findLinkedSubjects_matchesOnlyOwner_andDetectsAmbiguousLinks() {
+    void findLinkedSubjects_matchesOnlyOwner_andPreventsAmbiguousLinks() {
         UUID player = UUID.randomUUID();
         assertThat(mapper.findLinkedSubjects(player)).isEmpty();
-        mapper.upsertIdentity("owned-1", player, "Alice", "in-game:Alice");
-        mapper.upsertIdentity("unrelated", UUID.randomUUID(), "Bob", "in-game:Bob");
+        mapper.insertIdentity("owned-1", player, "Alice", "in-game:Alice");
+        mapper.insertIdentity("unrelated", UUID.randomUUID(), "Bob", "in-game:Bob");
         assertThat(mapper.findLinkedSubjects(player)).containsExactly("owned-1");
-        mapper.upsertIdentity("owned-2", player, "Alice", "in-game:Alice");
-        assertThat(mapper.findLinkedSubjects(player)).containsExactlyInAnyOrder("owned-1", "owned-2");
-        mapper.upsertIdentity("owned-3", player, "Alice", "in-game:Alice");
-        assertThat(mapper.findLinkedSubjects(player)).hasSize(2);
+        org.assertj.core.api.Assertions.assertThatThrownBy(
+                        () -> mapper.insertIdentity("owned-2", player, "Alice", "in-game:Alice"))
+                .hasRootCauseInstanceOf(java.sql.SQLIntegrityConstraintViolationException.class);
+        assertThat(mapper.findLinkedSubjects(player)).containsExactly("owned-1");
+    }
+
+    @Test
+    void reviewHoldBlocksBothTheSubjectAndThePlayer() throws Exception {
+        UUID player = UUID.randomUUID();
+        try (Connection c = dataSource.getConnection();
+                var ps = c.prepareStatement(
+                        "INSERT INTO explorer_identity_review (keycloak_sub, player_uuid_bin) VALUES (?, UNHEX(?))")) {
+            ps.setString(1, "held");
+            ps.setString(2, player.toString().replace("-", ""));
+            ps.executeUpdate();
+        }
+        assertThat(mapper.insertIdentity("held", UUID.randomUUID(), "Other", "in-game:Other"))
+                .isZero();
+        assertThat(mapper.insertIdentity("new", player, "Alice", "in-game:Alice"))
+                .isZero();
+        assertThat(mapper.findLinkedSubjects(player)).isEmpty();
     }
 
     private UUID identityPlayer(String sub) throws Exception {

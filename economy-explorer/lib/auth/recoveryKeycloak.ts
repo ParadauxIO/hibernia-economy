@@ -1,4 +1,5 @@
 import 'server-only';
+import { recoveryErrors } from './recoveryErrors';
 
 /** Dedicated server-side credentials, separate from the public OIDC login client. */
 export function recoveryKeycloakConfig() {
@@ -16,6 +17,7 @@ export function recoveryKeycloakConfig() {
 /** No response bodies or submitted passwords may escape into errors or logs. No retries. */
 export async function replaceRecoveredPassword(subject: string, password: string): Promise<string> {
   const config = recoveryKeycloakConfig();
+  let failure: string = recoveryErrors.unavailable;
   try {
     const tokenResponse = await fetch(`${config.issuer}/protocol/openid-connect/token`, {
       method: 'POST', cache: 'no-store', redirect: 'error', signal: AbortSignal.timeout(10_000),
@@ -28,16 +30,22 @@ export async function replaceRecoveredPassword(subject: string, password: string
     const headers = { Authorization: `Bearer ${token.access_token}`, 'Content-Type': 'application/json' };
     const userUrl = `${config.admin}/users/${encodeURIComponent(subject)}`;
     const userResponse = await fetch(userUrl, { headers, cache: 'no-store', redirect: 'error', signal: AbortSignal.timeout(10_000) });
+    if (userResponse.status === 404) failure = recoveryErrors.missing;
     if (!userResponse.ok) throw new Error();
     const user = await userResponse.json() as { enabled?: boolean; username?: unknown };
+    if (user.enabled === false) failure = recoveryErrors.disabled;
     if (user.enabled !== true || typeof user.username !== 'string' || !user.username) throw new Error();
+    failure = recoveryErrors.uncertain;
     const response = await fetch(`${userUrl}/reset-password`, {
       method: 'PUT', headers, cache: 'no-store', redirect: 'error', signal: AbortSignal.timeout(10_000),
       body: JSON.stringify({ type: 'password', value: password, temporary: false }),
     });
+    if (response.status === 400) failure = recoveryErrors.rejected;
+    if (response.status === 403) failure = recoveryErrors.unavailable;
+    if (response.status === 404) failure = recoveryErrors.missing;
     if (response.status !== 204) throw new Error();
     return user.username;
   } catch {
-    throw new Error('The password change could not be confirmed. Try logging in with your new password; otherwise start recovery again. Choose a password that meets the account password policy.');
+    throw new Error(failure);
   }
 }

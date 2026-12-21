@@ -14,6 +14,9 @@ export default async function LinkPage({ searchParams }: { searchParams: Promise
   const { callbackUrl } = await searchParams;
   const returnTo = typeof callbackUrl === 'string' && callbackUrl.startsWith('/') && !callbackUrl.startsWith('//') && !/[\\\u0000-\u001f\u007f]/.test(callbackUrl) ? callbackUrl : '/';
   const viewer = await getViewer();
+  if (!viewer.anon && viewer.identityUnavailable) {
+    return <p role="alert">We can’t check your Minecraft link right now. Please try again later.</p>;
+  }
   if (viewer.anon) {
     return (
       <PrivacyGate

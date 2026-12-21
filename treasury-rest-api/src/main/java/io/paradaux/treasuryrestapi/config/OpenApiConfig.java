@@ -42,7 +42,7 @@ import org.springframework.context.annotation.Configuration;
                         contact = @Contact(name = "DemocracyCraft", url = "https://democracycraft.net"),
                         license = @License(name = "Proprietary")),
         // No explicit `servers`: springdoc derives the base URL from the request
-        // (honouring X-Forwarded-* via forward-headers-strategy: framework), so it
+        // (including the gateway prefix when use-prefix is enabled), so it
         // resolves to the externally-visible base — root in UAT, /economy in prod.
         // An explicit "/api/v1" double-prefixed the already-/api/v1 paths and broke
         // Swagger "Try it out".

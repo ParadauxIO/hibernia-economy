@@ -1,7 +1,9 @@
 package io.paradaux.treasury.services;
 
 import io.paradaux.treasury.model.economy.AccountMember;
+import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 public interface MembershipService {
@@ -52,6 +54,12 @@ public interface MembershipService {
     void removeAuthorizer(int accountId, UUID authorizerUuid);
 
     List<AccountMember> getAuthorizers(int accountId);
+
+    /** Current members of many accounts in one query; accounts with none are absent. */
+    Map<Integer, List<AccountMember>> getMembersByAccountIds(Collection<Integer> accountIds);
+
+    /** Current authorizers of many accounts in one query; accounts with none are absent. */
+    Map<Integer, List<AccountMember>> getAuthorizersByAccountIds(Collection<Integer> accountIds);
 
     // ── LP Group CRUD ──
 

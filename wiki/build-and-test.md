@@ -354,6 +354,12 @@ The e2e suite includes `test/e2e/a11y.spec.ts`, an axe-core scan of every
 top-level route (logged out and as the shim roles) that fails on serious or
 critical violations.
 
+A managed e2e run doesn't depend on third-party hosts: Chromium resolves only
+`127.0.0.1`, and the server logo, player heads and player count are stubbed in
+`playwright.config.ts`. `page.goto` waits for `load`, so otherwise one stalled
+external image times out an unrelated test. If a page gains a new external
+dependency, stub it there.
+
 `test:e2e` refuses a `DB_NAME` that doesn't contain `test`. Set `E2E_BASE_URL` to
 run only the public specs against an instance that is already running; nothing is
 seeded or started in that mode. CI runs both suites in the `Explorer` job of `ci.yml`

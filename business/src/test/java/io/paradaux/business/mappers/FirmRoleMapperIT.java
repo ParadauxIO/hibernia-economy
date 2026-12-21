@@ -240,4 +240,34 @@ class FirmRoleMapperIT extends IntegrationTestBase {
                 .extracting(FirmRolePermission::getPermission)
                 .isEmpty();
     }
+
+    @Test
+    void granularGrantsNeedEnforcementAndRecordTheCutover() throws Exception {
+        mapper.insertRole(new FirmRole(firmId, "Lead", 2));
+        try (var statement = sqlSession.getConnection().createStatement()) {
+            String grant = "INSERT INTO firm_node_grant(role_id,source,permission)"
+                    + " SELECT role_id,'DIRECT','money.spend' FROM firm_role WHERE firm_id=" + firmId
+                    + " AND name='Lead'";
+            String rows = "SELECT COUNT(*) FROM firm_node_grant g JOIN firm_role r ON r.role_id=g.role_id"
+                    + " WHERE r.firm_id=" + firmId + " AND g.source='DIRECT'";
+            String cutover = "SELECT COUNT(*) FROM firm_access_cutover WHERE version=2";
+
+            assertThatThrownBy(() -> statement.executeUpdate(grant))
+                    .hasMessageContaining("Granular permissions are disabled");
+            assertThat(count(statement, rows)).isZero();
+            assertThat(count(statement, cutover)).isZero();
+
+            statement.executeUpdate("UPDATE feature_flags SET enabled=1 WHERE name='business.permissions.enabled'");
+            statement.executeUpdate(grant);
+            assertThat(count(statement, rows)).isOne();
+            assertThat(count(statement, cutover)).isOne();
+        }
+    }
+
+    private static long count(java.sql.Statement statement, String sql) throws java.sql.SQLException {
+        try (var result = statement.executeQuery(sql)) {
+            result.next();
+            return result.getLong(1);
+        }
+    }
 }

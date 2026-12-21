@@ -1,3 +1,4 @@
+import { seedLink } from './seed-link';
 import { test, expect } from '@playwright/test';
 import { encode } from 'next-auth/jwt';
 import { randomUUID } from 'node:crypto';
@@ -19,7 +20,8 @@ test('provenance gates live read access and filters active and expired group gra
     await conn.query('INSERT INTO explorer_role_permission VALUES (?,?)', [key,'roles.read']);
     await conn.query('INSERT INTO explorer_role (player_uuid_bin,role) VALUES (?,?)', [bin,key]);
     const name = 'authjs.session-token';
-    const token = await encode({ secret: process.env.E2E_AUTH_SECRET!, salt: name, token: { sub: `provenance-${user}`, minecraftUuid: user } });
+    await seedLink(`provenance-${user}`, user);
+    const token = await encode({ secret: process.env.E2E_AUTH_SECRET!, salt: name, token: { identityVersion: 1, sub: `provenance-${user}`, minecraftUuid: user } });
     await context.addCookies([{ name, value: token, url: process.env.E2E_BASE_URL!, httpOnly: true, sameSite: 'Lax' }]);
     await page.goto('/admin/role-grants');
     await expect(page.getByText('Role and group read access required')).toBeVisible();

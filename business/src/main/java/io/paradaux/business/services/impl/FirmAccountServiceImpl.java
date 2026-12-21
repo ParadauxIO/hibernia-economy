@@ -22,23 +22,31 @@ import io.paradaux.treasury.model.economy.Account;
 import io.paradaux.treasury.model.economy.AccountMember;
 import io.paradaux.treasury.model.economy.AccountType;
 import java.math.BigDecimal;
+import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
 import java.util.concurrent.locks.ReentrantLock;
+import java.util.function.Function;
 import java.util.logging.Level;
 import java.util.logging.Logger;
+import org.jetbrains.annotations.Nullable;
 import org.mybatis.guice.transactional.Transactional;
 
 @Singleton
 public class FirmAccountServiceImpl implements FirmAccountService {
 
     private static final Logger LOG = Logger.getLogger(FirmAccountServiceImpl.class.getName());
+
+    /** Links checked per batch read in the recovery sweep; bounds each IN list. */
+    static final int SWEEP_BATCH = 500;
 
     private final TreasuryApi treasury;
     private final FirmAccountsMapper firmAccounts;
@@ -313,74 +321,98 @@ public class FirmAccountServiceImpl implements FirmAccountService {
         if (!firmAccounts.isFirmAccount(firmId, accountId)) {
             throw new BadCommandException("This account does not belong to the firm");
         }
+        reconcileAccountMembers(firm, accountId);
+    }
 
+    /** Reconciles one account the caller has already checked belongs to {@code firm}. */
+    private void reconcileAccountMembers(Firm firm, int accountId) {
         UUID ownerUuid = UUID.fromString(firm.getProprietorUuid());
-
-        // Build the expected member and authorizer sets from current staff
-        java.util.Set<UUID> expectedMembers = new java.util.HashSet<>();
-        java.util.Set<UUID> expectedAuthorizers = new java.util.HashSet<>();
-
-        // Owner always has full access
-        expectedMembers.add(ownerUuid);
-        expectedAuthorizers.add(ownerUuid);
-
-        // Resolve each role once for this account sync, not once per employee.
-        // Keep this local so subsequent syncs observe role changes and revocations.
-        Map<String, EnumSet<RolePermission>> permissionsByRole = new HashMap<>();
-        // Determine expected access for each employee
-        for (FirmEmployee employee : staff.listCurrentEmployeesByFirm(firmId)) {
-            UUID employeeUuid = UUID.fromString(employee.getPlayerUuid());
-            EnumSet<RolePermission> permissions = permissionsByRole.computeIfAbsent(employee.getRoleName(), role -> {
-                EnumSet<RolePermission> resolved = EnumSet.noneOf(RolePermission.class);
-                for (FirmRolePermission permission : roles.getFirmRolePermissions(firmId, role)) {
-                    if (permission.getPermission() != null) resolved.add(permission.getPermission());
-                }
-                return resolved;
-            });
-
-            boolean hasAdmin = permissions.stream().anyMatch(p -> p.grants(RolePermission.MONEY_AUTHORIZE));
-            boolean hasFinancial = permissions.stream().anyMatch(p -> p.grants(RolePermission.MONEY_SPEND));
-
-            if (hasAdmin) {
-                expectedMembers.add(employeeUuid);
-                expectedAuthorizers.add(employeeUuid);
-            } else if (hasFinancial) {
-                expectedMembers.add(employeeUuid);
-            }
-        }
+        List<FirmEmployee> employees = staff.listCurrentEmployeesByFirm(firm.getFirmId());
+        // One read for every role, not one per role. Kept per call so later syncs see
+        // role changes and revocations.
+        Map<String, EnumSet<RolePermission>> permissionsByRole = employees.isEmpty()
+                ? Map.of()
+                : permissionsByFirmAndRole(roles.listFirmRolePermissionsByFirms(List.of(firm.getFirmId())))
+                        .getOrDefault(firm.getFirmId(), Map.of());
+        ExpectedAccess expected = expectedAccess(ownerUuid, employees, permissionsByRole);
 
         // Reconcile members: add missing, remove stale
-        List<AccountMember> currentMembers = treasury.getMembers(accountId);
-        java.util.Set<UUID> currentMemberUuids =
-                currentMembers.stream().map(AccountMember::getMemberUuid).collect(java.util.stream.Collectors.toSet());
-
-        for (UUID toAdd : expectedMembers) {
+        Set<UUID> currentMemberUuids = memberUuids(treasury.getMembers(accountId));
+        for (UUID toAdd : expected.members()) {
             if (!currentMemberUuids.contains(toAdd)) {
                 treasury.addMember(accountId, toAdd, ownerUuid);
             }
         }
         for (UUID toRemove : currentMemberUuids) {
-            if (!expectedMembers.contains(toRemove)) {
+            if (!expected.members().contains(toRemove)) {
                 treasury.removeMember(accountId, toRemove);
             }
         }
 
         // Reconcile authorizers: add missing, remove stale
-        List<AccountMember> currentAuthorizers = treasury.getAuthorizers(accountId);
-        java.util.Set<UUID> currentAuthorizerUuids = currentAuthorizers.stream()
-                .map(AccountMember::getMemberUuid)
-                .collect(java.util.stream.Collectors.toSet());
-
-        for (UUID toAdd : expectedAuthorizers) {
+        Set<UUID> currentAuthorizerUuids = memberUuids(treasury.getAuthorizers(accountId));
+        for (UUID toAdd : expected.authorizers()) {
             if (!currentAuthorizerUuids.contains(toAdd)) {
                 treasury.addAuthorizer(accountId, toAdd, ownerUuid);
             }
         }
         for (UUID toRemove : currentAuthorizerUuids) {
-            if (!expectedAuthorizers.contains(toRemove)) {
+            if (!expected.authorizers().contains(toRemove)) {
                 treasury.removeAuthorizer(accountId, toRemove);
             }
         }
+    }
+
+    /** Who should hold access to every account of a firm. */
+    record ExpectedAccess(Set<UUID> members, Set<UUID> authorizers) {}
+
+    /**
+     * The proprietor always has full access; staff whose role grants
+     * {@code MONEY_AUTHORIZE} are authorizers, and those granted only
+     * {@code MONEY_SPEND} are members. Both the sweep's drift check and the repair
+     * use this, so they cannot disagree about what "in sync" means.
+     */
+    static ExpectedAccess expectedAccess(
+            UUID ownerUuid, List<FirmEmployee> employees, Map<String, EnumSet<RolePermission>> permissionsByRole) {
+        Set<UUID> members = new HashSet<>();
+        Set<UUID> authorizers = new HashSet<>();
+        members.add(ownerUuid);
+        authorizers.add(ownerUuid);
+        for (FirmEmployee employee : employees) {
+            UUID employeeUuid = UUID.fromString(employee.getPlayerUuid());
+            EnumSet<RolePermission> permissions =
+                    permissionsByRole.getOrDefault(employee.getRoleName(), EnumSet.noneOf(RolePermission.class));
+            boolean hasAdmin = permissions.stream().anyMatch(p -> p.grants(RolePermission.MONEY_AUTHORIZE));
+            boolean hasFinancial = permissions.stream().anyMatch(p -> p.grants(RolePermission.MONEY_SPEND));
+            if (hasAdmin) {
+                members.add(employeeUuid);
+                authorizers.add(employeeUuid);
+            } else if (hasFinancial) {
+                members.add(employeeUuid);
+            }
+        }
+        return new ExpectedAccess(members, authorizers);
+    }
+
+    /** Firm id → role name → granted permissions. */
+    private static Map<Integer, Map<String, EnumSet<RolePermission>>> permissionsByFirmAndRole(
+            List<FirmRolePermission> rows) {
+        Map<Integer, Map<String, EnumSet<RolePermission>>> byFirm = new HashMap<>();
+        for (FirmRolePermission row : rows) {
+            if (row.getPermission() == null) continue;
+            byFirm.computeIfAbsent(row.getFirmId(), id -> new HashMap<>())
+                    .computeIfAbsent(row.getRoleName(), role -> EnumSet.noneOf(RolePermission.class))
+                    .add(row.getPermission());
+        }
+        return byFirm;
+    }
+
+    private static Set<UUID> memberUuids(@Nullable List<AccountMember> rows) {
+        Set<UUID> uuids = new HashSet<>();
+        if (rows != null) {
+            for (AccountMember row : rows) uuids.add(row.getMemberUuid());
+        }
+        return uuids;
     }
 
     @Override
@@ -395,9 +427,11 @@ public class FirmAccountServiceImpl implements FirmAccountService {
         // Run independently of authorization. Never fail reconciliation on a diagnostic read.
         try {
             if (roles.shadowEnabled()) {
+                long started = System.nanoTime();
                 long count = roles.shadowDifferences();
-                String message =
-                        "Firm permissions shadow comparison: " + count + " differences (firm_permission_drift)";
+                long elapsedMs = java.util.concurrent.TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - started);
+                String message = "Firm permissions shadow comparison: " + count
+                        + " differences (firm_permission_drift) in " + elapsedMs + " ms";
                 if (count == 0) LOG.info(message);
                 else LOG.warning(message);
             }
@@ -409,30 +443,107 @@ public class FirmAccountServiceImpl implements FirmAccountService {
         // that flag is written, and an enclosing Business transaction can roll
         // it back after Treasury has already committed some changes.
         // Do not wrap the sweep in a transaction: each retry needs fresh state.
-        for (FirmAccount link : firmAccounts.listActiveAccountLinks()) {
-            Integer firmId = link.getFirmId();
-            Integer accountId = link.getAccountId();
-            ReentrantLock lock = firmSyncLocks.computeIfAbsent(firmId, k -> new ReentrantLock());
-            lock.lock();
-            try {
-                Firm firm = firms.getFirmById(firmId);
-                // A disband/archive may have happened since the worklist read.
-                if (firm == null
-                        || Boolean.TRUE.equals(firm.getArchived())
-                        || !firmAccounts.isFirmAccount(firmId, accountId)) {
-                    continue;
-                }
-                repairAccountOwner(accountId, UUID.fromString(firm.getProprietorUuid()));
-                reconcileAccountMembers(firmId, accountId);
-            } catch (RuntimeException e) {
-                LOG.log(
-                        Level.WARNING,
-                        "Failed to reconcile membership for firm " + firmId + ", account " + accountId
-                                + "; will retry on the next pass.",
-                        e);
-            } finally {
-                lock.unlock();
+        List<FirmAccount> links = firmAccounts.listActiveAccountLinks();
+        for (int from = 0; from < links.size(); from += SWEEP_BATCH) {
+            List<FirmAccount> batch = links.subList(from, Math.min(links.size(), from + SWEEP_BATCH));
+            for (FirmAccount link : linksNeedingRepair(batch)) {
+                repairLink(link.getFirmId(), link.getAccountId());
             }
+        }
+    }
+
+    /**
+     * Finds the links whose Treasury access differs from what the firm's staff should
+     * have, with a few batch reads for the whole batch instead of ~9 reads per link
+     * (PAR-609). These reads take no lock, so they only pick which links to look at;
+     * every repair re-reads its link's state under the firm lock before writing
+     * anything. If the batch read fails, every link is checked the old way.
+     */
+    private List<FirmAccount> linksNeedingRepair(List<FirmAccount> batch) {
+        try {
+            return drifted(batch);
+        } catch (RuntimeException e) {
+            LOG.log(Level.WARNING, "Batch membership check failed; checking each link individually.", e);
+            return batch;
+        }
+    }
+
+    private List<FirmAccount> drifted(List<FirmAccount> batch) {
+        Map<Integer, Firm> firmsById = new HashMap<>();
+        for (Firm firm : firms.getFirmsByIds(distinct(batch, FirmAccount::getFirmId))) {
+            firmsById.put(firm.getFirmId(), firm);
+        }
+        // Missing or archived firms are skipped, as the repair would skip them.
+        List<FirmAccount> live = batch.stream()
+                .filter(link -> {
+                    Firm firm = firmsById.get(link.getFirmId());
+                    return firm != null && !Boolean.TRUE.equals(firm.getArchived());
+                })
+                .toList();
+        if (live.isEmpty()) return List.of();
+
+        Map<Integer, List<FirmEmployee>> staffByFirm = new HashMap<>();
+        for (FirmEmployee employee : staff.listCurrentEmployeesByFirms(distinct(live, FirmAccount::getFirmId))) {
+            staffByFirm
+                    .computeIfAbsent(employee.getFirmId(), id -> new ArrayList<>())
+                    .add(employee);
+        }
+        Map<Integer, Map<String, EnumSet<RolePermission>>> permissions = staffByFirm.isEmpty()
+                ? Map.of()
+                : permissionsByFirmAndRole(roles.listFirmRolePermissionsByFirms(List.copyOf(staffByFirm.keySet())));
+        List<Integer> accountIds = distinct(live, FirmAccount::getAccountId);
+        Map<Integer, Account> accountsById = treasury.getAccountsByIds(accountIds);
+        Map<Integer, List<AccountMember>> membersById = treasury.getMembersByAccountIds(accountIds);
+        Map<Integer, List<AccountMember>> authorizersById = treasury.getAuthorizersByAccountIds(accountIds);
+
+        Map<Integer, ExpectedAccess> expectedByFirm = new HashMap<>();
+        List<FirmAccount> drifted = new ArrayList<>();
+        for (FirmAccount link : live) {
+            Firm firm = firmsById.get(link.getFirmId());
+            UUID owner = UUID.fromString(firm.getProprietorUuid());
+            Account account = accountsById.get(link.getAccountId());
+            if (account == null || !owner.equals(account.getOwnerUuid())) {
+                drifted.add(link);
+                continue;
+            }
+            ExpectedAccess expected = expectedByFirm.computeIfAbsent(
+                    link.getFirmId(),
+                    id -> expectedAccess(
+                            owner, staffByFirm.getOrDefault(id, List.of()), permissions.getOrDefault(id, Map.of())));
+            if (!expected.members().equals(memberUuids(membersById.get(link.getAccountId())))
+                    || !expected.authorizers().equals(memberUuids(authorizersById.get(link.getAccountId())))) {
+                drifted.add(link);
+            }
+        }
+        return drifted;
+    }
+
+    private static <T> List<Integer> distinct(List<T> items, Function<T, Integer> key) {
+        return items.stream().map(key).distinct().toList();
+    }
+
+    /** Re-reads one link under its firm's lock and repairs owner and access. */
+    private void repairLink(Integer firmId, Integer accountId) {
+        ReentrantLock lock = firmSyncLocks.computeIfAbsent(firmId, k -> new ReentrantLock());
+        lock.lock();
+        try {
+            Firm firm = firms.getFirmById(firmId);
+            // A disband/archive may have happened since the worklist read.
+            if (firm == null
+                    || Boolean.TRUE.equals(firm.getArchived())
+                    || !firmAccounts.isFirmAccount(firmId, accountId)) {
+                return;
+            }
+            repairAccountOwner(accountId, UUID.fromString(firm.getProprietorUuid()));
+            reconcileAccountMembers(firm, accountId);
+        } catch (RuntimeException e) {
+            LOG.log(
+                    Level.WARNING,
+                    "Failed to reconcile membership for firm " + firmId + ", account " + accountId
+                            + "; will retry on the next pass.",
+                    e);
+        } finally {
+            lock.unlock();
         }
     }
 
@@ -450,7 +561,7 @@ public class FirmAccountServiceImpl implements FirmAccountService {
             UUID owner = UUID.fromString(firm.getProprietorUuid());
             for (FirmAccount account : firmAccounts.listAccountsByFirm(firmId)) {
                 repairAccountOwner(account.getAccountId(), owner);
-                reconcileAccountMembers(firmId, account.getAccountId());
+                reconcileAccountMembers(firm, account.getAccountId());
             }
         } finally {
             lock.unlock();

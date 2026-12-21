@@ -32,7 +32,7 @@ payments. Daily spending resets at midnight UTC and survives token rotation.
 
 Staff must enable government keys on your server. Issuing or replacing a key
 in Minecraft requires the separate `treasuryapi.government.issue` permission.
-Department membership alone doesn't grant it.
+You must also be a member or authorizer of the account, directly or through a group.
 
 1. Confirm the department's numeric Treasury account ID with the administrator.
    This example uses account `42`.

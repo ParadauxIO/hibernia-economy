@@ -3,7 +3,7 @@ import { createRequestBlocker } from '@/lib/requestBlocking';
 import { auth } from '@/lib/auth/authjs';
 import { normalizeCapability } from '@/lib/auth/capabilities';
 import { isPublicExplorerPath, validMinecraftUuid } from '@/lib/auth/routeAccess';
-import { findIdentityBySub, upsertIdentity } from '@/lib/sql/identity';
+import { findIdentityBySub } from '@/lib/sql/identity';
 import { isQuietPath } from '@/lib/accessLog';
 import { checkAccountRateLimit } from '@/lib/requestRateLimit';
 import { cardTarget, fallbackCardUrl, isUnfurlAgent, unfurlAgent, unfurlHtml, unfurlTarget } from '@/lib/unfurl';
@@ -32,15 +32,10 @@ const authenticatedPage = auth(async (req, event: NextFetchEvent) => {
   // Later pages of public directories need a verified session, but contain no
   // additional private fields and do not require a linked Minecraft identity.
   if (isPublicExplorerPath(req.nextUrl.pathname)) return handleRequest(req);
-  // A link must be established durably. Verified provider claims can establish
-  // it just as getViewer does; identity-store errors fail closed.
+  // Only an in-game confirmation can establish a link. Token claims may predate a repair.
   let linked = false;
   try {
-    let identity = await findIdentityBySub(req.auth.keycloakSub);
-    if (validMinecraftUuid(req.auth.minecraftUuid) && identity?.playerUuid !== req.auth.minecraftUuid) {
-      await upsertIdentity({ sub: req.auth.keycloakSub, playerUuid: req.auth.minecraftUuid, minecraftName: req.auth.minecraftName ?? null, linkedBy: 'token-claim' });
-      identity = await findIdentityBySub(req.auth.keycloakSub);
-    }
+    const identity = await findIdentityBySub(req.auth.keycloakSub);
     linked = validMinecraftUuid(identity?.playerUuid);
   } catch {
     return new NextResponse('Identity verification unavailable', { status: 503, headers: { 'Cache-Control': 'no-store' } });

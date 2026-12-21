@@ -151,6 +151,34 @@ public interface MembershipMapper {
     @ResultMap("accessMap")
     List<AccountMember> getAuthorizers(@Param("accountId") int accountId);
 
+    /** {@link #getMembers} for many accounts in one round trip (PAR-609). */
+    @Select("""
+      <script>
+      SELECT account_id, subject_uuid_bin, added_by_uuid_bin, created_at
+        FROM account_access
+       WHERE account_id IN
+       <foreach item='id' collection='ids' open='(' separator=',' close=')'>#{id}</foreach>
+         AND level IN ('MEMBER','AUTHORIZER') AND removed_at IS NULL
+       ORDER BY account_id, created_at
+      </script>
+      """)
+    @ResultMap("accessMap")
+    List<AccountMember> getMembersByAccountIds(@Param("ids") List<Integer> ids);
+
+    /** {@link #getAuthorizers} for many accounts in one round trip (PAR-609). */
+    @Select("""
+      <script>
+      SELECT account_id, subject_uuid_bin, added_by_uuid_bin, created_at
+        FROM account_access
+       WHERE account_id IN
+       <foreach item='id' collection='ids' open='(' separator=',' close=')'>#{id}</foreach>
+         AND level = 'AUTHORIZER' AND removed_at IS NULL
+       ORDER BY account_id, created_at
+      </script>
+      """)
+    @ResultMap("accessMap")
+    List<AccountMember> getAuthorizersByAccountIds(@Param("ids") List<Integer> ids);
+
     @Select("""
       SELECT account_id, subject_uuid_bin, added_by_uuid_bin, created_at
         FROM account_access

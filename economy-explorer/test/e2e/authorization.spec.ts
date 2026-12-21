@@ -1,3 +1,4 @@
+import { seedLink } from './seed-link';
 import { test as base, expect, type BrowserContext } from '@playwright/test';
 import { encode } from 'next-auth/jwt';
 import { randomUUID } from 'node:crypto';
@@ -13,7 +14,8 @@ const baseURL = process.env.E2E_BASE_URL ?? 'http://127.0.0.1:3100';
 const bin = (uuid: string) => Buffer.from(uuid.replaceAll('-', ''), 'hex');
 async function signIn(context: BrowserContext, uuid: string, maxAge = 3600) {
   const name = baseURL.startsWith('https:') ? '__Secure-authjs.session-token' : 'authjs.session-token';
-  const token = await encode({ secret: secret!, salt: name, maxAge, token: { sub: `auth-test-${uuid}`, minecraftUuid: uuid, minecraftName: 'TestPlayer' } });
+  await seedLink(`auth-test-${uuid}`, uuid);
+  const token = await encode({ secret: secret!, salt: name, maxAge, token: { identityVersion: 1, sub: `auth-test-${uuid}`, minecraftUuid: uuid, minecraftName: 'TestPlayer' } });
   await context.clearCookies();
   await context.addCookies([{ name, value: token, url: baseURL, httpOnly: true, sameSite: 'Lax', secure: baseURL.startsWith('https:') }]);
 }
@@ -367,7 +369,7 @@ for (const path of ['/chestshop/items/DIAMOND?compare=IRON_INGOT', '/chestshop/s
 
 test('signed-in unlinked accounts cannot read protected explorer data', async ({ context, page }) => {
   const name = baseURL.startsWith('https:') ? '__Secure-authjs.session-token' : 'authjs.session-token';
-  const token = await encode({ secret: secret!, salt: name, token: { sub: `unlinked-${randomUUID()}` } });
+  const token = await encode({ secret: secret!, salt: name, token: { identityVersion: 1, sub: `unlinked-${randomUUID()}` } });
   await context.addCookies([{ name, value: token, url: baseURL, httpOnly: true, sameSite: 'Lax' }]);
   for (const path of ['/market', '/accounts/1', '/chestshop/items/DIAMOND']) {
     const response = await context.request.get(path, { maxRedirects: 0, headers: { RSC: '1', 'Next-Router-Prefetch': '1', 'x-middleware-subrequest': 'proxy:proxy:proxy:proxy:proxy' } });

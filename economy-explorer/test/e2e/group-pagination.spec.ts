@@ -1,3 +1,4 @@
+import { seedLink } from './seed-link';
 import { test, expect } from '@playwright/test';
 import { encode } from 'next-auth/jwt';
 import { randomUUID } from 'node:crypto';
@@ -21,7 +22,8 @@ test('large synced groups page, search and retain manual member controls (PAR-54
     await conn.query(`INSERT INTO explorer_group_member (group_id, player_uuid_bin, source, synced_at)
       SELECT ?, UNHEX(CONCAT(?, LPAD(HEX(seq), 16, '0'))), 'luckperms', NOW() FROM seq_1_to_140000`, [groupId, prefix]);
     const name = 'authjs.session-token';
-    const token = await encode({ secret: process.env.E2E_AUTH_SECRET!, salt: name, token: { sub: `paging-${admin}`, minecraftUuid: admin } });
+    await seedLink(`paging-${admin}`, admin);
+    const token = await encode({ secret: process.env.E2E_AUTH_SECRET!, salt: name, token: { identityVersion: 1, sub: `paging-${admin}`, minecraftUuid: admin } });
     await context.addCookies([{ name, value: token, url: process.env.E2E_BASE_URL!, httpOnly: true, sameSite: 'Lax' }]);
     await visit(page, `/admin/groups/${groupId}`);
     const table = page.getByRole('table', { name: 'Group members' });

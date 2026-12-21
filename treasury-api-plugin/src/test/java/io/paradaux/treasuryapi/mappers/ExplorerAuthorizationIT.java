@@ -11,6 +11,7 @@ import io.paradaux.treasuryapi.tasks.GroupReconciliationTask;
 import io.paradaux.treasuryapi.testsupport.IntegrationTestBase;
 import java.sql.Connection;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -46,6 +47,10 @@ class ExplorerAuthorizationIT extends IntegrationTestBase {
         options = mock(QueryOptions.class);
         when(lp.getGroupManager().loadAllGroups()).thenReturn(CompletableFuture.completedFuture(null));
         when(lp.getUserManager().getUniqueUsers()).thenReturn(CompletableFuture.completedFuture(Set.of(player)));
+        // The player holds a node every storage search matches (e.g. group.staff).
+        doReturn(CompletableFuture.completedFuture(Map.of(player, List.of())))
+                .when(lp.getUserManager())
+                .searchAll(any());
         when(lp.getUserManager().loadUser(player)).thenReturn(CompletableFuture.completedFuture(user));
         when(lp.getContextManager().getStaticQueryOptions()).thenReturn(options);
         sync = new GroupReconciliationTask(plugin, groups, lp);

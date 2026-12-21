@@ -133,6 +133,11 @@ public class TreasuryApiImpl implements TreasuryApi {
     }
 
     @Override
+    public boolean canSpendFromAccount(UUID uuid, int accountId) {
+        return membershipService.canSpend(accountId, uuid);
+    }
+
+    @Override
     public boolean canAccessAccount(UUID uuid, int accountId) {
         return accountService.canAccessAccount(uuid, accountId);
     }
@@ -204,6 +209,16 @@ public class TreasuryApiImpl implements TreasuryApi {
     @Override
     public List<AccountMember> getAuthorizers(int accountId) {
         return membershipService.getAuthorizers(accountId);
+    }
+
+    @Override
+    public Map<Integer, List<AccountMember>> getMembersByAccountIds(Collection<Integer> accountIds) {
+        return membershipService.getMembersByAccountIds(accountIds);
+    }
+
+    @Override
+    public Map<Integer, List<AccountMember>> getAuthorizersByAccountIds(Collection<Integer> accountIds) {
+        return membershipService.getAuthorizersByAccountIds(accountIds);
     }
 
     // ---- Transaction history ----

@@ -44,16 +44,20 @@ public interface FirmRoleMapper {
     boolean shadowEnabled();
 
     @Select("SELECT COUNT(*) FROM firm_permission_drift")
+    @Options(timeout = 5)
     long shadowDifferences();
 
     // Filter unknown actions before MyBatis converts names to enum values.
     final class PermissionQuery {
         private PermissionQuery() {}
 
-        public static String select() {
-            String actions = java.util.Arrays.stream(RolePermission.values())
+        private static String actions() {
+            return java.util.Arrays.stream(RolePermission.values())
                     .map(p -> "'" + p.getNode() + "'")
                     .collect(java.util.stream.Collectors.joining(","));
+        }
+
+        public static String select() {
             return """
                 SELECT r.firm_id AS firmId, r.name AS roleName, UPPER(REPLACE(rp.permission, '.', '_')) AS permission
                 FROM firm_active_permission rp JOIN firm_role r ON rp.role_id=r.role_id
@@ -61,7 +65,22 @@ public interface FirmRoleMapper {
                   AND r.deleted_at IS NULL
                   AND rp.permission IN (%s)
                 ORDER BY rp.permission
-                """.formatted(actions);
+                """.formatted(actions());
+        }
+
+        /** Every live role's permissions for many firms (PAR-609). */
+        public static String selectByFirms() {
+            return """
+                <script>
+                SELECT r.firm_id AS firmId, r.name AS roleName, UPPER(REPLACE(rp.permission, '.', '_')) AS permission
+                FROM firm_active_permission rp JOIN firm_role r ON rp.role_id=r.role_id
+                WHERE r.firm_id IN
+                <foreach item='id' collection='ids' open='(' separator=',' close=')'>#{id}</foreach>
+                  AND r.deleted_at IS NULL
+                  AND rp.permission IN (%s)
+                ORDER BY r.firm_id, r.name, rp.permission
+                </script>
+                """.formatted(actions());
         }
     }
 
@@ -289,4 +308,8 @@ public interface FirmRoleMapper {
 
     @SelectProvider(type = PermissionQuery.class, method = "select")
     List<FirmRolePermission> getFirmRolePermissions(@Param("firmId") int firmId, @Param("roleName") String roleName);
+
+    /** {@link #getFirmRolePermissions} for every role of many firms in one round trip (PAR-609). */
+    @SelectProvider(type = PermissionQuery.class, method = "selectByFirms")
+    List<FirmRolePermission> listFirmRolePermissionsByFirms(@Param("ids") List<Integer> ids);
 }

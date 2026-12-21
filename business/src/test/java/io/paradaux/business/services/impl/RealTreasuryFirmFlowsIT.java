@@ -114,6 +114,53 @@ class RealTreasuryFirmFlowsIT extends IntegrationTestBase {
     }
 
     @Test
+    void sweepFindsDriftWithBatchReadsAndRepairsOnlyDriftedAccounts() {
+        UUID owner = UUID.randomUUID();
+        UUID clerk = UUID.randomUUID();
+        UUID stranger = UUID.randomUUID();
+        Firm firm = firms.createFirm("Batchco", owner);
+        Firm steady = firms.createFirm("Steadyco", UUID.randomUUID());
+        int account = firm.getDefaultAccountId();
+        int steadyAccount = steady.getDefaultAccountId();
+        FirmRoleMapper roleMapper = mapper(FirmRoleMapper.class);
+        roleMapper.insertRole(new io.paradaux.business.internal.model.FirmRole(firm.getFirmId(), "Clerk", 50));
+        roleMapper.addRolePermission(new io.paradaux.business.internal.model.FirmRolePermission(
+                firm.getFirmId(), "Clerk", io.paradaux.business.model.RolePermission.FINANCIAL));
+        mapper(io.paradaux.business.mappers.FirmStaffMapper.class)
+                .insertEmployment(firm.getFirmId(), clerk.toString(), "Clerk", owner.toString());
+
+        // The clerk was hired behind the service's back: the batch check spots the drift.
+        accounts.reconcileLinkedAccounts();
+        assertThat(treasury.getMembers(account))
+                .extracting(AccountMember::getMemberUuid)
+                .containsExactlyInAnyOrder(owner, clerk);
+        assertThat(treasury.getAuthorizers(account))
+                .extracting(AccountMember::getMemberUuid)
+                .containsExactly(owner);
+
+        // In sync: no per-account reads or writes, for either firm.
+        org.mockito.Mockito.clearInvocations(treasury);
+        accounts.reconcileLinkedAccounts();
+        for (int id : List.of(account, steadyAccount)) {
+            org.mockito.Mockito.verify(treasury, org.mockito.Mockito.never()).getAccountById(id);
+            org.mockito.Mockito.verify(treasury, org.mockito.Mockito.never()).getMembers(id);
+            org.mockito.Mockito.verify(treasury, org.mockito.Mockito.never()).getAuthorizers(id);
+            org.mockito.Mockito.verify(treasury, org.mockito.Mockito.never())
+                    .removeMember(org.mockito.ArgumentMatchers.eq(id), any());
+        }
+
+        // A stray grant made directly in Treasury is found and removed; the steady firm is untouched.
+        treasury.addMember(account, stranger, owner);
+        org.mockito.Mockito.clearInvocations(treasury);
+        accounts.reconcileLinkedAccounts();
+        assertThat(treasury.getMembers(account))
+                .extracting(AccountMember::getMemberUuid)
+                .containsExactlyInAnyOrder(owner, clerk);
+        org.mockito.Mockito.verify(treasury).removeMember(account, stranger);
+        org.mockito.Mockito.verify(treasury, org.mockito.Mockito.never()).getMembers(steadyAccount);
+    }
+
+    @Test
     void failedSecondAccountKeepsCommittedHandoverAndRecoveryFinishesIt() {
         UUID oldOwner = UUID.randomUUID();
         UUID newOwner = UUID.randomUUID();

@@ -108,6 +108,12 @@ class ReleaseFlagsTest {
                     awaitSwitch(player, "/treasuryapi government issue " + personal, HIDDEN,
                             "Choose an active government account");
                     assertThat(ApiTokens.latestKeyFor(player.getUuid(), "GOVERNMENT")).isNull();
+                    command(player, "/treasuryapi government issue " + account, "must be a member or authorizer");
+                    assertThat(ApiTokens.latestKeyFor(player.getUuid(), "GOVERNMENT")).isNull();
+                    Ops.run(issuer, () -> {
+                        command(player, "/gov account member add " + name + " " + issuer, "Added");
+                        Ledger.waitForMemberCount(account, 1, TIMEOUT);
+                    });
                     key = ApiTokens.issueGovernment(player, account);
                     assertThat(key.accountId()).isEqualTo(account);
                     assertThat(key.firmId()).isNull();

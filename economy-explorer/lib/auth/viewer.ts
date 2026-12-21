@@ -3,7 +3,7 @@ import { cache } from 'react';
 import { cookies } from 'next/headers';
 import { auth } from '@/lib/auth/authjs';
 import { resolveAuthorization, permissionsForRoles } from '@/lib/sql/role';
-import { findIdentityBySub, upsertIdentity } from '@/lib/sql/identity';
+import { findIdentityBySub } from '@/lib/sql/identity';
 import { roleFromCapabilities, normalizeCapability } from '@/lib/auth/capabilities';
 import type { Permission } from './policy';
 
@@ -24,6 +24,7 @@ export type Viewer =
       minecraftUuid: string | null;
       minecraftName: string | null;
       linked: boolean;
+      identityUnavailable?: boolean;
       role: string;
       capabilities: readonly string[];
       permissions: readonly Permission[];
@@ -70,7 +71,7 @@ const ANON: Viewer = {
  *
  * Sources:
  * - Auth.js session → keycloak_sub + (optional) minecraft_uuid claim.
- * - explorer_identity → durable sub→player link (auto-upserted from the claim).
+ * - explorer_identity → durable sub→player link.
  * - explorer_role     → direct role grants. Absent = 'player'.
  *
  * Anonymous is the public baseline (no session, no role).
@@ -109,65 +110,26 @@ export const getViewer = cache(async (): Promise<Viewer> => {
   const sub = session?.keycloakSub;
   if (!session || !sub) return ANON;
 
-  const claimUuid = session.minecraftUuid;
-  const claimName = session.minecraftName;
-
-  // Identity/role resolution touches the DB. Fail SOFT: a DB blip degrades the
-  // viewer to an unlinked 'player' (so authenticated browsing of public pages
-  // keeps working) rather than throwing and 500-ing the whole layout. Elevated
-  // roles are never granted on the error path.
+  // A signed claim can outlive a repair. Only a confirmed database link grants access.
+  let identity;
   try {
-    // Resolve the durable identity link (keyed on keycloak_sub). The plugin
-    // ordinarily writes this row on `/treasuryapi explorer link <code>` redemption; if
-    // the session carries a minecraft_uuid claim we keep the row current.
-    //
-    // Read first, write only on drift. The old code upserted on *every*
-    // authenticated request — a needless write round-trip to the remote DB on the
-    // universal layout path (getViewer runs for every page). Now the common case
-    // (row exists and matches the claim) is a single read; we only write when the
-    // link is missing or the claim's uuid/name has changed.
-    let identity = await findIdentityBySub(sub);
-    if (claimUuid) {
-      const drifted =
-        identity != null &&
-        (identity.playerUuid !== claimUuid || (claimName ?? null) !== (identity.minecraftName ?? null));
-      if (!identity || drifted) {
-        await upsertIdentity({
-          sub,
-          playerUuid: claimUuid,
-          minecraftName: claimName ?? null,
-          linkedBy: 'token-claim',
-        });
-        identity = await findIdentityBySub(sub);
-      }
-    }
-
-    const playerUuid = identity?.playerUuid ?? claimUuid ?? null;
-    const linked = !!identity;
-
-    const { roles: capabilities, permissions } = await resolveAuthorization(playerUuid);
-
+    identity = await findIdentityBySub(sub);
+  } catch {
+    console.warn('[viewer] identity lookup unavailable');
     return {
-      anon: false,
-      keycloakSub: sub,
-      minecraftUuid: playerUuid,
-      minecraftName: identity?.minecraftName ?? claimName ?? null,
-      linked,
-      role: roleFromCapabilities(capabilities),
-      capabilities,
-      permissions,
+      anon: false, keycloakSub: sub, minecraftUuid: null, minecraftName: null,
+      linked: false, identityUnavailable: true, role: 'player', capabilities: ['player'], permissions: [],
     };
-  } catch (err) {
-    console.warn('[viewer] identity/role resolution failed — degrading to player:', err);
-    return {
-      anon: false,
-      keycloakSub: sub,
-      minecraftUuid: claimUuid ?? null,
-      minecraftName: claimName ?? null,
-      linked: false,
-      role: 'player',
-      capabilities: ['player'],
-      permissions: await playerBaseline(),
-    };
+  }
+  const viewer = {
+    anon: false as const, keycloakSub: sub, minecraftUuid: identity?.playerUuid ?? null,
+    minecraftName: identity?.minecraftName ?? null, linked: !!identity,
+  };
+  try {
+    const { roles: capabilities, permissions } = await resolveAuthorization(viewer.minecraftUuid);
+    return { ...viewer, role: roleFromCapabilities(capabilities), capabilities, permissions };
+  } catch {
+    console.warn('[viewer] role resolution unavailable');
+    return { ...viewer, role: 'player', capabilities: ['player'], permissions: await playerBaseline() };
   }
 });

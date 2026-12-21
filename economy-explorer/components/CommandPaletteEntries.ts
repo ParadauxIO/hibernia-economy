@@ -34,7 +34,7 @@ export function pageEntries(viewer: ViewerCtx): PaletteEntry[] {
   }
   if (viewer.loggedIn) {
     for (const link of ACCOUNT_LINKS) out.push({ id: `page:${link.href}`, type: 'link', kind: 'page', label: link.label, detail: 'Your account', href: link.href, keywords: 'me my account' });
-    if (!viewer.linked) out.push({ id: 'page:/link#cta', type: 'link', kind: 'page', label: 'Link your Minecraft account', detail: 'Your account', href: '/link', keywords: 'connect minecraft' });
+    if (!viewer.linked && !viewer.identityUnavailable) out.push({ id: 'page:/link#cta', type: 'link', kind: 'page', label: 'Link your Minecraft account', detail: 'Your account', href: '/link', keywords: 'connect minecraft' });
     if (viewer.isAdmin) out.push({ id: 'page:/admin', type: 'link', kind: 'page', label: 'Admin', detail: 'Administration', href: '/admin', keywords: 'tools' });
   }
   return out;

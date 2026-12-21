@@ -15,6 +15,7 @@ import io.paradaux.business.mappers.FirmRequestMapper;
 import io.paradaux.business.mappers.FirmRoleMapper;
 import io.paradaux.business.mappers.FirmStaffMapper;
 import io.paradaux.common.DataSourceProvider;
+import io.paradaux.common.mybatis.NoParameterMetadataLanguageDriver;
 import javax.sql.DataSource;
 import org.apache.ibatis.transaction.jdbc.JdbcTransactionFactory;
 import org.mybatis.guice.MyBatisModule;
@@ -51,6 +52,8 @@ public final class DatabaseModule extends AbstractModule {
 
                 // MyBatis settings (sane defaults)
                 environmentId("paper-mybatis");
+                // Bind parameters without a per-parameter metadata round trip to MariaDB (PAR-610).
+                bindDefaultScriptingLanguageType(NoParameterMetadataLanguageDriver.class);
                 bindConstant()
                         .annotatedWith(Names.named("mybatis.configuration.mapUnderscoreToCamelCase"))
                         .to(true);

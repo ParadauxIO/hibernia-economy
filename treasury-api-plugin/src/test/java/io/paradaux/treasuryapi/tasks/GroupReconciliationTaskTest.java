@@ -7,7 +7,9 @@ import static org.mockito.Mockito.*;
 import io.paradaux.treasuryapi.TreasuryAPI;
 import io.paradaux.treasuryapi.mappers.ExplorerGroupMapper;
 import io.paradaux.treasuryapi.model.SyncedGroup;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
@@ -15,8 +17,15 @@ import java.util.logging.Logger;
 import net.luckperms.api.LuckPerms;
 import net.luckperms.api.model.group.Group;
 import net.luckperms.api.model.user.User;
+import net.luckperms.api.node.Node;
+import net.luckperms.api.node.NodeType;
+import net.luckperms.api.node.matcher.NodeMatcher;
+import net.luckperms.api.node.matcher.NodeMatcherFactory;
+import net.luckperms.api.node.types.InheritanceNode;
 import net.luckperms.api.query.QueryOptions;
 import net.luckperms.api.util.Tristate;
+import org.bukkit.permissions.Permission;
+import org.bukkit.permissions.PermissionDefault;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -26,11 +35,12 @@ class GroupReconciliationTaskTest {
     private final QueryOptions options = mock(QueryOptions.class);
     private final UUID id = UUID.randomUUID();
     private final User user = mock(User.class, RETURNS_DEEP_STUBS);
+    private TreasuryAPI plugin;
     private GroupReconciliationTask task;
 
     @BeforeEach
     void setup() {
-        TreasuryAPI plugin = mock(TreasuryAPI.class);
+        plugin = mock(TreasuryAPI.class, RETURNS_DEEP_STUBS);
         when(plugin.getLogger()).thenReturn(Logger.getLogger("lp-test"));
         task = new GroupReconciliationTask(plugin, mapper, lp);
         SyncedGroup group = new SyncedGroup();
@@ -40,6 +50,10 @@ class GroupReconciliationTaskTest {
         when(mapper.listAccountGroups()).thenReturn(List.of("staff"));
         when(lp.getGroupManager().loadAllGroups()).thenReturn(CompletableFuture.completedFuture(null));
         when(lp.getUserManager().getUniqueUsers()).thenReturn(CompletableFuture.completedFuture(Set.of(id)));
+        // Every storage search finds the user unless a test narrows it.
+        doReturn(CompletableFuture.completedFuture(Map.of(id, List.of())))
+                .when(lp.getUserManager())
+                .searchAll(any());
         when(lp.getUserManager().loadUser(id)).thenReturn(CompletableFuture.completedFuture(user));
         when(lp.getContextManager().getStaticQueryOptions()).thenReturn(options);
     }
@@ -189,12 +203,108 @@ class GroupReconciliationTaskTest {
     }
 
     @Test
-    void formerUsersAreStillCheckedWhenNoLongerInLpStorage() {
-        when(lp.getUserManager().getUniqueUsers()).thenReturn(CompletableFuture.completedFuture(Set.of()));
-        when(mapper.listSyncedPlayers()).thenReturn(List.of(id));
-        when(mapper.listLuckpermsMemberUuids(1)).thenReturn(List.of(id));
+    void onlyHoldersOfRelevantNodesAreLoaded() {
+        Group staff = mock(Group.class);
+        when(staff.getName()).thenReturn("staff");
+        Group owner = mock(Group.class);
+        when(owner.getName()).thenReturn("owner");
+        InheritanceNode inheritsStaff = mock(InheritanceNode.class);
+        when(inheritsStaff.getGroupName()).thenReturn("staff");
+        when(owner.getNodes(NodeType.INHERITANCE)).thenReturn(List.of(inheritsStaff));
+        when(lp.getGroupManager().getLoadedGroups()).thenReturn(Set.of(staff, owner));
+        NodeMatcherFactory factory = lp.getNodeMatcherFactory();
+        List<String> searched = new ArrayList<>();
+        when(factory.key(anyString())).thenAnswer(inv -> {
+            searched.add(inv.getArgument(0));
+            return mock(NodeMatcher.class);
+        });
+        UUID stranger = UUID.randomUUID();
+        when(mapper.listLuckpermsMemberUuids(1)).thenReturn(List.of(stranger));
+        when(user.getInheritedGroups(options)).thenReturn(List.of(staff));
+
         task.run();
-        verify(lp.getUserManager()).loadUser(id);
-        verify(mapper).removeLuckpermsMember(1, id);
+
+        assertEquals(Set.of("group.staff", "group.owner"), Set.copyOf(searched));
+        verify(lp.getUserManager(), never()).getUniqueUsers();
+        verify(lp.getUserManager(), never()).loadUser(stranger);
+        verify(mapper).refreshLuckpermsMember(1, id, "group.staff");
+        // A former member no search returns is revoked without being loaded.
+        verify(mapper).removeLuckpermsMember(1, stranger);
+    }
+
+    @Test
+    void permissionTableIsNotBuiltForUsersHoldingNothingThatCouldGrantIt() {
+        usePermissionRule("treasury.group.administrator");
+        when(mapper.listLuckpermsMemberUuids(4)).thenReturn(List.of(id));
+        when(plugin.getServer().getPluginManager().getPermissions()).thenReturn(Set.of());
+        Node unrelated = mock(Node.class);
+        when(unrelated.getKey()).thenReturn("essentials.home");
+        when(user.getNodes()).thenReturn(List.of(unrelated));
+        when(user.getInheritedGroups(options)).thenReturn(List.of());
+
+        task.run();
+
+        verify(user, never()).getCachedData();
+        verify(mapper).removeLuckpermsMember(4, id);
+        verify(mapper, never()).refreshLuckpermsMember(eq(4), any(), anyString());
+    }
+
+    @Test
+    void holderOfAGrantingWildcardIsResolvedExactly() {
+        usePermissionRule("treasury.group.administrator");
+        when(plugin.getServer().getPluginManager().getPermissions()).thenReturn(Set.of());
+        Node wildcard = mock(Node.class);
+        when(wildcard.getKey()).thenReturn("treasury.*");
+        when(user.getNodes()).thenReturn(List.of(wildcard));
+        when(user.getCachedData().getPermissionData(options).checkPermission("treasury.group.administrator"))
+                .thenReturn(Tristate.TRUE);
+
+        task.run();
+
+        verify(mapper).refreshLuckpermsMember(4, id, "treasury.group.administrator");
+    }
+
+    @Test
+    void ruleGrantedByABukkitDefaultFallsBackToEveryStoredUser() {
+        usePermissionRule("treasury.view");
+        when(plugin.getServer().getPluginManager().getPermissions())
+                .thenReturn(Set.of(new Permission("treasury.view", PermissionDefault.TRUE)));
+        when(user.getCachedData().getPermissionData(options).checkPermission("treasury.view"))
+                .thenReturn(Tristate.TRUE);
+
+        task.run();
+
+        verify(lp.getUserManager()).getUniqueUsers();
+        verify(lp.getUserManager(), never()).searchAll(any());
+        verify(mapper).refreshLuckpermsMember(4, id, "treasury.view");
+    }
+
+    @Test
+    void ownNodesAreReadOncePerUserAcrossPermissionRules() {
+        SyncedGroup first = new SyncedGroup();
+        first.setGroupId(5);
+        first.setLuckpermsNode("treasury.group.administrator");
+        SyncedGroup second = new SyncedGroup();
+        second.setGroupId(6);
+        second.setLuckpermsNode("treasury.group.moderator");
+        when(mapper.listSyncedGroups()).thenReturn(List.of(first, second));
+        when(mapper.listAccountGroups()).thenReturn(List.of());
+        when(plugin.getServer().getPluginManager().getPermissions()).thenReturn(Set.of());
+        Node unrelated = mock(Node.class);
+        when(unrelated.getKey()).thenReturn("essentials.home");
+        when(user.getNodes()).thenReturn(List.of(unrelated));
+
+        task.run();
+
+        verify(user, times(1)).getNodes();
+        verify(user, never()).getCachedData();
+    }
+
+    private void usePermissionRule(String node) {
+        SyncedGroup permissionGroup = new SyncedGroup();
+        permissionGroup.setGroupId(4);
+        permissionGroup.setLuckpermsNode(node);
+        when(mapper.listSyncedGroups()).thenReturn(List.of(permissionGroup));
+        when(mapper.listAccountGroups()).thenReturn(List.of());
     }
 }

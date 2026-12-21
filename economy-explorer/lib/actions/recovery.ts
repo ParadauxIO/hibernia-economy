@@ -1,4 +1,5 @@
 'use server';
+import { recoveryErrors } from '@/lib/auth/recoveryErrors';
 import { createHash, randomBytes, randomInt } from 'node:crypto';
 import { cookies, headers } from 'next/headers';
 import { waitForRedisReady } from '@/lib/redis';
@@ -32,7 +33,7 @@ function failure(error: unknown): RecoveryResult {
   const message = error instanceof Error && [
     'Too many attempts. Wait a minute and try again.', 'Recovery is temporarily unavailable.',
     'Recovery is unavailable.',
-    'The password change could not be confirmed. Try logging in with your new password; otherwise start recovery again. Choose a password that meets the account password policy.',
+    ...Object.values(recoveryErrors),
   ].includes(error.message) ? error.message : 'Recovery is temporarily unavailable. Please try again later.';
   return { state: 'error', error: message };
 }

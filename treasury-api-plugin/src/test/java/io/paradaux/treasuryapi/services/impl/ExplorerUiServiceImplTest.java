@@ -98,17 +98,29 @@ class ExplorerUiServiceImplTest {
     // ---- Link-code redemption (single-use guard) ----
 
     @Test
-    void redeemLinkCode_winner_claimsRowThenUpsertsIdentity_returnsLinked() {
+    void reviewHoldBlocksLinkBeforeKeycloakWrite() {
+        when(mapper.findValidLinkSub("ABC123")).thenReturn("held");
+        when(mapper.claimLinkCode("ABC123")).thenReturn(1);
+        assertThrows(
+                io.paradaux.hibernia.framework.exceptions.ConflictException.class,
+                () -> service.redeemLinkCode("abc123", playerId, "Alice"));
+        org.mockito.Mockito.verifyNoInteractions(keycloak);
+    }
+
+    @Test
+    void redeemLinkCode_winner_claimsRowThenInsertsIdentity_returnsLinked() {
         when(mapper.findValidLinkSub("ABC123")).thenReturn("sub-1");
         when(mapper.claimLinkCode("ABC123")).thenReturn(1);
         when(keycloak.isEnabled()).thenReturn(false);
 
+        when(mapper.insertIdentity(anyString(), any(), anyString(), anyString()))
+                .thenReturn(1);
         ExplorerUiService.LinkOutcome outcome = service.redeemLinkCode("abc123", playerId, "Alice");
 
         assertEquals(ExplorerUiService.LinkOutcome.LINKED, outcome);
         verify(mapper).claimLinkCode("ABC123");
         verify(mapper)
-                .upsertIdentity(
+                .insertIdentity(
                         org.mockito.ArgumentMatchers.eq("sub-1"),
                         org.mockito.ArgumentMatchers.eq(playerId),
                         org.mockito.ArgumentMatchers.eq("Alice"),
@@ -116,7 +128,7 @@ class ExplorerUiServiceImplTest {
     }
 
     @Test
-    void redeemLinkCode_loser_claimReturnsZero_throwsNotFound_neverUpserts() {
+    void redeemLinkCode_loser_claimReturnsZero_throwsNotFound_neverInserts() {
         // Passed the SELECT (a concurrent winner had not yet deleted it), but this
         // caller's conditional DELETE claimed zero rows — it lost the race.
         when(mapper.findValidLinkSub("ABC123")).thenReturn("sub-1");
@@ -125,7 +137,7 @@ class ExplorerUiServiceImplTest {
         assertThrows(NotFoundException.class, () -> service.redeemLinkCode("abc123", playerId, "Alice"));
 
         verify(mapper).claimLinkCode("ABC123");
-        verify(mapper, never()).upsertIdentity(anyString(), any(), anyString(), anyString());
+        verify(mapper, never()).insertIdentity(anyString(), any(), anyString(), anyString());
         verify(keycloak, never()).isEnabled();
     }
 
@@ -136,7 +148,7 @@ class ExplorerUiServiceImplTest {
         assertThrows(NotFoundException.class, () -> service.redeemLinkCode("nope", playerId, "Alice"));
 
         verify(mapper, never()).claimLinkCode(anyString());
-        verify(mapper, never()).upsertIdentity(anyString(), any(), anyString(), anyString());
+        verify(mapper, never()).insertIdentity(anyString(), any(), anyString(), anyString());
     }
 
     @Test
@@ -148,10 +160,12 @@ class ExplorerUiServiceImplTest {
                 .when(keycloak)
                 .setMinecraftAttributes(anyString(), any(), anyString());
 
+        when(mapper.insertIdentity(anyString(), any(), anyString(), anyString()))
+                .thenReturn(1);
         ExplorerUiService.LinkOutcome outcome = service.redeemLinkCode("abc123", playerId, "Alice");
 
         assertEquals(ExplorerUiService.LinkOutcome.LINKED_KEYCLOAK_PENDING, outcome);
-        verify(mapper).upsertIdentity(anyString(), any(), anyString(), anyString());
+        verify(mapper).insertIdentity(anyString(), any(), anyString(), anyString());
     }
 
     // ---- Self-sync (optional PlayerGroupSync, absent without LuckPerms) ----

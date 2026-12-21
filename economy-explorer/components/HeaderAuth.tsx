@@ -47,11 +47,11 @@ export function HeaderAuth({ balance }: { balance?: ReactNode }) {
           {showBalance ? (
             <p className="shell-account-head-meta">Personal balance <span className="shell-account-head-balance">{balance}</span></p>
           ) : (
-            <p className="shell-account-head-meta">{v.linked ? 'Signed in' : 'Minecraft account not linked'}</p>
+            <p className="shell-account-head-meta">{v.identityUnavailable ? 'Minecraft link unavailable' : v.linked ? 'Signed in' : 'Minecraft account not linked'}</p>
           )}
         </div>
       </div>
-      {!v.linked && (
+      {!v.linked && !v.identityUnavailable && (
         <div className="shell-menu-group" role="group" aria-label="Link">
           <Link role="menuitem" tabIndex={-1} href="/link" prefetch={false} className="menu-item shell-link-cta">
             <span className="menu-item-label">Link your Minecraft account</span>

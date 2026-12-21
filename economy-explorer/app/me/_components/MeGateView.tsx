@@ -7,7 +7,8 @@ const COPY = {
 } as const;
 
 /** The /me gate for a viewer meGate() turned away. */
-export function MeGateView({ kind, title }: { kind: 'private' | 'login' | 'link'; title?: string }) {
+export function MeGateView({ kind, title }: { kind: 'private' | 'login' | 'link' | 'unavailable'; title?: string }) {
+  if (kind === 'unavailable') return <p role="alert">We can’t check your Minecraft link right now. Please try again later.</p>;
   const copy = COPY[kind];
   return <PrivacyGate kind={kind} title={kind === 'login' && title ? title : copy.title} {...(copy.hint ? { hint: copy.hint } : {})} />;
 }

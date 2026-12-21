@@ -189,6 +189,25 @@ public interface FirmMapper {
             """)
     Firm getFirmById(@Param("firmId") int firmId);
 
+    /** {@link #getFirmById} for many firms in one round trip; unknown ids are absent (PAR-609). */
+    @Select("""
+            <script>
+              SELECT firm_id                         AS firmId,
+                     display_name                    AS displayName,
+                     bin_to_uuid(proprietor_uuid_bin) AS proprietorUuid,
+                     discord_url                     AS discordUrl,
+                     hq_region                       AS hqRegion,
+                     default_account_id              AS defaultAccountId,
+                     is_archived                     AS archived,
+                     created_at                      AS createdAt,
+                     updated_at                      AS updatedAt
+                FROM firm
+               WHERE firm_id IN
+               <foreach item='id' collection='ids' open='(' separator=',' close=')'>#{id}</foreach>
+            </script>
+            """)
+    List<Firm> getFirmsByIds(@Param("ids") List<Integer> ids);
+
     @Select("""
               SELECT firm_id                         AS firmId,
                      display_name                    AS displayName,

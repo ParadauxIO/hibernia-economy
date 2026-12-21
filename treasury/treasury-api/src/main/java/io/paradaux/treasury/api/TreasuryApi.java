@@ -4,6 +4,7 @@ import io.paradaux.treasury.model.Page;
 import io.paradaux.treasury.model.economy.*;
 import java.math.BigDecimal;
 import java.util.Collection;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.OptionalLong;
@@ -108,6 +109,9 @@ public interface TreasuryApi {
 
     boolean isOwnerForAccountId(UUID uuid, int accountId);
 
+    /** Whether the player is a member or authorizer, directly or through a group. */
+    boolean canSpendFromAccount(UUID uuid, int accountId);
+
     boolean canAccessAccount(UUID uuid, int accountId);
 
     boolean accountHasBalance(UUID uuid, int accountId);
@@ -153,6 +157,33 @@ public interface TreasuryApi {
     void removeAuthorizer(int accountId, UUID authorizerUuid);
 
     List<AccountMember> getAuthorizers(int accountId);
+
+    /**
+     * Batch variant of {@link #getMembers(int)}: the current members (authorizers included)
+     * of many accounts in one round trip, keyed by account id. Accounts with no members are
+     * absent from the map. An empty input yields an empty map.
+     */
+    default Map<Integer, List<AccountMember>> getMembersByAccountIds(Collection<Integer> accountIds) {
+        Map<Integer, List<AccountMember>> byId = new HashMap<>();
+        for (int accountId : accountIds) {
+            List<AccountMember> members = getMembers(accountId);
+            if (!members.isEmpty()) byId.put(accountId, members);
+        }
+        return byId;
+    }
+
+    /**
+     * Batch variant of {@link #getAuthorizers(int)}, keyed by account id. Accounts with no
+     * authorizers are absent from the map. An empty input yields an empty map.
+     */
+    default Map<Integer, List<AccountMember>> getAuthorizersByAccountIds(Collection<Integer> accountIds) {
+        Map<Integer, List<AccountMember>> byId = new HashMap<>();
+        for (int accountId : accountIds) {
+            List<AccountMember> authorizers = getAuthorizers(accountId);
+            if (!authorizers.isEmpty()) byId.put(accountId, authorizers);
+        }
+        return byId;
+    }
 
     // ---- Transaction history ----
 

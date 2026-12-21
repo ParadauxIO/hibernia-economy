@@ -31,11 +31,10 @@ it('allows a durable linked identity even with an older session lacking its clai
   expect(response?.headers.get('x-middleware-next')).toBe('1');
   expect(upsert).not.toHaveBeenCalled();
 });
-it('establishes a verified provider claim durably before admitting the request', async () => {
-  identity.mockResolvedValueOnce(null).mockResolvedValueOnce({ playerUuid: UUID });
-  const response = await proxy(request('/market', { keycloakSub: 'new-linked', minecraftUuid: UUID }), event);
-  expect(upsert).toHaveBeenCalledWith(expect.objectContaining({ sub: 'new-linked', playerUuid: UUID, linkedBy: 'token-claim' }));
-  expect(response?.headers.get('x-middleware-next')).toBe('1');
+it('cannot recreate a quarantined link from an old claim', async () => {
+  const response = await proxy(request('/market', { keycloakSub: 'old', minecraftUuid: UUID }), event);
+  expect(upsert).not.toHaveBeenCalled();
+  expect(response?.status).toBe(307);
 });
 it('fails closed if identity verification is unavailable, even with a signed claim', async () => {
   identity.mockRejectedValue(new Error('unavailable'));

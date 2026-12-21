@@ -10,7 +10,7 @@ requires no API token.
 
 | Actor | Authority |
 |---|---|
-| Player with `treasuryapi.government.issue` | Issue for **any active government account** and reissue their own keys. The permission defaults to false even for operators. Keep it off general government roles. |
+| Player with `treasuryapi.government.issue` | Issue and reissue their own keys only for active government accounts where they are a member or authorizer, directly or through a group. The permission defaults to false even for operators. Keep it off general government roles. |
 | Original issuer | List and revoke their own keys with the default list and revoke permissions, even during a pause. |
 | Token holder | Act within the stored account scope and rotate the token through REST. Removing the issuer's permission leaves existing credentials active. Revoke a compromised key. |
 

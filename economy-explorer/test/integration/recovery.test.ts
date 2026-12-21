@@ -52,9 +52,13 @@ suite('browser recovery against migrated MariaDB', () => {
     expect(await claimRecovery(hash('browser'))).toBeNull();
     expect(await recoveryStatus(hash('browser'))).toBe('expired');
   });
-  it.each(['removed', 'replaced', 'ambiguous'])('consumes and rejects an approval when the identity link becomes %s', async change => {
+  it('prevents a second subject from claiming the same player', async () => {
+    await expect(sql`INSERT INTO explorer_identity (keycloak_sub, player_uuid_bin) VALUES ('other', ${uuid})`.execute(db))
+      .rejects.toMatchObject({ code: 'ER_DUP_ENTRY' });
+  });
+  it.each(['removed', 'replaced'])('consumes and rejects an approval when the identity link becomes %s', async change => {
     await approve('browser', 'code');
-    if (change !== 'ambiguous') await sql`DELETE FROM explorer_identity WHERE player_uuid_bin = ${uuid}`.execute(db);
+    await sql`DELETE FROM explorer_identity WHERE player_uuid_bin = ${uuid}`.execute(db);
     if (change !== 'removed') await sql`INSERT INTO explorer_identity (keycloak_sub, player_uuid_bin) VALUES ('different-sub', ${uuid})`.execute(db);
     expect(await claimRecovery(hash('browser'))).toBeNull();
     expect(await recoveryStatus(hash('browser'))).toBe('expired');
