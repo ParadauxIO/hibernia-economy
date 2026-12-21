@@ -360,6 +360,29 @@ d('market', () => {
     expect((await listCatalogue(state(itemsTable, 'f=price:gt:4'), from, TODAY, 50, 0)).map((r) => r.item_key)).toEqual(['DIAMOND']);
   });
 
+  it('matches multi-word searches against item keys with spaces or underscores', async () => {
+    // Live item keys are sign names ("Dark Oak Log"); custom ones use underscores ("french_fries").
+    const from = addDays(TODAY, -29);
+    const keys = ['Dark Oak Log', 'french_fries', 'Oak Planks'];
+    for (const k of keys) {
+      await sql`INSERT INTO explorer_rollup_item_day (item_key, day, direction, qty, volume, trades, min_unit_price, max_unit_price, open_unit_price, close_unit_price)
+        VALUES (${k}, ${D2}, 'BUY', 1, 1.00, 1, 1, 1, 1, 1)`.execute(db);
+    }
+    await sql`INSERT INTO chestshop_shop (world, sign_x, sign_y, sign_z, material, item_key, item_name, buy_price, sell_price, batch_qty, current_stock, stock_at, shop_account_id, shop_account_type, shop_firm_id, shop_owner_uuid_bin)
+      VALUES ('world', 900, 64, 900, 'DARK_OAK_LOG', 'Dark Oak Log', 'Dark Oak Log', 1.00, NULL, 1, 1, NOW(), ${ACCOUNT}, 'PERSONAL', NULL, ${uuidToBin(ERIN)})`.execute(db);
+    try {
+      const search = async (q: string) => (await listCatalogue(state(itemsTable, `q=${encodeURIComponent(q)}`), from, TODAY, 50, 0)).map((r) => r.item_key);
+      expect(await search('oak log')).toEqual(['Dark Oak Log']);
+      expect(await search('dark  oak_log')).toEqual(['Dark Oak Log']);
+      expect(await search('french fries')).toEqual(['french_fries']);
+      expect(await search('oak%log')).toEqual([]);
+      expect(await findShopItemsByPrefix('dark oak', 5)).toEqual([{ item_key: 'Dark Oak Log', item_name: 'Dark Oak Log' }]);
+    } finally {
+      await sql`DELETE FROM explorer_rollup_item_day WHERE item_key IN (${sql.join(keys)})`.execute(db);
+      await sql`DELETE FROM chestshop_shop WHERE sign_x = 900`.execute(db);
+    }
+  });
+
   it('finds shops by side, stock and owner, cheapest first', async () => {
     const buy = await listShopDirectory(state(shopsTable, 'f=item:in:DIAMOND'), 10, 0);
     expect(buy.map((s) => s.buy_price)).toEqual(['64.00', '2.00']);
