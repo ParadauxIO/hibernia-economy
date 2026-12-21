@@ -3,6 +3,7 @@ package io.paradaux.chestshop.services.impl;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
@@ -154,6 +155,61 @@ class ItemCodeServiceImplTest extends ServerTest {
         assertThat(loaded).isNotNull();
         assertThat(loaded.getType()).isEqualTo(Material.DIAMOND);
         assertThat(loaded.getItemMeta().getDisplayName()).isEqualTo("Shiny");
+    }
+
+    @Test
+    void getFromCode_readsTheStoreOncePerCodeAndHandsOutIndependentStacks() {
+        ItemCodeMapper spy = org.mockito.Mockito.spy(mapper);
+        ItemCodeServiceImpl svc =
+                new ItemCodeServiceImpl(spy, new MaterialServiceImpl(TestConfigs.defaults()), dataFolder);
+        String code = svc.getItemCode(item(Material.DIAMOND, 1));
+
+        ItemStack first = svc.getFromCode(code);
+        first.setAmount(42); // mutating a result must not leak into the cache
+        ItemStack second = svc.getFromCode(code);
+        svc.getFromCode(code);
+
+        verify(spy, org.mockito.Mockito.times(1)).findBlobById(anyInt());
+        assertThat(second.getAmount()).isEqualTo(1);
+        assertThat(second).isNotSameAs(first);
+    }
+
+    @Test
+    void getFromCode_unknownIdIsNotCachedSoALaterRowIsFound() {
+        ItemCodeMapper spy = org.mockito.Mockito.spy(mapper);
+        ItemCodeServiceImpl svc =
+                new ItemCodeServiceImpl(spy, new MaterialServiceImpl(TestConfigs.defaults()), dataFolder);
+        String code = Base62.encode(1);
+        assertThat(svc.getFromCode(code)).isNull();
+        String created = svc.getItemCode(item(Material.DIAMOND, 1));
+        assertThat(created).isEqualTo(code);
+        assertThat(svc.getFromCode(code)).isNotNull();
+    }
+
+    @Test
+    void getItemCode_looksUpAnExistingBlobOnce() {
+        ItemCodeMapper spy = org.mockito.Mockito.spy(mapper);
+        ItemCodeServiceImpl svc =
+                new ItemCodeServiceImpl(spy, new MaterialServiceImpl(TestConfigs.defaults()), dataFolder);
+        ItemStack diamond = item(Material.DIAMOND, 1);
+        String code = svc.getItemCode(diamond); // miss, insert
+        for (int i = 0; i < 5; i++) assertThat(svc.getItemCode(diamond)).isEqualTo(code);
+
+        // one lookup before the insert, one that finds the row; the other four hit the cache
+        verify(spy, org.mockito.Mockito.times(2)).findIdByBlob(anyString());
+    }
+
+    @Test
+    void migrateIfNeeded_dropsCachedCodesBecauseItRewritesBlobsInPlace() {
+        ItemCodeMapper spy = org.mockito.Mockito.spy(mapper);
+        ItemCodeServiceImpl svc =
+                new ItemCodeServiceImpl(spy, new MaterialServiceImpl(TestConfigs.defaults()), dataFolder);
+        String code = svc.getItemCode(item(Material.DIAMOND, 1));
+        svc.getFromCode(code);
+        svc.migrateIfNeeded();
+        svc.getFromCode(code);
+
+        verify(spy, org.mockito.Mockito.atLeast(2)).findBlobById(Base62.decode(code));
     }
 
     @Test
