@@ -112,6 +112,27 @@ public class DepartmentService {
                 """, department(token), id) != 1) throw conflict();
     }
 
+    /** Ids of notices issued before API fines collected at issue time (PAR-612) that are still unpaid. */
+    public List<Long> outstandingNoticeIds() {
+        return db.queryForList(
+                "SELECT notice_id FROM government_fine_notice WHERE fine_id IS NULL AND cancelled_at IS NULL ORDER BY notice_id",
+                Long.class);
+    }
+
+    /** Debits one pre-existing notice now, as the issuing key owner, exactly like a fine issued today. */
+    @Transactional
+    public void collectOutstandingNotice(long id) {
+        var rows = db.queryForList(
+                "SELECT bin_to_uuid(player_uuid_bin) AS player, bin_to_uuid(issued_by_uuid_bin) AS issuer FROM government_fine_notice WHERE notice_id=?",
+                id);
+        if (rows.isEmpty()) throw conflict();
+        settle(
+                id,
+                UUID.fromString((String) rows.getFirst().get("player")),
+                UUID.fromString((String) rows.getFirst().get("issuer")),
+                true);
+    }
+
     // Only the linked player can settle. The row lock serializes payment with withdrawal
     // and the postings, fine history and notice update share one transaction.
     @Transactional

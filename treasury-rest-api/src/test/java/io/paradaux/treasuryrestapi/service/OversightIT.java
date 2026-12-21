@@ -268,30 +268,38 @@ class OversightIT extends EmbeddedDbIT {
         assertThat((java.math.BigDecimal) report.get("outstandingFinesNow")).isZero();
     }
 
+    @Autowired
+    OutstandingFineNoticeMigration noticeMigration;
+
+    private void legacyNotice(UUID player, String amount, String request) throws Exception {
+        exec(
+                "INSERT INTO government_fine_notice (gov_account_id,player_uuid_bin,amount,reason,issued_by_uuid_bin,issued_at,api_key_id,request_id) "
+                        + "VALUES (1,uuid_to_bin(?),?,'Old',uuid_to_bin(?),UTC_TIMESTAMP(),7,?)",
+                ps -> {
+                    ps.setString(1, player.toString());
+                    ps.setString(2, amount);
+                    ps.setString(3, OWNER.toString());
+                    ps.setString(4, request);
+                });
+    }
+
     @Test
-    void legacyOutstandingNoticesStillSettleOnce() throws Exception {
+    void migrationDebitsOutstandingNoticesOnceAndLeavesUnaffordableOnes() throws Exception {
         setupKey();
         var player = placeholderOwner(2);
         var salary = new DepartmentService.Salary("20");
         departments.salary(GOV, player, salary);
         departments.pay(GOV, player, "week1", salary);
-        // Notices predating PAR-612 have no fine row yet.
-        exec(
-                "INSERT INTO government_fine_notice (gov_account_id,player_uuid_bin,amount,reason,issued_by_uuid_bin,issued_at,api_key_id,request_id) "
-                        + "VALUES (1,uuid_to_bin(?),5,'Old',uuid_to_bin(?),UTC_TIMESTAMP(),7,'old')",
-                ps -> {
-                    ps.setString(1, player.toString());
-                    ps.setString(2, OWNER.toString());
-                });
-        long id = ((Number) departments.fines(GOV, Long.MAX_VALUE).getFirst().get("id")).longValue();
+        legacyNotice(player, "5", "old-small");
+        legacyNotice(player, "500", "old-big");
         assertThat(matBalance(2)).isEqualByComparingTo("20");
-        assertThatThrownBy(() -> departments.payFine(GOV, player, id)).isInstanceOf(ApiException.class);
-        assertThatThrownBy(() -> departments.payFine(STAFF, OWNER, id)).isInstanceOf(ApiException.class);
-        departments.payFine(STAFF, player, id);
-        assertThatThrownBy(() -> departments.payFine(STAFF, player, id)).isInstanceOf(ApiException.class);
+        assertThat(noticeMigration.collectAll()).isEqualTo(1);
         assertThat(matBalance(2)).isEqualByComparingTo("15");
-        assertThat(departments.fines(GOV, Long.MAX_VALUE).getFirst().get("txnId"))
-                .isNotNull();
+        assertThat(rowCount("government_fines")).isEqualTo(1);
+        // The unaffordable notice stays outstanding; a second pass debits nothing more.
+        assertThat(departments.outstandingNoticeIds()).hasSize(1);
+        assertThat(noticeMigration.collectAll()).isZero();
+        assertThat(matBalance(2)).isEqualByComparingTo("15");
     }
 
     @Test
