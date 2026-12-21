@@ -1,6 +1,7 @@
 package io.paradaux.chestshop.services.preview;
 
 import java.util.UUID;
+import java.util.function.Function;
 import org.bukkit.inventory.ItemStack;
 
 /**
@@ -18,6 +19,9 @@ public final class PacketPreview implements PreviewRenderer.Handle {
     private ItemStack item;
     private String name;
     private float scale;
+    // Wire-format form of {@link #item}, built lazily by the sender and shared by every viewer (PAR-613).
+    // Opaque here so PacketEvents types stay in the sender. Main thread only, like the rest of this class.
+    private Object wireItem;
 
     PacketPreview(
             int entityId, UUID uuid, UUID worldId, int x, int y, int z, ItemStack item, String name, float scale) {
@@ -69,7 +73,22 @@ public final class PacketPreview implements PreviewRenderer.Handle {
         return scale;
     }
 
+    /**
+     * The sender's converted form of {@link #item()}: {@code converter} runs once per item reference and
+     * the result is reused for every viewer until {@link #update} swaps the item.
+     */
+    @SuppressWarnings("unchecked")
+    <T> T wireItem(Function<ItemStack, T> converter) {
+        if (wireItem == null) {
+            wireItem = converter.apply(item);
+        }
+        return (T) wireItem;
+    }
+
     void update(ItemStack item, String name, float scale) {
+        if (item != this.item) {
+            this.wireItem = null;
+        }
         this.item = item;
         this.name = name;
         this.scale = scale;

@@ -7,6 +7,7 @@ import io.paradaux.chestshop.model.Item;
 import io.paradaux.chestshop.services.ItemCodeService;
 import io.paradaux.chestshop.services.MaterialService;
 import io.paradaux.chestshop.utils.MaterialUtil;
+import io.paradaux.chestshop.utils.SimpleCache;
 import io.paradaux.chestshop.utils.StringUtil;
 import io.paradaux.chestshop.utils.encoding.Base62;
 import java.io.ByteArrayInputStream;
@@ -47,6 +48,15 @@ public class ItemCodeServiceImpl implements ItemCodeService {
     private final ItemCodeMapper items;
     private final MaterialService materialService;
     private final java.io.File dataFolder;
+
+    // Item-code rows are append-only: an id never changes meaning and a blob never moves to another id.
+    // The only rewrite is the startup migration (migrateIfNeeded), which clears these. They spare the
+    // main thread an SQL round trip (plus a YAML parse) per sign read in a trade or stock count
+    // (PAR-616). Only hits are cached: an unknown id/blob may be created later. Bounded LRU; stacks are
+    // cloned in and out because ItemStack is mutable.
+    private static final int CODE_CACHE_SIZE = 512;
+    private final SimpleCache<Integer, ItemStack> stackById = new SimpleCache<>(CODE_CACHE_SIZE);
+    private final SimpleCache<String, Integer> idByBlob = new SimpleCache<>(CODE_CACHE_SIZE);
     // SnakeYAML instances are not thread-safe, and codes are also decoded off the main
     // thread (the /find suggestion refresh), so each thread gets its own.
     private final ThreadLocal<Yaml> yamls = ThreadLocal.withInitial(
@@ -65,6 +75,16 @@ public class ItemCodeServiceImpl implements ItemCodeService {
     /** Runs the one-time metadata re-serialisation if the server's data version advanced. */
     @Override
     public void migrateIfNeeded() {
+        try {
+            runMigrations();
+        } finally {
+            // The migrations rewrite blobs in place, so nothing read before them can be trusted.
+            stackById.clear();
+            idByBlob.clear();
+        }
+    }
+
+    private void runMigrations() {
         File versionFile = new File(dataFolder, "version");
         YamlConfiguration versionConfig = YamlConfiguration.loadConfiguration(versionFile);
 
@@ -121,7 +141,11 @@ public class ItemCodeServiceImpl implements ItemCodeService {
             }
             String blob = encodeBlob(dumped);
 
-            Integer existing = items.findIdByBlob(blob);
+            Integer existing = idByBlob.get(blob);
+            if (existing == null) {
+                existing = items.findIdByBlob(blob);
+                if (existing != null) idByBlob.put(blob, existing);
+            }
             int id;
             if (existing != null) {
                 id = existing;
@@ -141,12 +165,20 @@ public class ItemCodeServiceImpl implements ItemCodeService {
     @Override
     public ItemStack getFromCode(String code) {
         int id = Base62.decode(code);
+        ItemStack cached = stackById.get(id);
+        if (cached != null) {
+            return cached.clone();
+        }
         String blob = items.findBlobById(id);
         if (blob == null) {
             return null;
         }
         try {
-            return yamls.get().loadAs(decodeBlob(blob), ItemStack.class);
+            ItemStack loaded = yamls.get().loadAs(decodeBlob(blob), ItemStack.class);
+            if (loaded != null) {
+                stackById.put(id, loaded.clone());
+            }
+            return loaded;
         } catch (YAMLException e) {
             log.error("YAML of the item with ID " + code + " (" + id + ") is corrupted: \n" + blob);
         } catch (IOException | ClassNotFoundException e) {

@@ -70,7 +70,7 @@ public class PreviewServiceImpl implements PreviewService {
 
     private final PreviewRenderer renderer;
 
-    private record TrackedPreview(
+    record TrackedPreview(
             PreviewRenderer.Handle handle,
             World world,
             int x,
@@ -79,6 +79,19 @@ public class PreviewServiceImpl implements PreviewService {
             List<String> lines,
             ItemStack item,
             String name) {
+        // Identity semantics (PAR-614): the validation queue adds/removes these constantly, and the
+        // generated record hashCode would hash the whole ItemStack each time. Only the same instance
+        // needs to be interchangeable; a replacement at the same position is removed before the add.
+        @Override
+        public boolean equals(Object other) {
+            return this == other;
+        }
+
+        @Override
+        public int hashCode() {
+            return System.identityHashCode(this);
+        }
+
         boolean current() {
             if (!world.isChunkLoaded(x >> 4, z >> 4)) return false;
             org.bukkit.block.Block block = world.getBlockAt(x, y, z);
@@ -174,9 +187,14 @@ public class PreviewServiceImpl implements PreviewService {
         World world = plugin.getServer().getWorld(worldName);
         if (world == null) return;
         if (!world.isChunkLoaded(x >> 4, z >> 4)
-                || !(world.getBlockAt(x, y, z).getState(false) instanceof org.bukkit.block.Sign sign)
-                || io.paradaux.chestshop.services.WildcardItems.isPattern(
-                        io.paradaux.chestshop.services.SignService.getItem(sign))) {
+                || !(world.getBlockAt(x, y, z).getState(false) instanceof org.bukkit.block.Sign sign)) {
+            destroy(worldName, x, y, z);
+            return;
+        }
+        // Each getLines() serialises the sign's components to strings, so read them exactly once (PAR-615).
+        String[] signLines = sign.getLines();
+        if (io.paradaux.chestshop.services.WildcardItems.isPattern(
+                io.paradaux.chestshop.services.SignService.getItem(signLines))) {
             destroy(worldName, x, y, z);
             return;
         }
@@ -186,7 +204,7 @@ public class PreviewServiceImpl implements PreviewService {
             destroy(worldName, x, y, z);
             return;
         }
-        List<String> lines = List.copyOf(java.util.Arrays.asList(sign.getLines()));
+        List<String> lines = List.copyOf(java.util.Arrays.asList(signLines));
         if (cleanupTask == null) {
             cleanupTask = plugin.getServer().getScheduler().runTaskTimer(plugin, this::pruneInvalid, 1L, 1L);
         }
