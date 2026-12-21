@@ -227,6 +227,14 @@ class PreviewServiceImplTest {
         assertThat(hashes.get()).as("queue operations must not hash the ItemStack").isZero();
     }
 
+    @Test
+    void renderReadsTheSignLinesOnce() {
+        var sign = (org.bukkit.block.Sign) world.getBlockAt(16, 64, 32).getState(false);
+        org.mockito.Mockito.clearInvocations(sign);
+        preview.render("world", 16, 64, 32, new ItemStack(Material.DIAMOND));
+        verify(sign, times(1)).getLines();
+    }
+
     private void advanceCleanup(int ticks) {
         for (int tick = 0; tick < ticks; tick++) preview.pruneInvalid();
     }

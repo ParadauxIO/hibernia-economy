@@ -187,9 +187,14 @@ public class PreviewServiceImpl implements PreviewService {
         World world = plugin.getServer().getWorld(worldName);
         if (world == null) return;
         if (!world.isChunkLoaded(x >> 4, z >> 4)
-                || !(world.getBlockAt(x, y, z).getState(false) instanceof org.bukkit.block.Sign sign)
-                || io.paradaux.chestshop.services.WildcardItems.isPattern(
-                        io.paradaux.chestshop.services.SignService.getItem(sign))) {
+                || !(world.getBlockAt(x, y, z).getState(false) instanceof org.bukkit.block.Sign sign)) {
+            destroy(worldName, x, y, z);
+            return;
+        }
+        // Each getLines() serialises the sign's components to strings, so read them exactly once (PAR-615).
+        String[] signLines = sign.getLines();
+        if (io.paradaux.chestshop.services.WildcardItems.isPattern(
+                io.paradaux.chestshop.services.SignService.getItem(signLines))) {
             destroy(worldName, x, y, z);
             return;
         }
@@ -199,7 +204,7 @@ public class PreviewServiceImpl implements PreviewService {
             destroy(worldName, x, y, z);
             return;
         }
-        List<String> lines = List.copyOf(java.util.Arrays.asList(sign.getLines()));
+        List<String> lines = List.copyOf(java.util.Arrays.asList(signLines));
         if (cleanupTask == null) {
             cleanupTask = plugin.getServer().getScheduler().runTaskTimer(plugin, this::pruneInvalid, 1L, 1L);
         }
