@@ -1985,27 +1985,6 @@
         "tags" : [ "department-controller" ]
       }
     },
-    "/api/v1/government/fines/{id}" : {
-      "delete" : {
-        "description" : "**Rate limits:** 30 requests/minute for PERSONAL keys, 30 requests/minute for BUSINESS keys. Exceeding the limit returns HTTP 429 with a `Retry-After` header (in seconds). The response also includes `X-RateLimit-Limit` and `X-RateLimit-Remaining` headers on every successful call.",
-        "operationId" : "withdraw",
-        "parameters" : [ {
-          "in" : "path",
-          "name" : "id",
-          "required" : true,
-          "schema" : {
-            "format" : "int64",
-            "type" : "integer"
-          }
-        } ],
-        "responses" : {
-          "204" : {
-            "description" : "No Content"
-          }
-        },
-        "tags" : [ "department-controller" ]
-      }
-    },
     "/api/v1/government/payroll" : {
       "get" : {
         "description" : "**Rate limits:** 60 requests/minute for PERSONAL keys, 60 requests/minute for BUSINESS keys. Exceeding the limit returns HTTP 429 with a `Retry-After` header (in seconds). The response also includes `X-RateLimit-Limit` and `X-RateLimit-Remaining` headers on every successful call.",

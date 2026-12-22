@@ -4,7 +4,7 @@ import { revalidatePath } from 'next/cache';
 import { requireLinkedViewer } from '@/lib/auth/linked';
 import { requirePermission } from '@/lib/auth/access';
 import { requireFeatureEnabled } from '@/lib/featureFlags';
-import { decideDebit, payFineNotice } from '@/lib/treasury';
+import { decideDebit } from '@/lib/treasury';
 
 export async function playerPayment(id: string, _previous: string, form: FormData) {
   const viewer = await requireLinkedViewer();
@@ -12,11 +12,7 @@ export async function playerPayment(id: string, _previous: string, form: FormDat
   const action = form.get('action');
   if (!/^[1-9]\d{0,18}$/.test(id)) return 'Invalid request.';
   try {
-    if (action === 'pay') {
-      await requireFeatureEnabled('treasury.government_api_keys');
-      await payFineNotice(id);
-      revalidatePath('/me/taxes');
-    } else if (action === 'approve' || action === 'decline') {
+    if (action === 'approve' || action === 'decline') {
       await requireFeatureEnabled('business.direct_debits');
       await decideDebit(id, action === 'approve');
       revalidatePath('/me', 'layout');

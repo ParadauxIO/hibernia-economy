@@ -91,9 +91,7 @@ within their account. Review which integrations should keep access
 before rollout. The [API guide](../economy-explorer/docs/guides/government-api-keys.md#department-operations)
 covers payment history, reports and withdrawals. Payroll payments count
 against existing per-key limits. Fines are collected when issued, like
-in-game `/fine`. On start the REST API debits any notices created before PAR-612;
-unaffordable ones stay outstanding, payable in Explorer, and are retried on
-the next start.
+in-game `/fine`; the Idempotency-Key is stored on the fine row.
 
 For department mandates, deploy the [Business job](direct-debits.md#verify-before-enabling)
 before REST. Pausing government keys blocks API calls. Existing agreements

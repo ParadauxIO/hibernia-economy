@@ -3,7 +3,6 @@ import { playerPayment } from '@/lib/actions/playerPayments';
 
 const api = vi.hoisted(() => ({
   decideDebit: vi.fn(),
-  payFineNotice: vi.fn(),
   requireFeatureEnabled: vi.fn(),
   requireLinkedViewer: vi.fn(),
   revalidatePath: vi.fn(),
@@ -40,13 +39,5 @@ it('refuses malformed, paused and unauthorized requests before making a payment'
   expect(await submit('approve')).toBeTruthy();
   api.requireLinkedViewer.mockResolvedValueOnce({ anon: false, permissions: [] });
   await expect(submit('pay')).rejects.toThrow();
-  expect(api.payFineNotice).not.toHaveBeenCalled();
-  expect(api.decideDebit).not.toHaveBeenCalled();
-});
-
-it('settles a fine through the department feature only', async () => {
-  expect(await submit('pay')).toBe('');
-  expect(api.requireFeatureEnabled).toHaveBeenCalledWith('treasury.government_api_keys');
-  expect(api.payFineNotice).toHaveBeenCalledWith('12');
   expect(api.decideDebit).not.toHaveBeenCalled();
 });

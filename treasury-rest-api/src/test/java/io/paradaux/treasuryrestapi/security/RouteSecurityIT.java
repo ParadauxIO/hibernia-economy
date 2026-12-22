@@ -151,7 +151,6 @@ class RouteSecurityIT extends EmbeddedDbIT {
             Map.entry("PUT /api/v1/webhooks/{id}/direct-debits", payee()),
             Map.entry("POST /api/v1/government/fines", government()),
             Map.entry("GET /api/v1/government/fines", government()),
-            Map.entry("DELETE /api/v1/government/fines/{id}", government()),
             Map.entry("GET /api/v1/government/payroll", government()),
             Map.entry("PUT /api/v1/government/payroll/{player}", government()),
             Map.entry("DELETE /api/v1/government/payroll/{player}", government()),
@@ -159,7 +158,6 @@ class RouteSecurityIT extends EmbeddedDbIT {
             Map.entry("GET /api/v1/government/payroll/payments", government()),
             Map.entry("GET /api/v1/government/report", government()),
             Map.entry("POST /api/v1/admin/direct-debits/{id}/decision", service()),
-            Map.entry("POST /api/v1/admin/fine-notices/{id}/pay", service()),
 
             // ── BUSINESS keys only ──────────────────────────────────────────────────
             Map.entry("GET /api/v1/firms/me", business(null)),

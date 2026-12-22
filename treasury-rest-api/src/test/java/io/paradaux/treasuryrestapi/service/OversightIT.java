@@ -249,57 +249,31 @@ class OversightIT extends EmbeddedDbIT {
         // A replay returns the same id and does not collect twice.
         assertThat(departments.issue(GOV, fine, "ticket")).isEqualTo(id);
         assertThat(matBalance(2)).isEqualByComparingTo("15");
-        // Settled fines cannot be paid or withdrawn again.
-        assertThatThrownBy(() -> departments.payFine(STAFF, player, id)).isInstanceOf(ApiException.class);
-        assertThatThrownBy(() -> departments.withdraw(GOV, id)).isInstanceOf(ApiException.class);
         var row = departments.fines(GOV, Long.MAX_VALUE).getFirst();
         assertThat(row.get("txnId")).isNotNull();
-        assertThat((java.math.BigDecimal) row.get("outstanding")).isZero();
         assertThat(rowCount("government_fines")).isEqualTo(1);
         // A payer who cannot afford it gets an error and no notice is left behind.
         var tooBig = new DepartmentService.Fine(player, "500", "Too big");
         assertThatThrownBy(() -> departments.issue(GOV, tooBig, "big")).isInstanceOf(ApiException.class);
         assertThat(matBalance(2)).isEqualByComparingTo("15");
-        assertThat(rowCount("government_fine_notice")).isEqualTo(1);
         assertThat(rowCount("government_fines")).isEqualTo(1);
         var today = java.time.LocalDate.now(java.time.ZoneOffset.UTC);
         var report = departments.report(GOV, today, today.plusDays(1));
         assertThat((java.math.BigDecimal) report.get("net")).isEqualByComparingTo("-15");
-        assertThat((java.math.BigDecimal) report.get("outstandingFinesNow")).isZero();
-    }
-
-    @Autowired
-    OutstandingFineNoticeMigration noticeMigration;
-
-    private void legacyNotice(UUID player, String amount, String request) throws Exception {
-        exec(
-                "INSERT INTO government_fine_notice (gov_account_id,player_uuid_bin,amount,reason,issued_by_uuid_bin,issued_at,api_key_id,request_id) "
-                        + "VALUES (1,uuid_to_bin(?),?,'Old',uuid_to_bin(?),UTC_TIMESTAMP(),7,?)",
-                ps -> {
-                    ps.setString(1, player.toString());
-                    ps.setString(2, amount);
-                    ps.setString(3, OWNER.toString());
-                    ps.setString(4, request);
-                });
     }
 
     @Test
-    void migrationDebitsOutstandingNoticesOnceAndLeavesUnaffordableOnes() throws Exception {
+    void sameIdempotencyKeyWithDifferentFineIsRejectedWithoutDebiting() throws Exception {
         setupKey();
         var player = placeholderOwner(2);
         var salary = new DepartmentService.Salary("20");
         departments.salary(GOV, player, salary);
         departments.pay(GOV, player, "week1", salary);
-        legacyNotice(player, "5", "old-small");
-        legacyNotice(player, "500", "old-big");
-        assertThat(matBalance(2)).isEqualByComparingTo("20");
-        assertThat(noticeMigration.collectAll()).isEqualTo(1);
+        departments.issue(GOV, new DepartmentService.Fine(player, "5", "Ticket"), "k");
+        assertThatThrownBy(() -> departments.issue(GOV, new DepartmentService.Fine(player, "6", "Ticket"), "k"))
+                .isInstanceOf(ApiException.class);
         assertThat(matBalance(2)).isEqualByComparingTo("15");
         assertThat(rowCount("government_fines")).isEqualTo(1);
-        // The unaffordable notice stays outstanding; a second pass debits nothing more.
-        assertThat(departments.outstandingNoticeIds()).hasSize(1);
-        assertThat(noticeMigration.collectAll()).isZero();
-        assertThat(matBalance(2)).isEqualByComparingTo("15");
     }
 
     @Test

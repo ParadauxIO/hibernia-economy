@@ -89,7 +89,7 @@ All paths below start with `/api/v1/government`. Each key works only within
 its department account. A department can also [request a direct debit](/docs/guides/api#request-a-direct-debit)
 for voluntary payments.
 
-### Fine notices
+### Fines
 
 Send `POST /fines` with an `Idempotency-Key` and a body like this.
 
@@ -99,11 +99,10 @@ Send `POST /fines` with an `Idempotency-Key` and a body like this.
 
 The fine is collected immediately, like an in-game `/fine`: the player's
 personal account is debited when the request succeeds, and a player who cannot
-afford it gets an error and no fine is recorded. Notices created before this
-change are debited when the REST API starts. One the player cannot afford stays
-outstanding in [Taxes and fines](/me/taxes) and is retried on the next start. Use `GET /fines` to see
-API notices, outstanding amounts, payment transaction IDs and revocations.
-Withdraw an unpaid notice with `DELETE /fines/{id}`.
+afford it gets an error and no fine is recorded. Retrying with the same
+`Idempotency-Key` returns the original fine and never collects twice. Use
+`GET /fines` to see the fines issued through the API with their payment
+transaction IDs and revocations.
 
 ### Payroll
 
@@ -114,12 +113,11 @@ with `DELETE /payroll/{playerUuid}`. Your app schedules each payment by sending
 `Idempotency-Key`. A changed salary fails the request. Normal key spending
 limits apply. Read `GET /payroll/payments` for payment history.
 
-Lists return up to 50 records. For notices and payment history, pass
-`?before=` with the last notice ID or transaction ID to read older records.
+Lists return up to 50 records. For fines and payment history, pass
+`?before=` with the last fine ID or transaction ID to read older records.
 
 ### Revenue and expenditure
 
 `GET /report?from=2026-01-01&until=2026-02-01` returns total credits, total
-debits and net flow for January, along with the current outstanding notice
-balance. Dates are UTC, the end date is exclusive and the maximum range is
+debits and net flow for January. Dates are UTC, the end date is exclusive and the maximum range is
 366 days.
