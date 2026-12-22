@@ -1023,6 +1023,15 @@ export async function listNewestShops(limit: number): Promise<MarketShopRow[]> {
 
 // ── Item catalogue (chip table over the item rollup) ──────────────────────
 
+/**
+ * A LIKE fragment for item-key text whose words may be separated by a space or
+ * an underscore: "oak log" matches both "Oak Log" and "OAK_LOG". Each word is
+ * escaped; the gaps between words become the single-character `_` wildcard.
+ */
+export function itemKeyPattern(text: string): string {
+  return text.trim().split(/[\s_]+/).filter(Boolean).map((w) => w.replace(/[\\%]/g, (c) => `\\${c}`)).join('_');
+}
+
 /** One row per item traded in [from, to]: the catalogue's base, bounded by the window. */
 function catalogueWindow(from: string, to: string) {
   return sql`(
@@ -1044,9 +1053,10 @@ export const itemsColumnMap = defineColumnMap({
   sorts: { name: sql`c.item_key`, trades: sql`c.trades`, volume: sql`c.volume`, price: sql`c.avg_price` },
   tiebreak: { column: sql`c.item_key`, dir: 'asc' },
   search: (q) => {
-    // Item keys are the searchable identity ("oak log" finds OAK_LOG).
-    const t = q.trim().replace(/\s+/g, '_');
-    return t ? sql<SqlBool>`c.item_key LIKE ${likeContains(t)}` : null;
+    // Item keys are the searchable identity. Vanilla keys are sign names with
+    // spaces ("Oak Log"); custom ones often use underscores ("french_fries").
+    const t = itemKeyPattern(q);
+    return t ? sql<SqlBool>`c.item_key LIKE ${`%${t}%`}` : null;
   },
 });
 
@@ -1145,10 +1155,10 @@ export async function countShopDirectory(state: ShopsTableState): Promise<number
 
 /** Item keys starting with `prefix` among live shops (idx_shop_item range). */
 export async function findShopItemsByPrefix(prefix: string, limit: number): Promise<{ item_key: string; item_name: string }[]> {
-  const t = prefix.trim().replace(/\s+/g, '_');
+  const t = itemKeyPattern(prefix);
   const r = await sql<{ item_key: string; item_name: string }>`
     SELECT s.item_key, MAX(s.item_name) AS item_name FROM chestshop_shop s
-    WHERE s.item_key LIKE ${`${t.replace(/[\\%_]/g, (ch) => `\\${ch}`)}%`} AND s.active = 1
+    WHERE s.item_key LIKE ${`${t}%`} AND s.active = 1
     GROUP BY s.item_key ORDER BY s.item_key LIMIT ${limit}
   `.execute(db);
   return r.rows;
