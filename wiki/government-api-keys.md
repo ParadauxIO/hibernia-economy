@@ -86,12 +86,12 @@ GROUP BY s.subscription_id;
 
 ## Department operations
 
-Existing department keys can manage a payroll roster and issue payable fine
-notices within their account. Review which integrations should keep access
+Existing department keys can manage a payroll roster and issue fines
+within their account. Review which integrations should keep access
 before rollout. The [API guide](../economy-explorer/docs/guides/government-api-keys.md#department-operations)
 covers payment history, reports and withdrawals. Payroll payments count
-against existing per-key limits. A fine notice has no ledger effect until
-the linked customer pays it in Explorer.
+against existing per-key limits. Fines are collected when issued, like
+in-game `/fine`; the Idempotency-Key is stored on the fine row.
 
 For department mandates, deploy the [Business job](direct-debits.md#verify-before-enabling)
 before REST. Pausing government keys blocks API calls. Existing agreements

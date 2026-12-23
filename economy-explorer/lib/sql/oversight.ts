@@ -124,12 +124,3 @@ export async function pendingDebits(uuid: string) {
   `.execute(db);
   return Number(result.rows[0]?.total ?? 0);
 }
-
-export async function outstandingFines(uuid: string) {
-  return (await sql<{ id: string; department: string; reason: string; amount: string }>`
-    SELECT CAST(n.notice_id AS CHAR) AS id, a.display_name AS department, n.reason, n.amount
-    FROM government_fine_notice n JOIN accounts a ON a.account_id=n.gov_account_id
-    WHERE n.player_uuid_bin=${uuidToBin(uuid)} AND n.fine_id IS NULL AND n.cancelled_at IS NULL
-    ORDER BY n.notice_id LIMIT 50
-  `.execute(db)).rows;
-}

@@ -291,7 +291,7 @@ be pending. The proposal limit is 10 per minute per issuer.
 - Send `POST /api/v1/direct-debits/{id}/cancel` to stop new payments.
   Already reserved payments can finish.
 
-For proposals, charges, fine notices and payroll payments, use 1–100 printable
+For proposals, charges, fines and payroll payments, use 1–100 printable
 ASCII characters without spaces for the idempotency key. Retry with the same
 body and key. Proposal and notice keys belong to the issuing API key, charge
 keys to the mandate and payroll keys to the department.

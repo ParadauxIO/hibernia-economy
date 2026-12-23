@@ -1,6 +1,3 @@
-import { outstandingFines } from '@/lib/sql/oversight';
-import { isFeatureEnabled } from '@/lib/featureFlags';
-import { PlayerDecision } from '@/components/oversight/PlayerDecision';
 import Link from 'next/link';
 import { MetricCard, MetricRow, Money, PageHeader, Section, TableWrap, Tag, When } from '@democracycraft/design-system';
 import { EntityLink } from '@democracycraft/design-system/next';
@@ -22,19 +19,12 @@ export default async function MyTaxesPage() {
   const viewer = await getViewer();
   const gate = meGate(viewer);
   if (!gate.ok) return <MeGateView kind={gate.kind} title="Taxes and fines" />;
-  const notices = await isFeatureEnabled('treasury.government_api_keys') ? await outstandingFines(gate.uuid) : [];
   const t = await getMyTaxes(viewer, gate.uuid);
   const covered = t.coverage.coveredTo !== null;
   const { balanceTax, incomeTax } = t.rates;
 
   return <>
     <PageHeader title="Taxes and fines" subtitle="Tax paid from your personal accounts, fines issued to you, and the rates in force. Taxes your firms pay are the firm’s, on the firm’s pages." />
-    {notices.length > 0 && <Section title="Outstanding fines" description="Pay from your personal account.">
-      {notices.map(n => <div key={n.id}>
-        <p>{n.department} · {n.reason} · <Money value={n.amount} /></p>
-        <PlayerDecision id={n.id} fine />
-      </div>)}
-    </Section>}
     <MetricRow label="Taxes and fines summary">
       <MetricCard label="Tax paid, last 12 months" value={covered ? <Money value={t.total} /> : '—'}
         {...(covered && !t.coverage.covered && t.coverage.coveredFrom ? { meta: `Since ${t.coverage.coveredFrom}, as far back as history is prepared` } : {})} />

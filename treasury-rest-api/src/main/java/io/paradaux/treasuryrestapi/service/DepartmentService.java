@@ -4,7 +4,6 @@ import static io.paradaux.treasuryrestapi.service.DirectDebitApi.*;
 
 import io.paradaux.treasuryrestapi.dto.TransferRequest;
 import io.paradaux.treasuryrestapi.mapper.AccountMapper;
-import io.paradaux.treasuryrestapi.security.AdminScope;
 import io.paradaux.treasuryrestapi.security.VerifiedToken;
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -55,81 +54,60 @@ public class DepartmentService {
         return account;
     }
 
+    /**
+     * Debits the player now, like in-game {@code /fine}: one transfer to the key's government account that skips only
+     * the requires-authorization gate and still fails on insufficient funds, plus one {@code government_fines} row.
+     * A failed debit throws, so nothing is recorded. The (key, Idempotency-Key) pair is unique on the fine row, so a
+     * replay returns the original fine and never collects twice (PAR-612).
+     */
     @Transactional
     public long issue(VerifiedToken token, Fine fine, String key) {
         long account = department(token);
         requestId(key);
-        personal(fine.playerUuid());
+        long source = personal(fine.playerUuid());
         String reason = text(fine.reason(), 200);
         BigDecimal amount = TransferService.validatedAmount(fine.amount());
-        db.update(
-                """
-                INSERT INTO government_fine_notice
-                  (gov_account_id,player_uuid_bin,amount,reason,issued_by_uuid_bin,issued_at,api_key_id,request_id)
-                VALUES (?,uuid_to_bin(?),?,?,uuid_to_bin(?),UTC_TIMESTAMP(),?,?)
-                ON DUPLICATE KEY UPDATE notice_id=notice_id
-                """,
-                account,
-                fine.playerUuid().toString(),
-                amount,
-                reason,
-                token.ownerUuid().toString(),
-                token.keyId(),
-                key);
-        var ids = db.queryForList(
-                """
-                SELECT notice_id FROM government_fine_notice WHERE api_key_id=? AND request_id=? AND gov_account_id=?
-                AND player_uuid_bin=uuid_to_bin(?) AND amount=? AND BINARY reason=? FOR UPDATE
-                """, Long.class, token.keyId(), key, account, fine.playerUuid().toString(), amount, reason);
-        if (ids.isEmpty()) throw conflict();
-        return ids.getFirst();
+        var existing = db.queryForList("""
+                SELECT fine_id,(gov_account_id=? AND player_uuid_bin=uuid_to_bin(?) AND amount=? AND BINARY reason=?) AS same
+                FROM government_fines WHERE api_key_id=? AND request_id=? FOR UPDATE
+                """, account, fine.playerUuid().toString(), amount, reason, token.keyId(), key);
+        if (!existing.isEmpty()) {
+            var row = existing.getFirst();
+            if (((Number) row.get("same")).intValue() != 1) throw conflict();
+            return ((Number) row.get("fine_id")).longValue();
+        }
+        var payment =
+                transfers.executeTransfer(source, account, amount, "Fine: " + reason, token.ownerUuid(), null, true);
+        try {
+            db.update(
+                    """
+                    INSERT INTO government_fines
+                      (player_uuid_bin,debtor_account_id,gov_account_id,amount,reason,txn_id,issued_by_uuid_bin,api_key_id,request_id)
+                    VALUES (uuid_to_bin(?),?,?,?,?,?,uuid_to_bin(?),?,?)
+                    """,
+                    fine.playerUuid().toString(),
+                    source,
+                    account,
+                    amount,
+                    reason,
+                    payment.txnId(),
+                    token.ownerUuid().toString(),
+                    token.keyId(),
+                    key);
+        } catch (org.springframework.dao.DuplicateKeyException e) {
+            // A concurrent request with the same key won; this one rolls back its debit and the retry replays.
+            throw conflict();
+        }
+        return db.queryForObject("SELECT LAST_INSERT_ID()", Long.class);
     }
 
     public List<Map<String, Object>> fines(VerifiedToken token, long before) {
         return db.queryForList("""
-                SELECT n.notice_id AS id,bin_to_uuid(n.player_uuid_bin) AS playerUuid,n.reason,n.amount,n.issued_at AS issuedAt,
-                  IF(n.fine_id IS NULL AND n.cancelled_at IS NULL,n.amount,0) AS outstanding,
-                  n.cancelled_at AS cancelledAt,n.fine_id AS fineId,f.txn_id AS txnId,f.issued_at AS paidAt,f.revoked_at AS revokedAt
-                FROM government_fine_notice n LEFT JOIN government_fines f ON f.fine_id=n.fine_id
-                WHERE n.gov_account_id=? AND n.notice_id<? ORDER BY n.notice_id DESC LIMIT 50
+                SELECT fine_id AS id,bin_to_uuid(player_uuid_bin) AS playerUuid,reason,amount,issued_at AS issuedAt,
+                  txn_id AS txnId,revoked_at AS revokedAt
+                FROM government_fines WHERE gov_account_id=? AND api_key_id IS NOT NULL AND fine_id<?
+                ORDER BY fine_id DESC LIMIT 50
                 """, department(token), before);
-    }
-
-    public void withdraw(VerifiedToken token, long id) {
-        if (db.update("""
-                UPDATE government_fine_notice SET cancelled_at=UTC_TIMESTAMP()
-                WHERE gov_account_id=? AND notice_id=? AND fine_id IS NULL AND cancelled_at IS NULL
-                """, department(token), id) != 1) throw conflict();
-    }
-
-    // Only the linked player can settle. The row lock serializes payment with withdrawal
-    // and the postings, fine history and notice update share one transaction.
-    @Transactional
-    public void payFine(VerifiedToken token, UUID player, long id) {
-        AdminScope.require(token);
-        flags.requireEnabled("treasury.government_api_keys");
-        var rows = db.queryForList("""
-                SELECT gov_account_id,amount,reason FROM government_fine_notice WHERE notice_id=?
-                AND player_uuid_bin=uuid_to_bin(?) AND cancelled_at IS NULL AND fine_id IS NULL FOR UPDATE
-                """, id, player.toString());
-        if (rows.isEmpty()) throw conflict();
-        var notice = rows.getFirst();
-        long destination = ((Number) notice.get("gov_account_id")).longValue();
-        validateAccount(destination);
-        long source = personal(player);
-        var payment = transfers.executeTransfer(
-                source,
-                destination,
-                (BigDecimal) notice.get("amount"),
-                "Fine #" + id + ": " + notice.get("reason"),
-                player,
-                null,
-                false);
-        db.update("""
-                INSERT INTO government_fines (player_uuid_bin,debtor_account_id,gov_account_id,amount,reason,txn_id,issued_by_uuid_bin)
-                SELECT player_uuid_bin,?,gov_account_id,amount,reason,?,issued_by_uuid_bin FROM government_fine_notice WHERE notice_id=?
-                """, source, payment.txnId(), id);
-        db.update("UPDATE government_fine_notice SET fine_id=LAST_INSERT_ID() WHERE notice_id=?", id);
     }
 
     public void salary(VerifiedToken token, UUID player, Salary salary) {
@@ -197,11 +175,9 @@ public class DepartmentService {
         long account = department(token);
         return db.queryForMap("""
                 SELECT COALESCE(SUM(GREATEST(p.amount,0)),0) AS revenue,
-                    COALESCE(SUM(GREATEST(-p.amount,0)),0) AS expenditure,COALESCE(SUM(p.amount),0) AS net,
-                    (SELECT COALESCE(SUM(amount),0) FROM government_fine_notice WHERE gov_account_id=?
-                       AND fine_id IS NULL AND cancelled_at IS NULL) AS outstandingFinesNow
+                    COALESCE(SUM(GREATEST(-p.amount,0)),0) AS expenditure,COALESCE(SUM(p.amount),0) AS net
                 FROM ledger_postings p JOIN ledger_txns t ON t.txn_id=p.txn_id
                 WHERE p.account_id=? AND t.settlement_time>=? AND t.settlement_time<?
-                """, account, account, from, until);
+                """, account, from, until);
     }
 }

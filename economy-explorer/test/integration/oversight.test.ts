@@ -9,7 +9,7 @@ vi.mock('next/headers', () => ({ headers: async () => new Headers() }));
 vi.mock('@/lib/redis', () => ({ redis: () => null, tenantKey: (key: string) => key }));
 
 import { ALICE, BOB, CAROL, HAS_DB, resetDb, testDbOptions } from './db';
-import { pendingDebits, outstandingFines } from '@/lib/sql/oversight';
+import { pendingDebits } from '@/lib/sql/oversight';
 import { db } from '@/lib/db';
 import { isFeatureEnabled } from '@/lib/featureFlags';
 import type { Viewer } from '@/lib/auth/viewer';
@@ -59,7 +59,7 @@ describe.skipIf(!HAS_DB)('oversight on the migrated database', () => {
     expect((await getKey(viewer(BOB,true), true, '17', 0))?.events[0]?.event_type).toBe('Revoked');
   });
 
-  it('keeps pending government requests and notices private to the payer', async () => {
+  it('keeps pending government requests private to the payer', async () => {
     await sql`INSERT INTO direct_debit_mandate
       (mandate_id,payee_account_id,payer_account_id,payer_uuid_bin,kind,period,cap,reference,
        proposed_by_uuid_bin,proposed_at,expires_at)
@@ -71,12 +71,6 @@ describe.skipIf(!HAS_DB)('oversight on the migrated database', () => {
     expect((await getDebits(viewer(BOB), false, {id:'13',view:'firm'}))?.mandates).toHaveLength(0);
     await sql`UPDATE direct_debit_mandate SET expires_at=UTC_TIMESTAMP() WHERE mandate_id=13`.execute(db);
     expect(await pendingDebits(ALICE)).toBe(0);
-    await sql`INSERT INTO government_fine_notice
-      (gov_account_id,player_uuid_bin,amount,reason,issued_by_uuid_bin,issued_at,api_key_id,request_id)
-      SELECT 5,owner_uuid_bin,10,'Parking',owner_uuid_bin,UTC_TIMESTAMP(),17,'fine1'
-      FROM accounts WHERE account_id=1`.execute(db);
-    expect(await outstandingFines(ALICE)).toMatchObject([{ reason:'Parking',amount:'10.00' }]);
-    expect(await outstandingFines(BOB)).toEqual([]);
   });
 
   it('checks flags before touching the migrated tables', async () => {

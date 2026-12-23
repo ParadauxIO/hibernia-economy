@@ -210,8 +210,6 @@ export const setKeyLimits = (id: string, revision: number, payment: string, dail
 export const decideDebit = (id: string, approve: boolean) =>
   callVoid(`/api/v1/admin/direct-debits/${id}/decision?approve=${approve}`, 'POST');
 
-export const payFineNotice = (id: string) =>
-  callVoid(`/api/v1/admin/fine-notices/${id}/pay`, 'POST');
 
 export type RoleEdit = {
   operation: 'SAVE' | 'DELETE' | 'CREATE';

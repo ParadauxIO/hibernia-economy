@@ -3,7 +3,6 @@ package io.paradaux.treasuryrestapi.controller;
 import io.paradaux.treasuryrestapi.ratelimit.RateLimit;
 import io.paradaux.treasuryrestapi.security.VerifiedToken;
 import io.paradaux.treasuryrestapi.service.DepartmentService;
-import io.swagger.v3.oas.annotations.Hidden;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
@@ -36,24 +35,6 @@ public class DepartmentController {
             @AuthenticationPrincipal VerifiedToken token,
             @RequestParam(defaultValue = "9223372036854775807") long before) {
         return departments.fines(token, before);
-    }
-
-    @DeleteMapping("/government/fines/{id}")
-    @ResponseStatus(HttpStatus.NO_CONTENT)
-    @RateLimit(personalPerMinute = 30, businessPerMinute = 30, failClosed = true)
-    public void withdraw(@AuthenticationPrincipal VerifiedToken token, @PathVariable long id) {
-        departments.withdraw(token, id);
-    }
-
-    @Hidden
-    @PostMapping("/admin/fine-notices/{id}/pay")
-    @ResponseStatus(HttpStatus.NO_CONTENT)
-    @RateLimit(personalPerMinute = 30, businessPerMinute = 30, failClosed = true)
-    public void settle(
-            @AuthenticationPrincipal VerifiedToken token,
-            @RequestHeader("X-Acting-Player") UUID player,
-            @PathVariable long id) {
-        departments.payFine(token, player, id);
     }
 
     @GetMapping("/government/payroll")

@@ -721,22 +721,9 @@ export interface FlywaySchemaHistory {
   version: Generated<string | null>;
 }
 
-export interface GovernmentFineNotice {
-  amount: Decimal;
-  apiKeyId: number;
-  cancelledAt: Generated<Date | null>;
-  fineId: Generated<number | null>;
-  govAccountId: number;
-  issuedAt: Date;
-  issuedByUuidBin: Buffer;
-  noticeId: Generated<number>;
-  playerUuidBin: Buffer;
-  reason: string;
-  requestId: Buffer;
-}
-
 export interface GovernmentFines {
   amount: Decimal;
+  apiKeyId: Generated<number | null>;
   debtorAccountId: Generated<number | null>;
   fineId: Generated<number>;
   govAccountId: number;
@@ -744,6 +731,7 @@ export interface GovernmentFines {
   issuedByUuidBin: Buffer;
   playerUuidBin: Generated<Buffer | null>;
   reason: string;
+  requestId: Generated<Buffer | null>;
   revoked: Generated<number>;
   revokedAt: Generated<Date | null>;
   revokedByUuidBin: Generated<Buffer | null>;
@@ -964,7 +952,6 @@ export interface DB {
   firmTransferRequests: FirmTransferRequests;
   firmTreasuryAccess: FirmTreasuryAccess;
   flywaySchemaHistory: FlywaySchemaHistory;
-  governmentFineNotice: GovernmentFineNotice;
   governmentFines: GovernmentFines;
   governmentKeyEvent: GovernmentKeyEvent;
   governmentKeyLimitChange: GovernmentKeyLimitChange;

@@ -233,7 +233,7 @@ class OversightIT extends EmbeddedDbIT {
     }
 
     @Test
-    void salaryUsesKeyLimitsAndNoticesOnlySettleOnce() throws Exception {
+    void salaryUsesKeyLimitsAndApiFinesCollectOnceAtIssue() throws Exception {
         setupKey();
         var player = placeholderOwner(2);
         var salary = new DepartmentService.Salary("20");
@@ -243,20 +243,37 @@ class OversightIT extends EmbeddedDbIT {
         assertThatThrownBy(() -> departments.pay(GOV, player, "week2", salary)).isInstanceOf(ApiException.class);
         assertThat(departments.history(GOV, Long.MAX_VALUE)).hasSize(1);
         var fine = new DepartmentService.Fine(player, "5", "Ticket");
+        // Default config collects at issue time, like in-game /fine.
         long id = departments.issue(GOV, fine, "ticket");
-        assertThat(departments.issue(GOV, fine, "ticket")).isEqualTo(id);
-        assertThat(matBalance(2)).isEqualByComparingTo("20");
-        assertThatThrownBy(() -> departments.payFine(GOV, player, id)).isInstanceOf(ApiException.class);
-        assertThatThrownBy(() -> departments.payFine(STAFF, OWNER, id)).isInstanceOf(ApiException.class);
-        departments.payFine(STAFF, player, id);
-        assertThatThrownBy(() -> departments.payFine(STAFF, player, id)).isInstanceOf(ApiException.class);
         assertThat(matBalance(2)).isEqualByComparingTo("15");
-        assertThat(departments.fines(GOV, Long.MAX_VALUE).getFirst().get("txnId"))
-                .isNotNull();
+        // A replay returns the same id and does not collect twice.
+        assertThat(departments.issue(GOV, fine, "ticket")).isEqualTo(id);
+        assertThat(matBalance(2)).isEqualByComparingTo("15");
+        var row = departments.fines(GOV, Long.MAX_VALUE).getFirst();
+        assertThat(row.get("txnId")).isNotNull();
+        assertThat(rowCount("government_fines")).isEqualTo(1);
+        // A payer who cannot afford it gets an error and no notice is left behind.
+        var tooBig = new DepartmentService.Fine(player, "500", "Too big");
+        assertThatThrownBy(() -> departments.issue(GOV, tooBig, "big")).isInstanceOf(ApiException.class);
+        assertThat(matBalance(2)).isEqualByComparingTo("15");
+        assertThat(rowCount("government_fines")).isEqualTo(1);
         var today = java.time.LocalDate.now(java.time.ZoneOffset.UTC);
         var report = departments.report(GOV, today, today.plusDays(1));
         assertThat((java.math.BigDecimal) report.get("net")).isEqualByComparingTo("-15");
-        assertThat((java.math.BigDecimal) report.get("outstandingFinesNow")).isZero();
+    }
+
+    @Test
+    void sameIdempotencyKeyWithDifferentFineIsRejectedWithoutDebiting() throws Exception {
+        setupKey();
+        var player = placeholderOwner(2);
+        var salary = new DepartmentService.Salary("20");
+        departments.salary(GOV, player, salary);
+        departments.pay(GOV, player, "week1", salary);
+        departments.issue(GOV, new DepartmentService.Fine(player, "5", "Ticket"), "k");
+        assertThatThrownBy(() -> departments.issue(GOV, new DepartmentService.Fine(player, "6", "Ticket"), "k"))
+                .isInstanceOf(ApiException.class);
+        assertThat(matBalance(2)).isEqualByComparingTo("15");
+        assertThat(rowCount("government_fines")).isEqualTo(1);
     }
 
     @Test
