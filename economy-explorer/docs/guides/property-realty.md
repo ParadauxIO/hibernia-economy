@@ -195,11 +195,6 @@ accounts pay is a server setting.
 Check deductions in `/transactions` and ask staff about the effective policy;
 these docs do not publish live Realty rates.
 
-## Where to go next
-
-- Every `/realty` command, including the admin and landlord options: the
-  **[Realty reference](/docs/reference/realty)**.
-
 ## Changing lease terms and ending a lease with notice
 
 A tenant can request a new price, duration or extension limit with `/realty set
@@ -233,6 +228,10 @@ Deleting a rented subplot gives the tenant the usual notice first; the subplot i
 removed once they have left.
 
 Where permitted, `/realty schematic capture` creates an exterior preview for the
-property website. It is not a backup of your build. The
-[Realty reference](/docs/reference/realty) covers firm, account and group
-owners, sale fees, permissions and the remaining commands.
+property website. It is not a backup of your build.
+
+## Where to go next
+
+- Every `/realty` command, with firm, account and group owners, sale fees,
+  permissions and the admin and landlord options: the
+  **[Realty reference](/docs/reference/realty)**.
