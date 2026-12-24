@@ -356,8 +356,13 @@ amount is taken from the firm and paid into the named government account.
 Fine a debtor identified by its numeric Treasury account ID, paying into the named
 government account. Supports PERSONAL, BUSINESS, GOVERNMENT and SYSTEM accounts.
 Requires `treasury.gov.fine` plus membership/authorizer access to the receiving
-government account, or `treasury.gov.admin`. Fining a SYSTEM account additionally
-requires `treasury.gov.admin`, because SYSTEM sources have unlimited funds.
+government account, or `treasury.gov.admin`.
+
+Fining a GOVERNMENT or SYSTEM account, or any account with an unlimited credit limit,
+additionally requires `treasury.gov.admin`: a GOVERNMENT account is another
+department's budget, and an account with no balance floor has unlimited funds. The
+same rule applies to `/fine issue` and `/fine firm`, which never treat the sender
+as an admin, so use `/fine account` to fine such an account.
 
 Missing or archived debtors and fines into the debtor's own account are rejected.
 Personal account fines retain player history and online notifications.

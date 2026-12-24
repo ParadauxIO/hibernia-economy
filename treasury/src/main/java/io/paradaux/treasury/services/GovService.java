@@ -68,6 +68,26 @@ public interface GovService {
     GovernmentFine issueFine(int debtorAccountId, int govAccountId, BigDecimal amount, String reason, UUID issuedBy);
 
     /**
+     * As {@link #issueFine(int, int, BigDecimal, String, UUID)}, for a caller that may be a
+     * government admin. Every {@code issueFine} overload applies one rule to the debtor: a
+     * GOVERNMENT or SYSTEM account, and any account with no balance floor (unlimited
+     * overdraft), is a valid debtor only for a government admin. The other overloads treat
+     * the caller as not an admin. The debtor's flags are read under a lock in the same
+     * transaction that moves the money.
+     *
+     * @param governmentAdmin whether the caller holds the government-admin permission
+     * @throws io.paradaux.treasury.services.exceptions.FineDebtorNotAllowedException
+     *         if this caller may not fine the debtor; nothing is debited
+     */
+    GovernmentFine issueFine(
+            int debtorAccountId,
+            int govAccountId,
+            BigDecimal amount,
+            String reason,
+            UUID issuedBy,
+            boolean governmentAdmin);
+
+    /**
      * Revokes a previously issued fine by reversing the transfer.
      * @throws io.paradaux.treasury.services.exceptions.FineNotFoundException
      *         if the fine does not exist

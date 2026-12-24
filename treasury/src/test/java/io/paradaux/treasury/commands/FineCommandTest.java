@@ -20,6 +20,7 @@ import io.paradaux.treasury.services.FineWebhookService;
 import io.paradaux.treasury.services.GovService;
 import io.paradaux.treasury.services.MembershipService;
 import io.paradaux.treasury.services.PlayerDirectoryService;
+import io.paradaux.treasury.services.exceptions.FineDebtorNotAllowedException;
 import java.math.BigDecimal;
 import java.util.UUID;
 import org.bukkit.Bukkit;
@@ -102,12 +103,12 @@ class FineCommandTest {
         debtor = debtor.withAccountType(type);
         when(accountService.getAccountById(FIRM_ACCOUNT_ID)).thenReturn(debtor);
         GovernmentFine fine = GovernmentFine.builder().fineId(7).amount(AMOUNT).build();
-        when(govService.issueFine(FIRM_ACCOUNT_ID, GOV_ID, AMOUNT, "breach", senderUuid))
+        when(govService.issueFine(FIRM_ACCOUNT_ID, GOV_ID, AMOUNT, "breach", senderUuid, true))
                 .thenReturn(fine);
 
         command.fineAccount(sender, "Police", FIRM_ACCOUNT_ID, AMOUNT, "breach");
 
-        verify(govService).issueFine(FIRM_ACCOUNT_ID, GOV_ID, AMOUNT, "breach", senderUuid);
+        verify(govService).issueFine(FIRM_ACCOUNT_ID, GOV_ID, AMOUNT, "breach", senderUuid, true);
         verify(fineWebhook).sendFineIssued(fine);
         verify(message)
                 .send(
@@ -130,7 +131,7 @@ class FineCommandTest {
                 .amount(AMOUNT)
                 .playerUuid(owner)
                 .build();
-        when(govService.issueFine(FIRM_ACCOUNT_ID, GOV_ID, AMOUNT, "breach", senderUuid))
+        when(govService.issueFine(FIRM_ACCOUNT_ID, GOV_ID, AMOUNT, "breach", senderUuid, true))
                 .thenReturn(fine);
         bukkit.when(() -> Bukkit.getPlayer(owner)).thenReturn(online);
 
@@ -164,6 +165,86 @@ class FineCommandTest {
 
         verify(message).send(sender, "treasury.gov.no-access");
         verifyNoInteractions(govService, fineWebhook);
+    }
+
+    @ParameterizedTest
+    @EnumSource(
+            value = AccountType.class,
+            names = {"PERSONAL", "BUSINESS", "GOVERNMENT"})
+    void fineAccount_departmentMemberCannotFineAnAccountWithNoBalanceFloor(AccountType type) {
+        when(sender.hasPermission("treasury.gov.admin")).thenReturn(false);
+        when(membershipService.canSpend(GOV_ID, senderUuid)).thenReturn(true);
+        Account debtor =
+                firmAccount().withAccountType(type).withAllowOverdraft(true).withCreditLimit(BigDecimal.valueOf(-1));
+        when(accountService.getAccountById(FIRM_ACCOUNT_ID)).thenReturn(debtor);
+
+        command.fineAccount(sender, "Police", FIRM_ACCOUNT_ID, AMOUNT, "breach");
+
+        verify(message).send(sender, "treasury.gov.no-access");
+        verifyNoInteractions(govService, fineWebhook);
+    }
+
+    @Test
+    void fineAccount_adminMayFineAnAccountWithNoBalanceFloor() {
+        // sender holds treasury.gov.admin (setUp)
+        Account debtor = firmAccount()
+                .withAccountType(AccountType.GOVERNMENT)
+                .withAllowOverdraft(true)
+                .withCreditLimit(BigDecimal.valueOf(-1));
+        when(accountService.getAccountById(FIRM_ACCOUNT_ID)).thenReturn(debtor);
+        GovernmentFine fine = GovernmentFine.builder().fineId(7).amount(AMOUNT).build();
+        when(govService.issueFine(FIRM_ACCOUNT_ID, GOV_ID, AMOUNT, "breach", senderUuid, true))
+                .thenReturn(fine);
+
+        command.fineAccount(sender, "Police", FIRM_ACCOUNT_ID, AMOUNT, "breach");
+
+        verify(govService).issueFine(FIRM_ACCOUNT_ID, GOV_ID, AMOUNT, "breach", senderUuid, true);
+        verify(fineWebhook).sendFineIssued(fine);
+    }
+
+    @ParameterizedTest
+    @EnumSource(
+            value = AccountType.class,
+            names = {"PERSONAL", "BUSINESS"})
+    void fineAccount_departmentMemberFinesAnOrdinaryAccountWithoutAdminAuthority(AccountType type) {
+        when(sender.hasPermission("treasury.gov.admin")).thenReturn(false);
+        when(membershipService.canSpend(GOV_ID, senderUuid)).thenReturn(true);
+        when(accountService.getAccountById(FIRM_ACCOUNT_ID))
+                .thenReturn(firmAccount().withAccountType(type));
+        GovernmentFine fine = GovernmentFine.builder().fineId(7).amount(AMOUNT).build();
+        when(govService.issueFine(FIRM_ACCOUNT_ID, GOV_ID, AMOUNT, "breach", senderUuid, false))
+                .thenReturn(fine);
+
+        command.fineAccount(sender, "Police", FIRM_ACCOUNT_ID, AMOUNT, "breach");
+
+        verify(govService).issueFine(FIRM_ACCOUNT_ID, GOV_ID, AMOUNT, "breach", senderUuid, false);
+        verify(fineWebhook).sendFineIssued(fine);
+    }
+
+    @Test
+    void fineAccount_limitedGovernmentDebtorNeedsTheAdminPermission() {
+        when(sender.hasPermission("treasury.gov.admin")).thenReturn(false);
+        when(membershipService.canSpend(GOV_ID, senderUuid)).thenReturn(true);
+        Account debtor = firmAccount().withAccountType(AccountType.GOVERNMENT);
+        when(accountService.getAccountById(FIRM_ACCOUNT_ID)).thenReturn(debtor);
+
+        command.fineAccount(sender, "Police", FIRM_ACCOUNT_ID, AMOUNT, "breach");
+
+        verify(message).send(sender, "treasury.gov.no-access");
+        verifyNoInteractions(govService, fineWebhook);
+    }
+
+    @Test
+    void fineAccount_reportsTheServiceRefusingTheDebtor() {
+        Account debtor = firmAccount().withAccountType(AccountType.BUSINESS);
+        when(accountService.getAccountById(FIRM_ACCOUNT_ID)).thenReturn(debtor);
+        when(govService.issueFine(FIRM_ACCOUNT_ID, GOV_ID, AMOUNT, "breach", senderUuid, true))
+                .thenThrow(new FineDebtorNotAllowedException(FIRM_ACCOUNT_ID));
+
+        command.fineAccount(sender, "Police", FIRM_ACCOUNT_ID, AMOUNT, "breach");
+
+        verify(message).send(sender, "treasury.gov.no-access");
+        verifyNoInteractions(fineWebhook);
     }
 
     @ParameterizedTest
@@ -227,6 +308,18 @@ class FineCommandTest {
     }
 
     @Test
+    void fineFirm_reportsTheServiceRefusingTheDebtor() {
+        when(accountService.resolveBusinessAccountByToken("Acme")).thenReturn(firmAccount());
+        when(govService.issueFine(FIRM_ACCOUNT_ID, GOV_ID, AMOUNT, "dumping", senderUuid))
+                .thenThrow(new FineDebtorNotAllowedException(FIRM_ACCOUNT_ID));
+
+        command.fineFirm(sender, "Police", "Acme", AMOUNT, "dumping");
+
+        verify(message).send(sender, "treasury.gov.no-access");
+        verifyNoInteractions(fineWebhook);
+    }
+
+    @Test
     void fineFirm_unknownFirm_reportsNotFoundAndFinesNobody() {
         when(accountService.resolveBusinessAccountByToken("Ghost")).thenReturn(null);
 
@@ -259,6 +352,21 @@ class FineCommandTest {
         InOrder order = inOrder(message, fineWebhook);
         order.verify(message).send(online, "treasury.fine.issued.notify", "amount", "$5.00", "reason", "speeding");
         order.verify(fineWebhook).sendFineIssued(fine);
+    }
+
+    @Test
+    void issue_reportsTheServiceRefusingTheDebtor(@Mock OfflinePlayer target) {
+        UUID targetUuid = UUID.randomUUID();
+        when(target.hasPlayedBefore()).thenReturn(true);
+        when(target.getUniqueId()).thenReturn(targetUuid);
+        when(target.getName()).thenReturn("Offender");
+        when(govService.issueFine(targetUuid, GOV_ID, AMOUNT, "speeding", senderUuid))
+                .thenThrow(new FineDebtorNotAllowedException(FIRM_ACCOUNT_ID));
+
+        command.issue(sender, "Police", target, AMOUNT, "speeding");
+
+        verify(message).send(sender, "treasury.gov.no-access");
+        verifyNoInteractions(fineWebhook);
     }
 
     // ---- /fine revoke ----
