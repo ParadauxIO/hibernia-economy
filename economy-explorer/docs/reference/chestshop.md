@@ -151,11 +151,11 @@ still show a `Name#code`.
 | `/chestshop bypass` | Admin: toggle your own admin bypass — off lets you use shops as a normal customer. |
 | `/chestshop version` | Admin: show the ChestShop version. |
 | `/chestshop reload` | Admin: reload the ChestShop configuration. |
-| `/chestshop metrics` | Admin: show server-wide shop metrics. |
+| `/chestshop metrics` | Show server-wide trades, worker queues, registry wait times and preview cleanup costs (admin only). |
 | `/chestshop give <item code> [amount] [player]` | Admin: give an item by its shop code. |
 | `/chestshop importpreferences` | Admin/console: import missing player preview preferences from `plugins/ChestShop/legacy-preferences.jsonl`, preserving newer native choices. |
 | `/chestshop importlegacy` | Admin/console: import missing shops from `plugins/ChestShop/legacy-shops.jsonl`; preserves existing rows. See the repository [cutover runbook](https://github.com/ParadauxIO/hibernia-economy/blob/develop/wiki/shop-registry-backfill.md). |
-| `/chestshop resync <chunks>` | Admin/console: rebuild the `/find` registry from loaded chunks in all loaded worlds; argument is chunks per tick (1–64), not a radius. |
+| `/chestshop resync <chunks>` | Rebuild the `/find` registry from loaded chunks (admin or console). Set a ceiling of 1–64 chunks per tick. A dense chunk can take several ticks. |
 
 ## Shops and firms
 

@@ -20,4 +20,8 @@ public interface PreviewPacketSender {
 
     /** Remove the entities with these ids from {@code viewer}'s client. */
     void destroy(Player viewer, int[] entityIds);
+
+    default void forget(Player viewer) {}
+
+    default void flush() {}
 }

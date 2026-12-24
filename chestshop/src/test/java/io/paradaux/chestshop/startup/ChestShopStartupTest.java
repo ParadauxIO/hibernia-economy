@@ -32,10 +32,10 @@ import io.paradaux.chestshop.listeners.PlayerInventoryListener;
 import io.paradaux.chestshop.listeners.PlayerTeleportListener;
 import io.paradaux.chestshop.listeners.PreviewListener;
 import io.paradaux.chestshop.listeners.RestrictedSignListener;
+import io.paradaux.chestshop.listeners.ShopAccessListener;
 import io.paradaux.chestshop.listeners.SignBacksideProtectorListener;
 import io.paradaux.chestshop.listeners.SignBreakListener;
 import io.paradaux.chestshop.listeners.SignCreateListener;
-import io.paradaux.chestshop.listeners.StockCounterListener;
 import io.paradaux.hibernia.framework.guice.HiberniaModule;
 import io.paradaux.hibernia.testsupport.HiberniaStartupAssertion;
 import java.io.File;
@@ -122,7 +122,7 @@ class ChestShopStartupTest {
                         PlayerTeleportListener.class,
                         GarbageTextListener.class,
                         RestrictedSignListener.class,
-                        StockCounterListener.class,
+                        ShopAccessListener.class,
                         ItemMoveListener.class,
                         PreviewListener.class)
                 .build();

@@ -73,12 +73,15 @@ class HopperStockRefreshServiceTest extends ServerTest {
                     int x = call.getArgument(0);
                     int z = call.getArgument(1);
                     Chunk chunk = mock(org.mockbukkit.mockbukkit.world.ChunkMock.class);
-                    when(chunk.getTileEntities(false))
-                            .thenAnswer(ignored -> enumerations.incrementAndGet() > 0
-                                    ? containers.stream()
-                                            .filter(state -> (state.getX() >> 4) == x && (state.getZ() >> 4) == z)
-                                            .toArray(BlockState[]::new)
-                                    : null);
+                    when(chunk.getTileEntities(any(), eq(false))).thenAnswer(inv -> {
+                        enumerations.incrementAndGet();
+                        java.util.function.Predicate<org.bukkit.block.Block> predicate = inv.getArgument(0);
+                        containers.stream()
+                                .filter(state -> (state.getX() >> 4) == x && (state.getZ() >> 4) == z)
+                                .forEach(state -> assertThat(predicate.test(state.getBlock()))
+                                        .isFalse());
+                        return List.of();
+                    });
                     return chunk;
                 })
                 .when(world)
@@ -435,6 +438,19 @@ class HopperStockRefreshServiceTest extends ServerTest {
         refresh.markDirty(inventory);
         ticks(100);
         verify(stock, times(1)).publish(any(Sign.class), any(Inventory.class), any(ItemStack.class));
+    }
+
+    @Test
+    void reusesTheRegistryCountForTheSign() {
+        when(stock.enabled()).thenReturn(true);
+        when(stock.publish(any(Sign.class), any(Inventory.class), any(ItemStack.class)))
+                .thenReturn(new InventoryService.Stock(37, 27));
+        Inventory inventory = chestAt(4, 64, 4);
+        signAt(5, 64, 4, BlockFace.EAST);
+        refresh.markDirty(inventory);
+        ticks(100);
+        verify(counters).updateCounterForAmount(any(), org.mockito.ArgumentMatchers.eq(37));
+        verify(counters, never()).updateCounterForItem(any(), any(), any());
     }
 
     @Test

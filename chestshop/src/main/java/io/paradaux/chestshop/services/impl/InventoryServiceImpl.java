@@ -66,6 +66,20 @@ public class InventoryServiceImpl implements InventoryService {
     }
 
     @Override
+    public Stock measure(ItemStack item, Inventory inventory) {
+        int perStack = Math.min(getMaxStackSize(item), inventory.getMaxStackSize());
+        int amount = 0, capacity = 0;
+        for (ItemStack slot : InventoryUtil.getStorageContents(inventory)) {
+            if (MaterialUtil.isEmpty(slot)) capacity += perStack;
+            else if (materialService.equals(slot, item)) {
+                amount += slot.getAmount();
+                capacity += Math.max(0, perStack - slot.getAmount());
+            }
+        }
+        return new Stock(amount, capacity);
+    }
+
+    @Override
     public int getRemainingCapacity(ItemStack item, Inventory inventory) {
         if (inventory == null) {
             return 0;

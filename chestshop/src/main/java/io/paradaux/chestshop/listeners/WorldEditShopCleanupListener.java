@@ -27,7 +27,6 @@ import java.util.Map;
 import java.util.Queue;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.ConcurrentLinkedDeque;
 import org.bukkit.World;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
@@ -62,7 +61,43 @@ public final class WorldEditShopCleanupListener implements Listener {
     private record ChunkKey(String world, int x, int z) {}
 
     private final Map<ChunkKey, Set<Pos>> deferred = new HashMap<>();
-    private final Queue<Pos> queue = new ConcurrentLinkedDeque<>();
+    private final Queue<Pos> queue = new Positions();
+
+    /** FAWE producers and the server drain share insertion order and one entry per sign. */
+    static final class Positions extends java.util.AbstractQueue<Pos> {
+        private final java.util.LinkedHashSet<Pos> entries = new java.util.LinkedHashSet<>();
+
+        @Override
+        public synchronized boolean offer(Pos pos) {
+            entries.add(pos);
+            return true;
+        }
+
+        @Override
+        public synchronized Pos poll() {
+            return entries.isEmpty() ? null : entries.removeFirst();
+        }
+
+        @Override
+        public synchronized Pos peek() {
+            return entries.isEmpty() ? null : entries.getFirst();
+        }
+
+        @Override
+        public synchronized int size() {
+            return entries.size();
+        }
+
+        @Override
+        public synchronized void clear() {
+            entries.clear();
+        }
+
+        @Override
+        public synchronized java.util.Iterator<Pos> iterator() {
+            return java.util.List.copyOf(entries).iterator();
+        }
+    }
 
     public WorldEditShopCleanupListener(JavaPlugin plugin, MarketService marketService, MarketSyncService marketSync) {
         this(plugin, marketService, marketSync, null);
@@ -85,7 +120,7 @@ public final class WorldEditShopCleanupListener implements Listener {
     public void register() {
         WorldEdit.getInstance().getEventBus().register(this);
         plugin.getServer().getPluginManager().registerEvents(this, plugin);
-        plugin.getServer().getScheduler().runTaskTimer(plugin, this::drain, 20L, 20L);
+        plugin.getServer().getScheduler().runTaskTimer(plugin, this::drain, 1L, 1L);
         plugin.getLogger().info("WorldEdit shop-cleanup adapter enabled.");
     }
 
@@ -95,7 +130,7 @@ public final class WorldEditShopCleanupListener implements Listener {
         }
         Set<Pos> batch = new HashSet<>();
         Pos pos;
-        for (int i = 0; i < 256 && (pos = queue.poll()) != null; i++) {
+        for (int i = 0; i < 16 && (pos = queue.poll()) != null; i++) {
             batch.add(pos);
         }
         for (Pos p : batch) {

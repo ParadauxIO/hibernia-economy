@@ -109,6 +109,7 @@ class StagedTradeTest extends ServerTest {
         when(container.getInventory()).thenReturn(chest);
         shops = mock(ShopBlockService.class);
         when(shops.findConnectedContainer(any(Sign.class))).thenReturn(container);
+        when(shops.liveContainer(any(Sign.class))).thenReturn(container);
         accounts = mock(AccountService.class);
         when(accounts.resolveAccount("Seller")).thenReturn(new Account("Seller", "Seller", UUID.randomUUID()));
 

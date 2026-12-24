@@ -1610,7 +1610,7 @@ class TradeValidatorTest {
             Sign live = liveSignOf(ctx, ss, "b5", "b5");
             Container container = mock(Container.class);
             when(container.getInventory()).thenReturn(ctx.getOwnerInventory());
-            when(shopBlocks.findConnectedContainer(live)).thenReturn(container);
+            when(shopBlocks.liveContainer(live)).thenReturn(container);
 
             validator.validateWorld(ctx, false);
 
@@ -1646,7 +1646,7 @@ class TradeValidatorTest {
             Sign live = liveSignOf(ctx, ss, "b5", "b5");
             Container container = mock(Container.class);
             when(container.getInventory()).thenReturn(ctx.getOwnerInventory());
-            when(shopBlocks.findConnectedContainer(live)).thenReturn(container);
+            when(shopBlocks.liveContainer(live)).thenReturn(container);
 
             validator.validateWorld(ctx, false);
 
@@ -1678,7 +1678,7 @@ class TradeValidatorTest {
             Sign live = liveSignOf(ctx, ss, "b5", "b5");
             Container replaced = mock(Container.class);
             when(replaced.getInventory()).thenReturn(mock(Inventory.class));
-            when(shopBlocks.findConnectedContainer(live)).thenReturn(replaced);
+            when(shopBlocks.liveContainer(live)).thenReturn(replaced);
 
             validator.validateWorld(ctx, false);
 
@@ -1760,9 +1760,9 @@ class TradeValidatorTest {
                 Sign live = liveSignOf(ctx, ss, "b5", "b5");
                 sameChestBehind(live, ctx); // so only the changed sign line can be what rejects it
                 switch (changed) {
-                    case "owner" -> ss.when(() -> SignService.getOwner(live)).thenReturn("Mallory");
-                    case "item" -> ss.when(() -> SignService.getItem(live)).thenReturn("DIRT");
-                    default -> ss.when(() -> SignService.getQuantity(live)).thenReturn(16);
+                    case "owner" -> live.getLines()[0] = "Mallory";
+                    case "item" -> live.getLines()[3] = "DIRT";
+                    default -> live.getLines()[1] = "16";
                 }
 
                 validator.validateWorld(ctx, false);
@@ -1779,7 +1779,7 @@ class TradeValidatorTest {
             setupWholeTradeConfig();
             PendingTransaction ctx = wholeTradeCtx(BUY, client);
             Sign live = liveSignOf(ctx, ss, "b5", "b5");
-            ss.when(() -> SignService.getQuantity(live)).thenThrow(new NumberFormatException("Q"));
+            live.getLines()[1] = "Q";
 
             validator.validateWorld(ctx, false);
 
@@ -1849,7 +1849,7 @@ class TradeValidatorTest {
             Sign live = liveSignOf(ctx, ss, "b5", "b5");
             Container container = mock(Container.class);
             when(container.getInventory()).thenReturn(now);
-            when(shopBlocks.findConnectedContainer(live)).thenReturn(container);
+            when(shopBlocks.liveContainer(live)).thenReturn(container);
 
             validator.validateWorld(ctx, false);
             return ctx;
@@ -1861,7 +1861,7 @@ class TradeValidatorTest {
     private void sameChestBehind(Sign live, PendingTransaction ctx) {
         Container container = mock(Container.class);
         when(container.getInventory()).thenReturn(ctx.getOwnerInventory());
-        when(shopBlocks.findConnectedContainer(live)).thenReturn(container);
+        when(shopBlocks.liveContainer(live)).thenReturn(container);
     }
 
     private Sign liveSignOf(PendingTransaction ctx, MockedStatic<SignService> ss, String pricedAt, String nowPriced) {
@@ -1871,12 +1871,15 @@ class TradeValidatorTest {
         when(before.getBlock()).thenReturn(block);
         when(block.getState(false)).thenReturn(live);
         for (Sign s : new Sign[] {before, live}) {
-            ss.when(() -> SignService.getOwner(s)).thenReturn("Alice");
-            ss.when(() -> SignService.getItem(s)).thenReturn("STONE");
-            ss.when(() -> SignService.getQuantity(s)).thenReturn(1);
+            String[] lines = {"Alice", "1", s == before ? pricedAt : nowPriced, "STONE"};
+            when(s.getLines()).thenReturn(lines);
+            ss.when(() -> SignService.getOwner(lines)).thenCallRealMethod();
+            ss.when(() -> SignService.getItem(lines)).thenCallRealMethod();
+            ss.when(() -> SignService.getPrice(lines)).thenCallRealMethod();
+            ss.when(() -> SignService.getQuantity(lines)).thenCallRealMethod();
         }
         ss.when(() -> SignService.getPrice(before)).thenReturn(pricedAt);
-        ss.when(() -> SignService.getPrice(live)).thenReturn(nowPriced);
+        ss.when(() -> SignService.getItem(before)).thenReturn("STONE");
         return live;
     }
 

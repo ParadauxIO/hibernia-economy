@@ -73,6 +73,14 @@ public interface EconomyService {
      */
     BigDecimal getBalance(UUID account);
 
+    /** Ledger-backed payers for a single search, excluding the special admin payer. */
+    default java.util.Map<Integer, BigDecimal> balances(java.util.Set<Integer> ids) {
+        return ids.stream()
+                .collect(java.util.stream.Collectors.toMap(
+                        id -> id,
+                        id -> getBalance(io.paradaux.chestshop.utils.BusinessAccountUtil.toBusinessUuid(id))));
+    }
+
     /** Whether {@code account} exists in the Treasury ledger (was {@code AccountCheckEvent}). */
     boolean hasAccount(UUID account);
 

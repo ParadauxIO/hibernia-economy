@@ -1,5 +1,6 @@
 package io.paradaux.chestshop.services.impl;
 
+import static io.paradaux.chestshop.services.impl.PreviewServiceImpl.MAX_UPDATES_PER_TICK;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
@@ -11,6 +12,7 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import io.paradaux.chestshop.model.ShopItem;
 import io.paradaux.chestshop.services.MarketService;
 import io.paradaux.treasury.api.ShopQueryApi;
 import io.paradaux.treasury.api.market.ShopResult;
@@ -45,6 +47,7 @@ import org.mockbukkit.mockbukkit.MockBukkit;
  */
 class PreviewServiceImplTest {
 
+    private int tick;
     private JavaPlugin plugin;
     private Server server;
     private World world;
@@ -104,6 +107,11 @@ class PreviewServiceImplTest {
         lenient().when(marketService.shopQuery()).thenReturn(shopQuery);
         BukkitScheduler scheduler = mock(BukkitScheduler.class);
         lenient().when(server.getScheduler()).thenReturn(scheduler);
+        when(server.getCurrentTick()).thenAnswer(inv -> tick);
+        when(scheduler.runTaskLater(eq(plugin), any(Runnable.class), eq(1L))).thenAnswer(inv -> {
+            mainTasks.add(inv.getArgument(1));
+            return mock(BukkitTask.class);
+        });
         lenient()
                 .when(scheduler.runTaskAsynchronously(eq(plugin), any(Runnable.class)))
                 .thenAnswer(inv -> {
@@ -127,7 +135,10 @@ class PreviewServiceImplTest {
                 plugin,
                 marketService,
                 new io.paradaux.chestshop.services.ShopDisplayService(
-                        plugin, new io.paradaux.chestshop.model.config.ChestShopConfiguration()));
+                        plugin, new io.paradaux.chestshop.model.config.ChestShopConfiguration()),
+                new io.paradaux.chestshop.services.FindPresentation(),
+                new io.paradaux.chestshop.services.preview.EntityPreviewRenderer(plugin),
+                () -> 0L);
     }
 
     @org.junit.jupiter.api.AfterEach
@@ -456,6 +467,7 @@ class PreviewServiceImplTest {
         when(shop.signY()).thenReturn(64);
         when(shop.signZ()).thenReturn(32);
         preview.render(shop);
+        completeLookup();
         verify(world).spawn(any(Location.class), eq(ItemDisplay.class), any(Consumer.class));
     }
 
@@ -498,6 +510,198 @@ class PreviewServiceImplTest {
 
     private void verifySpawns(int count) {
         verify(world, times(count)).spawn(any(Location.class), eq(ItemDisplay.class), any(Consumer.class));
+    }
+
+    private void denseChunk(int count) {
+        ShopResult[] shops = new ShopResult[count];
+        for (int i = 0; i < count; i++) shops[i] = shopAt(16, 64 + i, 32, true);
+        registry("world", 1, 2, shops);
+        preview.loadChunk("world", 1, 2);
+    }
+
+    @Test
+    void denseChunkDrainsAcrossTicksBeforeStartingTheNextBatch() {
+        denseChunk(MAX_UPDATES_PER_TICK * 2 + 1);
+        registry("world", 3, 3, shopAt(48, 64, 48, true));
+        preview.loadChunk("world", 3, 3);
+        completeLookup();
+        verifySpawns(MAX_UPDATES_PER_TICK);
+        assertThat(asyncTasks).isEmpty();
+        tick++;
+        mainTasks.remove().run();
+        verifySpawns(MAX_UPDATES_PER_TICK * 2);
+        tick++;
+        mainTasks.remove().run();
+        verifySpawns(MAX_UPDATES_PER_TICK * 2 + 1);
+        completeLookup();
+        verifySpawns(MAX_UPDATES_PER_TICK * 2 + 2);
+        assertThat(mainTasks).isEmpty();
+    }
+
+    @Test
+    void slowFirstRenderYieldsDespiteUnusedItemAllowance() {
+        var clock = new java.util.concurrent.atomic.AtomicLong();
+        preview = new PreviewServiceImpl(
+                plugin,
+                marketService,
+                new io.paradaux.chestshop.services.ShopDisplayService(
+                        plugin, new io.paradaux.chestshop.model.config.ChestShopConfiguration()),
+                new io.paradaux.chestshop.services.FindPresentation(),
+                new io.paradaux.chestshop.services.preview.EntityPreviewRenderer(plugin),
+                clock::get);
+        var original = world.getBlockAt(16, 64, 32);
+        when(world.getBlockAt(16, 64, 32)).thenAnswer(call -> {
+            clock.addAndGet(5_000_000L);
+            return original;
+        });
+        denseChunk(2);
+        completeLookup();
+        verifySpawns(1);
+        tick++;
+        mainTasks.remove().run();
+        verifySpawns(2);
+    }
+
+    @Test
+    void sameTickCompletionsCannotEachUseAFreshBudget() {
+        denseChunk(MAX_UPDATES_PER_TICK);
+        completeLookup();
+        registry("world", 3, 3, shopAt(48, 64, 48, true));
+        preview.loadChunk("world", 3, 3);
+        completeLookup();
+        verifySpawns(MAX_UPDATES_PER_TICK);
+        tick++;
+        mainTasks.remove().run();
+        verifySpawns(MAX_UPDATES_PER_TICK + 1);
+    }
+
+    @Test
+    void unloadingAndReloadingMidBatchDiscardsOldPositions() {
+        denseChunk(MAX_UPDATES_PER_TICK + 1);
+        completeLookup();
+        preview.destroyChunk("world", 1, 2);
+        registry("world", 1, 2, shopAt(17, 100, 33, true));
+        preview.loadChunk("world", 1, 2);
+        tick++;
+        mainTasks.remove().run();
+        completeLookup();
+        verify(world, never()).getBlockAt(16, 64 + MAX_UPDATES_PER_TICK, 32);
+        verify(world).getBlockAt(17, 100, 33);
+    }
+
+    @Test
+    void newerRefreshAndDestroySupersedeDelayedUpdates() {
+        denseChunk(MAX_UPDATES_PER_TICK + 2);
+        completeLookup();
+        int tail = 64 + MAX_UPDATES_PER_TICK;
+        preview.destroy("world", 16, tail, 32);
+        preview.refresh("world", 16, tail + 1, 32);
+        registry("world", 1, 2);
+        tick++;
+        mainTasks.remove().run();
+        completeLookup();
+        verifySpawns(MAX_UPDATES_PER_TICK);
+    }
+
+    @Test
+    void resetInvalidatesPendingAndInFlightWork() {
+        denseChunk(2);
+        preview.loadChunk("world", 3, 3);
+        asyncTasks.remove().run();
+        preview.destroyAll();
+        mainTasks.remove().run();
+        verifySpawns(0);
+        assertThat(asyncTasks).isEmpty();
+        assertThat(mainTasks).isEmpty();
+    }
+
+    @Test
+    void oversizedItemIsOnlyDecodedOnTheWorkerEvenWithoutACacheEntry() {
+        ShopResult shop = shopAt(16, 64, 32, true);
+        String data = "x".repeat(65537);
+        when(shop.itemData()).thenReturn(data);
+        registry("world", 1, 2, shop);
+        ItemStack item = new ItemStack(Material.STONE);
+        try (var decoder = org.mockito.Mockito.mockStatic(ShopItem.class)) {
+            decoder.when(() -> ShopItem.decode("DIAMOND", data)).thenReturn(item);
+            preview.loadChunk("world", 1, 2);
+            decoder.verifyNoInteractions();
+            asyncTasks.remove().run();
+            decoder.verify(() -> ShopItem.decode("DIAMOND", data));
+            verify(world, never()).getBlockAt(anyInt(), anyInt(), anyInt());
+            decoder.clearInvocations();
+            mainTasks.remove().run();
+            decoder.verifyNoInteractions();
+            verify(display).setItemStack(item);
+        }
+    }
+
+    @Test
+    void cancellingQueuedTargetsPreservesOtherRequestsAndSkipsEmptyChunks() {
+        preview.loadChunk("world", 3, 3); // hold the worker
+        registry("world", 1, 2, shopAt(16, 64, 32, true), shopAt(17, 64, 33, true));
+        preview.refresh("world", 16, 64, 32);
+        preview.refresh("world", 17, 64, 33);
+        preview.destroy("world", 16, 64, 32);
+        preview.refresh("world", 80, 64, 80);
+        preview.destroy("world", 80, 64, 80);
+        completeLookup();
+        completeLookup();
+        verify(shopQuery, never()).shopsInChunk("world", 5, 5);
+        verify(world, never()).getBlockAt(16, 64, 32);
+        verify(world).getBlockAt(17, 64, 33);
+        verifySpawns(1);
+    }
+
+    @Test
+    void queuedWholeChunkRespectsRemovalAndExplicitReplacement() {
+        preview.loadChunk("world", 3, 3);
+        registry("world", 1, 2, shopAt(16, 64, 32, true), shopAt(17, 64, 33, true));
+        preview.loadChunk("world", 1, 2);
+        preview.destroy("world", 16, 64, 32);
+        var replacement = shopAt(17, 64, 33, true);
+        when(replacement.material()).thenReturn("STONE");
+        preview.render(replacement);
+        completeLookup();
+        completeLookup();
+        verify(world, never()).getBlockAt(16, 64, 32);
+        verifySpawns(1);
+        verify(display).setItemStack(new ItemStack(Material.STONE));
+    }
+
+    @Test
+    void staleRegistryDataCannotRenderOverAWildcardOrMissingSign() {
+        preview.render("world", 16, 64, 32, new ItemStack(Material.STONE));
+        registry("world", 1, 2, shopAt(16, 64, 32, true));
+        preview.refresh("world", 16, 64, 32);
+        asyncTasks.remove().run();
+        var sign = (org.bukkit.block.Sign) world.getBlockAt(16, 64, 32).getState(false);
+        when(sign.getLines()).thenReturn(new String[] {"Seller", "1", "B 5", "amethyst*"});
+        mainTasks.remove().run();
+        verify(display).remove();
+        when(world.getBlockAt(16, 64, 32).getState(false)).thenReturn(mock(org.bukkit.block.BlockState.class));
+        preview.render(shopAt(16, 64, 32, true));
+        preview.render("world", 16, 64, 32, new ItemStack(Material.DIAMOND));
+        when(world.isChunkLoaded(1, 2)).thenReturn(false);
+        preview.render(shopAt(16, 64, 32, true));
+        preview.loadChunk("nope", 1, 2);
+        assertThat(asyncTasks).isEmpty();
+        verifySpawns(1);
+    }
+
+    @Test
+    void largeBurstUsesBoundedQueriesAndDropsChunksThatUnloadWhileQueued() {
+        preview.loadChunk("world", 0, 0);
+        for (int i = 1; i <= 34; i++) preview.loadChunk("world", i, 0);
+        preview.destroyChunk("world", 1, 0);
+        completeLookup();
+        completeLookup();
+        verify(shopQuery, never()).shopsInChunk("world", 1, 0);
+        verify(shopQuery).shopsInChunk("world", 33, 0);
+        verify(shopQuery, never()).shopsInChunk("world", 34, 0);
+        completeLookup();
+        verify(shopQuery).shopsInChunk("world", 34, 0);
+        assertThat(asyncTasks).isEmpty();
     }
 
     @Test
@@ -665,7 +869,7 @@ class PreviewServiceImplTest {
     void wildcardRegistryRowNeverDecodesItemData() {
         var sign = (org.bukkit.block.Sign) world.getBlockAt(16, 64, 32).getState(false);
         when(sign.getLines()).thenReturn(new String[] {"Seller", "1", "B 5", "amethyst*"});
-        try (var decoder = org.mockito.Mockito.mockStatic(io.paradaux.chestshop.model.ShopItem.class)) {
+        try (var decoder = org.mockito.Mockito.mockStatic(ShopItem.class)) {
             preview.render(shopAt(16, 64, 32, true));
             decoder.verifyNoInteractions();
         }
@@ -710,6 +914,7 @@ class PreviewServiceImplTest {
         var shop = shopAt(16, 64, 32, true);
         when(shop.material()).thenReturn("NOT_A_MATERIAL");
         preview.render(shop);
+        completeLookup();
         verify(display).remove();
         verifySpawns(1);
     }
@@ -762,7 +967,7 @@ class PreviewServiceImplTest {
     void toItemStack_customWithValidData_returnsStoredItem() {
         ShopResult shop = mock(ShopResult.class);
         when(shop.itemData()).thenReturn(yamlFor(new ItemStack(Material.DIAMOND_SWORD)));
-        ItemStack out = PreviewServiceImpl.toItemStack(shop);
+        ItemStack out = ShopItem.decode(shop.material(), shop.itemData());
         assertThat(out).isNotNull();
         assertThat(out.getType()).isEqualTo(Material.DIAMOND_SWORD);
     }
@@ -772,7 +977,7 @@ class PreviewServiceImplTest {
         ShopResult shop = mock(ShopResult.class);
         when(shop.itemData()).thenReturn("other: 1"); // loads, but no "item" key -> null
         when(shop.material()).thenReturn("STONE");
-        assertThat(PreviewServiceImpl.toItemStack(shop).getType()).isEqualTo(Material.STONE);
+        assertThat(ShopItem.decode(shop.material(), shop.itemData()).getType()).isEqualTo(Material.STONE);
     }
 
     @Test
@@ -780,7 +985,7 @@ class PreviewServiceImplTest {
         ShopResult shop = mock(ShopResult.class);
         when(shop.itemData()).thenReturn("::: not : valid : yaml :::"); // loadFromString throws
         when(shop.material()).thenReturn("STONE");
-        assertThat(PreviewServiceImpl.toItemStack(shop).getType()).isEqualTo(Material.STONE);
+        assertThat(ShopItem.decode(shop.material(), shop.itemData()).getType()).isEqualTo(Material.STONE);
     }
 
     @Test
@@ -788,21 +993,21 @@ class PreviewServiceImplTest {
         ShopResult shop = mock(ShopResult.class);
         when(shop.itemData()).thenReturn(null);
         when(shop.material()).thenReturn("STONE");
-        assertThat(PreviewServiceImpl.toItemStack(shop).getType()).isEqualTo(Material.STONE);
+        assertThat(ShopItem.decode(shop.material(), shop.itemData()).getType()).isEqualTo(Material.STONE);
     }
 
     @Test
     void toItemStack_vanilla_usesMaterial() {
         ShopResult shop = mock(ShopResult.class);
         when(shop.material()).thenReturn("STONE");
-        assertThat(PreviewServiceImpl.toItemStack(shop).getType()).isEqualTo(Material.STONE);
+        assertThat(ShopItem.decode(shop.material(), shop.itemData()).getType()).isEqualTo(Material.STONE);
     }
 
     @Test
     void toItemStack_invalidMaterial_returnsNull() {
         ShopResult shop = mock(ShopResult.class);
         when(shop.material()).thenReturn("NOPE");
-        assertThat(PreviewServiceImpl.toItemStack(shop)).isNull();
+        assertThat(ShopItem.decode(shop.material(), shop.itemData())).isNull();
     }
 
     @Test
@@ -821,6 +1026,7 @@ class PreviewServiceImplTest {
         when(world.getUID()).thenReturn(id);
         when(shop.worldUuid()).thenReturn(id);
         preview.render(shop);
+        completeLookup();
         verify(world).spawn(any(Location.class), eq(ItemDisplay.class), any(Consumer.class));
     }
 

@@ -2,7 +2,7 @@ package io.paradaux.chestshop.services;
 
 import com.google.inject.Inject;
 import com.google.inject.Singleton;
-import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import org.bukkit.inventory.Inventory;
@@ -72,9 +72,10 @@ public final class WildcardItems {
     public List<ItemStack> variants(String pattern, Inventory inventory) {
         String prefix = prefix(pattern);
         if (inventory == null || prefix == null) return List.of();
-        List<ItemStack> variants = new ArrayList<>();
+        // Normalize the amount before hashing so equals compares exactly the variant metadata.
+        var variants = new LinkedHashSet<ItemStack>();
         for (ItemStack stack : inventory.getStorageContents()) {
-            if (matchesPrefix(prefix, stack) && variants.stream().noneMatch(item -> item.isSimilar(stack))) {
+            if (matchesPrefix(prefix, stack)) {
                 ItemStack sample = stack.clone();
                 sample.setAmount(1);
                 variants.add(sample);

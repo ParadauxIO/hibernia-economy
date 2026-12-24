@@ -73,6 +73,38 @@ class AccountServiceImplTest {
         service = new AccountServiceImpl(mapper, business, government, config, signService, adminBypass);
     }
 
+    @Test
+    void resolvedAccessCannotLeakToAnotherPlayerAccountOrAction() {
+        var source = mock(io.paradaux.chestshop.services.AccountService.class);
+        var roles = mock(io.paradaux.chestshop.services.BusinessAccountService.class);
+        var checks = new ShopAccessCheck(mock(io.paradaux.chestshop.services.TradeScheduler.class), source, roles);
+        var owner = new Account("Store", "B:7", UUID.randomUUID());
+        Player member = mock(Player.class);
+        Player outsider = mock(Player.class);
+        UUID id = UUID.randomUUID();
+        when(member.getUniqueId()).thenReturn(id);
+        when(outsider.getUniqueId()).thenReturn(UUID.randomUUID());
+        when(source.resolveAccount("A:Store")).thenReturn(owner);
+        var stock = io.paradaux.chestshop.services.BusinessAccountService.Action.STOCK;
+        when(roles.canAccessBusinessAccount(id, owner, stock)).thenReturn(true);
+        try (var ignored = mockStatic(ChestShop.class)) {
+            var scope = checks.read(id, java.util.Set.of("A:Store"), java.util.Set.of(stock));
+            scope.run(() -> {
+                assertThat(service.resolveAccount("B:7")).isSameAs(owner);
+                assertThat(service.canAccess(member, owner)).isTrue();
+                assertThat(service.canAccess(outsider, owner)).isFalse();
+                assertThat(service.canAccess(member, new Account("Changed", "B:7", UUID.randomUUID())))
+                        .isFalse();
+                assertThat(service.canUseName(
+                                member, io.paradaux.chestshop.utils.Permissions.OTHER_NAME_DESTROY, "A:Store"))
+                        .isFalse();
+                assertThat(checks.resolving("B:8", id)).isFalse();
+                assertThat(checks.resolving("B:7", id)).isTrue();
+            });
+            assertThat(service.canAccess(member, owner)).isFalse();
+        }
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {"uuid", "name", "short", "write"})
     void blockedDatabaseCallDoesNotBlockOtherLookups(String operation) throws Exception {

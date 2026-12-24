@@ -14,8 +14,9 @@ import org.bukkit.inventory.ItemStack;
  * previews off sees none of them.
  */
 public interface PreviewService {
+    String cleanupSummary();
 
-    /** Render the hologram for a registry shop (no-op if its hologram flag is off). */
+    /** Queue a registry shop for asynchronous decoding and rendering (no-op if its hologram flag is off). */
     void render(ShopResult shop);
 
     /** Render (or replace) the hologram for a shop at a sign location. Main thread. */

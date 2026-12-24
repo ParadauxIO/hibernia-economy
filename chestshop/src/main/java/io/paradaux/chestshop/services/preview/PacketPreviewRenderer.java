@@ -124,6 +124,7 @@ public final class PacketPreviewRenderer implements PreviewRenderer {
                 if (!hidden.contains(viewer.getUniqueId())) destroyIds(viewer, entry.getValue());
             }
         }
+        sender.flush();
         previews.clear();
         viewers.clear();
         chunksByPlayer.clear();
@@ -149,6 +150,7 @@ public final class PacketPreviewRenderer implements PreviewRenderer {
 
     @Override
     public void worldLeft(Player player, World world) {
+        sender.forget(player);
         // The client discards its entities on a dimension change, so there is nothing to destroy.
         Set<ChunkKey> held = chunksByPlayer.get(player.getUniqueId());
         if (held == null) return;
@@ -159,6 +161,7 @@ public final class PacketPreviewRenderer implements PreviewRenderer {
 
     @Override
     public void forgetPlayer(Player player) {
+        sender.forget(player);
         Set<ChunkKey> held = chunksByPlayer.get(player.getUniqueId());
         if (held == null) return;
         for (ChunkKey key : new ArrayList<>(held)) {

@@ -70,8 +70,13 @@ public interface MarketSyncService {
     /** Mark a removed shop inactive in the market registry. */
     void onShopDestroyed(DestroyedShop event);
 
+    /** Drop live state immediately. Validate the captured sign on the registry worker in write order. */
+    void onSupportLost(org.bukkit.Location location, String[] lines, Runnable logRemoval);
+
     /** Recount stock for every shop sign connected to a closed container. */
     void onInventoryClose(InventoryHolder holder, Inventory inventory);
+
+    void syncClosedInventory(java.util.List<Sign> signs, Inventory inventory);
 
     /**
      * Build a registry row from a live shop sign and upsert it (resync discovery, and making
@@ -83,6 +88,9 @@ public interface MarketSyncService {
      *     can't be resolved, or the market is off
      */
     CompletableFuture<Boolean> registerShop(Sign sign);
+
+    /** Register using the same front-side lines that the caller just validated on the main thread. */
+    CompletableFuture<Boolean> registerShop(Sign sign, String[] lines);
 
     /**
      * Reconcile one sign position against the world after a block change that bypassed the

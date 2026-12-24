@@ -89,7 +89,8 @@ Fallback validation of floating previews is spread across 500 ticks (25 seconds
 at 20 TPS), with at most 100 sign checks per tick. Edits that bypass normal shop
 events can therefore leave an old preview visible until its next check. Cycles
 take longer at lower TPS or above 50,000 loaded previews. Normal shop removal and
-chunk unload still remove previews immediately.
+chunk unload invalidate previews immediately. Packet delivery rotates between
+viewers and batches removals, so client updates can span several ticks.
 
 Native `/find toggle preview|visibility|hologram <true|false>` and
 `/csdb find ...` aliases remain available after the old database add-on is removed.

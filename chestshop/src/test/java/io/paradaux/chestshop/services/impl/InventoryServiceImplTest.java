@@ -35,6 +35,17 @@ class InventoryServiceImplTest extends ServerTest {
         inv = new InventoryServiceImpl(config, new MaterialServiceImpl(config));
     }
 
+    @Test
+    void measuresStockAndHeadroomInTheSameSlots() {
+        Inventory c = constrained(item(Material.DIAMOND, 13));
+        ItemStack sample = item(Material.DIAMOND, 1);
+        var reading = inv.measure(sample, c);
+        assertThat(reading.amount()).isEqualTo(13);
+        assertThat(reading.capacity()).isEqualTo(51);
+        c.clear(1);
+        assertThat(inv.measure(sample, c).capacity()).isEqualTo(115);
+    }
+
     /** A 9-slot chest whose slot 0 holds {@code first} and slots 1..8 are full STONE blockers. */
     private Inventory constrained(ItemStack first) {
         Inventory c = chest(9);

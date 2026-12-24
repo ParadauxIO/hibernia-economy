@@ -76,8 +76,7 @@ class ShopStockPublisherTest {
     }
 
     private void measure(int stock, int capacity) {
-        when(market.stockOf(diamond, inventory)).thenReturn(stock);
-        when(market.capacityOf(diamond, inventory)).thenReturn(capacity);
+        when(market.measure(diamond, inventory)).thenReturn(new InventoryService.Stock(stock, capacity));
     }
 
     /** Submit one coalesced batch to the ordered registry writer. */

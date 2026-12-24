@@ -284,7 +284,7 @@ class ShopBlockServiceImplTest extends ServerTest {
     void isSignType_matchesSignBlockDataForEveryMaterial() {
         int signs = 0;
         for (Material material : Material.values()) {
-            if (!material.isBlock() || material.isLegacy()) continue;
+            if (material.isLegacy() || !material.isBlock()) continue;
             BlockData data;
             try {
                 data = material.createBlockData();

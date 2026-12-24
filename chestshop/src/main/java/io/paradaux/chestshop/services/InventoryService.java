@@ -26,6 +26,11 @@ public interface InventoryService {
      */
     int getAmount(ItemStack item, Inventory inventory);
 
+    record Stock(int amount, int capacity) {}
+
+    /** One read of the live storage slots when both values are needed. */
+    Stock measure(ItemStack item, Inventory inventory);
+
     /**
      * Remaining space for {@code item} in the inventory — how many more units of
      * the shop item would still fit. Per slot: an empty slot contributes a full

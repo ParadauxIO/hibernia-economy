@@ -42,6 +42,11 @@ public interface BusinessAccountService {
 
     boolean canAccessBusinessAccount(Player player, Account account, Action action);
 
+    /** Worker entry point. No live player state is read during ledger queries. */
+    default boolean canAccessBusinessAccount(java.util.UUID playerId, Account account, Action action) {
+        return false;
+    }
+
     default boolean canAccessBusinessAccount(Player player, Account account) {
         return canAccessBusinessAccount(player, account, Action.STOCK);
     }

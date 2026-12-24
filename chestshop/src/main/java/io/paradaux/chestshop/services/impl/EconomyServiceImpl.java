@@ -178,6 +178,16 @@ public class EconomyServiceImpl implements EconomyService {
     }
 
     @Override
+    public java.util.Map<Integer, BigDecimal> balances(java.util.Set<Integer> ids) {
+        try {
+            return treasury.getBalancesByIds(ids);
+        } catch (RuntimeException failure) {
+            log.warn("Could not read shop balances", failure);
+            return java.util.Map.of();
+        }
+    }
+
+    @Override
     public BigDecimal getBalance(UUID account) {
         UUID resolved = normaliseAdminTarget(account);
         if (resolved == null) {

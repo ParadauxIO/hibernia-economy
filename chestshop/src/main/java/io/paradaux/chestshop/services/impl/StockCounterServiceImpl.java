@@ -173,7 +173,6 @@ public class StockCounterServiceImpl implements StockCounterService {
         } catch (IllegalFormatException invalidQuantity) {
             return;
         }
-
         int numTradedItemsInChest = wildcard
                 ? wildcardCount(pattern, chestShopInventory)
                 : inventoryService.getAmount(itemTradedByShop, chestShopInventory);
@@ -188,6 +187,21 @@ public class StockCounterServiceImpl implements StockCounterService {
             numTradedItemsInChest += extraStack.getAmount();
         }
 
+        writeCount(sign, quantity, numTradedItemsInChest);
+    }
+
+    @Override
+    public void updateCounterForAmount(Sign sign, int numTradedItemsInChest) {
+        int quantity;
+        try {
+            quantity = SignService.getQuantity(sign);
+        } catch (IllegalFormatException invalidQuantity) {
+            return;
+        }
+        writeCount(sign, quantity, numTradedItemsInChest);
+    }
+
+    private void writeCount(Sign sign, int quantity, int numTradedItemsInChest) {
         // Skip the forced block update when the counter text is unchanged. This
         // also applies to batched hopper refreshes: an attempted transfer need
         // not have changed stock, and unrelated item movements should not write signs.

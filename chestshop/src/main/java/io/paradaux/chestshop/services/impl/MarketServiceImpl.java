@@ -289,6 +289,11 @@ public class MarketServiceImpl implements MarketService {
     // ── stock + DTO builders ───────────────────────────────────────────────
 
     @Override
+    public InventoryService.Stock measure(ItemStack item, Inventory inventory) {
+        return inventoryService.measure(item, inventory);
+    }
+
+    @Override
     public int stockOf(ItemStack item, Inventory inventory) {
         return inventory == null ? 0 : inventoryService.getAmount(item, inventory);
     }
@@ -355,6 +360,17 @@ public class MarketServiceImpl implements MarketService {
     @Override
     public ChestShopShopRecord shop(
             Sign sign, ItemStack item, Owner owner, Integer currentStock, Integer estimatedCapacity) {
+        return shopFromSale(sign, item, owner, currentStock, estimatedCapacity, null);
+    }
+
+    @Override
+    public ChestShopShopRecord shopFromSale(
+            Sign sign,
+            ItemStack item,
+            Owner owner,
+            Integer currentStock,
+            Integer estimatedCapacity,
+            ChestShopSaleRecord sale) {
         Location l = sign.getLocation();
         String priceLine = SignText.getLine(sign, SignService.PRICE_LINE);
         int batch;
@@ -371,7 +387,10 @@ public class MarketServiceImpl implements MarketService {
                 PriceUtil.getExactSellPrice(priceLine),
                 batch,
                 currentStock,
-                estimatedCapacity);
+                estimatedCapacity,
+                sale == null
+                        ? identity(item)
+                        : new ItemIdentity(sale.itemKey(), sale.itemName(), sale.itemCustom(), sale.itemData()));
     }
 
     @Override
@@ -384,7 +403,19 @@ public class MarketServiceImpl implements MarketService {
             int batch,
             Integer currentStock,
             Integer estimatedCapacity) {
-        ItemIdentity identity = identity(item);
+        return shop(l, item, owner, buyPrice, sellPrice, batch, currentStock, estimatedCapacity, identity(item));
+    }
+
+    private ChestShopShopRecord shop(
+            Location l,
+            ItemStack item,
+            Owner owner,
+            BigDecimal buyPrice,
+            BigDecimal sellPrice,
+            int batch,
+            Integer currentStock,
+            Integer estimatedCapacity,
+            ItemIdentity identity) {
         return new ChestShopShopRecord(
                 worldName(l),
                 l.getBlockX(),

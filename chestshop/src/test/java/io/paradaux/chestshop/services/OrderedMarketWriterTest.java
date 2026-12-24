@@ -39,6 +39,7 @@ class OrderedMarketWriterTest {
                 writer.deactivateShop("world", 1, 64, -1);
                 writer.setShopVisibility("world", 1, 64, -1, false);
                 writer.setShopHologram("world", 1, 64, -1, false);
+                assertThat(writer.summary()).startsWith("4 queued, oldest ");
                 verify(database, never()).deactivateShop(anyString(), anyInt(), anyInt(), anyInt());
             } finally {
                 release.countDown();
@@ -50,6 +51,28 @@ class OrderedMarketWriterTest {
             order.verify(database).deactivateShop("world", 1, 64, -1);
             order.verify(database).setShopVisibility("world", 1, 64, -1, false);
             order.verify(database).setShopHologram("world", 1, 64, -1, false);
+        }
+    }
+
+    @Test
+    void anonymousRemovalChecksTheOldSignOffThreadBeforeItsReplacement() {
+        MarketApi database = mock(MarketApi.class);
+        var replacement = mock(ChestShopShopRecord.class);
+        Thread caller = Thread.currentThread();
+        var checked = new AtomicReference<Thread>();
+        try (var writer = new OrderedMarketWriter(database)) {
+            writer.deactivateIf("world", 3, 64, 0, () -> false);
+            writer.deactivateIf("world", 4, 64, 0, () -> {
+                checked.set(Thread.currentThread());
+                return true;
+            });
+            writer.upsertShop(replacement);
+            writer.awaitWrites();
+            assertThat(checked.get()).isNotNull().isNotSameAs(caller);
+            var order = inOrder(database);
+            order.verify(database).deactivateShop("world", 4, 64, 0);
+            order.verify(database).upsertShop(replacement);
+            verifyNoMoreInteractions(database);
         }
     }
 

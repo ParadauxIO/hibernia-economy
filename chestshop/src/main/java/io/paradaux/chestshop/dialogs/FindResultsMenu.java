@@ -41,8 +41,10 @@ public final class FindResultsMenu implements MenuHandler {
         private final FindState query;
         private final Map<String, ItemStack> previews = new HashMap<>();
         /** Built result icons by result index; only pages the player has viewed are built. */
-        private final Map<Integer, ItemStack> icons = new HashMap<>();
-        /** The results {@link #icons} were built from; a new search on the shared query resets them. */
+        private final List<MenuItem> entries = new ArrayList<>();
+
+        private final java.util.BitSet rendered = new java.util.BitSet();
+        /** The results {@link #entries} were built from; a new search on the shared query resets them. */
         private List<FoundShop> iconsFor;
 
         private ItemStack preview;
@@ -95,22 +97,22 @@ public final class FindResultsMenu implements MenuHandler {
     private List<MenuItem> entries(State state, int page) {
         List<FoundShop> results = state.query.results();
         if (state.iconsFor != results) {
-            state.icons.clear();
+            state.entries.clear();
+            state.rendered.clear();
+            ItemStack placeholder = new ItemStack(Material.CHEST);
+            for (FoundShop shop : results) state.entries.add(MenuItem.button(placeholder, "shop", shop));
             state.iconsFor = results;
         }
         int pages = Math.max(1, (results.size() + PAGE_SIZE - 1) / PAGE_SIZE);
         int first = Math.clamp(page, 0, pages - 1) * PAGE_SIZE;
         int last = Math.min(results.size(), first + PAGE_SIZE);
-        ItemStack placeholder = new ItemStack(Material.CHEST);
-        List<MenuItem> entries = new ArrayList<>(results.size());
-        for (int i = 0; i < results.size(); i++) {
+        for (int i = first; i < last; i++) {
+            if (state.rendered.get(i)) continue;
             FoundShop shop = results.get(i);
-            ItemStack icon = i >= first && i < last
-                    ? state.icons.computeIfAbsent(i, ignored -> icon(shop, state.query))
-                    : placeholder;
-            entries.add(MenuItem.button(icon, "shop", shop));
+            state.entries.set(i, MenuItem.button(icon(shop, state.query), "shop", shop));
+            state.rendered.set(i);
         }
-        return entries;
+        return state.entries;
     }
 
     private static final int PAGE_SIZE = 45;

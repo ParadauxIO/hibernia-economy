@@ -206,7 +206,8 @@ class MarketSyncStagedTest {
                         eq(9),
                         eq(null)))
                 .thenReturn(saleRow);
-        when(marketService.shop(eq(sign), eq(item), eq(owner), eq(9), eq(20))).thenReturn(shopRow);
+        when(marketService.shopFromSale(eq(sign), eq(item), eq(owner), eq(9), eq(20), eq(saleRow)))
+                .thenReturn(shopRow);
 
         MarketSyncService.SaleCapture capture = sync.captureSale(trade, owner);
 

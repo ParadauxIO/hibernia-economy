@@ -17,6 +17,7 @@ import net.democracycraft.inttests.support.Ledger;
 import net.democracycraft.inttests.support.Ops;
 import net.democracycraft.inttests.support.Perms;
 import net.democracycraft.inttests.support.RconClient;
+import net.democracycraft.inttests.support.Trades;
 import net.democracycraft.inttests.support.Usernames;
 import org.geysermc.mcprotocollib.protocol.packet.ingame.clientbound.inventory.ClientboundOpenScreenPacket;
 import org.junit.jupiter.api.Test;
@@ -151,7 +152,11 @@ class BusinessShopAccessTest {
     /** Right-click the shop's chest as seen by a real client; whether the chest window opened. */
     private static boolean opensChest(MockPlayer player, ChestShopFixture shop) {
         List<ClientboundOpenScreenPacket> opened = player.collectClientboundDuring(
-                () -> player.useBlock(shop.chestPos(), BlockFace.SOUTH), ClientboundOpenScreenPacket.class, TIMEOUT);
+                () -> {
+                    player.useBlock(shop.chestPos(), BlockFace.SOUTH);
+                    Barrier.sync(player);
+                    Trades.awaitSettled();
+                }, ClientboundOpenScreenPacket.class, TIMEOUT);
         opened.forEach(window -> player.closeContainer(window.getContainerId()));
         Barrier.sync(player);
         return !opened.isEmpty();

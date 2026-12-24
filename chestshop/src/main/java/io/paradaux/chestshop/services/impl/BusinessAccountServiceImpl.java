@@ -279,6 +279,11 @@ public class BusinessAccountServiceImpl implements BusinessAccountService {
      */
     @Override
     public boolean canAccessBusinessAccount(Player player, Account account, Action action) {
+        return canAccessBusinessAccount(player.getUniqueId(), account, action);
+    }
+
+    @Override
+    public boolean canAccessBusinessAccount(UUID playerUuid, Account account, Action action) {
         if (account == null || account.getShortName() == null) {
             return false;
         }
@@ -292,7 +297,7 @@ public class BusinessAccountServiceImpl implements BusinessAccountService {
         }
         try {
             int accountId = (int) uuid.getLeastSignificantBits();
-            UUID playerUuid = player.getUniqueId();
+
             if (businessApi != null) {
                 if (businessApi
                         .staff()
@@ -317,10 +322,7 @@ public class BusinessAccountServiceImpl implements BusinessAccountService {
             // Money access alone never authorizes stock operations.
             return treasury.isOwnerForAccountId(playerUuid, accountId);
         } catch (Exception e) {
-            log.warn(
-                    "Treasury: Could not check access for " + player.getName() + " on account "
-                            + account.getShortName(),
-                    e);
+            log.warn("Treasury: Could not check access for " + playerUuid + " on account " + account.getShortName(), e);
             return false;
         }
     }

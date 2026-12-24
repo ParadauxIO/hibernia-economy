@@ -9,6 +9,7 @@ import net.democracycraft.inttests.support.Ledger;
 import net.democracycraft.inttests.support.Ops;
 import net.democracycraft.inttests.support.RconClient;
 import net.democracycraft.inttests.support.Usernames;
+import net.democracycraft.inttests.support.Trades;
 import org.junit.jupiter.api.Test;
 
 import java.math.BigDecimal;
@@ -66,6 +67,31 @@ class BusinessShopProtectionTest {
     }
 
     @Test
+    void nearbyCreationRechecksThePlayerAndCommitsOnlyForTheProprietor() {
+        String proprietor = Usernames.fresh("Bcp");
+        String outsider = Usernames.fresh("Bcx");
+        String firm = "Bcf" + Long.toHexString(Instant.now().toEpochMilli());
+        try (MockPlayer p = MockPlayer.connectLocal(proprietor);
+             MockPlayer x = MockPlayer.connectLocal(outsider);
+             ChestShopFixture shop = ChestShopFixture.create()) {
+            Ledger.waitForPersonalBalance(p.getUuid(), STARTING, TIMEOUT);
+            Ledger.waitForPersonalBalance(x.getUuid(), STARTING, TIMEOUT);
+            int firmId = firmAccountShop(p, proprietor, firm, shop);
+            String owner = "B:" + Integer.toString(BusinessLedger.firmDefaultAccountId(firmId).orElseThrow(), 36).toUpperCase();
+            var pos = shop.signPos();
+            RconClient.send("setblock " + pos.x() + " " + pos.y() + " " + pos.z() + " air");
+            shop.positionClicker(x, outsider);
+            assertThat(shop.createSellShop(outsider, owner, QTY, PRICE, "dirt")).contains("cancelled=true");
+            Trades.awaitSettled();
+            assertThat(signType(shop)).doesNotContain(owner);
+            shop.positionClicker(p, proprietor);
+            assertThat(shop.createSellShop(proprietor, owner, QTY, PRICE, "dirt")).contains("cancelled=true");
+            Trades.awaitSettled();
+            assertThat(signType(shop)).contains(owner, "front line 3 = 'Dirt'", "ChestShopSign.isValid(sign) = true");
+        }
+    }
+
+    @Test
     void proprietorCanBreakButOutsiderCannot() {
         String proprietor = Usernames.fresh("Bpp");
         String outsider = Usernames.fresh("Bpx");
@@ -80,12 +106,17 @@ class BusinessShopProtectionTest {
 
             firmAccountShop(p, proprietor, firm, shop);
 
-            // A non-member can't break the firm's shop.
+            shop.positionClicker(x, outsider);
+            RconClient.send("gamemode survival " + outsider);
             assertThat(breakSign(outsider, shop)).as("outsider denied").contains("cancelled=true");
+            Trades.awaitSettled();
             assertThat(signType(shop)).doesNotContain("type=AIR");
 
-            // The proprietor can (retry — firm/account resolution can lag under suite load).
-            awaitBreakAllowed(proprietor, shop, TIMEOUT);
+            // Both initial events must be denied while the worker checks the role.
+            shop.positionClicker(p, proprietor);
+            RconClient.send("gamemode survival " + proprietor);
+            assertThat(breakSign(proprietor, shop)).contains("cancelled=true");
+            Trades.awaitSettled();
             assertThat(signType(shop)).contains("type=AIR");
         }
     }

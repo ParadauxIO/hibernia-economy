@@ -53,6 +53,9 @@ public interface ShopService {
      */
     void onDestroyed(DestroyedShop event);
 
+    /** An anonymous physics removal with no compatibility listener or refund. */
+    void onSupportLost(org.bukkit.block.Sign sign);
+
     /**
      * Charge the configured creation fee to {@code player} for a shop with the given
      * sign lines. Returns {@code true} if creation may proceed (fee paid, or none is

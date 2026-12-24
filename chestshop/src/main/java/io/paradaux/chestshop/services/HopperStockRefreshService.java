@@ -97,7 +97,7 @@ public final class HopperStockRefreshService {
 
     private record ParsedItem(ItemStack item, long expires) {}
 
-    private final Map<String, ParsedItem> parsedItems = new HashMap<>();
+    private final LinkedHashMap<String, ParsedItem> parsedItems = new LinkedHashMap<>(128, 0.75f, true);
 
     private final JavaPlugin plugin;
     private final ChestShopConfiguration config;
@@ -107,6 +107,8 @@ public final class HopperStockRefreshService {
     private final LongSupplier nanoTime;
     // Store first-dirty ticks, so changing the interval on reload preserves FIFO order.
     private final Map<Position, Long> pending = new LinkedHashMap<>();
+    private final Map<ChunkKey, Set<Position>> pendingByChunk = new HashMap<>();
+    // Recovery only ever holds a single chunk at a time.
     // Overflow is represented by loaded chunk coordinates, never by more item events.
     private final Map<ChunkKey, Long> reconciliation = new LinkedHashMap<>();
     private final ArrayDeque<Position> recovery = new ArrayDeque<>();
@@ -180,6 +182,7 @@ public final class HopperStockRefreshService {
 
     private void clear() {
         pending.clear();
+        pendingByChunk.clear();
         reconciliation.clear();
         recovery.clear();
         deferred.clear();
@@ -223,6 +226,9 @@ public final class HopperStockRefreshService {
         if (knownNotShop(pos) || pending.containsKey(pos)) return;
         if (pending.size() < MAX_PENDING) {
             pending.put(pos, tick);
+            pendingByChunk
+                    .computeIfAbsent(pos.chunk(), ignored -> new LinkedHashSet<>())
+                    .add(pos);
         } else {
             reconcileChunk(pos.world(), pos.x() >> 4, pos.z() >> 4);
         }
@@ -289,11 +295,16 @@ public final class HopperStockRefreshService {
         if (loaded != null) stock.unloadChunk(loaded.getName(), x, z);
         ChunkKey key = new ChunkKey(world, x, z);
         forgetNotShop(key);
-        Set<Position> dropped = new LinkedHashSet<>();
-        pending.keySet().removeIf(pos -> pos.chunk().equals(key) && dropped.add(pos));
-        recovery.removeIf(pos -> pos.chunk().equals(key) && dropped.add(pos));
+        Set<Position> dropped = pendingByChunk.remove(key);
+        boolean recovering = !recovery.isEmpty() && recovery.getFirst().chunk().equals(key);
         boolean reconcile = reconciliation.remove(key) != null;
-        if (dropped.isEmpty() && !reconcile) return;
+        if (dropped == null && !recovering && !reconcile) return;
+        if (dropped == null) dropped = new LinkedHashSet<>();
+        else dropped.forEach(pending::remove);
+        if (recovering) {
+            dropped.addAll(recovery);
+            recovery.clear();
+        }
         if (reconcile || deferredPositions + dropped.size() > MAX_PENDING) {
             // Recount the whole chunk on load. Past the cap the update is lost until the next change.
             if (deferredChunks.size() < MAX_PENDING) deferredChunks.add(key);
@@ -308,6 +319,7 @@ public final class HopperStockRefreshService {
     public void unloadWorld(UUID world) {
         World loaded = plugin.getServer().getWorld(world);
         if (loaded != null) stock.unloadWorld(loaded.getName());
+        pendingByChunk.keySet().removeIf(key -> key.world().equals(world));
         pending.keySet().removeIf(pos -> pos.world().equals(world));
         reconciliation.keySet().removeIf(key -> key.world().equals(world));
         recovery.removeIf(pos -> pos.world().equals(world));
@@ -336,6 +348,10 @@ public final class HopperStockRefreshService {
             if (entry.getValue() + refreshIntervalTicks() > tick) break;
             Position pos = entry.getKey();
             iterator.remove();
+            ChunkKey key = pos.chunk();
+            Set<Position> group = pendingByChunk.get(key);
+            group.remove(pos);
+            if (group.isEmpty()) pendingByChunk.remove(key);
             refresh(pos, refreshedSigns);
             if (nanoTime.getAsLong() - start >= PHASE_BUDGET_NANOS) break;
         }
@@ -359,15 +375,20 @@ public final class HopperStockRefreshService {
         if (world == null || !world.isChunkLoaded(key.x(), key.z())) return;
         // One chunk enumeration per tick at most. The API call itself cannot be preempted;
         // the time budget is soft. Retain only coordinates, then pace the inventory work.
-        for (BlockState state : world.getChunkAt(key.x(), key.z()).getTileEntities(false)) {
-            if (state instanceof Container) recovery.add(position(state));
-        }
+        world.getChunkAt(key.x(), key.z())
+                .getTileEntities(
+                        block -> {
+                            if (blocks.couldBeShopContainer(block))
+                                recovery.add(new Position(key.world(), block.getX(), block.getY(), block.getZ()));
+                            return false;
+                        },
+                        false);
     }
 
     private ItemStack itemFor(String code) {
         ParsedItem parsed = parsedItems.get(code);
         if (parsed == null || tick >= parsed.expires()) {
-            if (parsedItems.size() >= MAX_PARSED_ITEMS) parsedItems.clear();
+            if (parsed == null && parsedItems.size() >= MAX_PARSED_ITEMS) parsedItems.pollFirstEntry();
             // Unparseable codes are remembered too, so a broken sign is not reparsed each batch.
             parsed = new ParsedItem(counters.determineItemTradedByShop(code), tick + ITEM_TTL_TICKS);
             parsedItems.put(code, parsed);
@@ -406,9 +427,11 @@ public final class HopperStockRefreshService {
             }
             ItemStack item = itemFor(code);
             if (item == null) continue;
-            if (counting) counters.updateCounterForItem(sign, inventory, item);
-            // The registry records no stock for admin shops.
-            if (!admin) stock.publish(sign, inventory, item);
+            // Admin shops and servers without a registry still need a local count.
+            InventoryService.Stock reading = admin ? null : stock.publish(sign, inventory, item);
+            if (!counting) continue;
+            if (reading != null) counters.updateCounterForAmount(sign, reading.amount());
+            else counters.updateCounterForItem(sign, inventory, item);
         }
     }
 

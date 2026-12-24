@@ -644,26 +644,63 @@ public class ShopServiceImpl implements ShopService {
         });
     }
 
+    @Override
+    public void onSupportLost(Sign sign) {
+        String[] lines = sign.getLines();
+        if (lines[0].isEmpty() || lines[3].isEmpty()) return;
+        var location = sign.getLocation();
+        String where = LocationUtil.locationToString(location);
+        market.onSupportLost(location, lines, () -> queueRemoval(new Removal(lines, "???", where)));
+    }
+
     /** Write a shop-removal line to the shop log (off the main thread). */
     private void logRemoval(DestroyedShop event) {
         if (!config.isLogAllShopRemovals() && event.getDestroyer() != null) {
             return;
         }
-        ChestShop.runInAsyncThread(() -> {
-            String shopOwner = SignService.getOwner(event.getSign());
-            String typeOfShop =
-                    signService.isAdminShop(shopOwner) ? "An Admin Shop" : "A shop belonging to " + shopOwner;
-            String item = SignService.getQuantity(event.getSign()) + ' ' + SignService.getItem(event.getSign());
-            String prices = SignService.getPrice(event.getSign());
-            String location = LocationUtil.locationToString(event.getSign().getLocation());
-            log.info(String.format(
-                    REMOVAL_LOG,
-                    typeOfShop,
-                    event.getDestroyer() != null ? event.getDestroyer().getName() : "???",
-                    item,
-                    prices,
-                    location));
-        });
+        // A fill command can remove hundreds of shops. Share one worker and never hand a live
+        // Bukkit sign or player to the logger.
+        var row = new Removal(
+                event.getSign().getLines(),
+                event.getDestroyer() == null ? "???" : event.getDestroyer().getName(),
+                LocationUtil.locationToString(event.getSign().getLocation()));
+        queueRemoval(row);
+    }
+
+    private void queueRemoval(Removal row) {
+        synchronized (removals) {
+            removals.addLast(row);
+            if (loggingRemovals) return;
+            loggingRemovals = true;
+        }
+        ChestShop.runInAsyncThread(this::drainRemovals);
+    }
+
+    private record Removal(String[] lines, String player, String location) {}
+
+    private final java.util.ArrayDeque<Removal> removals = new java.util.ArrayDeque<>();
+    private boolean loggingRemovals;
+
+    private void drainRemovals() {
+        while (true) {
+            Removal row;
+            synchronized (removals) {
+                row = removals.pollFirst();
+                if (row == null) {
+                    loggingRemovals = false;
+                    return;
+                }
+            }
+            try {
+                String owner = SignService.getOwner(row.lines());
+                String type = signService.isAdminShop(owner) ? "An Admin Shop" : "A shop belonging to " + owner;
+                String item = SignService.getQuantity(row.lines()) + " " + SignService.getItem(row.lines());
+                log.info(String.format(
+                        REMOVAL_LOG, type, row.player(), item, SignService.getPrice(row.lines()), row.location()));
+            } catch (RuntimeException failure) {
+                log.warn("Could not log shop removal at {}", row.location(), failure);
+            }
+        }
     }
 
     @Override

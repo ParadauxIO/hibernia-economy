@@ -57,6 +57,7 @@ class WildcardPurchaseTest extends ServerTest {
         when(container.getInventory()).thenReturn(stock);
         var shops = mock(ShopBlockService.class);
         when(shops.findConnectedContainer(any(Sign.class))).thenReturn(container);
+        when(shops.liveContainer(any(Sign.class))).thenReturn(container);
         var accounts = mock(AccountService.class);
         var owner = new Account("Seller", "Seller", UUID.randomUUID());
         when(accounts.resolveAccount("Seller")).thenReturn(owner);

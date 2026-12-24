@@ -50,6 +50,38 @@ class BlockUtilTest {
     // ── isSign ────────────────────────────────────────────────────────────────
 
     @Test
+    void physicsOnlyReadsSupportForLoadedSignsAndNeverConstructsABlockState() {
+        stubLoaded(false);
+        assertThat(BlockUtil.hasMissingSupport(block)).isFalse();
+        stubLoaded(true);
+        when(block.getType())
+                .thenReturn(
+                        Material.STONE,
+                        Material.OAK_SIGN,
+                        Material.OAK_SIGN,
+                        Material.OAK_WALL_SIGN,
+                        Material.OAK_WALL_SIGN,
+                        Material.OAK_SIGN);
+        assertThat(BlockUtil.hasMissingSupport(block)).isFalse();
+        Block below = mock(Block.class);
+        Block behind = mock(Block.class);
+        when(block.getRelative(BlockFace.DOWN)).thenReturn(below);
+        when(block.getRelative(BlockFace.WEST)).thenReturn(behind);
+        when(below.getType()).thenReturn(Material.STONE, Material.AIR);
+        when(behind.getType()).thenReturn(Material.BARREL, Material.AIR);
+        WallSign wall = mock(WallSign.class);
+        when(wall.getFacing()).thenReturn(BlockFace.EAST);
+        Sign standing = mock(Sign.class);
+        when(block.getBlockData()).thenReturn(standing, standing, wall, wall, mock(BlockData.class));
+        assertThat(BlockUtil.hasMissingSupport(block)).isFalse();
+        assertThat(BlockUtil.hasMissingSupport(block)).isTrue();
+        assertThat(BlockUtil.hasMissingSupport(block)).isFalse();
+        assertThat(BlockUtil.hasMissingSupport(block)).isTrue();
+        assertThat(BlockUtil.hasMissingSupport(block)).isFalse();
+        verify(block, org.mockito.Mockito.never()).getState();
+    }
+
+    @Test
     void isSign_returnsTrueForStandingSign() {
         stubLoaded(true);
         when(block.getType()).thenReturn(Material.OAK_SIGN);

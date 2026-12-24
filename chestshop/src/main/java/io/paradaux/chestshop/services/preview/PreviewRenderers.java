@@ -11,7 +11,7 @@ public final class PreviewRenderers {
     public static PreviewRenderer create(JavaPlugin plugin) {
         if (plugin.getServer().getPluginManager().isPluginEnabled("packetevents")) {
             try {
-                PreviewRenderer renderer = packetRenderer();
+                PreviewRenderer renderer = packetRenderer(plugin);
                 plugin.getLogger().info("PacketEvents found: shop previews are sent as client-side entities.");
                 return renderer;
             } catch (LinkageError e) {
@@ -22,8 +22,13 @@ public final class PreviewRenderers {
     }
 
     /** Kept in its own method so PacketEvents classes are only resolved when this is actually called. */
-    private static PreviewRenderer packetRenderer() {
+    private static PreviewRenderer packetRenderer(JavaPlugin plugin) {
+        PacketEventsPreviewSender.warmup();
         return new PacketPreviewRenderer(
-                new PacketEventsPreviewSender(), world -> Bukkit.getUnsafe().nextEntityId(world));
+                new PacedPreviewSender(
+                        new PacketEventsPreviewSender(),
+                        task -> plugin.getServer().getScheduler().runTaskLater(plugin, task, 1L),
+                        System::nanoTime),
+                world -> Bukkit.getUnsafe().nextEntityId(world));
     }
 }

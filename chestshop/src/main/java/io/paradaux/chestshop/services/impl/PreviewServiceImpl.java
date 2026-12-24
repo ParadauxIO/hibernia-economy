@@ -2,7 +2,6 @@ package io.paradaux.chestshop.services.impl;
 
 import com.google.inject.Inject;
 import com.google.inject.Singleton;
-import io.paradaux.chestshop.model.ShopItem;
 import io.paradaux.chestshop.model.ShopItemCache;
 import io.paradaux.chestshop.services.MarketService;
 import io.paradaux.chestshop.services.PreviewService;
@@ -12,13 +11,16 @@ import io.paradaux.chestshop.services.preview.PreviewRenderer;
 import io.paradaux.treasury.api.market.ShopResult;
 import java.util.ArrayDeque;
 import java.util.Deque;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import lombok.extern.slf4j.Slf4j;
 import org.bukkit.Chunk;
 import org.bukkit.World;
 import org.bukkit.entity.Player;
@@ -39,16 +41,42 @@ import org.bukkit.scheduler.BukkitScheduler;
  * thread, and they hand their results back through the scheduler.
  *
  * <p>Registry lookups go through Treasury's shared connection pool, so they are funnelled
- * through one in-flight async task at a time: a burst of chunk loads queues up behind it
- * (and is answered as one batch) instead of opening a connection per chunk.
+ * through one in-flight async task at a time. Each batch waits for its updates to drain
+ * across server ticks so a burst of loads cannot queue unbounded decoded items.
  */
 @Singleton
+@Slf4j
 public class PreviewServiceImpl implements PreviewService {
 
     private final io.paradaux.chestshop.services.FindPresentation presentation;
 
-    /** One queued registry lookup: a whole chunk, or (when {@code pos} is set) one sign in it. */
-    private record Lookup(String world, UUID worldUuid, int chunkX, int chunkZ, String pos) {}
+    static final int MAX_UPDATES_PER_TICK = 16;
+    private static final int MAX_CHUNKS_PER_BATCH = 32;
+
+    private record ChunkRef(String world, UUID worldUuid, int x, int z) {
+        String key() {
+            return chunkKey(world, x, z);
+        }
+    }
+
+    /** Coalesce requests for one chunk before handing them to the registry worker. */
+    private static final class Request {
+        final ChunkRef chunk;
+        boolean wholeChunk;
+        final Set<String> refresh = new LinkedHashSet<>();
+        final Map<String, ShopResult> supplied = new LinkedHashMap<>();
+        // Main thread only, even after dispatch. Later edits must win over queued results.
+        final Set<String> superseded = new HashSet<>();
+
+        Request(ChunkRef chunk) {
+            this.chunk = chunk;
+        }
+    }
+
+    /** A null shop removes a targeted preview. A null item means decoding failed. */
+    private record Update(String pos, ShopResult shop, ItemStack item, boolean replace) {}
+
+    private record PreparedChunk(Request request, Deque<Update> updates) {}
 
     private final JavaPlugin plugin;
     private final MarketService marketService;
@@ -107,6 +135,16 @@ public class PreviewServiceImpl implements PreviewService {
 
     /** Sign editors can bypass Bukkit sign events, so reconcile tracked previews with live blocks. */
     void pruneInvalid() {
+        long start = System.nanoTime();
+        try {
+            prune();
+        } finally {
+            lastCleanupNanos = System.nanoTime() - start;
+            peakCleanupNanos = Math.max(peakCleanupNanos, lastCleanupNanos);
+        }
+    }
+
+    private void prune() {
         if (validationQueue.isEmpty()) {
             validationCredit = 0;
             return;
@@ -132,9 +170,27 @@ public class PreviewServiceImpl implements PreviewService {
         }
     }
 
-    // lookups waiting on the in-flight query; both are touched on the main thread only
-    private final Deque<Lookup> pending = new ArrayDeque<>();
-    private boolean lookupInFlight;
+    private final LinkedHashMap<String, Request> pending = new LinkedHashMap<>();
+    // Each batch owns its cancellation state. The worker sees only the frozen request list.
+    private static final class Batch {
+        final Map<String, Request> live = new LinkedHashMap<>();
+    }
+
+    private Batch active;
+    private int renderTick = -1;
+    private int updatesLeft;
+    private int visitsLeft;
+    private long started;
+    private final java.util.function.LongSupplier clock;
+    private volatile long lastCleanupNanos;
+    private volatile long peakCleanupNanos;
+    private volatile int waiting;
+
+    @Override
+    public String cleanupSummary() {
+        return waiting + " chunks waiting, cleanup last/peak " + lastCleanupNanos / 1000 + "/" + peakCleanupNanos / 1000
+                + " µs";
+    }
 
     public PreviewServiceImpl(JavaPlugin plugin, MarketService marketService, ShopDisplayService displays) {
         this(plugin, marketService, displays, new io.paradaux.chestshop.services.FindPresentation());
@@ -155,6 +211,17 @@ public class PreviewServiceImpl implements PreviewService {
             ShopDisplayService displays,
             io.paradaux.chestshop.services.FindPresentation presentation,
             PreviewRenderer renderer) {
+        this(plugin, marketService, displays, presentation, renderer, System::nanoTime);
+    }
+
+    PreviewServiceImpl(
+            JavaPlugin plugin,
+            MarketService marketService,
+            ShopDisplayService displays,
+            io.paradaux.chestshop.services.FindPresentation presentation,
+            PreviewRenderer renderer,
+            java.util.function.LongSupplier clock) {
+        this.clock = clock;
         this.renderer = renderer;
         this.presentation = presentation;
         this.displays = displays;
@@ -170,20 +237,26 @@ public class PreviewServiceImpl implements PreviewService {
                 || (shop.worldUuid() != null && !shop.worldUuid().equals(world.getUID()))) {
             return;
         }
-        render(
-                shop.world(),
-                shop.signX(),
-                shop.signY(),
-                shop.signZ(),
-                () -> itemCache.decode(shop.material(), shop.itemData()));
+        int x = shop.signX(), y = shop.signY(), z = shop.signZ();
+        // Direct callers can supply a stale wildcard row. Check before scheduling a decode,
+        // then validate the live sign again when the result reaches the renderer.
+        if (!world.isChunkLoaded(x >> 4, z >> 4)
+                || !(world.getBlockAt(x, y, z).getState(false) instanceof org.bukkit.block.Sign sign)
+                || io.paradaux.chestshop.services.WildcardItems.isPattern(
+                        io.paradaux.chestshop.services.SignService.getItem(sign.getLines()))) {
+            destroy(shop.world(), x, y, z);
+            return;
+        }
+        enqueue(new ChunkRef(shop.world(), world.getUID(), x >> 4, z >> 4), posKey(x, y, z), shop);
     }
 
     @Override
     public void render(String worldName, int x, int y, int z, ItemStack item) {
-        render(worldName, x, y, z, () -> item);
+        invalidate(chunkKey(worldName, x >> 4, z >> 4), posKey(x, y, z));
+        renderNow(worldName, x, y, z, item);
     }
 
-    private void render(String worldName, int x, int y, int z, java.util.function.Supplier<ItemStack> itemSupplier) {
+    private void renderNow(String worldName, int x, int y, int z, ItemStack item) {
         World world = plugin.getServer().getWorld(worldName);
         if (world == null) return;
         if (!world.isChunkLoaded(x >> 4, z >> 4)
@@ -198,8 +271,6 @@ public class PreviewServiceImpl implements PreviewService {
             destroy(worldName, x, y, z);
             return;
         }
-        // Validate the live sign before decoding registry YAML (including stale wildcard rows).
-        ItemStack item = itemSupplier.get();
         if (item == null) {
             destroy(worldName, x, y, z);
             return;
@@ -235,7 +306,22 @@ public class PreviewServiceImpl implements PreviewService {
 
     @Override
     public void destroy(String worldName, int x, int y, int z) {
-        remove(chunkKey(worldName, x >> 4, z >> 4), posKey(x, y, z));
+        String key = chunkKey(worldName, x >> 4, z >> 4);
+        String pos = posKey(x, y, z);
+        invalidate(key, pos);
+        remove(key, pos);
+    }
+
+    private void invalidate(String key, String pos) {
+        Request current = active == null ? null : active.live.get(key);
+        if (current != null) current.superseded.add(pos);
+        Request waiting = pending.get(key);
+        if (waiting != null) {
+            waiting.refresh.remove(pos);
+            waiting.supplied.remove(pos);
+            if (waiting.wholeChunk) waiting.superseded.add(pos);
+            else if (waiting.refresh.isEmpty() && waiting.supplied.isEmpty()) pending.remove(key);
+        }
     }
 
     private void remove(String chunkKey, String posKey) {
@@ -253,7 +339,10 @@ public class PreviewServiceImpl implements PreviewService {
 
     @Override
     public void destroyChunk(String worldName, int chunkX, int chunkZ) {
-        Map<String, TrackedPreview> chunk = byChunk.remove(chunkKey(worldName, chunkX, chunkZ));
+        String key = chunkKey(worldName, chunkX, chunkZ);
+        pending.remove(key);
+        if (active != null) active.live.remove(key);
+        Map<String, TrackedPreview> chunk = byChunk.remove(key);
         if (chunk != null) {
             chunk.values().forEach(preview -> {
                 validationQueue.remove(preview);
@@ -264,6 +353,8 @@ public class PreviewServiceImpl implements PreviewService {
 
     @Override
     public void destroyAll() {
+        pending.clear();
+        active = null;
         renderer.clear();
         byChunk.clear();
         itemCache.clear();
@@ -303,81 +394,138 @@ public class PreviewServiceImpl implements PreviewService {
         if (!marketService.searchEnabled() || world == null) {
             return;
         }
-        pending.add(new Lookup(worldName, world.getUID(), chunkX, chunkZ, pos));
-        if (!lookupInFlight) {
-            pump();
-        }
+        enqueue(new ChunkRef(worldName, world.getUID(), chunkX, chunkZ), pos, null);
     }
 
-    /** Answer everything queued so far in one async task, then come back for what queued up meanwhile. */
+    private void enqueue(ChunkRef chunk, String pos, ShopResult supplied) {
+        String key = chunk.key();
+        if (pos != null) invalidate(key, pos);
+        Request request = pending.computeIfAbsent(key, k -> new Request(chunk));
+        if (pos == null) {
+            request.wholeChunk = true;
+        } else {
+            pending.putFirst(key, request);
+            request.superseded.remove(pos);
+            if (supplied == null) request.refresh.add(pos);
+            else request.supplied.put(pos, supplied);
+        }
+        pump();
+    }
+
+    /** Keep one bounded batch in flight until its main-thread updates have drained. */
     private void pump() {
-        Set<Lookup> batch = new LinkedHashSet<>(pending);
-        pending.clear();
-        lookupInFlight = true;
+        waiting = pending.size();
+        if (active != null || pending.isEmpty()) return;
+        Batch batch = new Batch();
+        while (!pending.isEmpty() && batch.live.size() < MAX_CHUNKS_PER_BATCH) {
+            var entry = pending.pollFirstEntry();
+            batch.live.put(entry.getKey(), entry.getValue());
+        }
+        active = batch;
+        waiting = pending.size();
+        // The main thread can remove unloaded chunks from batch while the worker is reading.
+        List<Request> requests = List.copyOf(batch.live.values());
         BukkitScheduler scheduler = plugin.getServer().getScheduler();
         scheduler.runTaskAsynchronously(plugin, () -> {
-            Map<Lookup, List<ShopResult>> found = new LinkedHashMap<>();
-            marketService.awaitWrites();
-            Map<Lookup, List<ShopResult>> chunks = new LinkedHashMap<>();
-            Set<Lookup> attempted = new LinkedHashSet<>();
-            for (Lookup lookup : batch) {
-                Lookup chunk = new Lookup(lookup.world(), lookup.worldUuid(), lookup.chunkX(), lookup.chunkZ(), null);
-                try {
-                    if (attempted.add(chunk)) {
-                        chunks.put(
-                                chunk,
-                                marketService
-                                        .shopQuery()
-                                        .shopsInChunk(lookup.world(), lookup.chunkX(), lookup.chunkZ()));
-                    }
-                    if (chunks.containsKey(chunk)) found.put(lookup, chunks.get(chunk));
-                } catch (RuntimeException e) {
-                    // registry unreachable — leave this chunk's holograms as they are
-                }
-            }
-            // Decode preview items here so the main-thread render finds them cached (PAR-586).
-            for (List<ShopResult> shops : chunks.values()) {
-                for (ShopResult shop : shops) {
-                    if (!shop.hologram()) continue;
+            Deque<PreparedChunk> ready = new ArrayDeque<>();
+            try {
+                marketService.awaitWrites();
+                for (Request request : requests) {
                     try {
-                        itemCache.decode(shop.material(), shop.itemData());
+                        Deque<Update> updates = prepare(request);
+                        if (!updates.isEmpty()) ready.add(new PreparedChunk(request, updates));
                     } catch (RuntimeException e) {
-                        // left for the render, which destroys a preview it cannot decode
+                        // An unreachable registry must not remove existing previews.
+                        log.debug("Could not load preview chunk {}", request.chunk, e);
                     }
                 }
+            } finally {
+                scheduler.runTask(plugin, () -> apply(batch, ready));
             }
-            scheduler.runTask(plugin, () -> {
-                found.forEach(this::apply);
-                lookupInFlight = false;
-                if (!pending.isEmpty()) {
-                    pump();
-                }
-            });
         });
     }
 
-    private void apply(Lookup lookup, List<ShopResult> shops) {
-        World world = plugin.getServer().getWorld(lookup.world());
-        if (world == null
-                || !java.util.Objects.equals(lookup.worldUuid(), world.getUID())
-                || !world.isChunkLoaded(lookup.chunkX(), lookup.chunkZ())) {
-            return; // unloaded again before we got back
-        }
-        String chunkKey = chunkKey(lookup.world(), lookup.chunkX(), lookup.chunkZ());
-        if (lookup.pos() != null
-                && shops.stream()
-                        .noneMatch(shop -> lookup.pos().equals(posKey(shop.signX(), shop.signY(), shop.signZ()))
-                                && shop.hologram()
-                                && (shop.worldUuid() == null || shop.worldUuid().equals(world.getUID())))) {
-            remove(chunkKey, lookup.pos());
-        }
-        Map<String, TrackedPreview> tracked = byChunk.getOrDefault(chunkKey, Map.of());
-        for (ShopResult shop : shops) {
-            String pos = posKey(shop.signX(), shop.signY(), shop.signZ());
-            if (lookup.pos() != null ? lookup.pos().equals(pos) : !tracked.containsKey(pos)) {
-                render(shop);
+    /** Worker only. Filter targets and decode once, including oversized items that bypass the cache. */
+    private Deque<Update> prepare(Request request) {
+        ChunkRef chunk = request.chunk;
+        Deque<Update> updates = new ArrayDeque<>();
+        Set<String> missing = new LinkedHashSet<>(request.refresh);
+        if (request.wholeChunk || !missing.isEmpty()) {
+            for (ShopResult shop : marketService.shopQuery().shopsInChunk(chunk.world(), chunk.x(), chunk.z())) {
+                if (!shop.hologram()
+                        || (shop.worldUuid() != null && !shop.worldUuid().equals(chunk.worldUuid()))) continue;
+                String pos = posKey(shop.signX(), shop.signY(), shop.signZ());
+                boolean replace = missing.remove(pos);
+                if (replace || (request.wholeChunk && !request.supplied.containsKey(pos))) {
+                    updates.add(decode(pos, shop, replace));
+                }
             }
         }
+        for (String pos : missing) updates.add(new Update(pos, null, null, true));
+        request.supplied.forEach((pos, shop) -> updates.add(decode(pos, shop, true)));
+        return updates;
+    }
+
+    private Update decode(String pos, ShopResult shop, boolean replace) {
+        try {
+            return new Update(pos, shop, itemCache.decode(shop.material(), shop.itemData()), replace);
+        } catch (RuntimeException e) {
+            return new Update(pos, shop, null, replace);
+        }
+    }
+
+    private boolean hasRenderBudget() {
+        return visitsLeft > 0 && updatesLeft > 0 && clock.getAsLong() - started < 2_000_000L;
+    }
+
+    private void apply(Batch batch, Deque<PreparedChunk> ready) {
+        if (active != batch) return; // disabled or reset since dispatch
+        int tick = plugin.getServer().getCurrentTick();
+        if (tick != renderTick) {
+            renderTick = tick;
+            started = clock.getAsLong();
+            visitsLeft = 512;
+            updatesLeft = MAX_UPDATES_PER_TICK;
+        }
+        while (!ready.isEmpty() && hasRenderBudget()) {
+            PreparedChunk prepared = ready.element();
+            Request request = prepared.request();
+            ChunkRef chunk = request.chunk;
+            String key = chunk.key();
+            World world = plugin.getServer().getWorld(chunk.world());
+            if (!batch.live.containsKey(key)
+                    || world == null
+                    || !Objects.equals(chunk.worldUuid(), world.getUID())
+                    || !world.isChunkLoaded(chunk.x(), chunk.z())) {
+                ready.remove();
+                continue;
+            }
+            while (hasRenderBudget() && !prepared.updates().isEmpty()) {
+                visitsLeft--;
+                Update update = prepared.updates().remove();
+                if (request.superseded.contains(update.pos())) continue;
+                try {
+                    ShopResult shop = update.shop();
+                    if (shop == null) {
+                        updatesLeft--;
+                        remove(key, update.pos());
+                    } else if (update.replace()
+                            || !byChunk.getOrDefault(key, Map.of()).containsKey(update.pos())) {
+                        updatesLeft--;
+                        renderNow(chunk.world(), shop.signX(), shop.signY(), shop.signZ(), update.item());
+                    }
+                } catch (RuntimeException e) {
+                    log.warn("Could not update shop preview {} in {}", update.pos(), key, e);
+                }
+            }
+            if (prepared.updates().isEmpty()) ready.remove();
+        }
+        if (!ready.isEmpty()) {
+            plugin.getServer().getScheduler().runTaskLater(plugin, () -> apply(batch, ready), 1L);
+            return;
+        }
+        active = null;
+        pump();
     }
 
     @Override
@@ -416,11 +564,6 @@ public class PreviewServiceImpl implements PreviewService {
     @Override
     public void playerQuit(Player player) {
         renderer.playerQuit(player);
-    }
-
-    /** Reconstruct the display item: the ItemStack if stored, else the base material. */
-    static ItemStack toItemStack(ShopResult shop) {
-        return ShopItem.decode(shop.material(), shop.itemData());
     }
 
     private static String chunkKey(String world, int chunkX, int chunkZ) {

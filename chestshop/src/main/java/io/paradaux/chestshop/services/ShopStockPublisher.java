@@ -58,13 +58,14 @@ public final class ShopStockPublisher {
     }
 
     /** As {@link #publish(Sign, Inventory)} with the sign's non-wildcard item already parsed. */
-    public void publish(Sign sign, Inventory inventory, ItemStack item) {
-        if (!enabled()) return;
+    public InventoryService.Stock publish(Sign sign, Inventory inventory, ItemStack item) {
+        if (!enabled()) return null;
         Key key = key(sign.getLocation());
-        if (key == null) return;
-        Stock value = new Stock(market.stockOf(item, inventory), market.capacityOf(item, inventory));
+        if (key == null) return null;
+        InventoryService.Stock measured = market.measure(item, inventory);
+        Stock value = new Stock(measured.amount(), measured.capacity());
         Map<Key, Stock> chunk = published.computeIfAbsent(key.chunk(), ignored -> new HashMap<>());
-        if (value.equals(chunk.put(key, value))) return;
+        if (value.equals(chunk.put(key, value))) return measured;
         queued.put(key, value);
         if (!scheduled) {
             scheduled = true;
@@ -73,6 +74,7 @@ public final class ShopStockPublisher {
                 drain();
             });
         }
+        return measured;
     }
 
     /** A newer authoritative observation has already been submitted to the ordered writer. */

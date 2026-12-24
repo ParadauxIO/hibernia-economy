@@ -104,6 +104,20 @@ public interface ShopQueryMapper {
             @Param("minZ") int minZ,
             @Param("maxZ") int maxZ);
 
+    @Select("""
+            SELECT world, world_uuid AS worldUuid, sign_x AS signX, sign_y AS signY, sign_z AS signZ
+            FROM chestshop_shop
+            WHERE active = 1 AND world = #{world}
+              AND sign_x BETWEEN #{minX} AND #{maxX}
+              AND sign_z BETWEEN #{minZ} AND #{maxZ}
+            """)
+    List<ShopLocation> locationsInChunk(
+            @Param("world") String world,
+            @Param("minX") int minX,
+            @Param("maxX") int maxX,
+            @Param("minZ") int minZ,
+            @Param("maxZ") int maxZ);
+
     /** Locations of all active shop signs, optionally scoped to one world. */
     @Select("""
             <script>

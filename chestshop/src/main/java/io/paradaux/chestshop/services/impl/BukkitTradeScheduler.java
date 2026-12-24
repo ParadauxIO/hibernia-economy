@@ -3,11 +3,7 @@ package io.paradaux.chestshop.services.impl;
 import com.google.inject.Inject;
 import com.google.inject.Singleton;
 import io.paradaux.chestshop.services.TradeScheduler;
-import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.RejectedExecutionException;
-import java.util.concurrent.ThreadPoolExecutor;
-import java.util.concurrent.TimeUnit;
-import java.util.concurrent.atomic.AtomicInteger;
 import org.bukkit.plugin.IllegalPluginAccessException;
 import org.bukkit.plugin.java.JavaPlugin;
 
@@ -23,22 +19,17 @@ public class BukkitTradeScheduler implements TradeScheduler {
     private static final int WORKERS = 4;
 
     private final JavaPlugin plugin;
-    private final ThreadPoolExecutor workers;
+    private final io.paradaux.chestshop.services.MeasuredExecutor workers;
+
+    @Override
+    public String queueSummary() {
+        return workers.summary();
+    }
 
     @Inject
     public BukkitTradeScheduler(JavaPlugin plugin) {
         this.plugin = plugin;
-        AtomicInteger sequence = new AtomicInteger();
-        this.workers = new ThreadPoolExecutor(
-                WORKERS,
-                WORKERS,
-                30,
-                TimeUnit.SECONDS,
-                new LinkedBlockingQueue<>(),
-                task -> Thread.ofPlatform()
-                        .daemon()
-                        .name("ChestShop-trade-" + sequence.incrementAndGet())
-                        .unstarted(task));
+        this.workers = new io.paradaux.chestshop.services.MeasuredExecutor(WORKERS, "ChestShop-trade-");
         this.workers.allowCoreThreadTimeOut(true);
     }
 

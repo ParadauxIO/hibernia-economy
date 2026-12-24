@@ -4,7 +4,7 @@ import org.bukkit.Material;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.inventory.ItemStack;
 
-/** Reconstructs registry items for dialogs and previews on the server thread. */
+/** Reconstructs registry items for dialogs and the asynchronous preview loader. */
 public final class ShopItem {
     private ShopItem() {}
 

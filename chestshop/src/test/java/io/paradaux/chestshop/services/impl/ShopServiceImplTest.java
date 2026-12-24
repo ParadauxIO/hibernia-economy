@@ -1197,6 +1197,17 @@ class ShopServiceImplTest extends ServerTest {
 
     // ---- helpers ----------------------------------------------------------------
 
+    @Test
+    void anonymousRemovalHandsOffOnlyTheOriginalTextAndLocation() {
+        service.onSupportLost(placeShopSign("", "STONE"));
+        service.onSupportLost(placeShopSign("Owner", ""));
+        verify(market, never()).onSupportLost(any(), any(), any());
+        Sign shop = placeShopSign("Owner", "STONE");
+        service.onSupportLost(shop);
+        shop.setLine(0, "Replacement");
+        verify(market).onSupportLost(eq(shop.getLocation()), eq(new String[] {"Owner", "64", "B 5", "STONE"}), any());
+    }
+
     private int signX = 100;
 
     private Sign placeShopSign(String owner, String item) {
