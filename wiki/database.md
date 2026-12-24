@@ -183,6 +183,18 @@ log, so `/treasury wrapped` reads one row by primary key and does no ledger work
   change to that account.
 - **Release.** V68 registers `treasury.wrapped`, disabled. Nothing reads or
   writes the table until an edition has been seeded and the flag enabled.
+- **Who has a row.** Players seen in the last 90 days of the season, under a
+  real name, whose personal account moved money in it. Running the script again
+  removes the rows of players who no longer qualify.
+- **The season travels with the figures.** `facts.season` records the dates and
+  thresholds a row was built with, so a later step reads them from the row and
+  not from its own options.
+- **Read the JSON columns as text.** MariaDB reports a column with a
+  `JSON_VALID` check as JSON, and some drivers hand it back already parsed
+  (mysql2 does). The script compares and writes back the stored text, so it asks
+  the driver for strings.
+- **Runbook and format.** `ops/wrapped/README.md` is the operator runbook. The
+  `recap` format is described at the top of `ops/wrapped/lib/recap.mjs`.
 
 ## Deploying a schema change
 

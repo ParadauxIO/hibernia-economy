@@ -66,6 +66,8 @@ jobs:
         run: python3 -m unittest discover -s ops/integration -p 'test_*.py'
       - name: Check live-suite shard planner
         run: node --test ops/integration/shards.test.mjs
+      - name: Check Treasury Wrapped seeding script
+        run: node --test ops/wrapped/test/*.test.mjs
 
   # Decides what this run needs: which expensive suites, and how the live suite is
   # split. The split is planned here rather than in a job of its own so the shards
@@ -419,6 +421,19 @@ jobs:
             exit 1
           fi
           echo "kysely DB types are in sync with the migrations."
+
+      # The Treasury Wrapped seeding script's own SQL, against the schema these
+      # migrations have just produced. It works in one transaction and rolls it
+      # back, and refuses a database that has players in it.
+      - name: Treasury Wrapped seeding script against the migrated schema
+        env:
+          WRAPPED_TEST_DB: '1'
+          DB_HOST: 127.0.0.1
+          DB_PORT: '3306'
+          DB_NAME: economy_upgrade
+          DB_USERNAME: root
+          DB_PASSWORD: ci
+        run: node --test ops/wrapped/test/integration.test.mjs
 
       - name: Upload regenerated types
         if: failure()
