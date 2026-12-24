@@ -19,7 +19,7 @@ migration base ref).
 | `REST API contract` | `oasdiff breaking` between the base branch's and this PR's `treasury-rest-api/openapi/openapi.json`; fails on breaking changes unless the PR has the `api-breaking-change` label. | PRs |
 | `Explorer` | `explorer-check.yml`: typecheck, lint, vitest with coverage thresholds (MariaDB 10.11), then the Playwright e2e suite including the axe accessibility scan, split across four runners (below). Flaky tests (pass only on retry) fail the run. | always; e2e only if the PR touches `economy-explorer/**` or the migrations |
 | `Migrations` | The migration guard, the upgrade test, money invariants and the kysely schema-drift check (below). | always |
-| `Integration (live server)` | `ops/integration/run.sh`: a real Paper server with this commit's plugins, the REST API and a migrated MariaDB, driven by the suite in `integration-tests/`, split across up to eight runners (below). | always, except PRs that touch none of the plugins, REST API, `common`, migrations, build files or the suite |
+| `Integration (live server)` | `ops/integration/run.sh`: a real Paper server with this commit's plugins, the REST API and a migrated MariaDB, driven by the suite in `integration-tests/`, split across up to ten runners (below). | always, except PRs that touch none of the plugins, REST API, `common`, migrations, build files or the suite |
 | `ci-gate` | Fails if any job above failed or was cancelled; skipped jobs are fine. | always |
 
 **`ci-gate` is the one required status check** for branch protection. Required
@@ -46,7 +46,7 @@ one shard, and each `Integration (live server) (n)` job runs
 - The classes are balanced by the durations in `ops/integration/test-timings.json`.
   A class missing from that file gets a default weight, so out-of-date timings
   make the shards uneven but never drop a test.
-- A full run gets eight shards. A PR's [affected-test selection](../integration-tests/README.md#affected-tests-in-ci)
+- A full run gets ten shards. A PR's [affected-test selection](../integration-tests/README.md#affected-tests-in-ci)
   gets one shard per 200 seconds of selected tests, because every shard spends
   about two minutes building and booting before its first test.
 - A manual `test_filter` that is not a class or a package (`*PayCommandTest`, a
@@ -76,8 +76,8 @@ the shards, and the two setup projects they depend on run on every one. A failed
 shard uploads its report as `economy-explorer-playwright-<n>`. To change the
 number of shards, change the job's matrix.
 
-A full run now starts up to 18 jobs at once. Jobs beyond the account's limit for
-concurrent runners queue; they do not fail.
+A full run now has up to 20 jobs running at once. Jobs beyond the account's limit
+for concurrent runners queue; they do not fail.
 
 ### Mutation testing history
 

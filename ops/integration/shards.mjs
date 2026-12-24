@@ -28,7 +28,7 @@ const TIMINGS_FILE = path.join(HERE, 'test-timings.json');
 
 /** Weight for a test class that has no recorded duration yet (above the median class). */
 export const DEFAULT_SECONDS = 8;
-const MAX_SHARDS = 8;
+const MAX_SHARDS = 10;
 /** Test time one shard should carry before another runner is worth its ~2 minute boot. */
 const TARGET_SECONDS = 200;
 
