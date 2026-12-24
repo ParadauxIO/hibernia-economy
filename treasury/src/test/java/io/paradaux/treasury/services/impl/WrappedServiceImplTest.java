@@ -82,6 +82,19 @@ class WrappedServiceImplTest {
         assertThat(logged).contains("edition 2026").doesNotContain("stored text");
     }
 
+    @Test
+    void usableRecapIsNotLoggedAsUnusable() {
+        when(flags.isEnabled("treasury.wrapped")).thenReturn(true);
+        when(mapper.findCurrent(uuid, 14)).thenReturn(new WrappedRow(2026, GOOD, false, true));
+
+        String logged = loggedDuring(() -> {
+            service.pendingReminder(uuid);
+            service.open(uuid);
+        });
+
+        assertThat(logged).doesNotContain(uuid.toString());
+    }
+
     /** What the service logged, read from the standard error stream the test logger writes to. */
     private static String loggedDuring(Runnable work) {
         PrintStream original = System.err;
