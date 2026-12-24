@@ -1,7 +1,7 @@
 ---
 title: Shared names
 order: 17
-description: The Admin Names page, which lists names held by more than one player, firm or government account, and what each recommended fix means.
+description: The Admin Names page, which lists names held by more than one player, firm or government account, and how to fix the firm side by renaming firms or releasing the names of disbanded firms.
 ---
 
 # Shared names
@@ -11,9 +11,11 @@ hold the same name. Open **Admin → Names** to see every name that is currently
 more than once, with the recommended fix for each. The page needs both
 `firm.admin.read` and `account.admin.read`, and every view is recorded in the audit log.
 
-> [!NOTE]
-> The page is read-only. Fixes cannot be applied from it yet, so each recommendation
-> is a suggestion for staff to carry out with the existing firm and account tools.
+Staff with the right permissions can fix the firm side of a clash from the page
+itself: rename an active firm or release a disbanded firm's name, one row at a time
+or for every row in the filtered list. See [Fixing clashes](#fixing-clashes). Linking
+a player to a government account and settling government clashes cannot be done from
+the page yet.
 
 ## The rule
 
@@ -76,3 +78,100 @@ letters, digits, spaces, underscores, full stops and hyphens, not starting with 
 digit) or is already held by a player, a firm or a government account, the page
 suggests `<name>-Firm-<firm number>` instead. If that breaks the rules or is taken too,
 no name is suggested and staff must choose one.
+
+## Fixing clashes
+
+What you can fix here, and the permission each needs (on top of the two read
+permissions the page itself needs):
+
+| Row's recommended action | Control | Permission |
+|---|---|---|
+| Rename firm | **Rename** | `firm.rename` |
+| Release name | **Release** | `firm.name.release` |
+| Link player to account, Staff review | none yet | |
+
+Every fix works the same way: a **dry run** shows what would change and what would
+be skipped, you **type a confirmation**, and only then does anything happen. The
+controls are disabled, with the reason beside them, if you lack the permission or if
+this Explorer has no Treasury admin API configured.
+
+### Fix one clash
+
+1. Find the row and press **Rename** or **Release** in its Fix column.
+2. The dialog runs the dry run straight away.
+   - For a rename, the new name starts as the suggestion. You can type another name
+     and press **Check name** to dry-run that one instead.
+3. Read what will change. A firm that cannot be fixed is listed under *will be
+   skipped* with the reason, and the confirmation stays locked.
+4. Retype the firm's exact current name to confirm, then press the button.
+5. The dialog shows the result. The list behind it has already refreshed, and the
+   fixed row is gone.
+
+### Fix many clashes
+
+**Fix the rows in this list** sits above the table. **Rename N firms** and **Release N
+names** act on every firm in the table as it is filtered now (search, filters and
+sort), so use the quick filters **To rename** and **To release**, or your own, to
+choose what is included. N counts firms, not rows: a firm that clashes with both a
+player and a government account is one firm.
+
+1. Press **Rename N firms** or **Release N names**.
+2. Read the dry run: the firms that will change, the firms that will be skipped and
+   why.
+3. Type the phrase shown, such as `RENAME 102 FIRMS` or `RELEASE 59 NAMES`. The number
+   is the number of firms that will change, not the number that matched.
+4. Press the button. The firms are changed one at a time. A failure on one firm does
+   not stop the others. The dialog stays open until every firm has been tried.
+5. The result lists how many were applied, failed, changed since the preview or were
+   not attempted, and each failure with the Treasury API's message, HTTP status and
+   error code. The list behind the dialog has already refreshed.
+
+A single request changes at most **200 firms**. If more match, the dry run says so and
+includes the first 200; apply, then open the control again for the rest.
+
+### What the dry run skips, and why
+
+Nothing is skipped silently. Each skipped firm says what to do next.
+
+| Reason | What it means | What to do |
+|---|---|---|
+| No free name fits | Neither `<name>-Firm` nor `<name>-Firm-<number>` is valid and free | Open the firm's row and type a name |
+| No longer clashes | Someone fixed it since the list loaded | Nothing |
+| Firm state changed | An active firm was disbanded since (or the reverse), so the other fix applies | Use the other control |
+| Still has live accounts | A disbanded firm still has accounts linked, and its name cannot be released | Open the firm's page and sort out its accounts, then release the name |
+| Not a valid firm name | A typed name breaks the firm name rules | Type another |
+| Name already held | A typed name belongs to a player, a firm (`firm #12`) or a government account (`government account #5`) | Type another |
+| Same name as another firm in this change | Two firms were given the same new name | Type another |
+
+The dry run changes nothing. When you apply, the Explorer plans again from the
+current data, and applies a firm only if its plan still matches what you previewed.
+Anything that changed in between, such as a name taken in the meantime, is reported as
+*changed since the preview* and left alone. The Treasury API checks again as well.
+
+### What a rename also renames
+
+When the Business plugin creates a firm's first account it labels it
+`<firm name> Corporate Account`. The old name can still find the firm through that
+label, so a rename from this page renames the label too, in the same step as the
+firm. Only accounts that are linked to the firm and labelled exactly
+`<old name> Corporate Account` or `<old name> Corporate Account (<firm number>)` are
+renamed, keeping the form they had; an account you labelled yourself is never touched.
+
+If the Treasury API behind this Explorer is older than the page, it renames the firm
+but not the label. The page notices on the first firm and stops: the result says that
+firm *was renamed, but its corporate account label was not*, and lists the rest as
+*not attempted*. Rename that one label from the account's page, update the API, then
+run the fix again for the remaining firms.
+
+### The audit log
+
+Every firm that is changed gets its own audit entry, the same as renaming or
+releasing from the firm's page (`firm.rename` or `firm.name.release`), with the
+firm's name before and after. Previews are not recorded as changes.
+
+### What you cannot fix here yet
+
+- **Link player to account** rows (a government account owned by a same-named
+  player). Link the player to the account with the account tools.
+- **Staff review** rows (a real player who arrived with a government account's name,
+  and duplicate government accounts). These need a person to decide.

@@ -6,19 +6,8 @@ import { requireLinkedViewer } from '@/lib/auth/linked';
 import { requirePermission } from '@/lib/auth/access';
 import { auditMutation } from '@/lib/audit';
 import { changeFirmProprietor, releaseFirmName, setFirmTaxExempt, syncFirmAccounts, type FirmOperationResult, disbandFirm, renameFirm, updateFirmDetails, type DisbandResult, type FirmResult } from '@/lib/treasury';
-import { getFirmOperationState, findFirmById, getFirmHeader, type FirmReportHeader } from '@/lib/sql/firm';
-
-/** The firm fields admin tools change, as recorded before and after. */
-function firmSnapshot(f: FirmReportHeader | null) {
-  return f && {
-    displayName: f.display_name,
-    discordUrl: f.discord_url,
-    hqRegion: f.hq_region,
-    archived: f.archived === 1,
-    proprietorUuid: f.proprietor_uuid,
-    totalBalance: f.total_balance,
-  };
-}
+import { getFirmOperationState, findFirmById, getFirmHeader } from '@/lib/sql/firm';
+import { firmSnapshot } from '@/lib/actions/firm-snapshot';
 
 /**
  * Disband a firm via the ledger-authoritative treasury-rest-api admin endpoint.

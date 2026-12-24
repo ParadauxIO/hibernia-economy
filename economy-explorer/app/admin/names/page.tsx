@@ -6,6 +6,7 @@ import { FilterBar } from '@/components/FilterBar';
 import { Player } from '@/components/Player';
 import { hasPermission } from '@/lib/auth/policy';
 import { getViewer } from '@/lib/auth/viewer';
+import { treasuryAdminConfigured } from '@/lib/treasury';
 import { auditView } from '@/lib/audit';
 import { exportHrefs } from '@/lib/export/href';
 import { buildMetadata } from '@/lib/metadata';
@@ -14,6 +15,9 @@ import { getNameClashes } from '@/lib/services/names';
 import { namesTable } from '@/lib/tables/names';
 import { cleared, parseTableState, tableHref, withFilter, withPage, withSort, type TableState } from '@/lib/tables/core';
 import { AdminGate } from '../_components/AdminGate';
+import { BulkFix, NameFixes, RowFix } from './name-fixes';
+import styles from '../admin.module.css';
+import { MAX_BULK_FIRMS } from '@/lib/names/fixes';
 import { AdminTableEmpty, RouterLink } from '../_components/table';
 
 export const dynamic = 'force-dynamic';
@@ -38,7 +42,10 @@ function Government({ account }: { account: ClashGovernment }) {
   );
 }
 
-const columns: Column<NameClash>[] = [
+/** Why a fix is unavailable to this viewer, or null. */
+type Reasons = Record<'rename-firm' | 'release-name', string | null>;
+
+const columnsFor = (reasons: Reasons): Column<NameClash>[] => [
   { key: 'name', header: 'Name', sort: 'name', cell: (c) => <span className="mono">{c.name}</span> },
   // Second, so the answer is on screen without scrolling the table sideways.
   {
@@ -89,6 +96,13 @@ const columns: Column<NameClash>[] = [
       </>
     ) : '—',
   },
+  {
+    key: 'fix',
+    header: 'Fix',
+    cell: (c) => (c.action === 'rename-firm' || c.action === 'release-name') && c.firm
+      ? <RowFix rowKey={c.key} action={c.action} firmName={c.firm.name} suggestedName={c.suggestedName} disabledReason={reasons[c.action]} />
+      : <span className="dt-sub">Not fixable here yet</span>,
+  },
   { key: 'accounts', header: 'Live accounts', numeric: true, secondary: true, optional: true, cell: (c) => c.firm?.liveAccounts ?? '—' },
   { key: 'shops', header: 'Active shops', numeric: true, secondary: true, optional: true, cell: (c) => c.firm?.activeShops ?? '—' },
   {
@@ -109,12 +123,18 @@ export default async function AdminNamesPage({ searchParams }: { searchParams: P
 
   const state = parseTableState(await searchParams, namesTable);
   const report = await getNameClashes(viewer, state);
+  const configured = treasuryAdminConfigured();
+  const reasonFor = (permission: 'firm.rename' | 'firm.name.release'): string | null =>
+    !configured ? 'The Treasury admin API is not configured here.' : !hasPermission(viewer, permission) ? `Needs the ${permission} permission.` : null;
+  const reasons: Reasons = { 'rename-firm': reasonFor('firm.rename'), 'release-name': reasonFor('firm.name.release') };
+  const columns = columnsFor(reasons);
   const totalPages = Math.max(1, Math.ceil(report.total / state.limit));
   const href = (s: TableState<typeof namesTable>) => tableHref(PATH, s, namesTable);
+  const query = href(state).split('?')[1] ?? '';
   const actionHref = (action: string) => href(withFilter(cleared(state), { field: 'action', op: 'in', values: [action] }));
 
   return (
-    <>
+    <NameFixes>
       <PageHeader title="Names" subtitle="Players, firms and government accounts share one namespace. These names are held more than once." />
 
       <Section id="rule" title="The rule">
@@ -123,7 +143,12 @@ export default async function AdminNamesPage({ searchParams }: { searchParams: P
           <span className="mono">-Firm</span> suffix, or, if the firm is disbanded, has its reserved name released.
           Government accounts that match a same-named player are pre-Treasury leftovers: the player is linked to the government account.
         </p>
-        <p className="muted">This page is read-only. Fixes cannot be applied from here yet.</p>
+        <p>
+          Firms can be fixed from here: <strong>Rename</strong> on a row renames a firm and its corporate account label,
+          and <strong>Release</strong> releases a disbanded firm&apos;s reserved name. Every change shows a preview first,
+          needs a typed confirmation, and is recorded in the audit log. Linking a player to a government account and
+          settling duplicate or newly clashing government accounts cannot be done here yet; use the existing account tools.
+        </p>
       </Section>
 
       <Section id="summary" title={`${report.all.toLocaleString('en-US')} ${report.all === 1 ? 'clash' : 'clashes'}`}>
@@ -141,6 +166,18 @@ export default async function AdminNamesPage({ searchParams }: { searchParams: P
           </p>
         )}
       </Section>
+
+      {(report.fixable['rename-firm'] > 0 || report.fixable['release-name'] > 0) && (
+        <Section id="fix-all" title="Fix the rows in this list">
+          <p className="muted">
+            Acts on every firm in the list as filtered now, at most {MAX_BULK_FIRMS} per request. A disabled button says why.
+          </p>
+          <div className={styles.row}>
+            {report.fixable['rename-firm'] > 0 && <BulkFix action="rename-firm" count={report.fixable['rename-firm']} query={query} disabledReason={reasons['rename-firm']} />}
+            {report.fixable['release-name'] > 0 && <BulkFix action="release-name" count={report.fixable['release-name']} query={query} disabledReason={reasons['release-name']} />}
+          </div>
+        </Section>
+      )}
 
       <FilterBar
         table={namesTable}
@@ -161,6 +198,6 @@ export default async function AdminNamesPage({ searchParams }: { searchParams: P
         empty={<AdminTableEmpty pathname={PATH} state={state} table={namesTable} />}
       />
       <TablePager page={Math.min(state.page, totalPages)} totalPages={totalPages} hrefFor={(p) => href(withPage(state, p))} link={RouterLink} />
-    </>
+    </NameFixes>
   );
 }
