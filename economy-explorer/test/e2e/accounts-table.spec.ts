@@ -7,6 +7,10 @@ import { visit } from './helpers';
 // (GOVERNMENT, 8,000), personal #1 Alice 5,000 / #2 Bob 100,000. The e2e
 // run also loads the government workspace fixtures (gov-fixtures.ts), all
 // under $1M except the mint, which is far below zero.
+//
+// The lists of business and government accounts below are exact, and every
+// spec reads this database. A spec that adds an account of either type while
+// this one runs fails it with extra rows (wiki/build-and-test.md).
 const GOV_FIXTURE_ACCOUNTS = ['Commerce Department', 'Commerce Reserve', 'Commerce Annex', 'Interior Ministry', 'Gov Mint'];
 
 const searchBox = (page: Page) => page.getByRole('searchbox', { name: /Search accounts/ });

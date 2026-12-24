@@ -408,6 +408,15 @@ locally:
 git submodule update --init --recursive
 ```
 
+Each pointer sits on a release tag. `hibernia-framework` follows the `hibernia`
+version in `gradle/libs.versions.toml`: move the pointer to that version's tag in
+the same change that bumps the catalog, so the source you read, or publish for
+`-PuseMavenLocal`, is the source of the artifact the build resolves. `realty` has
+no version in the catalog, because the plugins reach it by reflection at runtime,
+so it stays on Realty's latest release. When it moves, re-check the reflective
+contracts in `RealtyRegionValidator` and `RealtyGroupMembers`, and the Realty pages
+listed in [documentation-coverage.md](documentation-coverage.md).
+
 ### Taxation dashboard
 
 `/economy/taxation` is a public SSR aggregate view (PAR-92). The service caches

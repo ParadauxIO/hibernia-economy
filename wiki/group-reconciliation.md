@@ -46,11 +46,13 @@ membership set.
 
 Realty uses the registered `RealtyBackend.getRegionInfo(regionId, worldUuid)`
 service through an optional reflection adapter, following Business's existing
-Realty integration. Its contract matches the pinned Realty submodule `95eba03`:
-freehold `titleHolderId`, leasehold `tenantId`, `endDate` and
+Realty integration. Its contract matches the pinned Realty submodule (2.7.0,
+`986d61a0`): freehold `titleHolderId`, leasehold `tenantId`, `endDate` and
 `terminationEffectiveDate`. Expired or effectively terminated tenants are excluded;
 lease dates use the same server timezone as Realty. Authority and landlord parties
-are not personal title holders and do not confer membership. Empty contracts yield
+are not personal title holders and do not confer membership. Since Realty 2.7.0 a
+firm, government account or permission group can hold a title; `titleHolderId` is
+then null, so that region contributes no title-holder member. Empty contracts yield
 no members. Missing/incompatible Realty fails that binding without affecting
 Business or LuckPerms.
 
