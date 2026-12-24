@@ -114,7 +114,9 @@ curl -H "Authorization: Bearer $TOKEN" \
 From there, the [Swagger reference](#the-interactive-reference-swagger) is the
 authoritative list of endpoints and exact request bodies. The core capabilities are:
 
-- **Transfers** — move money to a player or to a firm.
+- **Transfers** — move money to a player, to a firm, or to any account by its
+  account ID, including a government account (see
+  [Paying an account by ID](#paying-an-account-by-id)).
 - **Transactions** — read an account's history.
 - **Balance** — read an account's current balance.
 - **Baltop** — `GET /api/v1/accounts/baltop?page=1&limit=10` lists active personal
@@ -169,7 +171,7 @@ exact bodies, query filters and response schemas.
 | Token identity/rotation | `GET /api/v1/auth/me`, `POST /api/v1/auth/rotate`; valid token required. |
 | Player lookup | `GET /api/v1/accounts/by-player?name=Steve` or `?uuid=<uuid>` (exactly one); valid token. Name lookup requires the server to have seen the player. |
 | Account reads | `GET /api/v1/accounts/{accountId}/balance` is available to authenticated callers; `GET /api/v1/accounts/{accountId}/transactions` and `GET /api/v1/accounts/{accountId}/transactions/feed` require the appropriate account/firm access. |
-| Transfers | `POST /api/v1/transfers`, `POST /api/v1/transfers/to-player`, `POST /api/v1/transfers/to-firm`; valid token and source-account authority. |
+| Transfers | `POST /api/v1/transfers` pays any active account by `toAccountId`, including government accounts. `POST /api/v1/transfers/to-player` and `POST /api/v1/transfers/to-firm` find a player's personal account or a firm's default account for you. Valid token and source-account authority. |
 | Firm public information | `GET /api/v1/firms/{firmName}` and `GET /api/v1/firms/{firmName}/balance`; authenticated access. |
 | Your firm | `GET /api/v1/firms/me`, `GET /api/v1/firms/me/accounts`, `GET /api/v1/firms/me/employees`, `GET /api/v1/firms/me/roles`; business key. `PATCH /api/v1/firms/me` and `PATCH /api/v1/firms/me/accounts/{accountId}/display-name` update allowed firm/account fields. |
 | Public market | `GET /api/v1/chestshop/shops`, `GET /api/v1/chestshop/items`, `GET /api/v1/chestshop/items/{itemKey}`, `GET /api/v1/chestshop/stats`; no token required, IP-rate-limited. |
@@ -183,6 +185,31 @@ If a player name also matches a government account, a bare-name lookup or transf
 can return `AMBIGUOUS_NAME`. Resolve the intended player by UUID instead of guessing
 which wallet the name denotes. A known offline or Bedrock player can be resolved
 from the stored player directory; an unknown name is not proof of an existing account.
+
+## Paying an account by ID
+
+`POST /api/v1/transfers` pays any active Treasury account by its account ID. The
+destination can be a personal, business or government account, so this is how an
+app pays a government department:
+
+```http
+POST /api/v1/transfers
+Authorization: Bearer <token>
+Idempotency-Key: permit-fee-1041
+Content-Type: application/json
+
+{"toAccountId":123,"amount":"50.00","memo":"Permit fee"}
+```
+
+- The money always leaves an account your key controls. A business key must
+  send `fromAccountId`, naming one of the firm's own accounts. Personal and
+  government keys always pay from their own account and ignore that field.
+- Government accounts have no by-name route. Ask the department for its account
+  ID, or look it up in the Explorer's [Accounts](/accounts) directory, which
+  shows each account's number beside its name.
+- `404 ACCOUNT_NOT_FOUND` means the destination doesn't exist or is archived.
+- `403 AUTHORIZATION_REQUIRED` means one of the two accounts needs an in-game
+  authorizer. Those accounts can't be used through the API.
 
 ## Safe transfers and retries
 
