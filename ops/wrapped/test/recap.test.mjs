@@ -64,7 +64,7 @@ describe('a full recap', () => {
       '#1 on the server for wages',
       '#1 on the server for tax paid',
       'See you at work.',
-      'Out of 5 players seen in the last 90 days.',
+      'Out of 5 players with a 2026 Wrapped.',
     ]);
   });
 });

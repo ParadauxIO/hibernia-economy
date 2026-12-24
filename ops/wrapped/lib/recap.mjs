@@ -133,7 +133,8 @@ function finale(story, shown, season, options) {
   const ranked = p.thin ? [] : rankings(p, season).filter((r) => Number.isFinite(r.rank)).slice(0, 3);
   for (const r of ranked) lines.push([hl(`#${count(r.rank)}`), t(` on the server for ${r.label}`)]);
   lines.push([t(shown.signoff)]);
-  if (ranked.length) lines.push([muted(`Out of ${count(p.cohort)} players seen in the last ${season.eligibleDays} days.`)]);
+  // The count is of players who have a recap, which is who the standings are among.
+  if (ranked.length) lines.push([muted(`Out of ${count(p.cohort)} players with a ${season.edition} Wrapped.`)]);
   if (options.aiNote && options.fromModel > 0) lines.push([muted('Closing lines written by AI from your totals.')]);
   return { title: who.title, lines };
 }
