@@ -165,6 +165,40 @@ Each line shows the time, whether you **Sold** or **Bought**, the quantity and i
 customer, and the total and tax. The summary rolls those up into sale counts, units,
 volume, and your top items for the window.
 
+### `/treasury wrapped`
+
+Your year in review. Wrapped is a short recap of your season on your personal account:
+money in and out, shops, the people you dealt with, and a closing summary. It opens as a
+window with several pages and Back, Next and Close buttons. The first page says which
+dates it covers.
+
+```text
+/treasury wrapped
+```
+
+Wrapped appears when staff release it at the end of the year. Until then the command
+says it isn't available.
+
+You get a Wrapped if you played in the last 90 days of the season and money moved on
+your personal account during it. Otherwise the command tells you there is no Wrapped for
+you.
+
+Your recap is a snapshot taken when Wrapped is released. What you do afterwards doesn't
+change it.
+
+Once your Wrapped is ready, you are reminded of it each time you log in. The reminder
+stops when you open your Wrapped, or about two weeks after release.
+
+Some recaps close with lines written by an AI model, and those say so on the last page.
+The model is given a description of your season in general terms: your persona, for
+example, or that wages were your biggest source of money, or the kind of item you sold
+most. It is never given your name, anyone else's name, or any of your figures. The
+figures come from the ledger and are filled in afterwards.
+
+> [!NOTE]
+> Wrapped only covers your personal account. Money held in a firm or other shared account
+> is not counted as yours.
+
 ## Government accounts
 
 Government **departments** share accounts that several people can use. You can only
@@ -480,6 +514,7 @@ these — see [Government accounts](#government-accounts).
 | `/baltop` | `treasury.baltop` | `true` |
 | `/economy` | `treasury.economy` | `true` |
 | `/sales` | `treasury.sales` | `true` |
+| `/treasury wrapped` | `treasury.command.wrapped` | `true` |
 | `/transactions` | `treasury.transactions` | `true` |
 | `/transactions export` | `treasury.transactions.export` | `true` |
 | `/transactions audit` · `auditaccount` | `treasury.transactions.audit` | `op` |
