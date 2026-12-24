@@ -24,5 +24,11 @@ dependencyResolutionManagement {
         maven("https://maven.enginehub.org/repo/") {
             name = "enginehub"
         }
+        // PacketEvents is only published here; pinning its group keeps the other repositories
+        // from being asked for it (as in chestshop/build.gradle.kts).
+        exclusiveContent {
+            forRepository { maven("https://repo.codemc.io/repository/maven-releases/") { name = "codemc" } }
+            filter { includeGroup("com.github.retrooper") }
+        }
     }
 }

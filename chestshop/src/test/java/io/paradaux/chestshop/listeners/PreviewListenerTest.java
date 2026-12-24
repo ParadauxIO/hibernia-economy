@@ -153,11 +153,12 @@ class PreviewListenerTest {
     }
 
     @Test
-    void anUnloadedChunkDropsItsPreviews() {
+    void anUnloadedChunkDropsItsPreviewsAndLeavesTheDiscoveryQueue() {
         listener.onChunkUnload(new org.bukkit.event.world.ChunkUnloadEvent(chunk, false));
 
         verify(previews).destroyChunk("shops", 3, -4);
-        verifyNoInteractions(resync);
+        verify(resync).forgetChunk(chunk);
+        verify(resync, never()).discoverChunk(any());
     }
 
     @Test

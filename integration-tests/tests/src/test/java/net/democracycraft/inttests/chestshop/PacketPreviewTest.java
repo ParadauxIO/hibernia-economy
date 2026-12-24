@@ -172,6 +172,40 @@ class PacketPreviewTest {
     }
 
     @Test
+    void aPacketAnotherPluginRewritesForOneViewerDoesNotChangeWhatTheOthersReceive() {
+        // The metadata packet is encoded once and its bytes go to every viewer (PAR-620). PacketEvents
+        // rewrites a packet in place once a listener has decoded it, so each viewer needs its own copy.
+        // "Marked" is as long as "Shared": a rewrite would fit exactly over bytes shared between viewers.
+        RconClient.send("diag config previewNameFormat Shared");
+        try (MockPlayer owner = MockPlayer.connectLocal(Usernames.fresh("PrO"));
+                MockPlayer rewritten = MockPlayer.connectLocal(Usernames.fresh("PrR"));
+                MockPlayer second = MockPlayer.connectLocal(Usernames.fresh("Pr2"));
+                MockPlayer third = MockPlayer.connectLocal(Usernames.fresh("Pr3"));
+                ChestShopFixture shop = ChestShopFixture.create()) {
+            createShop(owner, shop, "DIAMOND");
+            int diamond = Previews.protocolItemId(second, "DIAMOND");
+            assertThat(RconClient.send("diag metadatarewrite " + rewritten.getUsername() + " Marked"))
+                    .contains("marker=Marked");
+
+            shop.positionClicker(rewritten, rewritten.getUsername());
+            Previews.View marked = Previews.view(Previews.awaitAt(rewritten, shop, TIMEOUT));
+            assertThat(marked.name()).as("the listener decoded and renamed this viewer's packet").isEqualTo("Marked");
+
+            for (MockPlayer other : List.of(second, third)) {
+                shop.positionClicker(other, other.getUsername());
+                Previews.View view = Previews.view(Previews.awaitAt(other, shop, TIMEOUT));
+                assertThat(view.name()).as("%s receives the packet as it was encoded", other.getUsername())
+                        .isEqualTo("Shared");
+                assertThat(view).isEqualTo(new Previews.View(diamond, 1, "Shared", true, 0.5f,
+                        Previews.BILLBOARD_CENTER, Previews.CONTEXT_GROUND));
+            }
+            assertThat(Previews.view(Previews.at(rewritten, shop).orElseThrow())).isEqualTo(marked);
+        } finally {
+            RconClient.send("diag metadatarewrite off");
+        }
+    }
+
+    @Test
     void teleportingFarAwayForgetsThePreviewAndComingBackResendsIt() {
         try (MockPlayer owner = MockPlayer.connectLocal(Usernames.fresh("PfO"));
                 MockPlayer visitor = MockPlayer.connectLocal(Usernames.fresh("PfV"));
