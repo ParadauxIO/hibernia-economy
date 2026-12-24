@@ -2,11 +2,10 @@ package io.paradaux.treasuryapi.mappers;
 
 import io.paradaux.treasuryapi.model.economy.ApiKey;
 import io.paradaux.treasuryapi.model.economy.KeyType;
-import org.apache.ibatis.annotations.*;
-
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
+import org.apache.ibatis.annotations.*;
 
 @Mapper
 public interface ApiKeyMapper {
@@ -26,17 +25,19 @@ public interface ApiKeyMapper {
               FROM api_keys
              WHERE key_id = #{keyId}
             """)
-    @Results(id = "apiKeyMap", value = {
-            @Result(column = "key_id",         property = "keyId",     id = true),
-            @Result(column = "key_type",       property = "keyType"),
-            @Result(column = "account_id",     property = "accountId"),
-            @Result(column = "firm_id",        property = "firmId"),
-            @Result(column = "owner_uuid_bin", property = "ownerUuid"),
-            @Result(column = "jwt_id",         property = "jwtId"),
-            @Result(column = "issued_at",      property = "issuedAt",  javaType = Instant.class),
-            @Result(column = "expires_at",     property = "expiresAt", javaType = Instant.class),
-            @Result(column = "revoked",        property = "revoked")
-    })
+    @Results(
+            id = "apiKeyMap",
+            value = {
+                @Result(column = "key_id", property = "keyId", id = true),
+                @Result(column = "key_type", property = "keyType"),
+                @Result(column = "account_id", property = "accountId"),
+                @Result(column = "firm_id", property = "firmId"),
+                @Result(column = "owner_uuid_bin", property = "ownerUuid"),
+                @Result(column = "jwt_id", property = "jwtId"),
+                @Result(column = "issued_at", property = "issuedAt", javaType = Instant.class),
+                @Result(column = "expires_at", property = "expiresAt", javaType = Instant.class),
+                @Result(column = "revoked", property = "revoked")
+            })
     ApiKey findById(@Param("keyId") int keyId);
 
     // `AND revoked = 0` is the SQL-level guard that "revoked stays revoked": a
@@ -57,14 +58,28 @@ public interface ApiKeyMapper {
              WHERE key_id = #{keyId}
                AND revoked = 0
             """)
-    int reissue(@Param("keyId") int keyId,
-                @Param("ownerUuid") UUID ownerUuid,
-                @Param("jwtId") String jwtId,
-                @Param("issuedAt") Instant issuedAt,
-                @Param("expiresAt") Instant expiresAt);
+    int reissue(
+            @Param("keyId") int keyId,
+            @Param("ownerUuid") UUID ownerUuid,
+            @Param("jwtId") String jwtId,
+            @Param("issuedAt") Instant issuedAt,
+            @Param("expiresAt") Instant expiresAt);
 
     @Update("UPDATE api_keys SET revoked = 1 WHERE key_id = #{keyId}")
     int revoke(@Param("keyId") int keyId);
+
+    // Suggest IDs only. A transferred firm's current proprietor can manage even keys
+    // issued by a predecessor, who must no longer see those IDs here.
+    @Select("""
+            SELECT k.key_id FROM api_keys k
+             WHERE k.key_type = #{type} AND k.revoked = 0
+               AND ((k.key_type IN ('PERSONAL', 'GOVERNMENT') AND k.owner_uuid_bin = #{actor})
+                    OR (k.key_type = 'BUSINESS' AND EXISTS (
+                        SELECT 1 FROM firm f WHERE f.firm_id = k.firm_id
+                           AND f.proprietor_uuid_bin = #{actor} AND f.is_archived = 0)))
+             ORDER BY k.key_id
+            """)
+    List<Integer> manageableIds(@Param("actor") UUID actor, @Param("type") KeyType type);
 
     // ---- Typed list queries (owned by the caller) ----
 
@@ -77,8 +92,7 @@ public interface ApiKeyMapper {
              ORDER BY key_id
             """)
     @ResultMap("apiKeyMap")
-    List<ApiKey> findByOwnerAndType(@Param("ownerUuid") UUID ownerUuid,
-                                    @Param("keyType") KeyType keyType);
+    List<ApiKey> findByOwnerAndType(@Param("ownerUuid") UUID ownerUuid, @Param("keyType") KeyType keyType);
 
     // ---- Business access — keys for firms the player is employed at ----
 

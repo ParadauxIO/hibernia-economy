@@ -321,7 +321,9 @@ public class FirmRequestServiceImpl implements FirmRequestService {
             throw new NoPermissionException("Only the current proprietor can cancel a transfer.");
         }
 
-        requests.rejectTransfer(firm.getFirmId(), newProprietorId.toString());
+        if (requests.rejectTransfer(firm.getFirmId(), newProprietorId.toString()) != 1) {
+            throw new BadCommandException("There is no pending transfer to this player.");
+        }
     }
 
     /**
@@ -393,7 +395,9 @@ public class FirmRequestServiceImpl implements FirmRequestService {
             throw new NoPermissionException("You can only reject a transfer addressed to you.");
         }
 
-        requests.rejectTransfer(firm.getFirmId(), newProprietorId.toString());
+        if (requests.declineTransfer(firm.getFirmId(), actorId.toString()) != 1) {
+            throw new BadCommandException("There is no active transfer to you for this firm.");
+        }
         return UUID.fromString(firm.getProprietorUuid());
     }
 }

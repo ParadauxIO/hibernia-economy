@@ -18,15 +18,15 @@ import static org.assertj.core.api.Assertions.assertThat;
  * <p>Help is no longer a set of hand-maintained topic pages
  * ({@code /business help firms|staff|requests|roles|accounts|misc}, PAR-262):
  * the framework's HelpGenerator renders one paginated listing straight from the
- * route index — header {@code /db help (page N/M)}, then one
- * {@code /db <route> — <description>} line per route. Each former topic is
+ * route index — header {@code /firm help (page N/M)}, then one
+ * {@code /firm <route> — <description>} line per route. Each former topic is
  * therefore asserted by paging through {@code /business help <page>} and
  * checking that topic's routes are listed.
  */
 class HelpAndReloadCommandsTest {
 
-    /** Header of every generated help page; "db" is the command's canonical root. */
-    private static final Pattern HEADER = Pattern.compile("/db help \\(page (\\d+)/(\\d+)\\)");
+    /** Header of every generated help page; "firm" is the command's canonical root. */
+    private static final Pattern HEADER = Pattern.compile("/firm help \\(page (\\d+)/(\\d+)\\)");
 
     private static final Duration TIMEOUT = Duration.ofSeconds(5);
 
@@ -65,9 +65,9 @@ class HelpAndReloadCommandsTest {
             Ops.run(name, () -> {
                 p.chatCommand("/business");
                 String page = p.awaitMessage(m -> HEADER.matcher(m).find(), TIMEOUT);
-                assertThat(page).contains("/db help (page 1/");
+                assertThat(page).contains("/firm help (page 1/");
                 // The page body is the generated route listing, not just a header.
-                assertThat(page).contains("\n/db ");
+                assertThat(page).contains("\n/firm ");
             });
         }
     }
@@ -80,49 +80,49 @@ class HelpAndReloadCommandsTest {
             Ops.run(name, () -> {
                 p.chatCommand("/business help 2");
                 String page = p.awaitMessage(m -> HEADER.matcher(m).find(), TIMEOUT);
-                assertThat(page).contains("/db help (page 2/");
+                assertThat(page).contains("/firm help (page 2/");
             });
         }
     }
 
     @Test
     void helpFirmsShowsFirmsHelp() {
-        assertHelpLists("Hf", "/db create <firm>", "/db disband <firm>", "/db info <firm>",
-                "/db attribute set hq <firm> <plot>");
+        assertHelpLists("Hf", "/firm create <firm>", "/firm disband <firm>", "/firm info <firm>",
+                "/firm set hq <firm> <plot>");
     }
 
     @Test
     void helpStaffShowsStaffHelp() {
-        assertHelpLists("Hs", "/db fire <firm> <user>", "/db resign <firm>",
-                "/db staff promote <firm> <user>", "/db staff demote <firm> <user>",
-                "/db staff list <firm>");
+        assertHelpLists("Hs", "/firm staff fire <firm> <user>", "/firm resign <firm>",
+                "/firm staff promote <firm> <user>", "/firm staff demote <firm> <user>",
+                "/firm staff list <firm>");
     }
 
     @Test
     void helpRequestsShowsRequestsHelp() {
-        assertHelpLists("Hq", "/db offer <firm> <user>", "/db offer accept <firm>",
-                "/db transfer begin <firm> <user>", "/db transfer cancel <firm> <user>");
+        assertHelpLists("Hq", "/firm staff invite <firm> <user>", "/firm offer accept <firm>",
+                "/firm owner begin <firm> <user>", "/firm owner cancel <firm> <user>");
     }
 
     @Test
     void helpRolesShowsRolesHelp() {
-        assertHelpLists("Ho", "/db staff role create <firm> <role> <order>",
-                "/db staff role delete <firm> <role>",
-                "/db staff role permission add <firm> <role> <permission>");
+        assertHelpLists("Ho", "/firm role create <firm> <role> <order>",
+                "/firm role delete <firm> <role>",
+                "/firm role permission add <firm> <role> <permission>");
     }
 
     @Test
     void helpAccountsShowsAccountsHelp() {
-        assertHelpLists("Ha", "/db account create <firm> <name>",
-                "/db account setdefault <firm> <accountId>",
-                "/db account members <firm> <accountId>");
+        assertHelpLists("Ha", "/firm account create <firm> <name>",
+                "/firm account default <firm> <accountId>",
+                "/firm account members <firm> <accountId>");
     }
 
     @Test
     void helpMiscShowsMiscHelp() {
-        assertHelpLists("Hm", "/db balance <firm>", "/db deposit <firm> <amount>",
-                "/db withdraw <firm> <amount>", "/db pay player <firm> <player> <amount>",
-                "/db transactions <firm>");
+        assertHelpLists("Hm", "/firm balance <firm>", "/firm deposit <firm> <amount>",
+                "/firm withdraw <firm> <amount>", "/firm pay player <firm> <player> <amount>",
+                "/firm transactions <firm>");
     }
 
     @Test

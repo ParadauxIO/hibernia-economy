@@ -6,6 +6,9 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import io.paradaux.business.internal.model.Firm;
 import io.paradaux.business.internal.model.FirmEmployee;
 import io.paradaux.business.internal.model.FirmRole;
+import io.paradaux.business.internal.model.FirmRolePermission;
+import io.paradaux.business.model.RolePermission;
+import io.paradaux.business.services.FirmChoiceService;
 import io.paradaux.business.testsupport.IntegrationTestBase;
 import java.util.List;
 import java.util.Locale;
@@ -36,6 +39,39 @@ class FirmStaffMapperIT extends IntegrationTestBase {
 
         roles.insertRole(new FirmRole(firmId, "Boss", 1));
         roles.insertRole(new FirmRole(firmId, "Worker", 5));
+    }
+
+    @Test
+    void suggestionsFollowTheActivePermissionSource() throws Exception {
+        insertPlayer(employee, "Mira");
+        String uuid = employee.toString();
+        staff.insertEmployment(firmId, uuid, "Worker", actor.toString());
+        var choices = new FirmChoiceService(mapper(FirmRequestMapper.class), staff, roles);
+        roles.addRolePermission(new FirmRolePermission(firmId, "Worker", RolePermission.FINANCIAL));
+        assertThat(choices.permittedFirms(uuid, RolePermission.MONEY_SPEND)).containsExactly("Acme");
+        roles.deleteRolePermission(firmId, "Worker", RolePermission.FINANCIAL);
+        try (var statement = sqlSession.getConnection().createStatement()) {
+            statement.executeUpdate("UPDATE feature_flags SET enabled=1 WHERE name='business.permissions.enabled'");
+        }
+        roles.addNode(new FirmRolePermission(firmId, "Worker", RolePermission.FINANCE_BALANCE));
+        assertThat(choices.permittedFirms(uuid, RolePermission.FINANCE_BALANCE)).containsExactly("Acme");
+        assertThat(choices.permittedFirms(uuid, RolePermission.MONEY_SPEND)).isEmpty();
+    }
+
+    @Test
+    void completionChecksRankBoundariesAndExcludesTheActor() throws Exception {
+        insertPlayer(employee, "Mira");
+        assertThat(staff.permittedFirms(actor.toString(), List.of("money.spend", "FINANCIAL")))
+                .isEmpty();
+        assertThat(staff.permittedFirms(firms.getFirmById(firmId).getProprietorUuid(), List.of("ADMIN")))
+                .containsExactly("Acme");
+        staff.insertEmployment(firmId, employee.toString(), "Worker", actor.toString());
+        assertThat(staff.actionCandidates(firmId, actor.toString(), "FIRE")).containsExactly("Mira");
+        assertThat(staff.actionCandidates(firmId, employee.toString(), "FIRE")).isEmpty();
+        assertThat(staff.actionCandidates(firmId, actor.toString(), "DEMOTE")).isEmpty();
+        assertThat(staff.actionCandidates(firmId, actor.toString(), "PROMOTE")).isEmpty();
+        roles.insertRole(new FirmRole(firmId, "Manager", 3));
+        assertThat(staff.actionCandidates(firmId, actor.toString(), "PROMOTE")).containsExactly("Mira");
     }
 
     @Test

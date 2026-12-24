@@ -148,15 +148,24 @@ public class Business extends JavaPlugin {
         // 4) Register public API
         BusinessApi api = injector.getInstance(BusinessApi.class);
         getServer().getServicesManager().register(BusinessApi.class, api, this, ServicePriority.Normal);
+        var firmNames = injector.getInstance(io.paradaux.business.services.FirmSuggestionCache.class);
         getServer()
                 .getServicesManager()
                 .register(
                         io.paradaux.treasury.api.BusinessAccountLookup.class,
-                        name -> {
-                            var firm = api.firms().getFirmByName(name);
-                            return firm == null || Boolean.TRUE.equals(firm.getArchived())
-                                    ? null
-                                    : firm.getDefaultAccountId();
+                        new io.paradaux.treasury.api.BusinessAccountLookup() {
+                            @Override
+                            public java.util.Set<String> activeFirmNames() {
+                                return firmNames.activeFirmNames();
+                            }
+
+                            @Override
+                            public Integer findDefaultAccount(String name) {
+                                var firm = api.firms().getFirmByName(name);
+                                return firm == null || Boolean.TRUE.equals(firm.getArchived())
+                                        ? null
+                                        : firm.getDefaultAccountId();
+                            }
                         },
                         this,
                         ServicePriority.Normal);

@@ -8,6 +8,14 @@ import java.util.UUID;
 
 public interface MembershipService {
 
+    default java.util.Set<String> getGroupsForUuid(UUID uuid) {
+        return java.util.Set.of();
+    }
+
+    default List<String> knownGroups() {
+        return List.of();
+    }
+
     // ── Checks (consult both direct-UUID rows and LP group rows) ──
 
     boolean isMember(int accountId, UUID uuid);

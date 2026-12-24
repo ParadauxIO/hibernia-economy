@@ -68,6 +68,11 @@ class ApiKeyServiceImplTest {
     private static ApiKeyMapper mapper(int generatedId) {
         return new ApiKeyMapper() {
             @Override
+            public List<Integer> manageableIds(UUID actor, KeyType type) {
+                throw new AssertionError("Unexpected completion lookup");
+            }
+
+            @Override
             public void insert(ApiKey k) {
                 k.setKeyId(generatedId);
             }
@@ -576,6 +581,11 @@ class ApiKeyServiceImplTest {
     /** In-memory mapper whose findById returns {@code found} and reissue affects {@code rows}. */
     private static ApiKeyMapper mapperReturning(ApiKey found, int rows) {
         return new ApiKeyMapper() {
+            @Override
+            public List<Integer> manageableIds(UUID actor, KeyType type) {
+                throw new AssertionError("Unexpected completion lookup");
+            }
+
             @Override
             public void insert(ApiKey k) {}
 

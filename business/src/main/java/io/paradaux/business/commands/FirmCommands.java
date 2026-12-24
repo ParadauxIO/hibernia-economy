@@ -315,6 +315,7 @@ public class FirmCommands implements CommandHandler {
                 discord);
     }
 
+    @Route("set hq <firm> <plot>")
     @Route("attribute set hq <firm> <plot>")
     @Permission("business.attribute.hq")
     @Async
@@ -335,6 +336,7 @@ public class FirmCommands implements CommandHandler {
         message.send(sender, "business.firm.attribute.set.hq.success", "firm", firm, "hq", plot);
     }
 
+    @Route("set discord <firm> <url>")
     @Route("attribute set discord <firm> <url>")
     @Permission("business.attribute.discord")
     @Async
@@ -392,6 +394,7 @@ public class FirmCommands implements CommandHandler {
         reportDisband(sender, f, result, onlineEmployees, "/firm admin disband " + f.getDisplayName());
     }
 
+    @Route("admin release-name <firmId>")
     @Route("admin releasename <firmId>")
     @Permission("business.admin.releasename")
     @Async

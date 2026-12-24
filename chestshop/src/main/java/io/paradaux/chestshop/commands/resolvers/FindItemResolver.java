@@ -138,8 +138,12 @@ public final class FindItemResolver implements ParameterResolver<FindItem> {
         String input = prefix.toLowerCase(Locale.ROOT);
         return Stream.concat(snapshot.suggestions().stream(), aliases.names().stream())
                 .filter(code -> code.toLowerCase(Locale.ROOT).contains(input))
-                .distinct()
-                .sorted(Comparator.reverseOrder())
+                .sorted(Comparator.<String>comparingInt(s -> s.equalsIgnoreCase(input)
+                                ? 0
+                                : s.toLowerCase(Locale.ROOT).startsWith(input) ? 1 : 2)
+                        .thenComparing(String.CASE_INSENSITIVE_ORDER))
+                .filter(new java.util.TreeSet<String>(String.CASE_INSENSITIVE_ORDER)::add)
+                .limit(20)
                 .toList();
     }
 }

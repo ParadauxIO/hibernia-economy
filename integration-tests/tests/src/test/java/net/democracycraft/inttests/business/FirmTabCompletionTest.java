@@ -15,7 +15,7 @@ import net.democracycraft.inttests.support.Usernames;
 import org.junit.jupiter.api.Test;
 
 /**
- * Tab completion is served from memory (PAR-592): firm names from {@code FirmSuggestionCache}
+ * Contextual suggestions use permission-scoped queries. General name completion (PAR-592) uses firm names from {@code FirmSuggestionCache}
  * (per-player pool, warmed on join, refreshed in the background every 30 s), player names from the
  * in-memory name index, and {@code /admin} firm names from the online roster. These tests send the
  * real suggestion packet a client sends while typing, and read the real answer.
@@ -26,6 +26,44 @@ class FirmTabCompletionTest {
     /** The pool's TTL is 30 s: a change becomes visible on the first refresh after it. */
     private static final Duration REFRESH_WINDOW = Duration.ofSeconds(60);
     private static final String FIRM_ARG = "/business account list ";
+
+    @Test
+    void contextualChoicesFollowFirmAccessAndPendingInvites() {
+        String owner = Usernames.fresh("TabO"), invitee = Usernames.fresh("TabI");
+        String firm = Usernames.fresh("TabF");
+        try (MockPlayer o = MockPlayer.connectLocal(owner); MockPlayer i = MockPlayer.connectLocal(invitee)) {
+            Ledger.waitForPersonalBalance(o.getUuid(), TIMEOUT);
+            Ledger.waitForPersonalBalance(i.getUuid(), TIMEOUT);
+            String other = Usernames.fresh("TabG");
+            Perms.grant(invitee, "business.*");
+            i.chatCommand("/firm create " + other);
+            i.awaitMessageContaining("Successfully created", TIMEOUT);
+            BusinessLedger.waitForFirm(other, TIMEOUT);
+            Ops.run(owner, () -> {
+                o.chatCommand("/firm create " + firm);
+                o.awaitMessageContaining("Successfully created", TIMEOUT);
+                int id = BusinessLedger.waitForFirm(firm, TIMEOUT);
+                BusinessLedger.waitForFirmAccountCountAtLeast(id, 1, TIMEOUT);
+                String account = Integer.toString(BusinessLedger.firmAccountIdAt(id, 0));
+                String payment = "/firm account pay firm " + firm + " ";
+                assertThat(o.suggest(payment, TIMEOUT)).contains(account);
+                assertThat(o.suggest("/firm account default " + firm + " ", TIMEOUT)).contains(account);
+                assertThat(o.suggest("/firm owner begin ", TIMEOUT)).contains(firm).doesNotContain(other);
+                assertThat(o.suggest("/firm staff invite " + firm + " ", TIMEOUT)).contains(invitee).doesNotContain(owner);
+                assertThat(o.suggest("/firm pay player " + firm + " " + invitee.substring(0, 5), TIMEOUT)).contains(invitee);
+                // Paper can suppress empty replies. Give each player a positive result to check.
+                assertThat(i.suggest("/firm account pay firm ", TIMEOUT)).contains(other).doesNotContain(firm);
+                assertThat(o.suggest("/pay-account ", TIMEOUT)).contains("firm", "player", "gov", "account");
+                o.chatCommand("/firm staff invite " + firm + " " + invitee);
+                i.awaitMessageContaining("received a job offer", TIMEOUT);
+                assertThat(o.suggest("/firm offer rescind " + firm + " ", TIMEOUT)).contains(invitee);
+                assertThat(i.suggest("/business offer accept ", TIMEOUT)).contains(firm);
+                i.chatCommand("/firm staff invite " + other + " " + owner);
+                o.awaitMessageContaining("received a job offer", TIMEOUT);
+                assertThat(o.suggest("/firm offer accept ", TIMEOUT)).contains(other).doesNotContain(firm);
+            });
+        }
+    }
 
     @Test
     void firstRequestAfterAColdJoinAlreadyHoldsTheMembersFirmsAndNotOthers() throws Exception {
@@ -131,7 +169,7 @@ class FirmTabCompletionTest {
                 try (MockPlayer j = MockPlayer.connectLocal(joiner)) {
                     Ledger.waitForPersonalBalance(j.getUuid(), TIMEOUT);
                     Barrier.settle(o, j);
-                    List<String> names = o.suggest("/business debit propose recurring " + firm + " "
+                    List<String> names = o.suggest("/business staff invite " + firm + " "
                             + joiner.substring(0, 5), TIMEOUT);
                     assertThat(names).contains(joiner);
                 }

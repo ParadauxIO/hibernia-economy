@@ -8,6 +8,22 @@ import org.apache.ibatis.annotations.*;
 @Mapper
 public interface GovernmentFineMapper {
 
+    @Select("""
+        <script>
+        SELECT f.fine_id FROM government_fines f JOIN accounts a ON a.account_id=f.gov_account_id
+        WHERE f.revoked=0 AND a.is_archived=0
+        <if test="!admin">
+          AND a.display_name IN
+            <foreach collection="names" item="name" open="(" separator="," close=")">#{name}</foreach>
+        </if>
+        ORDER BY f.fine_id DESC
+        </script>
+        """)
+    List<Long> revocableIds(@Param("names") List<String> names, @Param("admin") boolean admin);
+
+    @Select("SELECT fine_id FROM government_fines WHERE player_uuid_bin=#{actor} ORDER BY fine_id DESC")
+    List<Long> personalIds(@Param("actor") UUID actor);
+
     @Insert(
             "INSERT INTO government_fines "
                     + "(player_uuid_bin, debtor_account_id, gov_account_id, amount, reason, txn_id, issued_by_uuid_bin) "

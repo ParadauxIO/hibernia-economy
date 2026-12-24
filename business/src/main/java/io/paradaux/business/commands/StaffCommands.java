@@ -15,6 +15,7 @@ import io.paradaux.business.threading.BusinessMessages;
 import io.paradaux.business.utils.DateUtils;
 import io.paradaux.hibernia.framework.commander.annotations.*;
 import io.paradaux.hibernia.framework.commander.spi.CommandHandler;
+import io.paradaux.hibernia.framework.commander.spi.RouteVisibility;
 import io.paradaux.hibernia.framework.exceptions.BadCommandException;
 import io.paradaux.hibernia.framework.exceptions.NoPermissionException;
 import io.paradaux.treasury.api.FeatureFlagApi;
@@ -28,7 +29,12 @@ import org.bukkit.entity.Player;
 @Slf4j
 @Singleton
 @Command({"db", "democracybusiness", "business", "firm", "company"})
-public class StaffCommands implements CommandHandler {
+public class StaffCommands implements CommandHandler, RouteVisibility {
+    @Override
+    public boolean visible(org.bukkit.command.CommandSender sender, String pattern) {
+        return !(pattern.startsWith("access ") || pattern.startsWith("assign ") || pattern.startsWith("staff assign "))
+                || flags.isEnabled("business.permissions.enabled");
+    }
 
     private final FirmPlayerService players;
     private final FirmStaffService staff;
@@ -76,6 +82,7 @@ public class StaffCommands implements CommandHandler {
                 lost.isEmpty() ? "none" : String.join(", ", lost));
     }
 
+    @Route("staff assign <firm> <user> <role>")
     @Route("assign <firm> <user> <role>")
     @Permission("business.staff.promote")
     @Async
@@ -124,6 +131,7 @@ public class StaffCommands implements CommandHandler {
                 staff.hasPermission(id, player, grant) ? "Granted" : "Missing");
     }
 
+    @Route("staff fire <firm> <user>")
     @Route("fire <firm> <user>")
     @Permission("business.staff.fire")
     @Async

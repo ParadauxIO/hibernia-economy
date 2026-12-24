@@ -248,7 +248,18 @@ public class MembershipServiceImpl implements MembershipService {
 
     // ── Private helpers ──
 
-    private Set<String> getGroupsForUuid(UUID uuid) {
+    @Override
+    public List<String> knownGroups() {
+        return luckPerms == null
+                ? List.of()
+                : luckPerms.getGroupManager().getLoadedGroups().stream()
+                        .map(Group::getName)
+                        .sorted()
+                        .toList();
+    }
+
+    @Override
+    public Set<String> getGroupsForUuid(UUID uuid) {
         if (luckPerms == null) return Set.of();
         User user = luckPerms.getUserManager().getUser(uuid);
         if (user == null) return Set.of();

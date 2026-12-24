@@ -31,6 +31,7 @@ public class MetricsCommand implements CommandHandler {
         this.message = message;
     }
 
+    @Route("admin metrics")
     @Route("metrics")
     @Async
     @Description("Show aggregate ChestShop transaction metrics")

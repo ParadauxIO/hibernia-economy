@@ -103,6 +103,7 @@ public class Treasury extends JavaPlugin {
                 .scanConfiguration("io.paradaux.treasury.internal.model.config")
                 .handlers(
                         TreasuryCommand.class,
+                        AdminCommands.class,
                         PayCommand.class,
                         PayAccountCommand.class,
                         BalanceCommand.class,

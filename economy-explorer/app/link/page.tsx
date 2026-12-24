@@ -53,7 +53,7 @@ export default async function LinkPage({ searchParams }: { searchParams: Promise
         <div className="card-title">How it works</div>
         <ol style={{ padding: '0 4px 8px 22px', color: 'var(--fg-soft)', lineHeight: 1.6 }}>
           <li>Generate a short code below.</li>
-          <li>Join the Minecraft server and run <span className="mono">/treasuryapi ui link &lt;code&gt;</span> within 5 minutes.</li>
+          <li>Join the Minecraft server and run <span className="mono">/treasuryapi explorer link &lt;code&gt;</span> within 5 minutes.</li>
           <li>The plugin writes the link to the economy DB and your Keycloak attribute; refresh this page to see it picked up.</li>
         </ol>
       </div>

@@ -17,4 +17,9 @@ public interface RegionValidator {
      *         (the caller decides how to treat the unknown case).
      */
     Optional<Boolean> validate(String regionId);
+
+    /** Candidate managed plots belonging to this player. */
+    default java.util.List<String> suggestions(java.util.UUID actor) {
+        return java.util.List.of();
+    }
 }

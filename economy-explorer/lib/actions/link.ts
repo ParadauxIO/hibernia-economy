@@ -38,7 +38,7 @@ export async function linkStart(): Promise<LinkStartResult> {
       return {
         ok: true,
         code,
-        message: `Run /treasuryapi ui link ${code} in-game within 5 minutes.`,
+        message: `Run /treasuryapi explorer link ${code} in-game within 5 minutes.`,
       };
     } catch (e) {
       // Astronomically unlikely PK collision — try again.

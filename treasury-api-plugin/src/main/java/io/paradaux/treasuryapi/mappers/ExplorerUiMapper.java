@@ -17,6 +17,12 @@ import org.apache.ibatis.annotations.Update;
 @Mapper
 public interface ExplorerUiMapper {
 
+    @Select("SELECT player_uuid_bin FROM explorer_role WHERE role=#{role}")
+    List<UUID> holders(@Param("role") String role);
+
+    @Select("SELECT role_key FROM explorer_role_definition ORDER BY role_key")
+    List<String> roleKeys();
+
     @Select("SELECT EXISTS(SELECT 1 FROM explorer_role_definition WHERE role_key = #{role})")
     boolean roleExists(@Param("role") String role);
 

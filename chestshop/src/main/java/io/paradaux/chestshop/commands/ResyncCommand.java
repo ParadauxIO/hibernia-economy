@@ -30,6 +30,7 @@ public final class ResyncCommand implements CommandHandler {
         this.resync = resync;
     }
 
+    @Route("admin resync <chunks>")
     @Route("resync <chunks>")
     @Description("Rebuild the /find shop registry from the loaded world")
     public void resync(@Sender CommandSender sender, @Arg("chunks") int chunks) {

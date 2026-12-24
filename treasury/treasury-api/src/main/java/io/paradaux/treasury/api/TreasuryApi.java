@@ -219,6 +219,11 @@ public interface TreasuryApi {
     @Nullable
     Account getGovernmentAccountByName(String name);
 
+    /** Public names of active departments, from the non-blocking payment suggestion cache. */
+    default List<String> governmentAccountNames() {
+        return List.of();
+    }
+
     // ---- Transfers ----
 
     /** Direct account-to-account transfer. */

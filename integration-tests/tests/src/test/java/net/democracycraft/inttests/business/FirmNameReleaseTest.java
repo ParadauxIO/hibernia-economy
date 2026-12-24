@@ -40,7 +40,7 @@ class FirmNameReleaseTest {
             assertThat(BusinessLedger.firmId(name)).isEmpty();
             revoke(admin);
             assertThat(command(admin, "/" + root + " admin releasename " + oldId))
-                    .contains("You don't have permission to do that.");
+                    .anyMatch(m -> m.startsWith("command.unknown.argument"));
             flags(oldId, true, false);
             Perms.grant(admin.getUsername(), "business.admin.releasename");
             assertThat(command(admin, "/" + root + " admin releasename " + oldId))
