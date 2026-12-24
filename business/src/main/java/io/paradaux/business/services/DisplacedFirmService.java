@@ -15,8 +15,8 @@ public interface DisplacedFirmService {
 
     /**
      * One pass: renames displaced active firms, releases the names of completely disbanded ones, and
-     * repairs corporate account labels a crashed pass left behind. Idempotent. A failure on one firm is
-     * logged and the pass carries on; only a failure to load the worklist is thrown.
+     * brings the corporate account labels of renamed firms in line. Idempotent. A failure on one firm
+     * is logged and the pass carries on; only a failure to load the worklist is thrown.
      */
     void sweep();
 

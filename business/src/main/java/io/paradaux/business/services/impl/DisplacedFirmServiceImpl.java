@@ -77,7 +77,7 @@ public class DisplacedFirmServiceImpl implements DisplacedFirmService {
                 LOG.log(Level.WARNING, "Could not handle displaced firm " + entry.getFirmId() + "; continuing.", e);
             }
         }
-        repairLabels();
+        relabel();
     }
 
     @Override
@@ -131,13 +131,16 @@ public class DisplacedFirmServiceImpl implements DisplacedFirmService {
         int firmId = entry.getFirmId();
         LOG.info("Renamed firm " + firmId + " '" + oldName + "' to '" + newName + "' because player "
                 + entry.getPlayerName() + " (" + entry.getPlayerUuid() + ") holds the name.");
-        labels.relabel(firmId, oldName, newName);
         notifications.notifyFirm(
                 firmId, RENAMED_MESSAGE_KEY, "old", oldName, "new", newName, "player", entry.getPlayerName());
     }
 
-    /** A crash between a rename and its relabel leaves the old label behind; this finds and fixes it. */
-    private void repairLabels() {
+    /**
+     * Brings the corporate account labels of displaced firms in line with their new names. It works
+     * from the database, not from what this pass renamed, so a pass that died after a rename, or a
+     * relabel that failed, is made good by the next one.
+     */
+    private void relabel() {
         List<DisplacedFirm> stale;
         try {
             stale = firms.listFirmsWithStaleAccountLabels(
