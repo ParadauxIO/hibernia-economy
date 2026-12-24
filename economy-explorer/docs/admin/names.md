@@ -49,9 +49,10 @@ account appears as three rows, one for each pair.
 | Duplicate government | Two government accounts share a name |
 
 For firms the page also shows the proprietor, when the firm was created, how many live
-accounts are linked to it and how many shops it has active. A **Same owner** tag means
-the firm's proprietor is the player it clashes with. For government and player rows,
-**Linked** means the player's identity already redirects to that account.
+accounts are linked to it and how many shops it has active. An **Owns the firm** tag on
+the player means the firm's proprietor is the player it clashes with. For government
+and player rows, **Already linked** means the player's identity already redirects to
+that account.
 
 Each query shows at most 1,000 rows. If one reaches that limit the page says so, and
 there may be more clashes than are listed.

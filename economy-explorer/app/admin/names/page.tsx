@@ -40,6 +40,23 @@ function Government({ account }: { account: ClashGovernment }) {
 
 const columns: Column<NameClash>[] = [
   { key: 'name', header: 'Name', sort: 'name', cell: (c) => <span className="mono">{c.name}</span> },
+  // Second, so the answer is on screen without scrolling the table sideways.
+  {
+    key: 'action',
+    header: 'Recommended action',
+    sort: 'action',
+    cell: (c) => (
+      <>
+        <Tag tone={c.action === 'review' ? 'warn' : 'accent'}>{actionLabel(c.action)}</Tag>
+        {c.action === 'rename-firm' ? (
+          c.suggestedName
+            ? <span className="dt-sub">{' Rename to '}<span className="mono">{c.suggestedName}</span></span>
+            : <span className="dt-sub"> No free name fits, staff must choose one</span>
+        ) : null}
+        {c.linked ? <span className="dt-sub"> Already linked</span> : c.action === 'link-identity' ? <span className="dt-sub"> Not linked yet</span> : null}
+      </>
+    ),
+  },
   { key: 'kind', header: 'Clash', sort: 'kind', cell: (c) => kindLabel(c.kind) },
   {
     key: 'firm',
@@ -56,7 +73,10 @@ const columns: Column<NameClash>[] = [
     key: 'player',
     header: 'Player',
     cell: (c) => c.player ? (
-      <Link href={`/admin/players/${c.player.uuid}`} prefetch={false}><Player name={c.player.name} uuid={c.player.uuid} link={false} /></Link>
+      <>
+        <Link href={`/admin/players/${c.player.uuid}`} prefetch={false}><Player name={c.player.name} uuid={c.player.uuid} link={false} /></Link>
+        {c.sameOwner ? <> <Tag tone="warn">Owns the firm</Tag></> : null}
+      </>
     ) : '—',
   },
   {
@@ -68,27 +88,6 @@ const columns: Column<NameClash>[] = [
         {c.otherGovernment ? <><span className="dt-sub">{' and '}</span><Government account={c.otherGovernment} /></> : null}
       </>
     ) : '—',
-  },
-  { key: 'owner', header: 'Same owner', cell: (c) => (c.sameOwner ? <Tag tone="warn">Same owner</Tag> : null) },
-  {
-    key: 'action',
-    header: 'Recommended action',
-    sort: 'action',
-    cell: (c) => (
-      <>
-        <Tag tone={c.action === 'review' ? 'warn' : 'accent'}>{actionLabel(c.action)}</Tag>
-        {c.action === 'rename-firm' ? (
-          c.suggestedName
-            ? <span className="dt-sub">{' Rename to '}<span className="mono">{c.suggestedName}</span></span>
-            : <span className="dt-sub"> No free name fits, staff must choose one</span>
-        ) : null}
-      </>
-    ),
-  },
-  {
-    key: 'linked',
-    header: 'Linked',
-    cell: (c) => c.linked === null ? null : <Tag tone={c.linked ? 'pos' : 'neutral'}>{c.linked ? 'Linked' : 'Not linked'}</Tag>,
   },
   { key: 'accounts', header: 'Live accounts', numeric: true, secondary: true, optional: true, cell: (c) => c.firm?.liveAccounts ?? '—' },
   { key: 'shops', header: 'Active shops', numeric: true, secondary: true, optional: true, cell: (c) => c.firm?.activeShops ?? '—' },
