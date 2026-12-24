@@ -7,10 +7,18 @@ import type { namesTable } from '@/lib/tables/names';
 // the database, so the rules are unit tested directly.
 
 /**
- * The longest firm name the Business plugin accepts. The constant lives on the
- * Java side (firm name validation in the Business plugin); keep this in step.
+ * The firm name rules: 2 to 32 letters, digits, spaces, underscores, full stops
+ * and hyphens, not starting with a digit. They live on the Java side
+ * (NameValidator and validateFirmName in the Business plugin, validateName in
+ * the REST API's AdminFirmService); keep this in step.
  */
 export const MAX_FIRM_NAME_LENGTH = 32;
+const FIRM_NAME_RULE = new RegExp(`^[A-Za-z0-9 _.-]{2,${MAX_FIRM_NAME_LENGTH}}$`);
+
+/** Whether a rename to this name would pass the firm name rules. */
+export function isValidFirmName(name: string): boolean {
+  return FIRM_NAME_RULE.test(name) && !/^[0-9]/.test(name);
+}
 
 /** Appended to a firm name that clashes with a player or government account. */
 export const FIRM_NAME_SUFFIX = '-Firm';
@@ -98,13 +106,14 @@ export function suggestionCandidates(firmName: string, firmId: number): [string,
 }
 
 /**
- * The new name for a firm being renamed. The first candidate that fits the name
- * limit and is not taken wins; null means staff must choose one. `isTaken` says
- * whether a player, a reserved firm name or a government account holds the name.
+ * The new name for a firm being renamed. The first candidate that passes the
+ * firm name rules and is not taken wins; null means staff must choose one.
+ * `isTaken` says whether a player, a reserved firm name or a government
+ * account holds the name.
  */
 export function suggestFirmName(firmName: string, firmId: number, isTaken: (name: string) => boolean): string | null {
   for (const candidate of suggestionCandidates(firmName, firmId)) {
-    if (candidate.length <= MAX_FIRM_NAME_LENGTH && !isTaken(candidate)) return candidate;
+    if (isValidFirmName(candidate) && !isTaken(candidate)) return candidate;
   }
   return null;
 }

@@ -70,7 +70,8 @@ export menu downloads the filtered list as CSV, with ids and UUIDs.
 | Link player to account | A government account's owner is the same-named player | Link the player to the government account and retire the player entry. |
 | Staff review | A real player has arrived with a government account's name, or two government accounts share a name | Staff decide. |
 
-The suggested new name is `<name>-Firm`. If that is longer than 32 characters, the
-firm name limit, or is already held by a player, a firm or a government account, the
-page suggests `<name>-Firm-<firm number>` instead. If that does not fit or is taken
-too, no name is suggested and staff must choose one.
+The suggested new name is `<name>-Firm`. If that breaks the firm name rules (2 to 32
+letters, digits, spaces, underscores, full stops and hyphens, not starting with a
+digit) or is already held by a player, a firm or a government account, the page
+suggests `<name>-Firm-<firm number>` instead. If that breaks the rules or is taken too,
+no name is suggested and staff must choose one.

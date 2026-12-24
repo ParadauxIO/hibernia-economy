@@ -6,6 +6,7 @@ import {
   MAX_FIRM_NAME_LENGTH,
   applyNameClashState,
   countByAction,
+  isValidFirmName,
   recommendAction,
   suggestFirmName,
   type NameClash,
@@ -78,6 +79,25 @@ describe('suggested firm name', () => {
     // -Firm taken and -Firm-7 over the limit.
     const long = 'a'.repeat(MAX_FIRM_NAME_LENGTH - '-Firm'.length);
     expect(suggestFirmName(long, 7, (n) => n === `${long}-Firm`)).toBeNull();
+  });
+
+  it('gives no name when the rename would break the firm name rules', () => {
+    // An older firm whose name has a character the rules no longer allow, or starts with a digit.
+    expect(suggestFirmName("Tilly's", 7, free)).toBeNull();
+    expect(suggestFirmName('7Tilly', 7, free)).toBeNull();
+    expect(suggestFirmName('Tilly & Co', 7, free)).toBeNull();
+    expect(suggestFirmName('Tilly Co_1.2', 7, free)).toBe('Tilly Co_1.2-Firm');
+  });
+
+  it('knows the firm name rules', () => {
+    expect(isValidFirmName('Ab')).toBe(true);
+    expect(isValidFirmName('A')).toBe(false);
+    expect(isValidFirmName('a'.repeat(32))).toBe(true);
+    expect(isValidFirmName('a'.repeat(33))).toBe(false);
+    expect(isValidFirmName('Acme-Firm 2_b.c')).toBe(true);
+    expect(isValidFirmName('2Acme')).toBe(false);
+    expect(isValidFirmName('Acme<b>')).toBe(false);
+    expect(isValidFirmName('Acme\n')).toBe(false);
   });
 });
 
