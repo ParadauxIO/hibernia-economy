@@ -70,6 +70,15 @@ class DisplacedFirmNoticesIT extends NameNamespaceTestBase {
     }
 
     @Test
+    void thePlayerIsNamedAsTheyWereWhenTheyTookTheName() throws Exception {
+        sql("UPDATE economy_players SET current_name = 'SomeoneElse' WHERE current_name = 'Tilly'");
+
+        notices.notice(proprietor);
+
+        verify(messages).send(proprietor, KEY, "old", "Tilly", "new", "Tilly-Firm", "player", "Tilly");
+    }
+
+    @Test
     void anotherPlayerIsToldNothing() {
         UUID stranger = UUID.randomUUID();
         when(roster.snapshot()).thenReturn(Set.of(stranger));

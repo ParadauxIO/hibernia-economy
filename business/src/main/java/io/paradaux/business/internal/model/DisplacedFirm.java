@@ -18,10 +18,11 @@ public class DisplacedFirm {
 
     private boolean archived;
     private boolean nameReleased;
-    /** The player who took the name, with the name they hold now. */
+    /** The player who took the name. */
     private String playerUuid;
 
+    /** The name the player took, as the player spells it. */
     private String playerName;
-    /** The name as the displacement event recorded it, which is the firm's name at the time. */
+    /** The name as the displacement event recorded it: the firm's name at the time, in the player's spelling. */
     private String eventName;
 }

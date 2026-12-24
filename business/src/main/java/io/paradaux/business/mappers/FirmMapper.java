@@ -313,13 +313,14 @@ public interface FirmMapper {
     /**
      * What to tell a proprietor who has just joined: their active firms that a player displaced in
      * the last 7 days and whose name is not the one the event recorded. One row per firm, newest event.
+     * The event records the name as the player spelled it when they took it, so that is the player's
+     * name to show; the name the player has today may be a different one.
      */
     @Select("""
             SELECT f.firm_id AS firmId, f.display_name AS displayName, e.name_key AS eventName,
-                   COALESCE(p.current_name, e.name_key) AS playerName
+                   e.name_key AS playerName
               FROM name_claim_events e
               JOIN firm f ON f.firm_id = CAST(e.holder_ref AS UNSIGNED)
-              LEFT JOIN economy_players p ON p.player_uuid_bin = UNHEX(e.claimant_ref)
              WHERE e.outcome = 'DISPLACED' AND e.holder_kind = 'FIRM' AND e.claimant_kind = 'PLAYER'
                AND e.created_at >= NOW() - INTERVAL 7 DAY
                AND f.proprietor_uuid_bin = uuid_to_bin(#{proprietorUuid})
