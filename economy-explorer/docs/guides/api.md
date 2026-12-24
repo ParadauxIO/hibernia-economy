@@ -174,7 +174,7 @@ exact bodies, query filters and response schemas.
 | Transfers | `POST /api/v1/transfers` pays any active account by `toAccountId`, including government accounts. `POST /api/v1/transfers/to-player` and `POST /api/v1/transfers/to-firm` find a player's personal account or a firm's default account for you. Valid token and source-account authority. |
 | Firm public information | `GET /api/v1/firms/{firmName}` and `GET /api/v1/firms/{firmName}/balance`; authenticated access. |
 | Your firm | `GET /api/v1/firms/me`, `GET /api/v1/firms/me/accounts`, `GET /api/v1/firms/me/employees`, `GET /api/v1/firms/me/roles`; business key. `PATCH /api/v1/firms/me` and `PATCH /api/v1/firms/me/accounts/{accountId}/display-name` update allowed firm/account fields. |
-| Public market | `GET /api/v1/chestshop/shops`, `GET /api/v1/chestshop/items`, `GET /api/v1/chestshop/items/{itemKey}`, `GET /api/v1/chestshop/stats`; no token required, IP-rate-limited. |
+| Market | `GET /api/v1/chestshop/shops`, `GET /api/v1/chestshop/items`, `GET /api/v1/chestshop/items/{itemKey}`, `GET /api/v1/chestshop/stats`; valid token of any type. The default limit is 600 requests per minute for a business key and 120 for any other key. |
 | Public tax rates | `GET /api/v1/config/tax`; published personal balance/source-income settings, no token required. These are not Realty or ChestShop rate settings. |
 | Webhooks | `/api/v1/webhooks`; authenticated subscriptions scoped to the key's account or firm. |
 
@@ -248,7 +248,7 @@ These are separate from REST tokens and the TreasuryAPI key-issuer plugin.
 Match the library and installed provider versions; use their public interfaces
 instead of querying another plugin's mappers or writing economy tables.
 
-The [Java API reference notes](https://github.com/ParadauxIO/hibernia-economy/blob/develop/wiki/components.md)
+The [Java API reference notes](https://github.com/ParadauxIO/hibernia-economy/blob/main/wiki/components.md)
 cover typed firm lookup, account resolution, batch reads and shop aliases.
 `business.firms().getAccountIds(firmId)` returns linked account IDs;
 `getDefaultAccountId(firmId)` returns the configured default;
@@ -281,7 +281,7 @@ exactly-once reward guarantee. A listener failure cannot undo settled funds.
 Keep the integration optional and use a compile-only dependency. ChestShop does
 not install Typewriter quests: the separate consumer must check active quest
 criteria, persist completion and reset state for new attempts. See the
-[settled purchase API contract](https://github.com/ParadauxIO/hibernia-economy/blob/develop/wiki/integrations/settled-purchases.md)
+[settled purchase API contract](https://github.com/ParadauxIO/hibernia-economy/blob/main/wiki/integrations/settled-purchases.md)
 for receipt and consumer lifecycle details.
 
 ## Request a direct debit

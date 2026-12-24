@@ -41,6 +41,14 @@ New hires start on your lowest role (**Employee** by default). See your team any
 
 ## Understand roles
 
+> [!NOTE]
+> Per-action permissions are being rolled out. Until the **Access** tab appears on your
+> firm's page in Explorer, roles use three bundles instead: `ADMIN`, `FINANCIAL` and
+> `CHESTSHOP`. Role commands refuse individual action names such as `money.spend`,
+> `/firm assign` and `/firm access` are not available yet, and a role with `ADMIN` can
+> edit roles. See [Permissions and roles](/docs/concepts/permissions-and-roles#firm-roles)
+> for what each bundle covers.
+
 Every employee has one role. Lower rank numbers come first in the promotion order.
 Only the actions selected for the role grant access. The proprietor has full access
 through ownership and alone can transfer or disband the firm.

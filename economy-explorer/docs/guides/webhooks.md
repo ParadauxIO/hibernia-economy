@@ -32,7 +32,7 @@ Each webhook is scoped to one of:
 2. Go to **[My finances → Developer → Webhooks](/me/developer/webhooks)**.
 3. Pick the **scope** (your personal account, or a firm you manage).
 4. Paste your endpoint — it must be a public **`https://`** URL.
-5. Click **Create**. The **signing secret is shown once** — copy it now (you'll need it
+5. Click **Create webhook**. The **signing secret is shown once** — copy it now (you'll need it
    to verify deliveries; if you lose it, rotate the secret later).
 
 That's it. The next settled transaction on that account/firm will arrive at your URL.
@@ -100,7 +100,7 @@ The request also carries these headers:
 
 | Header | Meaning |
 |---|---|
-| `X-Treasury-Event` | always `transaction` |
+| `X-Treasury-Event` | `transaction`, or `direct_debit.<event>` on a webhook that has opted in to [direct debit events](/docs/guides/api#direct-debit-webhooks) |
 | `X-Treasury-Delivery` | the unique delivery id (also in the body) |
 | `X-Treasury-Signature` | `sha256=<hmac>` — see below |
 
