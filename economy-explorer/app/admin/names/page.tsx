@@ -15,6 +15,7 @@ import { getNameClashes } from '@/lib/services/names';
 import { namesTable } from '@/lib/tables/names';
 import { cleared, parseTableState, tableHref, withFilter, withPage, withSort, type TableState } from '@/lib/tables/core';
 import { AdminGate } from '../_components/AdminGate';
+import { LinkState } from './link-state';
 import { BulkFix, NameFixes, RowFix } from './name-fixes';
 import styles from '../admin.module.css';
 import { MAX_BULK_FIRMS } from '@/lib/names/fixes';
@@ -45,7 +46,7 @@ function Government({ account }: { account: ClashGovernment }) {
 /** Why a fix is unavailable to this viewer, or null. */
 type Reasons = Record<'rename-firm' | 'release-name', string | null>;
 
-const columnsFor = (reasons: Reasons): Column<NameClash>[] => [
+const columnsFor = (reasons: Reasons, canOpenRedirects: boolean): Column<NameClash>[] => [
   { key: 'name', header: 'Name', sort: 'name', cell: (c) => <span className="mono">{c.name}</span> },
   // Second, so the answer is on screen without scrolling the table sideways.
   {
@@ -60,7 +61,7 @@ const columnsFor = (reasons: Reasons): Column<NameClash>[] => [
             ? <span className="dt-sub">{' Rename to '}<span className="mono">{c.suggestedName}</span></span>
             : <span className="dt-sub"> No free name fits, staff must choose one</span>
         ) : null}
-        {c.linked ? <span className="dt-sub"> Already linked</span> : c.action === 'link-identity' ? <span className="dt-sub"> Not linked yet</span> : null}
+        {c.linked || c.action === 'link-identity' ? <LinkState linked={c.linked === true} canOpenRedirects={canOpenRedirects} /> : null}
       </>
     ),
   },
@@ -127,7 +128,8 @@ export default async function AdminNamesPage({ searchParams }: { searchParams: P
   const reasonFor = (permission: 'firm.rename' | 'firm.name.release'): string | null =>
     !configured ? 'The Treasury admin API is not configured here.' : !hasPermission(viewer, permission) ? `Needs the ${permission} permission.` : null;
   const reasons: Reasons = { 'rename-firm': reasonFor('firm.rename'), 'release-name': reasonFor('firm.name.release') };
-  const columns = columnsFor(reasons);
+  const canOpenRedirects = hasPermission(viewer, 'account_redirects.read');
+  const columns = columnsFor(reasons, canOpenRedirects);
   const totalPages = Math.max(1, Math.ceil(report.total / state.limit));
   const href = (s: TableState<typeof namesTable>) => tableHref(PATH, s, namesTable);
   const query = href(state).split('?')[1] ?? '';
@@ -146,8 +148,9 @@ export default async function AdminNamesPage({ searchParams }: { searchParams: P
         <p>
           Firms can be fixed from here: <strong>Rename</strong> on a row renames a firm and its corporate account label,
           and <strong>Release</strong> releases a disbanded firm&apos;s reserved name. Every change shows a preview first,
-          needs a typed confirmation, and is recorded in the audit log. Linking a player to a government account and
-          settling duplicate or newly clashing government accounts cannot be done here yet; use the existing account tools.
+          needs a typed confirmation, and is recorded in the audit log. A player is linked to a government account in{' '}
+          {canOpenRedirects ? <Link href="/admin/account-redirects" prefetch={false}>Account redirects</Link> : 'Account redirects'}.
+          Settling duplicate or newly clashing government accounts cannot be done here yet; use the existing account tools.
         </p>
       </Section>
 

@@ -88,7 +88,8 @@ permissions the page itself needs):
 |---|---|---|
 | Rename firm | **Rename** | `firm.rename` |
 | Release name | **Release** | `firm.name.release` |
-| Link player to account, Staff review | none yet | |
+| Link player to account | **Add a redirect**, a link to [Admin → Account redirects](/docs/admin/account-redirects) | `account_redirects.read` to see the link |
+| Staff review | none | |
 
 Every fix works the same way: a **dry run** shows what would change and what would
 be skipped, you **type a confirmation**, and only then does anything happen. The
@@ -172,6 +173,11 @@ firm's name before and after. Previews are not recorded as changes.
 ### What you cannot fix here yet
 
 - **Link player to account** rows (a government account owned by a same-named
-  player). Link the player to the account with the account tools.
+  player). A row that reads **Not linked yet** has an **Add a redirect** link. It
+  opens [Admin → Account redirects](/docs/admin/account-redirects), which lists the
+  same player under *Name clashes without a redirect*. Decide there who controls the
+  Minecraft account before you add a redirect. The row stays on this list afterwards
+  and reads **Already linked**, because the player entry still holds the name.
+  Retiring that entry is not available yet.
 - **Staff review** rows (a real player who arrived with a government account's name,
   and duplicate government accounts). These need a person to decide.
