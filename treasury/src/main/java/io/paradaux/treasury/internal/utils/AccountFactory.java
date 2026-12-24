@@ -19,15 +19,11 @@ public final class AccountFactory {
      * rather than showing a bare SQL error; anything else is returned unchanged.
      */
     public static RuntimeException insertFailure(String displayName, RuntimeException failure) {
-        return NameReservationErrors.userMessage(failure)
-                .filter(m -> NameReservationErrors.isConflict(failure))
-                .map(message -> {
-                    String reason = message.substring(0, message.indexOf(". ") + 1);
-                    return (RuntimeException) new IllegalStateException(
-                            "Cannot create government account '" + displayName + "': " + reason
-                                    + " Change the configured account name or rename the holder.",
-                            failure);
-                })
+        return NameReservationErrors.conflictReason(failure)
+                .map(reason -> (RuntimeException) new IllegalStateException(
+                        "Cannot create government account '" + displayName + "': " + reason
+                                + " Change the configured account name or rename the holder.",
+                        failure))
                 .orElse(failure);
     }
 

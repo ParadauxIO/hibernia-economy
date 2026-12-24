@@ -8,45 +8,34 @@ import org.jetbrains.annotations.Nullable;
 
 /** Safe user feedback for namespace errors nested by JDBC/MyBatis/Spring. */
 public final class NameReservationErrors {
-    private static final String CONFLICT =
-            "That name is reserved by another identity. Choose another name or ask an administrator.";
+    private static final String ADVICE = " Choose another name or ask an administrator.";
+    private static final String RESERVED = "That name is reserved by another identity.";
     private static final String INVALID = "Choose a nonblank name.";
     private static final String CONFLICT_MARKER = "GLOBAL_NAME_CONFLICT:";
-    private static final Pattern HOLDER =
-            Pattern.compile("GLOBAL_NAME_CONFLICT: name held by (PLAYER|FIRM|GOVERNMENT) (\\S+)");
+    /** The name namespace names the holder's kind after the marker. Older signals and the unique indexes do not. */
+    private static final Pattern HOLDER_KIND =
+            Pattern.compile("GLOBAL_NAME_CONFLICT: name held by (PLAYER|FIRM|GOVERNMENT)\\b");
 
     private NameReservationErrors() {}
 
-    /** What kind of identity holds a name. */
-    public enum Kind {
-        PLAYER("a player's"),
-        FIRM("a firm's"),
-        GOVERNMENT("a government account's");
-
-        private final String phrase;
-
-        Kind(String phrase) {
-            this.phrase = phrase;
-        }
-
-        String sentence() {
-            return "That name is " + phrase + " name. Choose another name or ask an administrator.";
+    private record Outcome(boolean conflict, String reason, String message) {
+        static Outcome conflict(String reason) {
+            return new Outcome(true, reason, reason + ADVICE);
         }
     }
-
-    /** Who holds the name a refused write asked for. {@code ref} is a player UUID in hex, a firm id or an account id. */
-    public record Holder(Kind kind, String ref) {}
-
-    private record Outcome(boolean conflict, @Nullable Holder holder, String message) {}
 
     /** Classify across plugin classloaders using the preserved JDBC cause. */
     public static boolean isConflict(Throwable error) {
         return classify(error).filter(Outcome::conflict).isPresent();
     }
 
-    /** The holder named by a database refusal, when the message carries one. */
-    public static Optional<Holder> holder(Throwable error) {
-        return classify(error).map(Outcome::holder);
+    /**
+     * Why a name was refused as a clash, as one sentence: whose name it is when the database said,
+     * and that it is reserved otherwise. {@link #userMessage} is this sentence followed by advice
+     * for a player; a caller that gives its own advice starts from this one.
+     */
+    public static Optional<String> conflictReason(Throwable error) {
+        return classify(error).filter(Outcome::conflict).map(Outcome::reason);
     }
 
     public static Optional<String> userMessage(Throwable error) {
@@ -62,23 +51,26 @@ public final class NameReservationErrors {
                         && detail != null
                         && (detail.contains("uq_firm_reserved_display_name")
                                 || detail.contains("uq_firm_shop_alias"))) {
-                    return Optional.of(new Outcome(true, null, CONFLICT));
+                    return Optional.of(Outcome.conflict(RESERVED));
                 }
                 if (!"45000".equals(sql.getSQLState()) || detail == null) continue;
                 if (detail.contains(CONFLICT_MARKER)) {
-                    Matcher matcher = HOLDER.matcher(detail);
-                    if (matcher.find()) {
-                        Holder holder = new Holder(Kind.valueOf(matcher.group(1)), matcher.group(2));
-                        return Optional.of(
-                                new Outcome(true, holder, holder.kind().sentence()));
-                    }
-                    return Optional.of(new Outcome(true, null, CONFLICT));
+                    Matcher holder = HOLDER_KIND.matcher(detail);
+                    return Optional.of(Outcome.conflict(holder.find() ? heldBy(holder.group(1)) : RESERVED));
                 }
                 if (detail.contains("GLOBAL_NAME_INVALID:")) {
-                    return Optional.of(new Outcome(false, null, INVALID));
+                    return Optional.of(new Outcome(false, INVALID, INVALID));
                 }
             }
         }
         return Optional.empty();
+    }
+
+    private static String heldBy(String kind) {
+        return switch (kind) {
+            case "PLAYER" -> "That name is a player's name.";
+            case "FIRM" -> "That name is a firm's name.";
+            default -> "That name is a government account's name.";
+        };
     }
 }
