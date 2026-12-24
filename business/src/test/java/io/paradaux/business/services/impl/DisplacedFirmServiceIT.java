@@ -18,6 +18,7 @@ import io.paradaux.business.jobs.DisplacedFirmSweepJob;
 import io.paradaux.business.services.DisplacedFirmService;
 import io.paradaux.business.services.FirmNotificationService;
 import io.paradaux.business.testsupport.NameNamespaceTestBase;
+import io.paradaux.common.flags.NameNamespaceFlags;
 import io.paradaux.treasury.model.economy.AccountType;
 import java.util.ArrayList;
 import java.util.List;
@@ -175,6 +176,21 @@ class DisplacedFirmServiceIT extends NameNamespaceTestBase {
         assertThat(firmName(firm.getFirmId())).isEqualTo(longName);
         assertThat(warnings()).hasSize(1).first().asString().contains("firm " + firm.getFirmId(), "too long");
         verify(firmMapper, never()).renameFirmIfUnchanged(anyInt(), anyString(), anyString());
+    }
+
+    @Test
+    void aFirmTheSweepCouldNotRenameTakesNoPlaceInTheLabelStep() throws Exception {
+        // The label step reads 50 firms a run, so a firm with nothing to repair must not be one of them.
+        String longName = "Abcdefghijklmnopqrstuvwxyz0123";
+        firm(longName, proprietor);
+        enforce();
+        login(longName);
+
+        job.sweep();
+
+        assertThat(firmMapper.listFirmsWithStaleAccountLabels(
+                        NameNamespaceFlags.NAME_CLAIMS, NameNamespaceFlags.NAME_NAMESPACE))
+                .isEmpty();
     }
 
     @Test
