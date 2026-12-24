@@ -48,7 +48,7 @@ public final class CorporateAccountLabels {
                 Account account = treasury.getAccountById(accountId);
                 if (account == null || account.getDisplayName() == null) continue;
                 String replacement = replacement(firmId, account.getDisplayName(), oldName, newName);
-                if (replacement == null) continue;
+                if (replacement == null || replacement.equals(account.getDisplayName())) continue;
                 treasury.renameAccount(accountId, replacement);
                 relabelled++;
             } catch (RuntimeException e) {

@@ -6,6 +6,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -66,6 +67,36 @@ class FirmNamePathsIT extends NameNamespaceTestBase {
         assertThat(accountLabel(other.getAccountId())).isEqualTo("Tilly Corporate Account (999)");
         // An account that is not linked to the firm is never touched, even with the same label.
         assertThat(accountLabel(foreign.getAccountId())).isEqualTo("Tilly Corporate Account");
+    }
+
+    @Test
+    void theRenameIsCommittedBeforeTheLabelsAreTouched() throws Exception {
+        Firm tilly = firm("Tilly", proprietor);
+        enforce();
+        List<String> nameSeenByAnotherConnection = new ArrayList<>();
+        doAnswer(call -> {
+                    // Another connection sees only committed rows, as Treasury's own connection does.
+                    nameSeenByAnotherConnection.add(firmName(tilly.getFirmId()));
+                    return call.callRealMethod();
+                })
+                .when(treasury)
+                .renameAccount(anyInt(), anyString());
+
+        firms.renameFirm("Tilly", "Marlow");
+
+        assertThat(nameSeenByAnotherConnection).containsExactly("Marlow");
+        assertThat(accountLabel(tilly.getDefaultAccountId())).isEqualTo("Marlow Corporate Account");
+    }
+
+    @Test
+    void aRenameThatChangesNothingWritesNoLabel() throws Exception {
+        Firm tilly = firm("Tilly", proprietor);
+        enforce();
+
+        firms.renameFirm("Tilly", "Tilly");
+
+        assertThat(accountLabel(tilly.getDefaultAccountId())).isEqualTo("Tilly Corporate Account");
+        verify(treasury, never()).renameAccount(anyInt(), anyString());
     }
 
     @Test

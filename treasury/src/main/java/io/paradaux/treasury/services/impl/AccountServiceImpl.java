@@ -463,9 +463,12 @@ public class AccountServiceImpl implements AccountService {
      * When the name namespace is enforced, a bare label or "<label> Corporate Account" resolves only
      * if exactly one active BUSINESS account carries it. Otherwise the pick between duplicates would be
      * arbitrary. The firm lookup (step 1) is unchanged, and so is everything while not enforcing.
+     *
+     * <p>Deliberately not {@code @Transactional}: the interface's default method never was. Each
+     * lookup keeps its own short transaction, and no Treasury connection is held while the Business
+     * plugin answers step 1.
      */
     @Override
-    @Transactional
     public Account resolveBusinessAccountByToken(String token) {
         if (!NameNamespaceFlags.isEnforcing(flags::isEnabled)) {
             return AccountService.super.resolveBusinessAccountByToken(token);

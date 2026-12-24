@@ -519,10 +519,15 @@ public class FirmServiceImpl implements FirmService {
         return renamed.firm();
     }
 
-    record Renamed(Firm firm, String oldName) {}
+    /** A renamed firm, with the name it had before. */
+    public record Renamed(Firm firm, String oldName) {}
 
+    /**
+     * The database half of {@link #renameFirm}, in its own transaction: today's rename, unchanged.
+     * Public like every other transactional method here, so it is intercepted the same way.
+     */
     @Transactional
-    Renamed renameFirmRow(String firmName, String newName) {
+    public Renamed renameFirmRow(String firmName, String newName) {
         newName = newName == null ? null : newName.replaceAll("^ +| +$", "");
         Firm firm = getFirmByNameOrId(firmName);
         if (firm == null) {
