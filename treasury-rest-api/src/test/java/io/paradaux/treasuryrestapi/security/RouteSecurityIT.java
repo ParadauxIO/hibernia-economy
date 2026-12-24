@@ -189,6 +189,7 @@ class RouteSecurityIT extends EmbeddedDbIT {
             Map.entry("DELETE /api/v1/admin/rate-limit-overrides/{ownerUuid}", service()),
             Map.entry("PUT /api/v1/admin/account-redirects/{playerUuid}", service()),
             Map.entry("DELETE /api/v1/admin/account-redirects/{playerUuid}", service()),
+            Map.entry("POST /api/v1/admin/account-redirects/{playerUuid}/retire-player-name", service()),
             Map.entry("POST /api/v1/admin/transfers", service()),
             Map.entry("POST /api/v1/admin/webhooks", service()),
             Map.entry("PATCH /api/v1/admin/webhooks/{id}/active", service()),

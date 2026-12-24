@@ -3,11 +3,13 @@ package io.paradaux.treasuryrestapi.service;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.catchThrowableOfType;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import io.paradaux.treasuryrestapi.dto.AccountRedirectChangeResponse;
+import io.paradaux.treasuryrestapi.dto.RetirePlayerNameResponse;
 import io.paradaux.treasuryrestapi.exception.ApiException;
 import io.paradaux.treasuryrestapi.model.AccountRedirect;
 import io.paradaux.treasuryrestapi.security.VerifiedToken;
@@ -28,7 +30,8 @@ import org.springframework.http.MediaType;
 /**
  * The admin single-writer for {@code account_redirects}, against real MariaDB with the
  * production schema. A redirect decides which wallet a player's Vault calls spend
- * from, so each test asserts the stored row as well as the answer.
+ * from, so each test asserts the stored row as well as the answer. Retiring a linked
+ * player's name is covered here too, because it starts from the redirect.
  */
 class AdminAccountRedirectIT extends EmbeddedDbIT {
 
@@ -288,5 +291,283 @@ class AdminAccountRedirectIT extends EmbeddedDbIT {
                 .andExpect(jsonPath("$.error").value("INVALID_PARAM"));
 
         assertThat(stored(LEGACY)).isEqualTo(GOV + "|first");
+    }
+
+    // ── retire player name ─────────────────────────────────────────────────────────
+
+    private static final String LEGACY_NAME = "DCGovernmentOR";
+    private static final String LONG_AGO = "2020-01-02 03:04:05";
+
+    /** A linked legacy player: a redirect to GOV and a player row holding the government account's name. */
+    private void linkedLegacyPlayer() {
+        redirects.save(service(), LEGACY, GOV, "legacy", null);
+        insertPlayer(LEGACY, LEGACY_NAME);
+        setLastSeen(LEGACY, LONG_AGO);
+    }
+
+    private void setLastSeen(UUID player, String timestamp) {
+        // Assigned explicitly, so the column's ON UPDATE CURRENT_TIMESTAMP does not replace it.
+        exec("UPDATE economy_players SET last_seen = ? WHERE player_uuid_bin = ?", ps -> {
+            ps.setString(1, timestamp);
+            ps.setBytes(2, EmbeddedMariaDb.uuidBytes(player));
+        });
+    }
+
+    /** A player's stored "current_name|last_seen", or null when there is no row. */
+    private String playerRow(UUID player) {
+        try (Connection c = dataSource.getConnection();
+                PreparedStatement ps = c.prepareStatement(
+                        "SELECT current_name, last_seen FROM economy_players WHERE player_uuid_bin = ?")) {
+            ps.setBytes(1, EmbeddedMariaDb.uuidBytes(player));
+            try (ResultSet rs = ps.executeQuery()) {
+                return rs.next() ? rs.getString(1) + "|" + rs.getString(2) : null;
+            }
+        } catch (Exception e) {
+            throw new RuntimeException(e);
+        }
+    }
+
+    private static String placeholder(UUID player) {
+        return player.toString().replace("-", "").toUpperCase(java.util.Locale.ROOT);
+    }
+
+    @Test
+    void retire_givesThePlayerNoNameAndTouchesNothingElse() {
+        linkedLegacyPlayer();
+        insertPlayer(OTHER, "Bystander");
+        setLastSeen(OTHER, LONG_AGO);
+        String otherBefore = playerRow(OTHER);
+        String redirectBefore = stored(LEGACY);
+
+        RetirePlayerNameResponse result = redirects.retirePlayerName(service(), LEGACY, GOV, LEGACY_NAME);
+
+        assertThat(result).isEqualTo(new RetirePlayerNameResponse(LEGACY, GOV, LEGACY_NAME));
+        assertThat(playerRow(LEGACY)).isEqualTo(placeholder(LEGACY) + "|" + LONG_AGO);
+        assertThat(stored(LEGACY)).isEqualTo(redirectBefore);
+        assertThat(playerRow(OTHER)).isEqualTo(otherBefore);
+        assertThat(rowCount("economy_players")).isEqualTo(2);
+        assertThat(rowCount("accounts")).isEqualTo(5);
+    }
+
+    @Test
+    void retire_requiresServiceKeyAndChangesNothing() {
+        linkedLegacyPlayer();
+        String before = playerRow(LEGACY);
+
+        ApiException ex = refused(() -> redirects.retirePlayerName(personal(), LEGACY, GOV, LEGACY_NAME));
+
+        assertThat(ex.getStatus()).isEqualTo(HttpStatus.FORBIDDEN);
+        assertThat(playerRow(LEGACY)).isEqualTo(before);
+    }
+
+    @Test
+    void retire_refusesTheNilUuid() {
+        ApiException ex = refused(() -> redirects.retirePlayerName(service(), new UUID(0L, 0L), GOV, LEGACY_NAME));
+        assertThat(ex.getStatus()).isEqualTo(HttpStatus.BAD_REQUEST);
+        assertThat(ex.getErrorCode()).isEqualTo("INVALID_PARAM");
+    }
+
+    @Test
+    void retire_refusesWhenThereIsNoRedirect() {
+        insertPlayer(LEGACY, LEGACY_NAME);
+        String before = playerRow(LEGACY);
+
+        ApiException ex = refused(() -> redirects.retirePlayerName(service(), LEGACY, GOV, LEGACY_NAME));
+
+        assertThat(ex.getStatus()).isEqualTo(HttpStatus.NOT_FOUND);
+        assertThat(ex.getErrorCode()).isEqualTo("REDIRECT_NOT_FOUND");
+        assertThat(playerRow(LEGACY)).isEqualTo(before);
+    }
+
+    @Test
+    void retire_refusesWhenTheRedirectPointsElsewhere() {
+        linkedLegacyPlayer();
+        redirects.save(service(), LEGACY, GOV_B, "moved", (long) GOV);
+        String before = playerRow(LEGACY);
+
+        ApiException ex = refused(() -> redirects.retirePlayerName(service(), LEGACY, GOV, LEGACY_NAME));
+
+        assertThat(ex.getStatus()).isEqualTo(HttpStatus.CONFLICT);
+        assertThat(ex.getErrorCode()).isEqualTo("REDIRECT_CHANGED");
+        assertThat(playerRow(LEGACY)).isEqualTo(before);
+    }
+
+    @Test
+    void retire_refusesWhenThePlayerIsCalledSomethingElseNow() {
+        linkedLegacyPlayer();
+        exec(
+                "UPDATE economy_players SET current_name = 'Renamed' WHERE player_uuid_bin = ?",
+                ps -> ps.setBytes(1, EmbeddedMariaDb.uuidBytes(LEGACY)));
+
+        ApiException ex = refused(() -> redirects.retirePlayerName(service(), LEGACY, GOV, LEGACY_NAME));
+
+        assertThat(ex.getStatus()).isEqualTo(HttpStatus.CONFLICT);
+        assertThat(ex.getErrorCode()).isEqualTo("PLAYER_NAME_CHANGED");
+        assertThat(ex.getMessage()).isEqualTo("That player is now called Renamed. Refresh the page.");
+        assertThat(playerRow(LEGACY)).startsWith("Renamed|");
+    }
+
+    @Test
+    void retire_refusesAPlayerWhoseNameWasAlreadyRetired() {
+        linkedLegacyPlayer();
+        redirects.retirePlayerName(service(), LEGACY, GOV, LEGACY_NAME);
+
+        ApiException ex = refused(() -> redirects.retirePlayerName(service(), LEGACY, GOV, LEGACY_NAME));
+
+        assertThat(ex.getStatus()).isEqualTo(HttpStatus.CONFLICT);
+        assertThat(ex.getErrorCode()).isEqualTo("PLAYER_NAME_CHANGED");
+        assertThat(ex.getMessage()).isEqualTo("That player has no name on record. Refresh the page.");
+        assertThat(playerRow(LEGACY)).isEqualTo(placeholder(LEGACY) + "|" + LONG_AGO);
+    }
+
+    @Test
+    void retire_refusesAPlayerWithNoRow() {
+        redirects.save(service(), LEGACY, GOV, "legacy", null);
+
+        ApiException ex = refused(() -> redirects.retirePlayerName(service(), LEGACY, GOV, LEGACY_NAME));
+
+        assertThat(ex.getStatus()).isEqualTo(HttpStatus.CONFLICT);
+        assertThat(ex.getErrorCode()).isEqualTo("PLAYER_NAME_CHANGED");
+        assertThat(ex.getMessage()).isEqualTo("That player has no name on record. Refresh the page.");
+    }
+
+    @Test
+    void retire_refusesWhenTheGovernmentAccountHasADifferentName() {
+        linkedLegacyPlayer();
+        insertPlayer(OTHER, "Bystander");
+        // The redirect points at GOV_B, whose display name is DCGovernmentAV, not the player's name.
+        redirects.save(service(), LEGACY, GOV_B, "retargeted", (long) GOV);
+        String before = playerRow(LEGACY);
+
+        ApiException ex = refused(() -> redirects.retirePlayerName(service(), LEGACY, GOV_B, LEGACY_NAME));
+
+        assertThat(ex.getStatus()).isEqualTo(HttpStatus.CONFLICT);
+        assertThat(ex.getErrorCode()).isEqualTo("PLAYER_NAME_NOT_SHARED");
+        assertThat(ex.getMessage())
+                .isEqualTo("Account #" + GOV_B + " is not a government account called " + LEGACY_NAME
+                        + ", so this player's name cannot be retired.");
+        assertThat(playerRow(LEGACY)).isEqualTo(before);
+    }
+
+    @Test
+    void retire_refusesWhenTheRedirectAccountIsNotGovernment() {
+        // The service will not create this redirect, so insert it directly.
+        exec("INSERT INTO account_redirects (redirect_uuid_bin, account_id) VALUES (?, ?)", ps -> {
+            ps.setBytes(1, EmbeddedMariaDb.uuidBytes(LEGACY));
+            ps.setInt(2, PERSONAL);
+        });
+        insertPlayer(LEGACY, LEGACY_NAME); // PERSONAL is also called DCGovernmentOR
+        String before = playerRow(LEGACY);
+
+        ApiException ex = refused(() -> redirects.retirePlayerName(service(), LEGACY, PERSONAL, LEGACY_NAME));
+
+        assertThat(ex.getStatus()).isEqualTo(HttpStatus.CONFLICT);
+        assertThat(ex.getErrorCode()).isEqualTo("PLAYER_NAME_NOT_SHARED");
+        assertThat(playerRow(LEGACY)).isEqualTo(before);
+    }
+
+    @Test
+    void retire_stillWorksWhenTheGovernmentAccountIsArchived() {
+        redirects.save(service(), LEGACY, GOV, "legacy", null);
+        insertPlayer(LEGACY, LEGACY_NAME);
+        exec("UPDATE accounts SET is_archived = 1 WHERE account_id = ?", ps -> ps.setInt(1, GOV));
+
+        redirects.retirePlayerName(service(), LEGACY, GOV, LEGACY_NAME);
+
+        assertThat(playerRow(LEGACY)).startsWith(placeholder(LEGACY) + "|");
+    }
+
+    /** Whether the database itself treats the legacy player's name and the government account's name as one name. */
+    private boolean databaseTreatsAsSameName() {
+        try (Connection c = dataSource.getConnection();
+                PreparedStatement ps = c.prepareStatement(
+                        "SELECT COUNT(*) FROM economy_players p JOIN accounts a ON a.display_name = p.current_name "
+                                + "WHERE p.player_uuid_bin = ? AND a.account_id = ?")) {
+            ps.setBytes(1, EmbeddedMariaDb.uuidBytes(LEGACY));
+            ps.setInt(2, GOV);
+            try (ResultSet rs = ps.executeQuery()) {
+                rs.next();
+                return rs.getInt(1) == 1;
+            }
+        } catch (Exception e) {
+            throw new RuntimeException(e);
+        }
+    }
+
+    @Test
+    void retire_treatsNamesThatDifferOnlyInCaseAsTheDatabaseDoes() {
+        String lower = LEGACY_NAME.toLowerCase(java.util.Locale.ROOT);
+        redirects.save(service(), LEGACY, GOV, "legacy", null);
+        insertPlayer(LEGACY, lower);
+        boolean same = databaseTreatsAsSameName();
+        // The tables use a case-insensitive collation, so the database calls these one name.
+        assertThat(same).as("database comparison of the two spellings").isTrue();
+
+        RetirePlayerNameResponse result = redirects.retirePlayerName(service(), LEGACY, GOV, lower);
+
+        assertThat(result.retiredName()).isEqualTo(lower);
+        assertThat(playerRow(LEGACY)).startsWith(placeholder(LEGACY) + "|");
+    }
+
+    @Test
+    void retire_comparesTheCallersExpectedNameExactly() {
+        linkedLegacyPlayer();
+        String before = playerRow(LEGACY);
+
+        ApiException ex = refused(() ->
+                redirects.retirePlayerName(service(), LEGACY, GOV, LEGACY_NAME.toLowerCase(java.util.Locale.ROOT)));
+
+        assertThat(ex.getErrorCode()).isEqualTo("PLAYER_NAME_CHANGED");
+        assertThat(playerRow(LEGACY)).isEqualTo(before);
+    }
+
+    @Test
+    void http_retireReturnsTheRetiredName() throws Exception {
+        String bearer = serviceBearer();
+        linkedLegacyPlayer();
+
+        mvc.perform(post("/api/v1/admin/account-redirects/" + LEGACY + "/retire-player-name")
+                        .header("Authorization", bearer)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"expectedAccountId\":" + GOV + ",\"expectedName\":\"" + LEGACY_NAME + "\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.playerUuid").value(LEGACY.toString()))
+                .andExpect(jsonPath("$.accountId").value(GOV))
+                .andExpect(jsonPath("$.retiredName").value(LEGACY_NAME));
+        assertThat(playerRow(LEGACY)).isEqualTo(placeholder(LEGACY) + "|" + LONG_AGO);
+    }
+
+    @Test
+    void http_retireReportsAConflictInTheErrorEnvelope() throws Exception {
+        String bearer = serviceBearer();
+        linkedLegacyPlayer();
+
+        mvc.perform(post("/api/v1/admin/account-redirects/" + LEGACY + "/retire-player-name")
+                        .header("Authorization", bearer)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"expectedAccountId\":" + GOV_B + ",\"expectedName\":\"" + LEGACY_NAME + "\"}"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.error").value("REDIRECT_CHANGED"));
+    }
+
+    @Test
+    void http_retireRefusesAMissingOrBlankField() throws Exception {
+        String bearer = serviceBearer();
+        linkedLegacyPlayer();
+        String path = "/api/v1/admin/account-redirects/" + LEGACY + "/retire-player-name";
+
+        for (String body : new String[] {
+            "{\"expectedName\":\"" + LEGACY_NAME + "\"}",
+            "{\"expectedAccountId\":" + GOV + "}",
+            "{\"expectedAccountId\":" + GOV + ",\"expectedName\":\"   \"}"
+        }) {
+            mvc.perform(post(path)
+                            .header("Authorization", bearer)
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(body))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.error").value("INVALID_BODY"));
+        }
+        assertThat(playerRow(LEGACY)).isEqualTo(LEGACY_NAME + "|" + LONG_AGO);
     }
 }
