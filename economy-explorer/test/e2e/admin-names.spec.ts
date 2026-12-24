@@ -10,6 +10,12 @@ import { testDbOptions } from '../integration/db';
 // controls are covered here in their disabled state; the dry run, the apply and
 // the REST calls are covered by the unit and integration tests, and applying for
 // real needs the REST stack (ADMIN_STACK_REST_E2E, as admin-operator-workflows).
+//
+// Every spec reads one database, and some compare exact lists of its business
+// and government accounts (accounts-table.spec.ts, the accounts export in
+// power.spec.ts). So these tests add firms and players only. A government row's
+// link to the account redirects tool would need a government account, and is
+// covered in test/components/admin/NameLinkFix.test.tsx instead.
 test.skip(!process.env.E2E_AUTH_SHIM, 'auth shim not enabled (set E2E_AUTH_SHIM=1 with a seeded test app)');
 
 const baseURL = process.env.E2E_BASE_URL || 'http://127.0.0.1:3000';
@@ -53,39 +59,6 @@ test('an admin sees a clashing firm and player with the recommended rename', asy
     await expect(page.getByText(/^No name clashes match/)).toBeVisible();
   } finally {
     if (firmId) await conn.query('DELETE FROM firm WHERE firm_id = ?', [firmId]);
-    await conn.query("DELETE FROM economy_players WHERE player_uuid_bin = UNHEX(REPLACE(?, '-', ''))", [uuid]);
-    await conn.end();
-  }
-});
-
-test('a government account named after its owner links to the account redirects tool until the player is linked', async ({ page, context }) => {
-  if (!/test/i.test(process.env.DB_NAME ?? '')) throw new Error('Disposable test database required');
-  const conn = await mysql.createConnection(testDbOptions());
-  const name = `Dept${randomUUID().slice(0, 8)}`;
-  const uuid = randomUUID();
-  let accountId: number | undefined;
-  try {
-    await conn.query("INSERT INTO economy_players (player_uuid_bin, current_name) VALUES (UNHEX(REPLACE(?, '-', '')), ?)", [uuid, name]);
-    const [account] = await conn.query<mysql.ResultSetHeader>(
-      "INSERT INTO accounts (account_type, owner_uuid_bin, display_name) VALUES ('GOVERNMENT', UNHEX(REPLACE(?, '-', '')), ?)", [uuid, name]);
-    accountId = account.insertId;
-    await loginAs(context, 'admin');
-
-    await visit(page, `/admin/names?q=${name}`);
-    const table = page.getByRole('table', { name: 'Name clashes' });
-    const row = table.getByRole('row').filter({ hasText: name });
-    await expect(row.getByText('Link player to account')).toBeVisible();
-    await expect(row.getByText(/Not linked yet/)).toBeVisible();
-    await expect(row.getByRole('link', { name: 'Add a redirect' })).toHaveAttribute('href', '/admin/account-redirects');
-
-    // Once the redirect exists there is nothing left to add from this row.
-    await conn.query("INSERT INTO account_redirects (redirect_uuid_bin, account_id, note) VALUES (UNHEX(REPLACE(?, '-', '')), ?, 'e2e')", [uuid, accountId]);
-    await visit(page, `/admin/names?q=${name}`);
-    await expect(row.getByText(/Already linked/)).toBeVisible();
-    await expect(row.getByRole('link', { name: 'Add a redirect' })).toHaveCount(0);
-  } finally {
-    await conn.query("DELETE FROM account_redirects WHERE redirect_uuid_bin = UNHEX(REPLACE(?, '-', ''))", [uuid]);
-    if (accountId) await conn.query('DELETE FROM accounts WHERE account_id = ?', [accountId]);
     await conn.query("DELETE FROM economy_players WHERE player_uuid_bin = UNHEX(REPLACE(?, '-', ''))", [uuid]);
     await conn.end();
   }

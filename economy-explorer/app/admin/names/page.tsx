@@ -102,9 +102,7 @@ const columnsFor = (reasons: Reasons, canOpenRedirects: boolean): Column<NameCla
     header: 'Fix',
     cell: (c) => (c.action === 'rename-firm' || c.action === 'release-name') && c.firm
       ? <RowFix rowKey={c.key} action={c.action} firmName={c.firm.name} suggestedName={c.suggestedName} disabledReason={reasons[c.action]} />
-      : c.action === 'link-identity'
-        ? <LinkFix linked={c.linked === true} canOpenRedirects={canOpenRedirects} />
-        : <span className="dt-sub">Not fixable here yet</span>,
+      : <LinkFix action={c.action} linked={c.linked} canOpenRedirects={canOpenRedirects} />,
   },
   { key: 'accounts', header: 'Live accounts', numeric: true, secondary: true, optional: true, cell: (c) => c.firm?.liveAccounts ?? '—' },
   { key: 'shops', header: 'Active shops', numeric: true, secondary: true, optional: true, cell: (c) => c.firm?.activeShops ?? '—' },
