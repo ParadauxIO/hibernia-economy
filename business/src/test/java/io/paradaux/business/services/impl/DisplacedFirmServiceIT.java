@@ -161,6 +161,35 @@ class DisplacedFirmServiceIT extends NameNamespaceTestBase {
         verify(notifications, never()).notifyFirm(anyInt(), anyString(), any(Object[].class));
     }
 
+    @Test
+    void leavesAFirmWhoseReplacementNamesWouldBeTooLongAndWarnsOnce() throws Exception {
+        // 30 characters: both replacement names pass the 32 that a firm name may have.
+        String longName = "Abcdefghijklmnopqrstuvwxyz0123";
+        Firm firm = firm(longName, proprietor);
+        enforce();
+        login(longName);
+
+        job.sweep();
+        job.sweep();
+
+        assertThat(firmName(firm.getFirmId())).isEqualTo(longName);
+        assertThat(warnings()).hasSize(1).first().asString().contains("firm " + firm.getFirmId(), "too long");
+        verify(firmMapper, never()).renameFirmIfUnchanged(anyInt(), anyString(), anyString());
+    }
+
+    @Test
+    void usesTheLongestNameThatStillFits() throws Exception {
+        // 27 characters: "-Firm" brings it to exactly 32.
+        String name = "Abcdefghijklmnopqrstuvwxyz0";
+        Firm firm = firm(name, proprietor);
+        enforce();
+        login(name);
+
+        job.sweep();
+
+        assertThat(firmName(firm.getFirmId())).isEqualTo(name + "-Firm").hasSize(32);
+    }
+
     // ---- disbanded firms ----
 
     @Test
@@ -253,7 +282,7 @@ class DisplacedFirmServiceIT extends NameNamespaceTestBase {
     }
 
     @Test
-    void ignoresAFirmWhosePlayerHasMovedOnAndAPlaceholderName() throws Exception {
+    void ignoresAFirmWhosePlayerHasMovedOn() throws Exception {
         Firm tilly = firm("Tilly", proprietor);
         enforce();
         UUID player = login("Tilly");
@@ -333,8 +362,12 @@ class DisplacedFirmServiceIT extends NameNamespaceTestBase {
         timer.run();
         assertThat(firmName(tilly.getFirmId())).isEqualTo("Tilly");
 
-        org.mockito.Mockito.reset(firmMapper);
+        // The database is back: the same timer does the work on its next run.
+        doAnswer(call -> realFirmMapper.listDisplacedFirms(call.getArgument(0), call.getArgument(1)))
+                .when(firmMapper)
+                .listDisplacedFirms(anyString(), anyString());
         timer.run();
+        assertThat(firmName(tilly.getFirmId())).isEqualTo("Tilly-Firm");
     }
 
     // ---- label repair ----
