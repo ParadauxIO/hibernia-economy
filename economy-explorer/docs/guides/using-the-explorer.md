@@ -106,9 +106,9 @@ section list on the left (a menu at the top on a phone):
   account only, with a chart over the last 90 days (or the range you pick);
   this month's **income and spending by category** compared with last month;
   who pays you most and whom you pay most; and your latest activity.
-- **Accounts you can access**, grouped by whose money it is: **Mine**, accounts
-  **shared with you** by other players, each **firm** you can see (with your
-  role there and the firm's own total), and **government** accounts grouped by unit (or Unassigned). Each row
+  Overview also lists the **Accounts** you can access, grouped by whose money it
+  is: **Mine**, accounts **shared with you** by other players, each **firm** you
+  can see (with your role there and the firm's own total), and **government** accounts grouped by unit (or Unassigned). Each row
   says why you can see it: owner, member, authorizer, viewer, firm finance
   (with your role) or a group. Firm and government money is never added to
   yours. A firm's money belongs to the firm, and the biggest firms are banks
@@ -118,6 +118,9 @@ section list on the left (a menu at the top on a phone):
   **Account** filter to include accounts shared with you. Category,
   counterparty and memo filters search 31 days at a time, and **Older** keeps
   searching further back. **Export** downloads every matching row as CSV or JSON.
+- **Direct debits**: your payment agreements and the requests still waiting for
+  your answer (see [Direct debits](/docs/guides/direct-debits)). This section is
+  listed only while the server has direct debits enabled.
 - **Statements**: one per month, with the opening balance, money in and out by
   category, the closing balance, tax paid and the largest transactions. Print
   it (or save it as a PDF) from your browser, or download it as CSV.
@@ -153,13 +156,13 @@ whole-economy transaction list still requires staff investigation permission.
 
 ## Exporting data
 
-When you're signed in, tables on the **Market** and **My finances** pages show **CSV** and
-**JSON** buttons that download what you're looking at. The buttons only appear once you're
-logged in.
+Some tables have a **CSV** button that downloads what you're looking at: the tables
+under **My finances → Market** and each monthly statement.
 
-Tables with an **Export** menu (the accounts directory, and the transaction and
-sales lists for staff) can also download **all results**: every row your current
-search and filters select, not just the page on screen. A download stops at
+Tables with an **Export** menu (your transactions, an account's transaction list,
+the accounts directory, and the transaction and sales lists for staff) download CSV
+or JSON, and can fetch **all results**: every row your current search and filters
+select, not just the page on screen. A download stops at
 100,000 rows; the last line of the file says so when that happens, so narrow
 the filters to get the rest. You can start 10 exports a minute, and each export
 is recorded in the access log.
@@ -182,15 +185,19 @@ supply is the current player-held balance; transaction activity measures transfe
 in the selected period. Balance summaries include negative net balances, while
 the positive-net-balance chart excludes types whose total is zero or negative.
 Market items traded counts every distinct item traded in the selected window,
-not just the featured cards. Government fine totals cover all non-revoked fines
-in the selected window and your permitted accounts; the fines list is paginated.
+not just the featured cards. On the government **Fines** page, the total covers every
+fine in the selected window and your permitted accounts, with the revoked amount shown
+beside it; in monthly **Reports**, the **Collected** amount leaves revoked fines out.
+The fines list is paginated.
 The item catalogue is ordered by trades in the last 30 days; sort by any column instead.
 
 ## Economy pages
 
-Every economy page has a range picker (7, 30 or 90 days, a year, or your own
-dates); the range is kept in the address, so a link shares the same view. Charts
-use UTC days, and today is partial.
+Every economy page has a range picker with preset periods or your own dates.
+Overview and Taxation offer 7, 30 or 90 days or a year; Wealth offers 30 or 90
+days, a year or all time; Money flow offers 7, 30 or 90 days. The range is kept
+in the address, so a link shares the same view. Charts use UTC days, and today
+is partial.
 
 The economy pages read daily summaries that the explorer builds in the
 background, so their figures are up to about five minutes behind the ledger.
@@ -254,8 +261,8 @@ ranked by wages received. Historical recipients show “Preparing history” whi
 the worker backfills them. Run history remains limited to the last 31 days.
 
 **Fines** supports reason search, active/revoked filters and pagination. Summary
-totals cover the selected period and permitted accounts, independently of the
-list filter. **Reports** provides monthly statements that can be printed or
+totals cover the selected period and permitted accounts, and follow the current
+search and filters. **Reports** provides monthly statements that can be printed or
 exported as CSV. **Audit** and **Manage units** appear only with their separate
 permissions.
 
@@ -338,8 +345,9 @@ other items to plot their average prices together.
 **Find shops** lists shop signs, cheapest first. Add **I want to: Sell** to see
 shops that buy from you, best price first. Prices on signs are for a batch; the
 explorer shows the price per item. **Stock** (or **Space**, when selling) shows
-the last observation: **Below one batch** or **Recheck** means check before you
-travel, and admin shops are unlimited. The location opens the server map.
+the last observation: **Below one batch** (**Limited space** when selling) or
+**Recheck** means check before you travel, and admin shops are unlimited. The
+location opens the server map.
 
 ## Search and directories on a phone
 

@@ -16,7 +16,7 @@ Do not edit a generated Kubernetes Secret and assume the change will persist.
 `plugins/TreasuryAPI/config.yml` controls the in-game key issuer and web identity
 integration. There is no TreasuryAPI reload command; restart after configuration
 changes. Its complete template is
-[config.yml](https://github.com/ParadauxIO/hibernia-economy/blob/develop/treasury-api-plugin/src/main/resources/config.yml).
+[config.yml](https://github.com/ParadauxIO/hibernia-economy/blob/main/treasury-api-plugin/src/main/resources/config.yml).
 
 | Settings | Required behavior |
 |---|---|
@@ -32,7 +32,7 @@ verification and token rotation, and [roles](/docs/admin/roles) for sync semanti
 
 ## Economy Explorer
 
-Use [the complete environment template](https://github.com/ParadauxIO/hibernia-economy/blob/develop/economy-explorer/.env.example)
+Use [the complete environment template](https://github.com/ParadauxIO/hibernia-economy/blob/main/economy-explorer/.env.example)
 for every variable and default. Required connection/sign-in settings are:
 
 | Area | Variables and checks |
@@ -62,7 +62,7 @@ link and audit operations. Do not grant ledger-write access as an admin-API fix.
 
 ## Treasury REST API
 
-[The environment template](https://github.com/ParadauxIO/hibernia-economy/blob/develop/treasury-rest-api/.env.example)
+[The environment template](https://github.com/ParadauxIO/hibernia-economy/blob/main/treasury-rest-api/.env.example)
 lists all options. Spring does not automatically read `.env`; inject variables
 into the process/container. The Docker image uses the `prod` profile.
 

@@ -20,8 +20,8 @@ answers to `/firm`, `/company`, `/db`, and `/democracybusiness`.
 > [!NOTE]
 > `<angle brackets>` are required, `[square brackets]` are optional — don't type the
 > brackets. Firm names are a **single word** of letters and digits (you can also use
-> `_`, `.`, or `-`) — e.g. `Acme`, `RedStone`, `North_Mining`. Spaces and other symbols
-> are stripped automatically, so they won't end up in the name. A name is 2–32 characters
+> `_`, `.`, or `-`) — e.g. `Acme`, `RedStone`, `North_Mining`. A name with spaces or other
+> symbols is refused rather than cleaned up. A name is 2–32 characters
 > and **can't start with a digit**. Where a command asks for `<accountId>`, use an ID from
 > `/business account list`.
 
@@ -201,11 +201,12 @@ shop sales into an account.
 
 ## Quick money (default account)
 
-Shorthand that acts on the firm's **default** account, so you don't pass an ID:
+Shorthand that acts on the firm's **default** account, so you don't pass an ID
+(`balance` is the exception: it totals every account):
 
 | Command | What it does |
 |---|---|
-| `/business balance <firm>` | The default account's balance. |
+| `/business balance <firm>` | The combined balance of all the firm's accounts. |
 | `/business deposit <firm> <amount> [memo]` | Deposit into the default account; an optional memo is recorded on the transaction. |
 | `/business withdraw <firm> <amount> [memo]` | Withdraw from the default account. |
 | `/business pay into <firm> <amount> [memo]` | Pay your money into the default account. |

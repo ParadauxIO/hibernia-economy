@@ -188,8 +188,11 @@ Realty configuration should:
 3. Configure the intended future receiving account: a typed government/account
    party in Realty, or an explicitly reviewed Vault redirect. Never infer a
    redirect solely from equal names. Verify the installed integration supports
-   this policy and refresh/restart Treasury's redirect cache after any separately
-   authorized mapping change.
+   this policy. Make a separately authorized mapping change in the Explorer's
+   **Admin → Account redirects** tool
+   ([components.md](components.md#vault-account-redirects)). Treasury reloads its
+   redirect cache every 30 seconds; a server on a build without that reload must
+   be restarted.
 4. Prepare a reviewed correction list with source/destination IDs, exact amount,
    original transaction IDs, reason and stable idempotency key for each correction.
    Obtain operator approval for those concrete financial changes. Do not sweep an

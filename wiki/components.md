@@ -751,6 +751,53 @@ Rotation retains scope and revocation is terminal. V58 adds optional per-payment
 and daily ceilings, transaction attribution and key history. See
 [government key oversight](government-api-keys.md) for enforcement and rollout.
 
+### Vault account redirects
+
+`account_redirects` (V2) maps a Minecraft UUID to the GOVERNMENT account that
+Vault uses for it. The Explorer's **Admin → Account redirects** tool
+(`/admin/account-redirects`) lists the rows, the personal wallet each redirected
+UUID still has, and the player/government name clashes that have no redirect.
+Operator instructions are in `economy-explorer/docs/admin/account-redirects.md`.
+
+- **One writer.** The Explorer reads the table and never writes it. It sends
+  changes to `treasury-rest-api`, which validates and stores them:
+  `PUT /api/v1/admin/account-redirects/{playerUuid}` with
+  `{accountId, note, expectedAccountId}`, and
+  `DELETE /api/v1/admin/account-redirects/{playerUuid}?expectedAccountId=N`.
+  Both need a SERVICE token and are hidden from the OpenAPI document. Both return
+  `{previous, current}`.
+- **Stale writes are refused.** `expectedAccountId` is the target the operator
+  saw, or null to create. A create over an existing row returns
+  `409 REDIRECT_EXISTS`. A change or removal of a row that now points elsewhere
+  returns `409 REDIRECT_CHANGED`, and of a row that is gone
+  `404 REDIRECT_NOT_FOUND`. A new target must be an active GOVERNMENT account
+  (`404 ACCOUNT_NOT_FOUND`, `400 INVALID_REDIRECT_TARGET`). Keeping an archived
+  target is allowed, so its note can still be edited.
+- **Permissions.** `account_redirects.read` shows the tool.
+  `account_redirects.manage` changes redirects and is as powerful as
+  `account.transfer`: the redirected Minecraft account can then spend the
+  government account through Vault. V67 grants both to the `admin` role only.
+  V67 adds permission rows and nothing else, so it has no release flag. Until it
+  is applied nobody holds the permissions and the tool stays closed.
+- **Review before save.** `reviewAccountRedirect`
+  (`lib/services/accountRedirects.ts`) resolves the typed name or UUID and
+  returns the player, the target and the personal wallet for the operator to
+  confirm. The save sends the resolved UUID, not the typed text. Wallet balances
+  are returned only to viewers with `account.read.all`.
+- **Audit.** Each change writes `account_redirect.create`, `.update` or
+  `.delete` to `explorer_audit` with target type `account_redirect`, the UUID as
+  target id, and `{accountId, note}` before and after.
+- **Propagation.** Treasury used to load `AccountRedirectCache` once, on first
+  use. `AccountRedirectRefreshTask` now reloads it asynchronously every 30
+  seconds and keeps the previous set when a reload fails. A server on an older
+  build applies a change at its next restart. Native TreasuryApi callers name
+  accounts by id and never consult redirects.
+- **Queries.** The clash list probes `uq_economy_players_name` once per active
+  government account (`name_lower = LOWER(display_name)`). Under the tables'
+  case-insensitive collation it matches the rows that Treasury's
+  `current_name = display_name` matches. Placeholder names (the 32-hex UUID) are
+  ignored, as in `AccountMapper.hasGovernmentNameCollision`.
+
 ## Cached balance displays (PAR-595)
 
 Treasury provides `%treasury_balance%` (e.g. `1234.50`) and
