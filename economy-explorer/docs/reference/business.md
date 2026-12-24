@@ -189,10 +189,11 @@ and memo together, up to 255 characters in total.
 > Paying money **into** an account (`pay into`/`deposit`) is open to anyone. **Spending**
 > — `withdraw` and any `pay` *out* of the firm — needs the **money.spend** or **money.authorize**
 > permission. Role sync adds `money.spend`-role staff to every firm account as members and
-> `money.authorize`-role staff as members and authorizers; authorizer status only matters on an
-> account set to require authorization, which firm accounts aren't unless server staff
-> change it. Account access can't be edited by hand; give the player a role with the
-> right permission instead.
+> `money.authorize`-role staff as members and authorizers. For payments, authorizer status only
+> matters on an account set to require authorization, which firm accounts aren't unless server
+> staff change it; in [Realty](/docs/reference/realty#buying-for-a-firm-account-or-group), only
+> authorizers can buy, price or sell land for the firm. Account access can't be edited by hand;
+> give the player a role with the right permission instead.
 
 See the **[Business accounts guide](/docs/guides/business-accounts)** to put this
 together, and **[ChestShops for your firm](/docs/guides/chestshop-business)** to route

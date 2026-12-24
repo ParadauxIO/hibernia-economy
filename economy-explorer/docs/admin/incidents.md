@@ -140,20 +140,45 @@ for a persisted sale link.
 Use [Realty commands](/docs/reference/realty) and the pinned plugin's
 [configuration](/docs/admin/config-realty). Check region/world identity, titleholder,
 landlord/tenant, authority, tags, lease end and payment deadline before changing a plot.
+A titleholder, landlord or authority can be a firm, a government account or a
+permission group as well as a player. Identify the party's kind and account ID
+before reading its ledger; a firm's money is not its proprietor's.
 
 For a disputed purchase, offer or auction, compare `/realty info`, `/realty history`,
-offer inbox/outbox or auction info with the Treasury ledger. Confirm whether the
-payment completed, remains partial, or was refunded on expiry before collecting
-again. Accepted offers and winning bids have deadlines; expired leases return to
-the landlord, while early `/realty unrent` refunds unused time according to the
-plugin. Test these paths on staging before changing their settings.
+`/realty fee list`, offer inbox/outbox or auction info with the Treasury ledger.
+`/realty buy` pays the seller and any fee recipients directly. Auction and offer
+instalments go to the `Realty Holding` account first: the seller and fee
+recipients are paid from it once the buyer has paid in full, and the buyer is
+refunded from it if the deadline passes. Confirm whether the payment completed,
+remains partial, was refunded, or still has a payout or refund pending before
+collecting again. A sale price can differ from what the buyer paid or the seller
+received by the fees on that sale. Accepted offers and winning bids have
+deadlines; expired leases return to the landlord, while early `/realty unrent`
+refunds unused time according to the plugin. Test these paths on staging before
+changing their settings.
+
+If buyers cannot pay, auctions stay in bidding or offers cannot be accepted,
+check the log for `Realty's holding account cannot be used`. Payment deadlines
+are paused until it is fixed. For a payout or refund that Realty has stopped
+retrying, or an instalment stuck after a crash, follow
+[Sale payments and the holding account](/docs/admin/realty-operations#sale-payments-and-the-holding-account).
+Check the ledger before paying anything by hand.
+
+If someone can build on a firm's or account's plot when they should not, or
+cannot when they should, compare the plot's access in `/realty info` with the
+account's members and the firm's staff, then run `/realty sync`. See
+[Plots held by accounts and firms](/docs/admin/realty-operations#plots-held-by-accounts-and-firms).
 
 For property-tax disputes, enumerate the owner's regions/tags and apply the first
 matching rule to each plot. Counts and exemptions are per rule, not a separate
-federal formula. Realty logs collection failures; it does not evict for tax debt.
+federal formula. An owner can be an account: a firm's plots are counted and
+charged apart from its proprietor's, and a group's plots count with the account
+it is mapped to. Check `exempt-account-types` and `exempt-parties` before
+concluding an account should or should not have paid. Realty logs collection
+failures; it does not evict for tax debt.
 
 Back up Realty DB, WorldGuard regions and matching worlds before destructive region
-work. `/realty delete ... includeworldguard` can remove the underlying region too.
+work. `/realty delete <region> true` removes the underlying WorldGuard region too.
 Changing titleholder/tenant is not proof that a financial refund happened. Verify
 both property state and ledger, or restore the matching state during maintenance.
 
