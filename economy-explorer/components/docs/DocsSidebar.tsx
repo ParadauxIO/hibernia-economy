@@ -28,6 +28,7 @@ const ADMIN_GROUP: DocsNavGroup = {
     { title: 'Configuration', href: '/docs/admin/configuration', order: 10 },
     { title: 'Service configuration', href: '/docs/admin/config-services', order: 15 },
     { title: 'Realty operations', href: '/docs/admin/realty-operations', order: 16 },
+    { title: 'Shared names', href: '/docs/admin/names', order: 17 },
   ],
 };
 

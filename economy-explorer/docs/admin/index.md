@@ -37,6 +37,8 @@ routine checklist and procedures by task.
 - **[Government account access](/docs/admin/government-accounts)** — grant access to
   department accounts by individual player or LuckPerms group, and the permission nodes
   behind it.
+- **[Shared names](/docs/admin/names)** — find names held by more than one player, firm or
+  government account, and the recommended fix for each.
 - **[Operator commands](/docs/admin/operator-commands)** — `/eco` balance adjustments,
   `/tax` cycles, and where salaries are configured.
 - **[Plugin configuration](/docs/admin/configuration)** — every config setting across

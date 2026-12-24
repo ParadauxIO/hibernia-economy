@@ -9,5 +9,6 @@ import './audit';
 import './firm-transactions';
 import './gov';
 import './me';
+import './name-clashes';
 import './sales';
 import './transactions';
