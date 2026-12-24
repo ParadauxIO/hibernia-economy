@@ -130,7 +130,10 @@ What changes when enforcing:
   `That name is a firm's name.` or `That name is a government account's name.`,
   followed by `Choose another name or ask an administrator.` The REST API
   answers 409 `NAME_RESERVED` with the same sentence. A refused firm creation
-  leaves no firm and no account behind.
+  leaves no firm and no account behind. One case keeps its older wording:
+  `/gov account create` with a player's name is stopped by a check in Treasury
+  that runs whatever the flags say, and it answers
+  `A government account named <name> already exists.`
 - **A player takes a firm's name.** The player is never refused. The firm keeps
   the name until Business renames it, which it does within about a minute.
   The new name is `<name>-Firm`, or `<name>-Firm-<firm id>` if the first is
