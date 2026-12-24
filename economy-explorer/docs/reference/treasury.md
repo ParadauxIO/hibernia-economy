@@ -186,7 +186,8 @@ All of these live under `/government` (also `/gov`).
 
 ### `/government account list`
 
-List the government accounts you can see, with balances.
+List every government account that isn't archived, with balances. Needs
+`treasury.gov.account.list`.
 
 ```text
 /government account list

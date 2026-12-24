@@ -16,8 +16,8 @@ Everything below uses the `/business` command. It also answers to `/firm` and
 > [!NOTE]
 > You can own up to **3 firms** by default. Pick a **single-word** name of letters and
 > digits (you can also use `_`, `.`, or `-`) — e.g. `Acme`, `RedStone`, `North_Mining`.
-> Spaces and other symbols won't work; they're stripped automatically. The name is 2–32
-> characters and **can't start with a digit**.
+> Spaces and other symbols won't work: a name that contains them is refused. The name is
+> 2–32 characters and **can't start with a digit**.
 
 ## Choose an available name
 
@@ -27,7 +27,8 @@ explicitly releases it. The server can also reject names through its configured
 blocked-name list.
 
 There is no shared reservation namespace across firms, players, account labels
-and shop aliases. Account labels can repeat; use account IDs to distinguish them.
+and shop aliases. Account labels can repeat across firms, but not within one firm;
+use account IDs to distinguish them.
 Shop aliases have their own uniqueness and permanent reservation rules, described
 in [ChestShops for your firm](/docs/guides/chestshop-business#shop-aliases).
 
@@ -64,9 +65,9 @@ See how much the firm is holding:
 ```
 
 > [!TIP]
-> `deposit` and `balance` use the firm's **default** account. Once you have more than
-> one account (see [below](#using-more-than-one-account)) you can target a specific
-> one.
+> `deposit` uses the firm's **default** account, and `balance` shows the combined total
+> of all the firm's accounts. Once you have more than one account (see
+> [below](#using-more-than-one-account)) you can target a specific one.
 
 ## Hire staff
 
@@ -102,6 +103,14 @@ To let someone go — or to leave a firm yourself:
 ```
 
 ## Roles and permissions
+
+> [!NOTE]
+> Per-action permissions are being rolled out. Until the **Access** tab appears on your
+> firm's page in Explorer, roles use three bundles instead: `ADMIN`, `FINANCIAL` and
+> `CHESTSHOP`. Role commands refuse individual action names such as `money.spend`, and
+> a role with `ADMIN` can edit roles. See
+> [Permissions and roles](/docs/concepts/permissions-and-roles#firm-roles) for what
+> each bundle covers.
 
 Every employee has one role. Lower rank numbers come first in the promotion order.
 Only the actions selected for the role grant access. The proprietor has full access
