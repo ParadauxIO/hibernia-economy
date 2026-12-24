@@ -90,16 +90,30 @@ class ItemServiceImplTest extends ServerTest {
 
     private File dataFolder;
     private ChestShopConfiguration config;
+    private FakeMapper store;
+    private ItemCodeServiceImpl codes;
 
     @BeforeEach
     void wire() {
         dataFolder = dataDir.toFile();
         config = TestConfigs.defaults();
+        store = new FakeMapper();
+        codes = new ItemCodeServiceImpl(store, new MaterialServiceImpl(config), dataFolder);
+    }
+
+    /**
+     * An item whose code a shop has already stored, which is what a name lookup normally meets. Names
+     * are read-only, so tests about naming register the item first. Items no shop has stored are
+     * covered by {@code ReadOnlyItemLookupTest}.
+     */
+    @Override
+    protected ItemStack item(Material material, int amount) {
+        ItemStack stack = super.item(material, amount);
+        codes.getOrCreateItemCode(stack);
+        return stack;
     }
 
     private ItemServiceImpl newService() {
-        ItemCodeServiceImpl codes =
-                new ItemCodeServiceImpl(new FakeMapper(), new MaterialServiceImpl(config), dataFolder);
         MaterialServiceImpl material = new MaterialServiceImpl(config);
         InventoryServiceImpl inventory = new InventoryServiceImpl(config, material);
         return new ItemServiceImpl(codes, material, inventory, new ShorthandItemCodec(material), dataFolder);
@@ -118,8 +132,8 @@ class ItemServiceImplTest extends ServerTest {
     @org.junit.jupiter.params.provider.ValueSource(strings = {"abc"})
     void getName_rejectsFallbackWhenStorageFailsOrReturnsTheWrongItem(String storedCode) {
         var codes = mock(io.paradaux.chestshop.services.ItemCodeService.class);
-        when(codes.encode(any(), anyInt())).thenReturn("Stone");
-        when(codes.getItemCode(any())).thenReturn(storedCode);
+        when(codes.encodeAndRegister(any(), anyInt())).thenReturn("Stone");
+        when(codes.getOrCreateItemCode(any())).thenReturn(storedCode);
         when(codes.decode(any())).thenReturn(new ItemStack(Material.STONE));
         var material = new MaterialServiceImpl(config);
         var service = new ItemServiceImpl(
@@ -128,7 +142,8 @@ class ItemServiceImplTest extends ServerTest {
                 new InventoryServiceImpl(config, material),
                 new ShorthandItemCodec(material),
                 dataFolder);
-        org.assertj.core.api.Assertions.assertThatThrownBy(() -> service.getSignName(new ItemStack(Material.DIAMOND)))
+        org.assertj.core.api.Assertions.assertThatThrownBy(
+                        () -> service.registerSignName(new ItemStack(Material.DIAMOND)))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("Cannot generate code");
     }
@@ -138,6 +153,7 @@ class ItemServiceImplTest extends ServerTest {
         writeAliases("Splash_Potion: Potion\n");
         var service = newService();
         var potion = new ItemStack(Material.POTION);
+        codes.getOrCreateItemCode(potion);
         var resolver = mock(CustomItemResolver.class);
         when(resolver.queryString(any(), anyInt())).thenReturn("Potion");
         service.registerCustomItemResolver(resolver);
@@ -152,6 +168,7 @@ class ItemServiceImplTest extends ServerTest {
     void ambiguousCustomName_fallsBackToExactStoredItem() {
         var service = newService();
         var crown = new ItemStack(Material.QUARTZ, 6);
+        codes.getOrCreateItemCode(crown);
         var resolver = mock(CustomItemResolver.class);
         when(resolver.queryString(any(), anyInt())).thenReturn("crown");
         when(resolver.parseItem("crown")).thenReturn(new ItemStack(Material.POTION));
@@ -185,6 +202,7 @@ class ItemServiceImplTest extends ServerTest {
         var service = newService();
         var named = item(Material.DIAMOND, 1);
         named.editMeta(meta -> meta.setDisplayName("Gem"));
+        codes.getOrCreateItemCode(named);
         var stack = named.clone();
         stack.setAmount(37);
 
@@ -228,6 +246,7 @@ class ItemServiceImplTest extends ServerTest {
                     .addStoredEnchant(org.bukkit.enchantments.Enchantment.SHARPNESS, 5, true);
             ((org.bukkit.inventory.meta.Repairable) meta).setRepairCost(1);
         });
+        codes.getOrCreateItemCode(merged);
         assertThat(service.getSignName(merged)).contains("#");
 
         TestConfigs.with(config, "excludedItemAttributesRaw", java.util.List.of("repair-cost"));
@@ -239,6 +258,7 @@ class ItemServiceImplTest extends ServerTest {
     void aNameThatCannotBeGeneratedIsNotCached() {
         var codes = mock(io.paradaux.chestshop.services.ItemCodeService.class);
         when(codes.encode(any(), anyInt())).thenReturn("Stone");
+        when(codes.findItemCode(any())).thenReturn("abc"); // a stored code that is the wrong item
         when(codes.decode(any())).thenReturn(new ItemStack(Material.STONE));
         var material = new MaterialServiceImpl(config);
         var service = new ItemServiceImpl(
@@ -550,12 +570,13 @@ class ItemServiceImplTest extends ServerTest {
 
     // ---- shorthand names for potions and enchanted books -------------------------
 
-    private static ItemStack sharpnessBook(int repairCost) {
+    private ItemStack sharpnessBook(int repairCost) {
         ItemStack item = new ItemStack(Material.ENCHANTED_BOOK);
         var meta = (org.bukkit.inventory.meta.EnchantmentStorageMeta) item.getItemMeta();
         meta.addStoredEnchant(org.bukkit.enchantments.Enchantment.SHARPNESS, 5, true);
         ((org.bukkit.inventory.meta.Repairable) meta).setRepairCost(repairCost);
         item.setItemMeta(meta);
+        codes.getOrCreateItemCode(item);
         return item;
     }
 
@@ -702,7 +723,9 @@ class ItemServiceImplTest extends ServerTest {
         var meta = (org.bukkit.inventory.meta.PotionMeta) potion.getItemMeta();
         meta.setBasePotionType(org.bukkit.potion.PotionType.SWIFTNESS);
         potion.setItemMeta(meta);
+        codes.getOrCreateItemCode(potion);
         String stored = svc.getName(potion);
+        assertThat(stored).contains("#");
         writeAliases(stored + ": Speed Juice\n");
         svc.reloadAliases();
         assertThat(svc.getSignName(potion)).isEqualTo("Speed Juice");

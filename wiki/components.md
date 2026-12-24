@@ -294,6 +294,18 @@ Treasury and Business so a sale can pay a player or a firm.
   any public repository (committed to the repo).
 - Compiles against `treasury-api` and `business-api` (resolved as local projects in
   the build). See [build-and-test.md](build-and-test.md) for the shading details.
+- **Naming an item never writes to the item store.** `ItemCodeService.findItemCode`
+  is read-only; `getOrCreateItemCode` and `encodeAndRegister` (and
+  `ItemService.registerSignName` / `registerName`) store a row for an item with custom data.
+  Four things use the creating calls: shop creation, the click-to-fill sign, `/iteminfo`
+  (where players and staff get the name for a sign, an alias or a permission node) and a
+  recorded sale (so an item sold through a wildcard shop keeps its own market key).
+  `CustomItemResolver.registerString` is the custom-item half of those calls. Everything
+  else (`/find`, wildcard matching, stock counts, inventory naming, trade messages,
+  permission checks, shop records) uses the read-only ones. An item with no stored code is
+  then named by its custom id or plain material (`ItemService.hasFallbackName` is true):
+  that name is shared with other items, so it is never cached and is never used as a key
+  (`/find` and market records append `ItemService.UNREGISTERED_KEY_MARKER`).
 - **Sign shorthands:** `ShorthandItemCodec` gives plain potions and single-enchant books
   a readable sign name (`Bk Sharpness V`, `Spl Healing II`) in place of a `#code`.
   `ItemServiceImpl` consults it after custom resolvers and configured aliases in `parse`,

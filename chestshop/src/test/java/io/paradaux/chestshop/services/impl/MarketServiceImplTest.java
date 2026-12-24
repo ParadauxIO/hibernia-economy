@@ -345,6 +345,40 @@ class MarketServiceImplTest extends ServerTest {
     }
 
     @Test
+    void sale_ofAnItemWithAStoredCode_doesNotAskToStoreOne() {
+        ItemStack stone = noMetaItem(Material.STONE);
+        when(items.getName(stone, 0)).thenReturn("STONE");
+        when(itemCodes.encode(stone, MaterialUtil.MAXIMUM_SIGN_WIDTH)).thenReturn("STONE");
+        when(itemCodes.encode(stone, 0)).thenReturn("STONE");
+
+        Sign sign = signAt(1, 5, 1, "Owner", "1", "B 10", "Stone");
+        MarketService.Owner admin = new MarketService.Owner(null, null, null, null, true);
+        ChestShopSaleRecord rec =
+                market.sale(sign, stone, 1, UUID.randomUUID(), admin, BigDecimal.TEN, null, "SELL", 50, null);
+
+        assertThat(rec.itemKey()).isEqualTo("STONE");
+        verify(items, never()).registerName(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.anyInt());
+    }
+
+    @Test
+    void sale_ofAnItemWhoseCodeCannotBeStored_isNotKeyedAsThePlainItem() {
+        ItemStack stone = noMetaItem(Material.STONE);
+        when(items.getName(stone, 0)).thenReturn("STONE");
+        when(itemCodes.encode(stone, MaterialUtil.MAXIMUM_SIGN_WIDTH)).thenReturn("STONE");
+        when(itemCodes.encode(stone, 0)).thenReturn("STONE");
+        when(items.hasFallbackName(stone)).thenReturn(true);
+        when(items.registerName(stone, 0)).thenThrow(new IllegalArgumentException("no code"));
+
+        Sign sign = signAt(1, 5, 1, "Owner", "1", "B 10", "Stone");
+        MarketService.Owner admin = new MarketService.Owner(null, null, null, null, true);
+        ChestShopSaleRecord rec =
+                market.sale(sign, stone, 1, UUID.randomUUID(), admin, BigDecimal.TEN, null, "SELL", 50, null);
+
+        assertThat(rec.itemKey())
+                .isEqualTo("STONE" + io.paradaux.chestshop.services.ItemService.UNREGISTERED_KEY_MARKER);
+    }
+
+    @Test
     void sale_zeroQuantity_usesTotalAsUnit_nullTaxBecomesZero_adminHidesStock() {
         ItemStack stone = noMetaItem(Material.STONE);
         when(items.getName(stone, 0)).thenReturn("STONE");

@@ -20,7 +20,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.concurrent.ExecutionException;
 import java.util.concurrent.atomic.AtomicLong;
 import lombok.extern.slf4j.Slf4j;
 import org.bukkit.Material;
@@ -69,8 +68,9 @@ public class ItemServiceImpl implements ItemService {
     private static final int WILDCARD_NAME = Integer.MIN_VALUE;
 
     // An item's name only changes with aliases or the custom-item resolver, which clear
-    // this, or with the excluded attributes, which are part of the key. Stored codes are
-    // find-or-create, so a code never changes for an item.
+    // this, or with the excluded attributes, which are part of the key. A stored code never
+    // changes for an item, but one can appear later (shop creation), so only names built on a
+    // stored code, or on none being needed, are kept; a fallback is recomputed each time.
     private final SimpleCache<NameKey, String> names = new SimpleCache<>(NAME_CACHE_SIZE);
     private final AtomicLong namesComputed = new AtomicLong();
 
@@ -139,16 +139,22 @@ public class ItemServiceImpl implements ItemService {
     /** The sign string for an item (custom / vanilla name / configured alias), within {@code maxWidth}. */
     @Override
     public String queryString(ItemStack item, int maxWidth) {
+        return queryString(item, maxWidth, false);
+    }
+
+    private String queryString(ItemStack item, int maxWidth, boolean register) {
         CustomItemResolver resolver = customItems;
-        String result = resolver != null ? resolver.queryString(item, maxWidth) : null;
+        String result = resolver == null
+                ? null
+                : register ? resolver.registerString(item, maxWidth) : resolver.queryString(item, maxWidth);
         if (result == null) {
-            result = itemCodes.encode(item, maxWidth);
+            result = register ? itemCodes.encodeAndRegister(item, maxWidth) : itemCodes.encode(item, maxWidth);
             if (findAlias(result, maxWidth) == null) {
                 String shorthand = signShorthand(item, maxWidth);
                 if (shorthand != null) {
                     // Aliases are configured using /iteminfo's full code, which may be
                     // wider than the sign. Keep that key until the final alias override.
-                    String fullCode = itemCodes.encode(item, 0);
+                    String fullCode = register ? itemCodes.encodeAndRegister(item, 0) : itemCodes.encode(item, 0);
                     result = findAlias(fullCode, maxWidth) != null ? fullCode : shorthand;
                 }
             }
@@ -180,10 +186,13 @@ public class ItemServiceImpl implements ItemService {
     public String wildcardName(ItemStack item) {
         // Also cached: wildcard stock counts ask this for every slot, and the custom-item
         // lookup costs about as much as the code itself.
+        // A name that is only a fallback (no stored code) is not cached: a code created a moment
+        // later must show up.
         return cachedName(item, WILDCARD_NAME, single -> {
-            String id = customItemId(single);
-            return id != null ? id : getName(single);
-        });
+                    String id = customItemId(single);
+                    return id != null ? new Name(id, true) : readOnlyName(single, 0);
+                })
+                .value();
     }
 
     @Override
@@ -226,21 +235,56 @@ public class ItemServiceImpl implements ItemService {
      */
     @Override
     public String getName(ItemStack itemStack, int maxWidth) {
-        return cachedName(itemStack, maxWidth, single -> computeName(single, maxWidth));
+        return readOnlyName(itemStack, maxWidth).value();
     }
 
-    private String cachedName(ItemStack itemStack, int kind, java.util.function.Function<ItemStack, String> compute) {
+    @Override
+    public String registerName(ItemStack itemStack, int maxWidth) {
         ItemStack single = itemStack.clone();
         single.setAmount(1);
-        try {
-            return names.get(new NameKey(single, kind, materialService.excludedAttributes()), () -> {
-                namesComputed.incrementAndGet();
-                return compute.apply(single);
-            });
-        } catch (ExecutionException e) {
-            // The computations throw no checked exceptions; failures are not cached.
-            throw (RuntimeException) e.getCause();
+        // Never served from the cache: the point is that the code exists afterwards.
+        Name name = computeName(single, maxWidth, true);
+        if (name.value() != null) {
+            names.put(nameKey(single, maxWidth), name.value());
         }
+        return name.value();
+    }
+
+    @Override
+    public boolean hasFallbackName(ItemStack itemStack) {
+        try {
+            return !readOnlyName(itemStack, 0).exact();
+        } catch (RuntimeException e) {
+            return false;
+        }
+    }
+
+    private Name readOnlyName(ItemStack itemStack, int maxWidth) {
+        return cachedName(itemStack, maxWidth, single -> computeName(single, maxWidth, false));
+    }
+
+    /** A computed name; {@code exact} is false for a fallback that stands in for a missing stored code. */
+    private record Name(String value, boolean exact) {}
+
+    private NameKey nameKey(ItemStack single, int kind) {
+        return new NameKey(single, kind, materialService.excludedAttributes());
+    }
+
+    /** Only exact names are kept: a fallback must not hide a code created after it was computed. */
+    private Name cachedName(ItemStack itemStack, int kind, java.util.function.Function<ItemStack, Name> compute) {
+        ItemStack single = itemStack.clone();
+        single.setAmount(1);
+        NameKey key = nameKey(single, kind);
+        String cached = names.get(key);
+        if (cached != null) {
+            return new Name(cached, true);
+        }
+        namesComputed.incrementAndGet();
+        Name name = compute.apply(single); // failures are not cached
+        if (name.exact() && name.value() != null) {
+            names.put(key, name.value());
+        }
+        return name;
     }
 
     /** How many names {@link #getName(ItemStack, int)} has actually computed, cache hits excluded. */
@@ -248,8 +292,8 @@ public class ItemServiceImpl implements ItemService {
         return namesComputed.get();
     }
 
-    private String computeName(ItemStack itemStack, int maxWidth) {
-        String code = queryString(itemStack, maxWidth);
+    private Name computeName(ItemStack itemStack, int maxWidth, boolean register) {
+        String code = queryString(itemStack, maxWidth, register);
         if (code != null) {
             if (maxWidth > 0) {
                 int codeWidth = getMinecraftStringWidth(code);
@@ -274,25 +318,38 @@ public class ItemServiceImpl implements ItemService {
 
             ItemStack codeItem = parse(code);
             if (!materialService.equals(itemStack, codeItem)) {
-                String stored = itemCodes.getItemCode(itemStack);
+                String stored = register ? itemCodes.getOrCreateItemCode(itemStack) : itemCodes.findItemCode(itemStack);
                 String exact = stored == null ? null : "#" + stored;
                 if (exact != null
                         && (maxWidth <= 0 || getMinecraftStringWidth(exact) <= maxWidth)
                         && materialService.equals(itemStack, parse(exact))) {
-                    return exact;
+                    return new Name(exact, true);
+                }
+                if (stored == null && !register) {
+                    // No stored code, and a read must not create one: the custom id or the
+                    // plain material name stands in (not an alias, which names one exact item).
+                    // It is shared with other items, so it is never cached or used as a key
+                    // (see hasFallbackName).
+                    String id = customItemId(itemStack);
+                    return new Name(id != null ? id : itemCodes.encode(itemStack, maxWidth), false);
                 }
                 throw new IllegalArgumentException("Cannot generate code for item " + itemStack
                         + " with maximum length of " + maxWidth
                         + " (code " + code + " results in item " + codeItem + ")");
             }
         }
-        return code;
+        return new Name(code, true);
     }
 
     /** The item's name as it appears on a sign (constrained to the sign width). */
     @Override
     public String getSignName(ItemStack itemStack) {
         return getName(itemStack, MAXIMUM_SIGN_WIDTH);
+    }
+
+    @Override
+    public String registerSignName(ItemStack itemStack) {
+        return registerName(itemStack, MAXIMUM_SIGN_WIDTH);
     }
 
     /**

@@ -184,7 +184,7 @@ public class ShopServiceImpl implements ShopService {
             }
         }
 
-        itemCode = items.getSignName(item);
+        itemCode = items.registerSignName(item);
         if (StringUtil.getMinecraftStringWidth(itemCode) > MaterialUtil.MAXIMUM_SIGN_WIDTH) {
             ctx.setOutcome(CreationOutcome.INVALID_ITEM);
             return;

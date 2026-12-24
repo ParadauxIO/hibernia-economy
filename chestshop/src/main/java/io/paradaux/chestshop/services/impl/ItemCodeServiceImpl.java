@@ -57,6 +57,13 @@ public class ItemCodeServiceImpl implements ItemCodeService {
     private static final int CODE_CACHE_SIZE = 512;
     private final SimpleCache<Integer, ItemStack> stackById = new SimpleCache<>(CODE_CACHE_SIZE);
     private final SimpleCache<String, Integer> idByBlob = new SimpleCache<>(CODE_CACHE_SIZE);
+    // Items a read-only lookup found no row for. Unlike the hits above this can go stale, so every
+    // row creation clears it; the counter stops a lookup that started before a creation from
+    // storing its (by then wrong) answer afterwards. Names are also computed off the main thread,
+    // so "compare the counter, then store" and "count, then clear" each run under one lock.
+    private final SimpleCache<ItemStack, Boolean> unregistered = new SimpleCache<>(CODE_CACHE_SIZE);
+    private final java.util.concurrent.atomic.AtomicLong creations = new java.util.concurrent.atomic.AtomicLong();
+    private final Object unregisteredLock = new Object();
     // SnakeYAML instances are not thread-safe, and codes are also decoded off the main
     // thread (the /find suggestion refresh), so each thread gets its own.
     private final ThreadLocal<Yaml> yamls = ThreadLocal.withInitial(
@@ -81,6 +88,7 @@ public class ItemCodeServiceImpl implements ItemCodeService {
             // The migrations rewrite blobs in place, so nothing read before them can be trusted.
             stackById.clear();
             idByBlob.clear();
+            forgetUnregistered();
         }
     }
 
@@ -118,34 +126,39 @@ public class ItemCodeServiceImpl implements ItemCodeService {
         }
     }
 
+    /** The short Base62 code of an item that already has a store row, or {@code null}. Never writes. */
+    @Override
+    public String findItemCode(ItemStack item) {
+        try {
+            long generation = creations.get();
+            ItemStack key = item.clone();
+            key.setAmount(1);
+            if (unregistered.contains(key)) {
+                return null;
+            }
+            Integer id = findId(blobOf(item));
+            if (id == null) {
+                synchronized (unregisteredLock) {
+                    // Only trust "no row" if no row was created while this lookup ran.
+                    if (generation == creations.get()) {
+                        unregistered.put(key, Boolean.TRUE);
+                    }
+                }
+                return null;
+            }
+            return Base62.encode(id);
+        } catch (RuntimeException e) {
+            log.error("Unable to look up the code of item " + item, e);
+            return null;
+        }
+    }
+
     /** The short Base62 code for an item, creating a store row for it if new. */
     @Override
-    public String getItemCode(ItemStack item) {
+    public String getOrCreateItemCode(ItemStack item) {
         try {
-            ItemStack clone = new ItemStack(item);
-            clone.setAmount(1);
-
-            // Preserved verbatim from the old ItemDatabase: this resets damage on a
-            // throwaway meta copy and never re-applies it, so it is effectively a
-            // no-op. Kept as-is so item codes are byte-identical to existing shops —
-            // actually applying it would change the generated code for damaged items.
-            ItemMeta meta = clone.getItemMeta();
-            if (meta instanceof Damageable damageable && damageable.hasDamage()) {
-                damageable.setDamage(0);
-            }
-
-            String dumped = yamls.get().dump(clone);
-            ItemStack loadedItem = yamls.get().loadAs(dumped, ItemStack.class);
-            if (!loadedItem.isSimilar(item)) {
-                dumped = yamls.get().dump(loadedItem);
-            }
-            String blob = encodeBlob(dumped);
-
-            Integer existing = idByBlob.get(blob);
-            if (existing == null) {
-                existing = items.findIdByBlob(blob);
-                if (existing != null) idByBlob.put(blob, existing);
-            }
+            String blob = blobOf(item);
+            Integer existing = findId(blob);
             int id;
             if (existing != null) {
                 id = existing;
@@ -153,12 +166,53 @@ public class ItemCodeServiceImpl implements ItemCodeService {
                 Item row = new Item(blob);
                 items.insert(row); // generated id set back onto the row
                 id = row.getId();
+                // A code now exists that an earlier "no row" answer must not hide.
+                forgetUnregistered();
             }
             return Base62.encode(id);
         } catch (RuntimeException e) {
             log.error("Unable to get code of item " + item, e);
             return null;
         }
+    }
+
+    /** Drops every remembered "no row" answer and keeps lookups already running from storing theirs. */
+    private void forgetUnregistered() {
+        synchronized (unregisteredLock) {
+            creations.incrementAndGet();
+            unregistered.clear();
+        }
+    }
+
+    /** The store key for an item: its single-amount YAML, Base64-encoded. */
+    private String blobOf(ItemStack item) {
+        ItemStack clone = new ItemStack(item);
+        clone.setAmount(1);
+
+        // Preserved verbatim from the old ItemDatabase: this resets damage on a
+        // throwaway meta copy and never re-applies it, so it is effectively a
+        // no-op. Kept as-is so item codes are byte-identical to existing shops —
+        // actually applying it would change the generated code for damaged items.
+        ItemMeta meta = clone.getItemMeta();
+        if (meta instanceof Damageable damageable && damageable.hasDamage()) {
+            damageable.setDamage(0);
+        }
+
+        String dumped = yamls.get().dump(clone);
+        ItemStack loadedItem = yamls.get().loadAs(dumped, ItemStack.class);
+        if (!loadedItem.isSimilar(item)) {
+            dumped = yamls.get().dump(loadedItem);
+        }
+        return encodeBlob(dumped);
+    }
+
+    private Integer findId(String blob) {
+        Integer existing = idByBlob.get(blob);
+        if (existing == null) {
+            existing = items.findIdByBlob(blob);
+            if (existing != null) idByBlob.put(blob, existing);
+        }
+        return existing;
     }
 
     /** The {@link ItemStack} a code refers to, or {@code null} if unknown/corrupt. */
@@ -198,6 +252,15 @@ public class ItemCodeServiceImpl implements ItemCodeService {
     /** The canonical sign string for {@code item} (material + durability + #code), within {@code maxWidth} (0 = unlimited). */
     @Override
     public String encode(ItemStack item, int maxWidth) {
+        return encode(item, maxWidth, false);
+    }
+
+    @Override
+    public String encodeAndRegister(ItemStack item, int maxWidth) {
+        return encode(item, maxWidth, true);
+    }
+
+    private String encode(ItemStack item, int maxWidth, boolean register) {
         String itemName = item.getType().toString();
 
         String durability = "";
@@ -208,7 +271,9 @@ public class ItemCodeServiceImpl implements ItemCodeService {
 
         String metaData = "";
         if (MaterialUtil.hasCustomData(item)) {
-            metaData = "#" + getItemCode(item);
+            String code = register ? getOrCreateItemCode(item) : findItemCode(item);
+            // An item with no stored code has no "#" part: the name is the bare material.
+            metaData = code == null ? "" : "#" + code;
         }
 
         String code = StringUtil.capitalizeFirstLetter(itemName, '_');

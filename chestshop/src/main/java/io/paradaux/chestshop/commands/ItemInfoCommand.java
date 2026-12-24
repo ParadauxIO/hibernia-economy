@@ -1,24 +1,22 @@
 package io.paradaux.chestshop.commands;
-import lombok.extern.slf4j.Slf4j;
 
 import com.google.inject.Inject;
-import io.paradaux.chestshop.utils.MaterialUtil;
-import io.paradaux.chestshop.ChestShop;
-import io.paradaux.chestshop.services.InfoService;
 import io.paradaux.chestshop.model.ItemInfoLines;
+import io.paradaux.chestshop.services.InfoService;
 import io.paradaux.chestshop.services.ItemService;
+import io.paradaux.chestshop.utils.MaterialUtil;
 import io.paradaux.hibernia.framework.commander.annotations.Command;
 import io.paradaux.hibernia.framework.commander.annotations.GreedyArg;
 import io.paradaux.hibernia.framework.commander.annotations.Route;
 import io.paradaux.hibernia.framework.commander.annotations.Sender;
 import io.paradaux.hibernia.framework.commander.spi.CommandHandler;
 import io.paradaux.hibernia.framework.i18n.Message;
+import java.util.Map;
+import lombok.extern.slf4j.Slf4j;
 import net.kyori.adventure.text.Component;
 import org.bukkit.command.CommandSender;
 import org.bukkit.entity.HumanEntity;
 import org.bukkit.inventory.ItemStack;
-
-import java.util.Map;
 
 /**
  * @author Acrobot
@@ -50,8 +48,7 @@ public class ItemInfoCommand implements CommandHandler {
     }
 
     @Route("<item>")
-    public void parsedItem(@Sender CommandSender sender,
-                           @GreedyArg(value = "item", sanitize = false) String item) {
+    public void parsedItem(@Sender CommandSender sender, @GreedyArg(value = "item", sanitize = false) String item) {
         showItemInfo(sender, items.parse(item));
     }
 
@@ -61,6 +58,15 @@ public class ItemInfoCommand implements CommandHandler {
         }
 
         message.send(sender, "chestshop.iteminfo", "prefix", "");
+        // This command is where the name for a sign, an alias or a permission node comes from,
+        // so it stores the item's code if it has none. Everything else that names an item reads.
+        try {
+            items.registerName(item, 0);
+        } catch (IllegalArgumentException e) {
+            message.send(sender, "chestshop.FULL_NAME_ERROR");
+            log.error("Error while generating full item name", e);
+            return;
+        }
         if (!info.sendItemName(sender, item, "chestshop.iteminfo_fullname")) return;
 
         try {

@@ -107,11 +107,11 @@ class ItemCodeServiceImplTest extends ServerTest {
     @Test
     void getItemCode_createsRow_thenDedupsOnSecondCall() {
         ItemStack diamond = item(Material.DIAMOND, 1);
-        String code = service.getItemCode(diamond);
+        String code = service.getOrCreateItemCode(diamond);
         assertThat(code).isNotNull();
         assertThat(mapper.rows).hasSize(1);
 
-        String again = service.getItemCode(diamond);
+        String again = service.getOrCreateItemCode(diamond);
         assertThat(again).isEqualTo(code);
         assertThat(mapper.rows).hasSize(1); // deduped, no new row
     }
@@ -126,8 +126,8 @@ class ItemCodeServiceImplTest extends ServerTest {
         ((Damageable) meta).setDamage(25);
         sword.setItemMeta(meta);
 
-        String damagedCode = service.getItemCode(sword);
-        String pristineCode = service.getItemCode(new ItemStack(Material.DIAMOND_SWORD));
+        String damagedCode = service.getOrCreateItemCode(sword);
+        String pristineCode = service.getOrCreateItemCode(new ItemStack(Material.DIAMOND_SWORD));
 
         assertThat(damagedCode).isNotEqualTo(pristineCode);
         assertThat(((Damageable) service.getFromCode(damagedCode).getItemMeta()).getDamage())
@@ -140,7 +140,7 @@ class ItemCodeServiceImplTest extends ServerTest {
         when(boom.findIdByBlob(anyString())).thenThrow(new RuntimeException("db down"));
         ItemCodeServiceImpl svc =
                 new ItemCodeServiceImpl(boom, new MaterialServiceImpl(TestConfigs.defaults()), dataFolder);
-        assertThat(svc.getItemCode(item(Material.DIAMOND, 1))).isNull();
+        assertThat(svc.getOrCreateItemCode(item(Material.DIAMOND, 1))).isNull();
     }
 
     @Test
@@ -150,7 +150,7 @@ class ItemCodeServiceImplTest extends ServerTest {
         meta.setDisplayName("Shiny");
         named.setItemMeta(meta);
 
-        String code = service.getItemCode(named);
+        String code = service.getOrCreateItemCode(named);
         ItemStack loaded = service.getFromCode(code);
         assertThat(loaded).isNotNull();
         assertThat(loaded.getType()).isEqualTo(Material.DIAMOND);
@@ -162,7 +162,7 @@ class ItemCodeServiceImplTest extends ServerTest {
         ItemCodeMapper spy = org.mockito.Mockito.spy(mapper);
         ItemCodeServiceImpl svc =
                 new ItemCodeServiceImpl(spy, new MaterialServiceImpl(TestConfigs.defaults()), dataFolder);
-        String code = svc.getItemCode(item(Material.DIAMOND, 1));
+        String code = svc.getOrCreateItemCode(item(Material.DIAMOND, 1));
 
         ItemStack first = svc.getFromCode(code);
         first.setAmount(42); // mutating a result must not leak into the cache
@@ -181,7 +181,7 @@ class ItemCodeServiceImplTest extends ServerTest {
                 new ItemCodeServiceImpl(spy, new MaterialServiceImpl(TestConfigs.defaults()), dataFolder);
         String code = Base62.encode(1);
         assertThat(svc.getFromCode(code)).isNull();
-        String created = svc.getItemCode(item(Material.DIAMOND, 1));
+        String created = svc.getOrCreateItemCode(item(Material.DIAMOND, 1));
         assertThat(created).isEqualTo(code);
         assertThat(svc.getFromCode(code)).isNotNull();
     }
@@ -192,8 +192,8 @@ class ItemCodeServiceImplTest extends ServerTest {
         ItemCodeServiceImpl svc =
                 new ItemCodeServiceImpl(spy, new MaterialServiceImpl(TestConfigs.defaults()), dataFolder);
         ItemStack diamond = item(Material.DIAMOND, 1);
-        String code = svc.getItemCode(diamond); // miss, insert
-        for (int i = 0; i < 5; i++) assertThat(svc.getItemCode(diamond)).isEqualTo(code);
+        String code = svc.getOrCreateItemCode(diamond); // miss, insert
+        for (int i = 0; i < 5; i++) assertThat(svc.getOrCreateItemCode(diamond)).isEqualTo(code);
 
         // one lookup before the insert, one that finds the row; the other four hit the cache
         verify(spy, org.mockito.Mockito.times(2)).findIdByBlob(anyString());
@@ -204,7 +204,7 @@ class ItemCodeServiceImplTest extends ServerTest {
         ItemCodeMapper spy = org.mockito.Mockito.spy(mapper);
         ItemCodeServiceImpl svc =
                 new ItemCodeServiceImpl(spy, new MaterialServiceImpl(TestConfigs.defaults()), dataFolder);
-        String code = svc.getItemCode(item(Material.DIAMOND, 1));
+        String code = svc.getOrCreateItemCode(item(Material.DIAMOND, 1));
         svc.getFromCode(code);
         svc.migrateIfNeeded();
         svc.getFromCode(code);
@@ -243,7 +243,7 @@ class ItemCodeServiceImplTest extends ServerTest {
     @Test
     void encode_materialNameWithMetadataSuffix() {
         // Every MockBukkit item has (Damageable) meta, so the code always carries a #<id> suffix.
-        assertThat(service.encode(item(Material.DIAMOND, 1), 0)).startsWith("Diamond#");
+        assertThat(service.encodeAndRegister(item(Material.DIAMOND, 1), 0)).startsWith("Diamond#");
     }
 
     @Test
@@ -272,9 +272,27 @@ class ItemCodeServiceImplTest extends ServerTest {
         ItemMeta meta = named.getItemMeta();
         meta.setDisplayName("Custom");
         named.setItemMeta(meta);
-        String code = service.encode(named, 0);
+        String code = service.encodeAndRegister(named, 0);
         assertThat(code).startsWith("Diamond#");
         assertThat(mapper.rows).isNotEmpty();
+    }
+
+    @Test
+    void encode_ofAnItemWithNoStoredCode_hasNoSuffixAndStoresNothing() {
+        ItemStack named = new ItemStack(Material.DIAMOND);
+        ItemMeta meta = named.getItemMeta();
+        meta.setDisplayName("Custom");
+        named.setItemMeta(meta);
+
+        assertThat(service.encode(named, 0)).isEqualTo("Diamond");
+        assertThat(service.findItemCode(named)).isNull();
+        assertThat(mapper.rows).isEmpty();
+
+        String code = service.encodeAndRegister(named, 0);
+
+        assertThat(mapper.rows).hasSize(1);
+        assertThat(service.encode(named, 0)).isEqualTo(code);
+        assertThat(service.findItemCode(named)).isEqualTo(code.substring("Diamond#".length()));
     }
 
     @Test
@@ -302,7 +320,7 @@ class ItemCodeServiceImplTest extends ServerTest {
         ItemMeta meta = named.getItemMeta();
         meta.setDisplayName("Custom");
         named.setItemMeta(meta);
-        String code = service.encode(named, 0); // Diamond#<base62>
+        String code = service.encodeAndRegister(named, 0); // Diamond#<base62>
 
         ItemStack decoded = service.decode(code);
         assertThat(decoded).isNotNull();
@@ -316,7 +334,7 @@ class ItemCodeServiceImplTest extends ServerTest {
         ItemMeta meta = sword.getItemMeta();
         meta.setDisplayName("Named");
         sword.setItemMeta(meta);
-        String base = service.encode(sword, 0); // Diamond_Sword#<code>
+        String base = service.encodeAndRegister(sword, 0); // Diamond_Sword#<code>
         ItemStack decoded = service.decode(base + ":7");
         assertThat(decoded).isNotNull();
         assertThat(((Damageable) decoded.getItemMeta()).getDamage()).isEqualTo(7);
@@ -353,7 +371,7 @@ class ItemCodeServiceImplTest extends ServerTest {
     @Test
     void migrateIfNeeded_runsMetadataReserialisation_whenVersionAdvanced() throws Exception {
         // Store a real item blob, then pre-set an older metadata-version so reserialiseAll runs.
-        String code = service.getItemCode(item(Material.DIAMOND, 1));
+        String code = service.getOrCreateItemCode(item(Material.DIAMOND, 1));
         assertThat(code).isNotNull();
         String before = mapper.rows.get(1);
 
@@ -562,7 +580,7 @@ class ItemCodeServiceImplTest extends ServerTest {
         when(y.loadAs(anyString(), eq(ItemStack.class))).thenReturn(reloaded);
         setYaml(service, y);
 
-        String code = service.getItemCode(item(Material.DIAMOND, 1));
+        String code = service.getOrCreateItemCode(item(Material.DIAMOND, 1));
 
         assertThat(mapper.rows.get(Base62.decode(code))).isEqualTo(ItemCodeServiceImpl.encodeBlob("reloaded"));
     }
@@ -631,7 +649,7 @@ class ItemCodeServiceImplTest extends ServerTest {
         // A legacy Java-serialized String blob: the deserialisation filter permits String (the
         // ALLOWED arm of 345/346), returning the YAML which then decodes to the item. Re-use the
         // real ItemStack YAML the service produced so the round-trip yields a valid item.
-        service.getItemCode(item(Material.STONE, 1)); // stores a plain-Base64 blob at id 1
+        service.getOrCreateItemCode(item(Material.STONE, 1)); // stores a plain-Base64 blob at id 1
         String realYaml = new String(
                 java.util.Base64.getDecoder().decode(mapper.rows.get(1)), java.nio.charset.StandardCharsets.UTF_8);
 

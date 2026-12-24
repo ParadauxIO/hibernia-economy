@@ -84,6 +84,11 @@ public class NexoIntegration implements Integration, CustomItemResolver {
     }
 
     @Override
+    public String registerString(ItemStack stack, int maxWidth) {
+        return Nexo.queryString(stack, maxWidth, true);
+    }
+
+    @Override
     public String itemId(ItemStack stack) {
         return Nexo.isAutographedItem(stack) ? null : Nexo.getNexoIdFromItem(stack);
     }
@@ -284,6 +289,11 @@ public class NexoIntegration implements Integration, CustomItemResolver {
 
         /** The Nexo sign string for an item, or {@code null} if it isn't a Nexo item or won't fit {@code maxWidth}. */
         public static String queryString(ItemStack stack, int maxWidth) {
+            return queryString(stack, maxWidth, false);
+        }
+
+        /** As above; {@code register} also stores a variant item's metadata code if it has none yet. */
+        public static String queryString(ItemStack stack, int maxWidth, boolean register) {
             if (stack == null || !stack.hasItemMeta()) {
                 return null;
             }
@@ -300,7 +310,7 @@ public class NexoIntegration implements Integration, CustomItemResolver {
             if (isBaseNexoItem(id, stack)) {
                 code = displayString;
             } else {
-                String metadataCode = getMetadataCode(stack);
+                String metadataCode = getMetadataCode(stack, register);
                 if (metadataCode == null || metadataCode.isBlank()) {
                     return null;
                 }
@@ -495,8 +505,11 @@ public class NexoIntegration implements Integration, CustomItemResolver {
         }
 
         /** ChestShop item-database code for a variant item (was {@code ChestShop.getItemDatabase().getItemCode}). */
-        private static String getMetadataCode(ItemStack item) {
-            return item == null ? null : itemCodes.getItemCode(item);
+        private static String getMetadataCode(ItemStack item, boolean register) {
+            if (item == null) {
+                return null;
+            }
+            return register ? itemCodes.getOrCreateItemCode(item) : itemCodes.findItemCode(item);
         }
 
         /** The item for a ChestShop item-database code (was {@code ChestShop.getItemDatabase().getFromCode}). */
