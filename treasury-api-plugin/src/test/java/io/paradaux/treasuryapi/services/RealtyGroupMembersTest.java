@@ -7,7 +7,8 @@ import java.util.UUID;
 import org.junit.jupiter.api.Test;
 
 class RealtyGroupMembersTest {
-    // Public API accessor shapes verified against Realty submodule 95eba03.
+    // Public API accessor shapes verified against Realty submodule 986d61a0 (2.7.0). Since 2.7.0
+    // titleHolderId() is null when a firm, government account or group holds the title.
     public record Info(Freehold freehold, Lease leasehold) {}
 
     public record Freehold(UUID titleHolderId) {}
