@@ -84,16 +84,16 @@ public class FirmRequestServiceImpl implements FirmRequestService {
             throw new NoPermissionException("You do not have permission to do this.");
         }
 
-        if (firms.isProprietor(firm.getFirmId(), targetId)) {
-            throw new BadCommandException("The proprietor can't be employed by their own firm.");
-        }
-
         if (staff.isEmployedBy(firm.getFirmId(), targetId)) {
             throw new BadCommandException("This user is already employed.");
         }
 
         if (targetId.equals(actorId)) {
             throw new BadCommandException("You cannot do this to yourself.");
+        }
+
+        if (firms.isProprietor(firm.getFirmId(), targetId)) {
+            throw new BadCommandException("The proprietor can't be employed by their own firm.");
         }
 
         if (requests.hasPendingJobOffer(firm.getFirmId(), targetId.toString())) {

@@ -169,6 +169,16 @@ class FirmProprietorEmploymentIT extends IntegrationTestBase {
     }
 
     @Test
+    void offerEmployment_byTheProprietorToThemselves_keepsTheSelfMessage() {
+        UUID owner = UUID.randomUUID();
+        Firm firm = firms.createFirm("Selfco", owner);
+
+        assertThatThrownBy(() -> requestService.offerEmployment(firm.getFirmId(), owner, owner))
+                .isInstanceOf(BadCommandException.class)
+                .hasMessageContaining("yourself");
+    }
+
+    @Test
     void hireEmployee_proprietor_isRefusedAndNoRowIsWritten() {
         UUID owner = UUID.randomUUID();
         UUID manager = UUID.randomUUID();
