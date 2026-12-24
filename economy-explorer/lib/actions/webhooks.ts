@@ -12,6 +12,7 @@ import { assertPublicHttpsUrl } from '@/lib/util/ssrf';
 import { findAccountsForPlayer } from '@/lib/sql/me';
 import { hasFirmAction } from '@/lib/sql/firmAccess';
 import { findAccount } from '@/lib/sql/ledger';
+import { isId } from '@/lib/util/ids';
 import {
   createWebhook,
   setWebhookActive,
@@ -21,6 +22,9 @@ import {
 } from '@/lib/treasury';
 
 export type WebhookActionResult = { ok: boolean; error?: string; secret?: string };
+
+// An action receives whatever its caller posts: the id is checked before it is used.
+const INVALID: WebhookActionResult = { ok: false, error: 'Invalid request.' };
 
 /** The signing secret is returned once on create/rotate; the caller shows it then discards it. */
 function newSecret(): string {
@@ -60,7 +64,7 @@ export async function createWebhookAction(args: {
 
     if (args.scope === 'firm') {
       const fid = args.firmId;
-      if (!fid || !(await hasFirmAction(fid, uuid, 'webhook.manage'))) {
+      if (!isId(fid) || !(await hasFirmAction(fid, uuid, 'webhook.manage'))) {
         throw new ForbiddenError('You do not have webhook access to that firm.');
       }
       keyType = 'BUSINESS';
@@ -92,8 +96,9 @@ export async function createWebhookAction(args: {
 export async function setWebhookActiveAction(id: number, active: boolean): Promise<WebhookActionResult> {
   const viewer = await requireLinkedViewer();
   const uuid = requireLinkedUuid(viewer);
+  if (!isId(id) || typeof active !== 'boolean') return INVALID;
   try {
-    const { affected: n } = await setWebhookActive(id, active, uuid);
+    const { affected: n } = await setWebhookActive(id, active, { ownerUuid: uuid });
     if (n === 0) return { ok: false, error: 'Webhook not found.' };
     await auditView(viewer, { method: 'POST', path: '/me/developer/webhooks/active', targetType: 'webhook', targetId: String(id), action: 'webhook.active' });
     revalidatePath('/me/developer/webhooks');
@@ -107,9 +112,10 @@ export async function setWebhookActiveAction(id: number, active: boolean): Promi
 export async function setWebhookUrlAction(id: number, url: string): Promise<WebhookActionResult> {
   const viewer = await requireLinkedViewer();
   const uuid = requireLinkedUuid(viewer);
+  if (!isId(id) || typeof url !== 'string') return INVALID;
   try {
     await assertPublicHttpsUrl(url);
-    const { affected: n } = await setWebhookUrl(id, url.trim(), uuid);
+    const { affected: n } = await setWebhookUrl(id, url.trim(), { ownerUuid: uuid });
     if (n === 0) return { ok: false, error: 'Webhook not found.' };
     await auditView(viewer, { method: 'POST', path: '/me/developer/webhooks/url', targetType: 'webhook', targetId: String(id), action: 'webhook.url' });
     revalidatePath('/me/developer/webhooks');
@@ -123,9 +129,10 @@ export async function setWebhookUrlAction(id: number, url: string): Promise<Webh
 export async function rotateWebhookSecretAction(id: number): Promise<WebhookActionResult> {
   const viewer = await requireLinkedViewer();
   const uuid = requireLinkedUuid(viewer);
+  if (!isId(id)) return INVALID;
   try {
     const secret = newSecret();
-    const { affected: n } = await setWebhookSecret(id, secret, uuid);
+    const { affected: n } = await setWebhookSecret(id, secret, { ownerUuid: uuid });
     if (n === 0) return { ok: false, error: 'Webhook not found.' };
     await auditView(viewer, { method: 'POST', path: '/me/developer/webhooks/rotate', targetType: 'webhook', targetId: String(id), action: 'webhook.secret.rotate' });
     revalidatePath(`/me/developer/webhooks/${id}`);
@@ -138,8 +145,9 @@ export async function rotateWebhookSecretAction(id: number): Promise<WebhookActi
 export async function deleteWebhookAction(id: number): Promise<WebhookActionResult> {
   const viewer = await requireLinkedViewer();
   const uuid = requireLinkedUuid(viewer);
+  if (!isId(id)) return INVALID;
   try {
-    const { affected: n } = await deleteWebhook(id, uuid);
+    const { affected: n } = await deleteWebhook(id, { ownerUuid: uuid });
     if (n === 0) return { ok: false, error: 'Webhook not found.' };
     await auditView(viewer, { method: 'POST', path: '/me/developer/webhooks/delete', targetType: 'webhook', targetId: String(id), action: 'webhook.delete' });
     revalidatePath('/me/developer/webhooks');
@@ -172,6 +180,7 @@ function keyTypeForAccount(accountType: string): 'PERSONAL' | 'BUSINESS' | 'GOVE
 export async function adminCreateWebhookAction(args: { accountId: number; url: string }): Promise<WebhookActionResult> {
   const viewer = await requireLinkedViewer();
   requirePermission(viewer, 'webhooks.create.all');
+  if (!isId(args.accountId) || typeof args.url !== 'string') return INVALID;
   try {
     await assertPublicHttpsUrl(args.url);
     const account = await findAccount(args.accountId);
@@ -202,9 +211,10 @@ export async function adminCreateWebhookAction(args: { accountId: number; url: s
 export async function adminSetWebhookActiveAction(id: number, active: boolean): Promise<WebhookActionResult> {
   const viewer = await requireLinkedViewer();
   requirePermission(viewer, 'webhooks.update.all');
+  if (!isId(id) || typeof active !== 'boolean') return INVALID;
   try {
     const before = webhookSnapshot(await findAdminWebhook(id));
-    const { affected: n } = await setWebhookActive(id, active);
+    const { affected: n } = await setWebhookActive(id, active, 'any-owner');
     if (n === 0) return { ok: false, error: 'Webhook not found.' };
     await auditMutation(viewer, {
       action: 'webhook.active', path: '/admin/webhooks/active', targetType: 'webhook', targetId: id,
@@ -220,9 +230,10 @@ export async function adminSetWebhookActiveAction(id: number, active: boolean): 
 export async function adminDeleteWebhookAction(id: number): Promise<WebhookActionResult> {
   const viewer = await requireLinkedViewer();
   requirePermission(viewer, 'webhooks.delete.all');
+  if (!isId(id)) return INVALID;
   try {
     const before = webhookSnapshot(await findAdminWebhook(id));
-    const { affected: n } = await deleteWebhook(id);
+    const { affected: n } = await deleteWebhook(id, 'any-owner');
     if (n === 0) return { ok: false, error: 'Webhook not found.' };
     await auditMutation(viewer, { action: 'webhook.delete', path: '/admin/webhooks/delete', targetType: 'webhook', targetId: id, before, after: null });
     revalidatePath('/admin/webhooks');
@@ -235,10 +246,11 @@ export async function adminDeleteWebhookAction(id: number): Promise<WebhookActio
 export async function adminSetWebhookUrlAction(id: number, url: string): Promise<WebhookActionResult> {
   const viewer = await requireLinkedViewer();
   requirePermission(viewer, 'webhooks.update.all');
+  if (!isId(id) || typeof url !== 'string') return INVALID;
   try {
     await assertPublicHttpsUrl(url);
     const before = webhookSnapshot(await findAdminWebhook(id));
-    const { affected } = await setWebhookUrl(id, url.trim());
+    const { affected } = await setWebhookUrl(id, url.trim(), 'any-owner');
     if (!affected) return { ok: false, error: 'Webhook not found.' };
     await auditMutation(viewer, {
       action: 'webhook.url', path: `/admin/webhooks/${id}`, targetType: 'webhook', targetId: id,
@@ -253,9 +265,10 @@ export async function adminSetWebhookUrlAction(id: number, url: string): Promise
 export async function adminRotateWebhookSecretAction(id: number): Promise<WebhookActionResult> {
   const viewer = await requireLinkedViewer();
   requirePermission(viewer, 'webhooks.update.all');
+  if (!isId(id)) return INVALID;
   try {
     const secret = newSecret();
-    const { affected } = await setWebhookSecret(id, secret);
+    const { affected } = await setWebhookSecret(id, secret, 'any-owner');
     if (!affected) return { ok: false, error: 'Webhook not found.' };
     await auditMutation(viewer, {
       action: 'webhook.secret.rotate', path: `/admin/webhooks/${id}`, targetType: 'webhook', targetId: id,
