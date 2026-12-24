@@ -782,7 +782,8 @@ Operator instructions are in `economy-explorer/docs/admin/account-redirects.md`.
   `409 PLAYER_NAME_NOT_SHARED` when that is not the name of a GOVERNMENT account
   `expectedAccountId`. The Explorer offers it on **Admin → Names** for linked rows
   (`lib/services/name-retire.ts`, audit action `player.name.retire`) and needs
-  `account_redirects.manage`. The player takes the name back by joining again.
+  `account_redirects.manage`. The player takes the name back by joining again, until the
+  name namespace is enforced by a Treasury release that keeps a linked name retired.
 - **Permissions.** `account_redirects.read` shows the tool.
   `account_redirects.manage` changes redirects and is as powerful as
   `account.transfer`: the redirected Minecraft account can then spend the
