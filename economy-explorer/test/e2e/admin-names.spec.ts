@@ -34,8 +34,8 @@ test('an admin sees a clashing firm and player with the recommended rename', asy
     const table = page.getByRole('table', { name: 'Name clashes' });
     await expect(table.getByRole('row')).toHaveCount(2);
     const row = table.getByRole('row').filter({ hasText: name.toUpperCase() });
-    await expect(row.getByRole('link', { name: name.toUpperCase() })).toHaveAttribute('href', `/admin/firms/${firmId}`);
-    await expect(row.getByRole('link', { name })).toHaveAttribute('href', `/admin/players/${uuid}`);
+    await expect(row.getByRole('link', { name: name.toUpperCase(), exact: true })).toHaveAttribute('href', `/admin/firms/${firmId}`);
+    await expect(row.getByRole('link', { name, exact: true })).toHaveAttribute('href', `/admin/players/${uuid}`);
     await expect(row.getByText('Rename firm')).toBeVisible();
     await expect(row.getByText(`${name.toUpperCase()}-Firm`)).toBeVisible();
 
@@ -53,9 +53,16 @@ test('an admin sees a clashing firm and player with the recommended rename', asy
   }
 });
 
-test('a player without the admin permissions gets the access gate', async ({ page, context }) => {
-  await loginAs(context, 'player');
+test('the page needs both firm and account admin permissions, even for other admin tools', async ({ page, context }) => {
+  await loginAs(context, 'moderator');
   await visit(page, '/admin/names');
   await expect(page.getByText('Name administration access required')).toBeVisible();
+  await expect(page.getByRole('navigation', { name: 'Admin' }).getByRole('link', { name: 'Names' })).toHaveCount(0);
+  await expect(page.getByRole('table', { name: 'Name clashes' })).toHaveCount(0);
+
+  await context.clearCookies();
+  await loginAs(context, 'player');
+  await visit(page, '/admin/names');
+  await expect(page.locator('.access-gate')).toBeVisible();
   await expect(page.getByRole('table', { name: 'Name clashes' })).toHaveCount(0);
 });
