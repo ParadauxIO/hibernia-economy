@@ -6,6 +6,7 @@ import * as accounts from '@/lib/actions/admin-accounts';
 import * as firms from '@/lib/actions/admin-firms';
 import * as admin from '@/lib/actions/admin';
 import * as firmAccess from '@/lib/actions/firmAccess';
+import * as names from '@/lib/actions/admin-names';
 import * as redirects from '@/lib/actions/accountRedirects';
 import * as roles from '@/lib/actions/roles';
 import * as webhooks from '@/lib/actions/webhooks';
@@ -23,6 +24,7 @@ const boundary = vi.hoisted(() => {
       'setRateLimitOverride', 'clearRateLimitOverride', 'revokeApiKey', 'rotateApiKey',
       'createWebhook', 'setWebhookActive', 'setWebhookUrl', 'setWebhookSecret', 'deleteWebhook',
       'setAccountRedirect', 'deleteAccountRedirect']),
+    names: functions(['loadNameClashes', 'findNameHolders']),
     redirect: functions(['findAccountRedirect', 'listAccountRedirects', 'listNameClashesWithoutRedirect', 'listRedirectTargets']),
     player: functions(['findPlayerByName', 'findPlayerByUuid', 'listOwnedAccounts']),
     group: functions(['updateGroupMetadata', 'createGroup', 'deleteGroup', 'getGroup', 'isManualMember',
@@ -38,7 +40,11 @@ const boundary = vi.hoisted(() => {
   };
 });
 vi.mock('@/lib/auth/viewer', () => ({ getViewer: vi.fn() }));
-vi.mock('@/lib/treasury', () => boundary.rest);
+// The Names page actions also ask whether the API is configured and tell its refusals
+// apart by class. Neither reads nor changes anything, so neither is part of the boundary.
+vi.mock('@/lib/treasury', () => ({ ...boundary.rest, treasuryAdminConfigured: () => true, TreasuryApiError: class extends Error {} }));
+vi.mock('@/lib/services/names', () => ({ loadNameClashes: boundary.names.loadNameClashes }));
+vi.mock('@/lib/sql/names', () => ({ findNameHolders: boundary.names.findNameHolders }));
 vi.mock('@/lib/services/group', () => boundary.group);
 vi.mock('@/lib/services/role', () => boundary.role);
 vi.mock('@/lib/sql/ledger', () => boundary.ledger);
@@ -80,11 +86,26 @@ type ActionCase = {
   withPlayer?: (player: never) => Promise<Outcome>;
   /** Boundary calls the action makes before it looks at the id, which a refusal still makes. */
   beforeId?: ReturnType<typeof vi.fn>[];
+  /** Read permissions of the page the action belongs to. The action checks them first, so its caller needs them as well. */
+  pageReads?: readonly Permission[];
+  /** What those read permissions let the action read before it knows which permission the request needs. */
+  readsFirst?: ReturnType<typeof vi.fn>[];
 };
 const roleEdit = { operation: 'SAVE', name: 'Lead', newName: 'Lead', actions: ['money.spend'], rank: 2, revision: 3 } as const;
 /** saveFirmRole answers with an error message, or null once the edit is saved. */
 const saveRole = (id: number) => firmAccess.saveFirmRole(id, { ...roleEdit, actions: [...roleEdit.actions] })
   .then((error): Outcome => (error === null ? { ok: true } : { ok: false, error }));
+// One clash of each kind the Names page fixes: an active firm to rename and a disbanded one to release.
+const namesPage: Pick<ActionCase, 'pageReads' | 'readsFirst'> = { pageReads: ['firm.admin.read', 'account.admin.read'], readsFirst: [boundary.names.loadNameClashes!] };
+const clashedFirm = (id: number, name: string, archived: boolean) => ({
+  key: `firm-player:${id}`, name, kind: 'firm-player', action: archived ? 'release-name' : 'rename-firm',
+  firm: { id, name, archived, createdAt: null, proprietorUuid: null, proprietorName: null, liveAccounts: 0, activeShops: 0 },
+  player: { uuid, name }, government: null, otherGovernment: null, sameOwner: false,
+  linked: null, ownerIsPlayer: null, suggestedName: archived ? null : `${name}-Firm`,
+});
+const nameClashes = [clashedFirm(7, 'Acme', false), clashedFirm(8, 'Borealis', true)];
+const renameFix = (firmId: number) => names.applyNameFixesAction({ selection: { kind: 'row', key: 'firm-player:7' }, expected: [{ firmId, action: 'rename-firm', newName: 'Acme-Firm' }], confirmation: 'Acme' });
+const releaseFix = (firmId: number) => names.applyNameFixesAction({ selection: { kind: 'row', key: 'firm-player:8' }, expected: [{ firmId, action: 'release-name', newName: null }], confirmation: 'Borealis' });
 const cases: ActionCase[] = [
   { name: 'transfer money', permission: 'account.transfer', invoke: () => accounts.adminTransferAction({ fromAccountId: 1, toAccountId: 2, amount: '1.00', memo: 'test', idempotencyKey: retryKey }), write: boundary.rest.adminTransfer!, withId: [(id) => accounts.adminTransferAction({ fromAccountId: id, toAccountId: 2, amount: '1.00', memo: 'test', idempotencyKey: retryKey }), (id) => accounts.adminTransferAction({ fromAccountId: 1, toAccountId: id, amount: '1.00', memo: 'test', idempotencyKey: retryKey })] },
   { name: 'rename account', permission: 'account.rename', invoke: () => accounts.renameAccountAction(1, 'Savings'), write: boundary.rest.renameAccount!, withId: [(id) => accounts.renameAccountAction(id, 'Savings')] },
@@ -102,6 +123,10 @@ const cases: ActionCase[] = [
   { name: 'release firm name', permission: 'firm.name.release', invoke: () => firms.operateFirmAction(7, { operation: 'release-name', confirmName: 'Acme' }), write: boundary.rest.releaseFirmName!, withId: [(id) => firms.operateFirmAction(id, { operation: 'release-name', confirmName: 'Acme' })] },
   { name: 'set firm tax exemption', permission: 'firm.tax.update', invoke: () => firms.operateFirmAction(7, { operation: 'tax-exemption', exempt: true }), write: boundary.rest.setFirmTaxExempt!, withId: [(id) => firms.operateFirmAction(id, { operation: 'tax-exemption', exempt: true })] },
   { name: 'sync firm accounts', permission: 'firm.accounts.sync', invoke: () => firms.operateFirmAction(7, { operation: 'sync-accounts' }), write: boundary.rest.syncFirmAccounts!, withId: [(id) => firms.operateFirmAction(id, { operation: 'sync-accounts' })] },
+  // A preview changes nothing; its downstream access is the lookup of who holds the new name.
+  { name: 'preview a name fix', permission: 'firm.rename', invoke: () => names.previewNameFixesAction({ kind: 'row', key: 'firm-player:7' }), write: boundary.names.findNameHolders!, ...namesPage },
+  { name: 'rename a firm from the Names page', permission: 'firm.rename', invoke: () => renameFix(7), write: boundary.rest.renameFirm!, withId: [(id) => renameFix(id)], ...namesPage },
+  { name: 'release a firm name from the Names page', permission: 'firm.name.release', invoke: () => releaseFix(8), write: boundary.rest.releaseFirmName!, withId: [(id) => releaseFix(id)], ...namesPage },
   { name: 'create group', permission: 'groups.create', invoke: () => admin.createGroupAction({ name: 'Readers', description: null }), write: boundary.group.createGroup! },
   { name: 'delete group', permission: 'groups.delete', invoke: () => admin.deleteGroupAction(3), write: boundary.group.deleteGroup!, withId: [(id) => admin.deleteGroupAction(id)] },
   { name: 'update group metadata', permission: 'groups.update', invoke: () => admin.updateGroupMetadataAction(3, { name: 'Readers', description: null }), write: boundary.group.updateGroupMetadata!, withId: [(id) => admin.updateGroupMetadataAction(id, { name: 'Readers', description: null })] },
@@ -142,6 +167,8 @@ beforeEach(() => {
     ? { account_id: 5, owner_uuid: null, account_type: 'GOVERNMENT', display_name: 'City Hall', balance: '8000.00', archived: 0 }
     : { account_id: 1, owner_uuid: uuid, account_type: 'PERSONAL', display_name: 'Savings', balance: '5.00', archived: 0 });
   boundary.redirect.findAccountRedirect!.mockResolvedValue(null);
+  boundary.names.loadNameClashes!.mockResolvedValue({ clashes: nameClashes, truncated: [], limit: 1000 });
+  boundary.names.findNameHolders!.mockResolvedValue(new Map());
   boundary.player.findPlayerByUuid!.mockResolvedValue(null);
   boundary.player.listOwnedAccounts!.mockResolvedValue([]);
   boundary.firm.findFirmById!.mockResolvedValue({ firm_id: 7, display_name: 'Acme', archived: 0 });
@@ -169,7 +196,7 @@ function expectNoBoundaryAccess(except: ReturnType<typeof vi.fn>[] = []) {
   }
 }
 
-describe.each(cases)('$name requires $permission', ({ permission, invoke, write }) => {
+describe.each(cases)('$name requires $permission', ({ permission, invoke, write, pageReads = [], readsFirst }) => {
   it('rejects an anonymous caller before any downstream access', async () => {
     vi.mocked(getViewer).mockResolvedValue(anonymous);
     expect(await outcome(invoke)).toMatchObject({ ok: false, error: expect.stringContaining('NEXT_REDIRECT:/api/auth/signin?') });
@@ -191,13 +218,23 @@ describe.each(cases)('$name requires $permission', ({ permission, invoke, write 
   it('rejects every other grant, even for a viewer labelled admin', async () => {
     vi.mocked(getViewer).mockResolvedValue({ ...member(PERMISSIONS.filter(p => p !== permission)), role: 'admin', capabilities: ['admin'] });
     expect(await outcome(invoke)).toMatchObject({ ok: false, error: 'Forbidden.' });
-    expectNoBoundaryAccess();
+    expectNoBoundaryAccess(readsFirst);
   });
 
   it('allows a linked player with the specific grant to reach the downstream write', async () => {
-    vi.mocked(getViewer).mockResolvedValue(member([permission]));
+    vi.mocked(getViewer).mockResolvedValue(member([permission, ...pageReads]));
     expect(await invoke()).toMatchObject({ ok: true });
     expect(write).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe.each(cases.filter((c) => c.pageReads))("$name also requires its page's read permissions", ({ invoke, pageReads }) => {
+  it('rejects a caller who lacks any one of them before any downstream access', async () => {
+    for (const missing of pageReads!) {
+      vi.mocked(getViewer).mockResolvedValue(member(PERMISSIONS.filter(p => p !== missing)));
+      expect(await outcome(invoke), `without ${missing}`).toMatchObject({ ok: false, error: 'Forbidden.' });
+      expectNoBoundaryAccess();
+    }
   });
 });
 
@@ -218,18 +255,18 @@ async function expectRefused(invoke: () => Promise<Outcome>, given: unknown, exc
   vi.clearAllMocks();
 }
 
-describe.each(cases.filter((c) => c.withId))('$name checks the row id it is given', ({ permission, withId, beforeId }) => {
+describe.each(cases.filter((c) => c.withId))('$name checks the row id it is given', ({ permission, withId, beforeId, pageReads = [] }) => {
   it('refuses anything else before any downstream access', async () => {
-    vi.mocked(getViewer).mockResolvedValue(member([permission]));
+    vi.mocked(getViewer).mockResolvedValue(member([permission, ...pageReads]));
     for (const invoke of withId!) {
       for (const id of notRowIds) await expectRefused(() => invoke(id as never), id, beforeId);
     }
   });
 });
 
-describe.each(cases.filter((c) => c.withPlayer))('$name checks the player it is given', ({ permission, withPlayer }) => {
+describe.each(cases.filter((c) => c.withPlayer))('$name checks the player it is given', ({ permission, withPlayer, pageReads = [] }) => {
   it('refuses anything but a UUID before any downstream access', async () => {
-    vi.mocked(getViewer).mockResolvedValue(member([permission]));
+    vi.mocked(getViewer).mockResolvedValue(member([permission, ...pageReads]));
     for (const player of notPlayers) await expectRefused(() => withPlayer!(player as never), player);
   });
 });
