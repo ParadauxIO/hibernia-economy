@@ -61,6 +61,7 @@ public final class PreviewListener implements Listener {
     public void onChunkUnload(ChunkUnloadEvent event) {
         Chunk chunk = event.getChunk();
         previews.destroyChunk(chunk.getWorld().getName(), chunk.getX(), chunk.getZ());
+        resync.forgetChunk(chunk);
     }
 
     /** A chunk was sent to a player: show them its previews (client-side packet previews only). */

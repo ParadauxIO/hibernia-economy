@@ -58,7 +58,9 @@ public class MarketResyncServiceImpl implements MarketResyncService {
 
     private record ChunkKey(UUID worldUuid, int x, int z) {}
 
-    // Main-thread queue; one registry lookup/scan in flight, with a tick between chunks.
+    // Main-thread queue; one registry lookup/scan in flight, with a tick between chunks. It holds only
+    // loaded chunks: an unloading chunk is removed (PAR-622), or the queue grows without limit because
+    // chunks load faster than they can be scanned.
     private final Map<ChunkKey, Chunk> discovery = new LinkedHashMap<>();
     private boolean discoveryInFlight;
     private boolean discoveryTimerRunning;
@@ -128,6 +130,13 @@ public class MarketResyncServiceImpl implements MarketResyncService {
                 }
             }.runTaskTimer(plugin, 1L, 1L);
         }
+    }
+
+    @Override
+    public void forgetChunk(Chunk chunk) {
+        // Safe while this chunk's lookup is in flight: the result is applied only if the chunk is loaded
+        // when it arrives, and finishing it clears whatever a reload queued in the meantime.
+        discovery.remove(new ChunkKey(chunk.getWorld().getUID(), chunk.getX(), chunk.getZ()));
     }
 
     private void pumpDiscovery() {

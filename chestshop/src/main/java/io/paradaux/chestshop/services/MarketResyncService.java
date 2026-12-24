@@ -26,6 +26,12 @@ public interface MarketResyncService {
     /** Queue a loaded chunk for bounded discovery and reconciliation without loading any chunks. */
     void discoverChunk(org.bukkit.Chunk chunk);
 
+    /**
+     * Drop a chunk that unloaded before discovery reached it. Its scan would have been skipped, and
+     * its next load queues it again. Main thread only, like {@link #discoverChunk}.
+     */
+    void forgetChunk(org.bukkit.Chunk chunk);
+
     /** Queue chunks already loaded when ChestShop enables. */
     void discoverLoadedChunks();
 }

@@ -435,6 +435,120 @@ class MarketResyncServiceImplTest {
         verify(marketApi, never()).deactivateShop(any(), anyInt(), anyInt(), anyInt());
     }
 
+    /** A chunk in a world that discovery can resolve, with its registry lookup answering "no shops". */
+    private Chunk discoverable(World world, int cx, int cz) {
+        return chunk(world, cx, cz, true);
+    }
+
+    private World discoverableWorld() {
+        World world = mock(World.class);
+        when(world.getName()).thenReturn("world");
+        when(world.getUID()).thenReturn(UUID.randomUUID());
+        lenient().when(server.getWorld("world")).thenReturn(world);
+        return world;
+    }
+
+    @Test
+    void discovery_chunksThatUnloadBeforeTheirScanLeaveTheQueue() {
+        World world = discoverableWorld();
+        Chunk stays = discoverable(world, 0, 0);
+        // Chunks load faster than one scan every two ticks, and most unload again before their turn (PAR-622).
+        service.discoverChunk(stays);
+        for (int x = 1; x <= 500; x++) {
+            Chunk passing = discoverable(world, x, 0);
+            service.discoverChunk(passing);
+            service.forgetChunk(passing);
+        }
+
+        capturedTimer.run(); // looks up the one chunk still loaded
+        capturedTimer.run(); // scans it, and finds nothing else queued
+
+        verify(shopQueryApi).shopsInChunk("world", 0, 0);
+        verify(shopQueryApi).shopsInChunk(any(), anyInt(), anyInt()); // no lookups for the 500 that left
+        verify(stays).getTileEntities(false);
+        org.assertj.core.api.Assertions.assertThat(cancelled)
+                .as("the queue is empty, so the timer stops")
+                .isTrue();
+    }
+
+    @Test
+    void discovery_aForgottenChunkIsQueuedAgainWhenItNextLoads() {
+        World world = discoverableWorld();
+        Chunk chunk = discoverable(world, 0, 0);
+        service.discoverChunk(chunk);
+        service.forgetChunk(chunk);
+        capturedTimer.run();
+        org.assertj.core.api.Assertions.assertThat(cancelled).isTrue();
+        verify(shopQueryApi, never()).shopsInChunk(any(), anyInt(), anyInt());
+
+        cancelled = false;
+        service.discoverChunk(chunk); // loads again: a fresh timer picks it up
+        driveScan();
+
+        verify(shopQueryApi).shopsInChunk("world", 0, 0);
+        verify(chunk).getTileEntities(false);
+    }
+
+    @Test
+    void discovery_aChunkThatUnloadsDuringItsLookupIsNotScannedAndDoesNotStallTheQueue() {
+        World world = discoverableWorld();
+        Chunk leaving = discoverable(world, 0, 0);
+        Chunk next = discoverable(world, 1, 0);
+        java.util.Deque<Runnable> async = new java.util.ArrayDeque<>();
+        when(scheduler.runTaskAsynchronously(eq(plugin), any(Runnable.class))).thenAnswer(inv -> {
+            async.add(inv.getArgument(1));
+            return mock(BukkitTask.class);
+        });
+        service.discoverChunk(leaving);
+        service.discoverChunk(next);
+        capturedTimer.run(); // the lookup for the first chunk is now in flight
+
+        service.forgetChunk(leaving);
+        when(leaving.isLoaded()).thenReturn(false);
+        service.forgetChunk(next); // the queue is empty, but the timer must wait for the lookup
+        capturedTimer.run();
+        org.assertj.core.api.Assertions.assertThat(cancelled)
+                .as("a lookup is still in flight")
+                .isFalse();
+        service.discoverChunk(next);
+        async.remove().run();
+        capturedTimer.run(); // the stale result is dropped
+
+        verify(leaving, never()).getTileEntities(false);
+        capturedTimer.run(); // and discovery moves on to the next chunk
+        async.remove().run();
+        capturedTimer.run();
+        verify(next).getTileEntities(false);
+        verify(shopQueryApi).shopsInChunk("world", 1, 0);
+        org.assertj.core.api.Assertions.assertThat(async).isEmpty();
+        org.assertj.core.api.Assertions.assertThat(cancelled).isTrue();
+    }
+
+    @Test
+    void discovery_aChunkThatReloadsDuringItsLookupIsScannedOnce() {
+        World world = discoverableWorld();
+        Chunk chunk = discoverable(world, 0, 0);
+        java.util.Deque<Runnable> async = new java.util.ArrayDeque<>();
+        when(scheduler.runTaskAsynchronously(eq(plugin), any(Runnable.class))).thenAnswer(inv -> {
+            async.add(inv.getArgument(1));
+            return mock(BukkitTask.class);
+        });
+        service.discoverChunk(chunk);
+        capturedTimer.run(); // lookup in flight
+
+        service.forgetChunk(chunk); // unloads ...
+        service.discoverChunk(chunk); // ... and loads again before the lookup returns
+        async.remove().run();
+        capturedTimer.run(); // the result still applies: the chunk is loaded
+
+        verify(chunk).getTileEntities(false);
+        capturedTimer.run(); // the reload's queue entry went with it, so there is no second pass
+        org.assertj.core.api.Assertions.assertThat(async).isEmpty();
+        verify(shopQueryApi).shopsInChunk("world", 0, 0);
+        verify(chunk).getTileEntities(false);
+        org.assertj.core.api.Assertions.assertThat(cancelled).isTrue();
+    }
+
     @Test
     void discovery_databaseFailureDoesNotTreatEveryShopAsMissing() {
         World world = mock(World.class);
