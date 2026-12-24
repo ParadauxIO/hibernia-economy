@@ -17,7 +17,8 @@ public interface WrappedService {
     /**
      * The player's recap for the current edition, marking it as opened if this is the first time.
      * Empty when the flag is off, the player has no row for the current edition, or the row is not
-     * a recap this version understands (that case is logged once, naming the player and edition).
+     * a recap this version understands. That case is logged once for each player while the server
+     * is up, naming the player and edition and never the stored text.
      */
     Optional<WrappedEdition> open(UUID playerUuid);
 

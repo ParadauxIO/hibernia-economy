@@ -10,7 +10,9 @@ import io.paradaux.treasury.mappers.WrappedRow;
 import io.paradaux.treasury.services.WrappedService;
 import java.util.Optional;
 import java.util.OptionalInt;
+import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 import lombok.extern.slf4j.Slf4j;
 import org.mybatis.guice.transactional.Transactional;
 
@@ -23,6 +25,9 @@ public class WrappedServiceImpl implements WrappedService {
 
     private final WrappedMapper wrapped;
     private final FeatureFlagApi flags;
+
+    /** Players whose unusable recap has been logged since startup, so each login does not log it again. */
+    private final Set<UUID> reportedUnusable = ConcurrentHashMap.newKeySet();
 
     @Inject
     public WrappedServiceImpl(WrappedMapper wrapped, FeatureFlagApi flags) {
@@ -59,7 +64,7 @@ public class WrappedServiceImpl implements WrappedService {
         }
         Optional<WrappedEdition> edition =
                 WrappedRecapParser.parse(row.recap()).map(recap -> new WrappedEdition(row.edition(), recap));
-        if (edition.isEmpty()) {
+        if (edition.isEmpty() && reportedUnusable.add(playerUuid)) {
             // Never the content: it is player-influenced and can be large.
             log.warn(
                     "Wrapped recap for player {} edition {} is not usable; treating it as absent",
