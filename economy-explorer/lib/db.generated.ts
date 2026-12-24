@@ -819,6 +819,17 @@ export interface LedgerTxnVolume {
   volume: Generated<Decimal>;
 }
 
+export interface TreasuryWrapped {
+  accountId: number;
+  builtAt: Generated<Date>;
+  captions: Generated<string | null>;
+  edition: number;
+  facts: string;
+  openedAt: Generated<Date | null>;
+  playerUuidBin: Buffer;
+  recap: string;
+}
+
 export interface WebhookCursor {
   id: Generated<number>;
   lastDispatchedTxnId: Generated<number>;
@@ -962,6 +973,7 @@ export interface DB {
   ledgerPostings: LedgerPostings;
   ledgerTxns: LedgerTxns;
   ledgerTxnVolume: LedgerTxnVolume;
+  treasuryWrapped: TreasuryWrapped;
   webhookCursor: WebhookCursor;
   webhookDelivery: WebhookDelivery;
   webhookSubscription: WebhookSubscription;
