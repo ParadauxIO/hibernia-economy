@@ -57,6 +57,7 @@ const ROUTES: { path: string; viewers: Viewer[] }[] = [
   { path: '/docs', viewers: ['anon'] },
   { path: '/docs/guides/tax', viewers: ['anon'] },
   { path: '/admin', viewers: ['admin'] },
+  { path: '/admin/account-redirects', viewers: ['admin'] },
   { path: '/admin/accounts', viewers: ['admin'] },
   { path: '/admin/api-keys', viewers: ['admin'] },
   { path: '/admin/audit', viewers: ['admin', 'moderator'] },

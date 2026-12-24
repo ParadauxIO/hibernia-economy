@@ -6,12 +6,12 @@ yet: players, firms and government accounts share names today. The
 [collision inventory](database.md#cross-kind-name-collision-inventory-par-501)
 lists them.
 
-V68 installs the database side of the rule, switched off. Nothing behaves
+V69 installs the database side of the rule, switched off. Nothing behaves
 differently until an operator turns on a flag. An earlier attempt, V40, checked
 existing names while it installed and had to be
 [withdrawn](#v40-and-v41-withdrawn).
 
-## What V68 installs
+## What V69 installs
 
 | Object | Purpose |
 |---|---|
@@ -213,7 +213,7 @@ retired takes the name again the next time it joins.
 
 - **Backups need routines and triggers.** Dump with `--routines --triggers`,
   as the [release runbook](release-runbook.md) already requires.
-- **Putting the routines back.** `V68__name_claims.sql` can be run again by
+- **Putting the routines back.** `V69__name_claims.sql` can be run again by
   hand with the `mariadb` client. It recreates the procedures and triggers,
   leaves both tables and their rows alone, and does not change either flag.
 - **If a procedure is missing while recording is on**, a write that changes a
@@ -243,7 +243,7 @@ them, and the upgrade test replays V40 over its dirty-data seed to prove it is
 still refused.
 
 V40 failed because it refused to install while existing names clashed, and
-production has such names. V68 does not look at existing names. See
+production has such names. V69 does not look at existing names. See
 [Migrations must be safe to merge](database.md#migrations-must-be-safe-to-merge).
 
 Existing per-table constraints are unchanged: player names, reserved firm names,

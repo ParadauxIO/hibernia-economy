@@ -91,12 +91,16 @@ at `b5c196fe`, the payment commands distinguish these cases.
 
 ### Checking the Realty side
 
-The pinned [PartyResolver](https://github.com/MCCitiesNetwork/realty/blob/0ff2936b4922bd64fa98eae713ea96940b649d11/realty-paper/src/main/java/io/github/md5sha256/realty/command/util/PartyResolver.java)
-accepts a bare online or cached player name for a new assignment, including
-a government name. Use the explicit `--government` flag and verified account
-ID when assigning an approved government party.
-The proposed PAR-144 Realty fix refuses these collisions when Treasury is
-available. It preserves player-only fields, explicit UUIDs and existing contracts. Realty V19 migrated old
+At the time of this audit the pinned [PartyResolver](https://github.com/MCCitiesNetwork/realty/blob/0ff2936b4922bd64fa98eae713ea96940b649d11/realty-paper/src/main/java/io/github/md5sha256/realty/command/util/PartyResolver.java)
+accepted a bare online or cached player name for a new assignment, including
+a government name, and an approved government party had to be assigned with the
+explicit `--government` flag.
+The repository now pins Realty 2.7.0, whose
+[PartyResolver](https://github.com/MCCitiesNetwork/realty/blob/986d61a03055f11e8cf7d5c559a006257ad8afc3/realty-paper/src/main/java/io/github/md5sha256/realty/party/PartyResolver.java)
+refuses a bare name that more than one type of party has, such as a player and
+a government account. The type flags are gone: name an approved government party
+as `gov:<name>`, or by its verified account ID as `#<id>`.
+Existing contracts are not changed by that. Realty V19 migrated old
 landlord UUIDs into personal parties, so an upgrade alone cannot settle this.
 
 1. Replace the example regions with lease names from ledger memos. On a
@@ -184,8 +188,11 @@ Realty configuration should:
 3. Configure the intended future receiving account: a typed government/account
    party in Realty, or an explicitly reviewed Vault redirect. Never infer a
    redirect solely from equal names. Verify the installed integration supports
-   this policy and refresh/restart Treasury's redirect cache after any separately
-   authorized mapping change.
+   this policy. Make a separately authorized mapping change in the Explorer's
+   **Admin → Account redirects** tool
+   ([components.md](components.md#vault-account-redirects)). Treasury reloads its
+   redirect cache every 30 seconds; a server on a build without that reload must
+   be restarted.
 4. Prepare a reviewed correction list with source/destination IDs, exact amount,
    original transaction IDs, reason and stable idempotency key for each correction.
    Obtain operator approval for those concrete financial changes. Do not sweep an

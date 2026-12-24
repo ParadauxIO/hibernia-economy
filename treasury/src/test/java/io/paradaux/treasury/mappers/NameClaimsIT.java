@@ -27,7 +27,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 
 /**
- * V68 (PAR-501): the shared namespace for player, firm and government account names,
+ * V69 (PAR-501): the shared namespace for player, firm and government account names,
  * driven through plain SQL writers the way the plugins, the REST API and an operator
  * at a SQL prompt reach it.
  *
@@ -737,10 +737,10 @@ class NameClaimsIT extends IntegrationTestBase {
                 && (at + 2 >= script.length() || Character.isWhitespace(script.charAt(at + 2)));
     }
 
-    /** Runs V68 again, as an operator would with the mariadb client, routine bodies kept whole. */
+    /** Runs V69 again, as an operator would with the mariadb client, routine bodies kept whole. */
     private void rerunMigration() throws Exception {
         String source;
-        try (var in = getClass().getClassLoader().getResourceAsStream("db/migration/V68__name_claims.sql")) {
+        try (var in = getClass().getClassLoader().getResourceAsStream("db/migration/V69__name_claims.sql")) {
             source = new String(Objects.requireNonNull(in).readAllBytes(), StandardCharsets.UTF_8);
         }
         int open = source.indexOf("DELIMITER $$");
