@@ -147,7 +147,8 @@ What changes when enforcing:
   A rename, by `/firm admin rename` or by the sweep, relabels those two forms to
   the new name. A label anyone chose themselves is left alone. If the relabel
   fails, the rename stands and Business logs a warning. For a firm the sweep
-  renamed, a later run repairs the label.
+  renamed, a later run repairs the label, until the displacement is 30 days
+  old.
 - **Label lookups stop guessing.** A bare name, or `<name> Corporate Account`,
   used to point at a business account now resolves only if exactly one active
   business account has that label. With two, the lookup finds nothing.

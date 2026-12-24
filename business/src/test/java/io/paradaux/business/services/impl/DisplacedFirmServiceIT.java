@@ -408,4 +408,37 @@ class DisplacedFirmServiceIT extends NameNamespaceTestBase {
 
         assertThat(accountLabel(tilly.getDefaultAccountId())).isEqualTo("Tilly savings");
     }
+
+    @Test
+    void leavesTheLabelsOfAFirmDisplacedBeforeTheSwitchOn() throws Exception {
+        Firm tilly = firm("Tilly", proprietor);
+        record();
+        login("Tilly");
+        // Staff renamed the firm themselves while the namespace was only recording.
+        sql("UPDATE firm SET display_name = 'Tilly Traders' WHERE firm_id = " + tilly.getFirmId());
+        enforce();
+        switchedOn("1 MINUTE");
+        sql("UPDATE name_claim_events SET created_at = NOW() - INTERVAL 2 HOUR");
+
+        job.sweep();
+
+        assertThat(accountLabel(tilly.getDefaultAccountId())).isEqualTo("Tilly Corporate Account");
+        verify(treasury, never()).renameAccount(anyInt(), anyString());
+    }
+
+    @Test
+    void stopsRepairingALabelOnceTheDisplacementIsOlderThanThirtyDays() throws Exception {
+        Firm tilly = firm("Tilly", proprietor);
+        enforce();
+        switchedOn("90 DAY");
+        login("Tilly");
+        // Renamed at the time, and the relabel has failed ever since.
+        sql("UPDATE firm SET display_name = 'Tilly-Firm' WHERE firm_id = " + tilly.getFirmId());
+        sql("UPDATE name_claim_events SET created_at = NOW() - INTERVAL 31 DAY");
+
+        job.sweep();
+
+        assertThat(accountLabel(tilly.getDefaultAccountId())).isEqualTo("Tilly Corporate Account");
+        verify(treasury, never()).renameAccount(anyInt(), anyString());
+    }
 }
