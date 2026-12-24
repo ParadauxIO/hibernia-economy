@@ -47,9 +47,11 @@ class ShopItemCacheTest extends ServerTest {
         try (var decoder = mockStatic(ShopItem.class)) {
             decoder.when(() -> ShopItem.decode(eq("DIAMOND"), anyString()))
                     .thenAnswer(call -> new ItemStack(Material.DIAMOND));
-            for (int i = 0; i < 256; i++) cache.decode("DIAMOND", "data" + i);
+            // The cache holds 8,192 items (PAR-621), so filling it evicts nothing.
+            for (int i = 0; i < 8_192; i++) cache.decode("DIAMOND", "data" + i);
             cache.decode("DIAMOND", "data0"); // keep the first; data1 is now oldest
-            cache.decode("DIAMOND", "data256");
+            decoder.verify(() -> ShopItem.decode("DIAMOND", "data0"), times(1));
+            cache.decode("DIAMOND", "data8192");
             cache.decode("DIAMOND", "data0");
             cache.decode("DIAMOND", "data1");
             decoder.verify(() -> ShopItem.decode("DIAMOND", "data0"), times(1));
@@ -67,14 +69,21 @@ class ShopItemCacheTest extends ServerTest {
     @Test
     void cacheEvictsLargeItemsBeforeReachingTheEntryCountLimit() {
         var cache = new ShopItemCache();
-        String first = "a".repeat(60 * 1024);
+        // 256 of the largest cacheable items (64 Ki characters each) use the whole 16 Mi character
+        // budget (PAR-621) while the cache is far from its 8,192 entries.
+        String[] items = new String[257];
+        for (int i = 0; i < items.length; i++) items[i] = String.format("%04d", i) + "a".repeat(64 * 1024 - 4);
         try (var decoder = mockStatic(ShopItem.class)) {
             decoder.when(() -> ShopItem.decode(eq("DIAMOND"), anyString()))
                     .thenAnswer(call -> new ItemStack(Material.DIAMOND));
-            cache.decode("DIAMOND", first);
-            for (int i = 0; i < 35; i++) cache.decode("DIAMOND", first + i);
-            cache.decode("DIAMOND", first);
-            decoder.verify(() -> ShopItem.decode("DIAMOND", first), times(2));
+            for (int i = 0; i < 256; i++) cache.decode("DIAMOND", items[i]);
+            cache.decode("DIAMOND", items[0]); // the budget is full, not exceeded: still cached, and now newest
+            decoder.verify(() -> ShopItem.decode("DIAMOND", items[0]), times(1));
+            cache.decode("DIAMOND", items[256]); // over budget: the least recently used item goes
+            cache.decode("DIAMOND", items[0]);
+            cache.decode("DIAMOND", items[1]);
+            decoder.verify(() -> ShopItem.decode("DIAMOND", items[0]), times(1));
+            decoder.verify(() -> ShopItem.decode("DIAMOND", items[1]), times(2));
         }
     }
 }
