@@ -87,6 +87,12 @@ The trade happens as soon as you click. There is no confirmation step, so check 
 quantity and price on the sign first. To see an item's enchantments, lore, and other
 details before you buy, look at the sign and run [`/shopinfo`](#check-a-shop).
 
+Goods change hands once the payment has settled, so a buyer's items arrive a moment
+after the click. If the payment is refused, nothing is exchanged and a seller gets
+their items back. If a buyer's inventory has filled up in the meantime, the items
+that do not fit are dropped at their feet, and they are told so. A trade whose
+payment cannot be confirmed is put under review: staff settle it from the record.
+
 The [partial-trade](#partial-trades) rule works in your favour as a shopper too: if you
 can't afford a full stack, you'll still get as many as your money covers.
 

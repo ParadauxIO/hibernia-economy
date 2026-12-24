@@ -483,7 +483,8 @@ Item setup/identity observation uses the installed plugin's API; it does not
 replace ChestShop's parsing or trading path. Default core tests retain their stub.
 
 Verified runtime is recorded in `acceptance/results.md`. The profile also covers
-native-item selling, failed-payment inventory restoration and paired postings.
+native-item selling, paired postings, and a payment with no known outcome, whose
+goods are recorded for staff.
 Metadata/dye variants, resource-pack rendering, reloads, other providers and
 deployment acceptance require separate evidence.
 Missing `IT_NEXO_JAR` fails this profile; the real test is explicitly skipped in

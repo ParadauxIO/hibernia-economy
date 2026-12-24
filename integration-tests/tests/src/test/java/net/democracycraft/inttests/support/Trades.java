@@ -35,5 +35,22 @@ public final class Trades {
         Await.untilEquals("ChestShop trades in flight", Trades::inFlight, expected, timeout);
     }
 
+    private static final java.util.regex.Pattern RECOVERY_ROWS = java.util.regex.Pattern.compile("rows=(\\d+)");
+
+    /** Rows in ChestShop's {@code trade_recovery} log: goods or outcomes left for staff. */
+    public static int recoveryRows() {
+        java.util.regex.Matcher m = RECOVERY_ROWS.matcher(RconClient.send("diag traderecovery"));
+        if (!m.find()) {
+            throw new IllegalStateException("unexpected /diag traderecovery reply");
+        }
+        return Integer.parseInt(m.group(1));
+    }
+
+    /** The newest {@code trade_recovery} row's evidence, on one line. */
+    public static String latestRecoveryEvidence() {
+        String[] lines = RconClient.send("diag traderecovery").split("\n");
+        return lines[lines.length - 1];
+    }
+
     private Trades() {}
 }

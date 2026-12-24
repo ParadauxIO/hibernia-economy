@@ -322,7 +322,7 @@ public class TradeValidatorImpl implements TradeValidator {
      * Whether two reads of a shop's inventory are the same container. A double chest is compared by
      * its halves: the server builds a new combined inventory on every read, and two are never equal.
      */
-    private static boolean isSameInventory(Inventory now, Inventory before) {
+    static boolean isSameInventory(Inventory now, Inventory before) {
         if (now instanceof DoubleChestInventory nowDouble && before instanceof DoubleChestInventory beforeDouble) {
             return nowDouble.getLeftSide().equals(beforeDouble.getLeftSide())
                     && nowDouble.getRightSide().equals(beforeDouble.getRightSide());

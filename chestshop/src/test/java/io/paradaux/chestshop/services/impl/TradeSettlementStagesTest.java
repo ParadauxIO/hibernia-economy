@@ -11,6 +11,7 @@ import static org.mockito.Mockito.when;
 
 import io.paradaux.chestshop.model.Transaction;
 import io.paradaux.chestshop.services.EconomyService;
+import io.paradaux.chestshop.services.EconomyService.SettleResult;
 import io.paradaux.chestshop.services.GoodsTransfer;
 import java.math.BigDecimal;
 import java.util.UUID;
@@ -20,7 +21,7 @@ import org.bukkit.inventory.ItemStack;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
-/** The goods leg, the money leg and the reversal of {@code TradeSettlement}, callable on their own. */
+/** The goods leg, the money leg and the placement of the held goods in {@code TradeSettlement}, callable on their own. */
 class TradeSettlementStagesTest {
 
     private EconomyService economy;
@@ -51,20 +52,21 @@ class TradeSettlementStagesTest {
     }
 
     @Test
-    void moveGoods_movesOnlyTheGoodsAndNeverTouchesTheLedger() {
-        when(goods.transfer(owner, client, stock)).thenReturn(true);
+    void takeGoods_takesOnlyTheGoodsAndNeverTouchesTheLedger() {
+        ItemStack[] held = {mock(ItemStack.class)};
+        when(goods.take(trade)).thenReturn(held);
 
-        assertThat(settlement.moveGoods(trade)).isTrue();
+        assertThat(settlement.takeGoods(trade)).isSameAs(held);
 
         verifyNoInteractions(economy);
         verify(trade, never()).setCancelled(true);
     }
 
     @Test
-    void moveGoods_aShortfallCancelsTheTradeAndMovesNoMoney() {
-        when(goods.transfer(owner, client, stock)).thenReturn(false);
+    void takeGoods_aShortfallCancelsTheTradeAndMovesNoMoney() {
+        when(goods.take(trade)).thenReturn(null);
 
-        assertThat(settlement.moveGoods(trade)).isFalse();
+        assertThat(settlement.takeGoods(trade)).isNull();
 
         verify(trade).setCancelled(true);
         verifyNoInteractions(economy);
@@ -72,9 +74,9 @@ class TradeSettlementStagesTest {
 
     @Test
     void settleMoney_settlesTheLedgerAndNothingElse() {
-        when(economy.settle(any(), any(), any(), any())).thenReturn(true);
+        when(economy.settle(any(), any(), any(), any())).thenReturn(SettleResult.SETTLED);
 
-        assertThat(settlement.settleMoney(trade)).isTrue();
+        assertThat(settlement.settleMoney(trade)).isEqualTo(SettleResult.SETTLED);
 
         verify(economy)
                 .settle(
@@ -86,33 +88,65 @@ class TradeSettlementStagesTest {
     }
 
     @Test
-    void settleMoney_reportsALedgerFailureWithoutReversingAnything() {
-        when(economy.settle(any(), any(), any(), any())).thenReturn(false);
+    void settleMoney_reportsEachLedgerAnswerWithoutTouchingTheGoods() {
+        // A refusal and an unknown outcome are different answers: only the first proves no money moved
+        // (ADT-261). Neither of them moves any goods; the caller decides.
+        when(economy.settle(any(), any(), any(), any()))
+                .thenReturn(SettleResult.REFUSED)
+                .thenReturn(SettleResult.UNKNOWN);
 
-        assertThat(settlement.settleMoney(trade)).isFalse();
+        assertThat(settlement.settleMoney(trade)).isEqualTo(SettleResult.REFUSED);
+        assertThat(settlement.settleMoney(trade)).isEqualTo(SettleResult.UNKNOWN);
 
         verifyNoInteractions(goods);
     }
 
     @Test
-    void reverseGoods_cancelsTheTradeThenPutsTheGoodsBack() {
-        settlement.reverseGoods(trade);
+    void deliverGoods_placesTheHeldGoodsWithoutCancellingTheTrade() {
+        ItemStack[] held = {mock(ItemStack.class)};
+        GoodsTransfer.Placement dropped = new GoodsTransfer.Placement(2, 0);
+        when(goods.deliver(trade, held)).thenReturn(dropped);
 
-        var order = inOrder(trade, goods);
-        order.verify(trade).setCancelled(true);
-        order.verify(goods).reverse(trade);
+        assertThat(settlement.deliverGoods(trade, held)).isEqualTo(dropped);
+
+        verify(trade, never()).setCancelled(true);
     }
 
     @Test
-    void execute_isStillMoveThenSettleThenReverseOnFailure() {
-        when(goods.transfer(owner, client, stock)).thenReturn(true);
-        when(economy.settle(any(), any(), any(), any())).thenReturn(false);
+    void returnGoods_cancelsTheTradeThenPutsTheHeldGoodsBack() {
+        ItemStack[] held = {mock(ItemStack.class)};
+
+        settlement.returnGoods(trade, held);
+
+        var order = inOrder(trade, goods);
+        order.verify(trade).setCancelled(true);
+        order.verify(goods).giveBack(trade, held);
+    }
+
+    @Test
+    void holdForReview_cancelsTheTradeAndRecordsTheGoodsWithoutPlacingThem() {
+        ItemStack[] held = {mock(ItemStack.class)};
+
+        settlement.holdForReview(trade, held);
+
+        var order = inOrder(trade, goods);
+        order.verify(trade).setCancelled(true);
+        order.verify(goods).retainForReview(trade, held);
+        verify(goods, never()).deliver(any(), any());
+        verify(goods, never()).giveBack(any(), any());
+    }
+
+    @Test
+    void execute_isTakeThenSettleThenGiveBackOnARefusal() {
+        ItemStack[] held = {mock(ItemStack.class)};
+        when(goods.take(trade)).thenReturn(held);
+        when(economy.settle(any(), any(), any(), any())).thenReturn(SettleResult.REFUSED);
 
         settlement.execute(trade);
 
         var order = inOrder(goods, economy);
-        order.verify(goods).transfer(owner, client, stock);
+        order.verify(goods).take(trade);
         order.verify(economy).settle(any(), any(), any(), any());
-        order.verify(goods).reverse(trade);
+        order.verify(goods).giveBack(trade, held);
     }
 }

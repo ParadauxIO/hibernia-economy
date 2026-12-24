@@ -147,11 +147,27 @@ These are fork behaviours with no config key — worth knowing they exist:
 
 ## Failed trade recovery evidence
 
-If settlement fails and ChestShop cannot return the goods (including an inventory
-exception), the trade is cancelled and a warning identifies its `tradeId`.
+A trade takes its goods out of their source (the shop's container, or the
+customer's inventory for a sale) and holds them while the payment settles. The
+payment's result then decides where the goods go: a settled payment delivers
+them, a refused payment returns them to where they came from. A trade is
+recorded for staff only when the goods cannot be placed where they belong, or
+when the payment's outcome cannot be established.
+
 ChestShop commits a recovery row to `plugins/ChestShop/users.db`, in
-`trade_recovery`, independently of normal sale logging. Keep this database in
-server backups; these rows are retained until an operator archives them.
+`trade_recovery`, independently of normal sale logging, and a warning in the
+server log identifies its `tradeId` and the `reason`. The reasons are:
+
+| `reason` | Meaning |
+|---|---|
+| `GOODS_NOT_DELIVERED_AFTER_SETTLEMENT` | The payment settled but some items could not be delivered: the customer left, or the shop's container is full or gone. `owed-items` lists exactly those items and `owed-to` says whether they are owed to the customer or the shop owner. |
+| `GOODS_NOT_RETURNED_AFTER_REFUSED_SETTLEMENT` | The payment was refused and some items could not be returned, for the same reasons. |
+| `SETTLEMENT_OUTCOME_UNKNOWN` | The ledger did not confirm the payment: the first attempt failed without a result, and one retry with the same ledger key did not return a transaction. The goods are in `owed-items` and neither delivered nor returned; the player was told the trade is under review. |
+| `SHUTDOWN_TIMED_OUT_WITH_TRADE_IN_FLIGHT` | The server stopped before a trade finished. `goods-disposition` says what was done with any goods it held: `RETURNED_TO_SOURCE` (no payment was made), `DELIVERED` (the payment settled), `HELD_FOR_REVIEW` (the payment's outcome was not known; settle it from the ledger as for `SETTLEMENT_OUTCOME_UNKNOWN`) or `PLACEMENT_FAILED`. |
+
+A customer who is online and whose inventory has no room for goods they are owed
+has the remainder dropped at their location and is told so; no row is written for
+those items. Items are never discarded without a row or a drop.
 
 To inspect outstanding evidence with SQLite:
 
@@ -161,11 +177,15 @@ SELECT id, trade_id, recorded_at, evidence FROM trade_recovery ORDER BY id;
 
 `recorded_at` is UTC. The versioned YAML evidence contains the player and owner
 UUIDs/names, buy/sell direction, unlimited-shop flag, exact price, sign world and
-coordinates when available, and Bukkit item snapshots with amounts and metadata.
-A known settlement transaction ID and reversal exception are included when
-available. Rows are evidence of failed attempts, not proof of a specific loss or
-an instruction to refund. Compare the inventories and Treasury ledger before
-manually reconciling; ChestShop does not automatically retry or compensate.
+coordinates when available, the trade's items, the outstanding `owed-items` with
+amounts and metadata, the ledger keys (`dedup-key`, `tax-dedup-key`) to look the
+payment up by, and a known settlement transaction ID or exception when
+available. Rows are evidence of an attempt, not an instruction to refund or hand
+items over. Look up the `dedup-key` in the Treasury ledger to see whether the
+payment was made, compare the inventories, then reconcile manually; ChestShop
+does not automatically retry or compensate. Recovery rows are written to the
+local file only: goods held by a trade are not stored anywhere else, so a server
+crash while a trade is in flight leaves no row.
 
 If SQLite cannot save the record, an error includes the trade ID and serialized
 evidence in the server log. Preserve that log for manual investigation.

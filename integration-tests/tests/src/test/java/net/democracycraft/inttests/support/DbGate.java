@@ -13,8 +13,9 @@ import java.time.Duration;
  * test releases it. Loopback, runner-owned databases only, like {@link LedgerFaults}.
  *
  * <ul>
- *   <li>{@link #holdSettlement}: the money leg's debit posting waits. By then the goods have
- *       already moved (stage 3), so the trade is parked after the goods and before the money.</li>
+ *   <li>{@link #holdSettlement}: the money leg's debit posting waits. By then the goods have been
+ *       taken from their source and are held by the trade (stage 3), so the trade is parked after
+ *       the goods left and before the money moves.</li>
  *   <li>{@link #holdBalanceReads}: reads of the materialised balances wait. The ledger check of
  *       stage 2 reads them, so the trade is parked before any goods move.</li>
  * </ul>

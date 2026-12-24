@@ -70,16 +70,22 @@ Explorer LP reconciliation separately from in-game Business access.
 1. Record sign location/world UUID, owner/account, item metadata, quantity, direction,
    trade ID and time. Compare actual chest/player inventories with primary settlement,
    sales-tax and any reversal transactions.
-2. On failed goods restoration, preserve `plugins/ChestShop/users.db` and logs.
-   Its SQLite `trade_recovery` evidence is independent of sale logging:
+2. When goods could not be delivered or returned, or the payment's outcome is
+   unknown, preserve `plugins/ChestShop/users.db` and logs. Its SQLite
+   `trade_recovery` evidence is independent of sale logging, and its `reason`,
+   `owed-to` and `owed-items` fields say what is outstanding and for whom:
 
    ```sql
    SELECT id, trade_id, recorded_at, evidence FROM trade_recovery ORDER BY id;
    ```
 
-3. A row describes a failed attempt, not proven loss. Inspect serialized item
-   snapshots and any known settlement/reversal error before compensation. If
-   SQLite failed, serialized evidence may exist only in the server log.
+3. A row describes an attempt, not proven loss. For `SETTLEMENT_OUTCOME_UNKNOWN`,
+   look up the row's `dedup-key` in the ledger first: if the payment exists, give the
+   `owed-items` to where the trade was taking them (the customer for a buy, the
+   shop's container for a sell); if it does not, return them to their source.
+   Inspect serialized item snapshots and any known settlement error before
+   compensation. If SQLite failed, serialized evidence may exist only in the
+   server log.
 4. Reconcile verified goods and money once, recording the outcome against the trade
    ID. There is no automatic retry/compensation command. Retain evidence until the
    case is resolved and archived under your retention policy.

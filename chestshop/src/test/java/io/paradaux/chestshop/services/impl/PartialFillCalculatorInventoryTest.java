@@ -680,9 +680,9 @@ class PartialFillCalculatorInventoryTest extends ServerTest {
         }
 
         @Override
-        public boolean settle(
+        public io.paradaux.chestshop.services.EconomyService.SettleResult settle(
                 BigDecimal amount, Player initiator, UUID partner, io.paradaux.chestshop.model.Transaction txn) {
-            return true;
+            return io.paradaux.chestshop.services.EconomyService.SettleResult.SETTLED;
         }
 
         @Override

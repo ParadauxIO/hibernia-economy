@@ -53,6 +53,9 @@ public class EconomyServiceImpl implements EconomyService {
 
     private static final int MAX_MESSAGE_LENGTH = 250;
 
+    /** The message of the ledger's {@code IllegalStateException} for an overdrawn source account. */
+    private static final String INSUFFICIENT_FUNDS = "Insufficient funds";
+
     private volatile TreasuryApi treasury;
     private volatile int systemAccountId;
     private volatile TaxApi taxApi;
@@ -241,12 +244,12 @@ public class EconomyServiceImpl implements EconomyService {
     }
 
     @Override
-    public boolean settle(BigDecimal amount, Player initiator, UUID partner, Transaction txn) {
+    public SettleResult settle(BigDecimal amount, Player initiator, UUID partner, Transaction txn) {
         // A free trade (ALLOW_FREE_SHOPS, e.g. "B 0") is goods-only: Treasury rejects non-positive
         // amounts, so no transfer and no tax leg is posted and the sale is recorded without a
         // ledger txn (chestshop_sale.txn_id stays NULL).
         if (amount.signum() == 0) {
-            return true;
+            return SettleResult.SETTLED;
         }
         boolean buy = txn.getTransactionType() == io.paradaux.chestshop.model.Transaction.TransactionType.BUY;
         UUID resolvedPartner = partner;
@@ -266,34 +269,70 @@ public class EconomyServiceImpl implements EconomyService {
 
         UUID tradeId = txn.getTradeId();
         int receiverAccountId = -1;
-        long settlementTxnId = 0;
+        int fromAccountId = -1;
+        int toAccountId = -1;
+        UUID transferAuthorizer = null;
+        // Resolving the accounts sends nothing to the ledger, so a failure here means no money moved.
         try {
             if (!senderIsAdmin && !receiverIsAdmin) {
                 // Direct buyer → seller transfer — atomic, no SYSTEM hop, no rollback.
-                int senderAccountId = resolveAccountId(sender);
+                fromAccountId = resolveAccountId(sender);
                 receiverAccountId = resolveAccountId(receiver);
-                settlementTxnId =
-                        transfer(senderAccountId, receiverAccountId, amount, memo, transferInitiator(sender), tradeId);
+                toAccountId = receiverAccountId;
+                transferAuthorizer = transferInitiator(sender);
             } else if (receiverIsAdmin && !senderIsAdmin) {
                 // Paying into an admin shop with no server account → money sink (→ SYSTEM).
-                int senderAccountId = resolveAccountId(sender);
-                settlementTxnId =
-                        transfer(senderAccountId, systemAccountId, amount, memo, transferInitiator(sender), tradeId);
+                fromAccountId = resolveAccountId(sender);
+                toAccountId = systemAccountId;
+                transferAuthorizer = transferInitiator(sender);
             } else if (senderIsAdmin && !receiverIsAdmin) {
                 // An admin shop with no server account pays out → money source (SYSTEM →).
                 receiverAccountId = resolveAccountId(receiver);
-                settlementTxnId = transfer(
-                        systemAccountId,
-                        receiverAccountId,
-                        amount,
-                        memo,
-                        BusinessAccountUtil.CHESTSHOP_SYSTEM_UUID,
-                        tradeId);
+                fromAccountId = systemAccountId;
+                toAccountId = receiverAccountId;
+                transferAuthorizer = BusinessAccountUtil.CHESTSHOP_SYSTEM_UUID;
             }
             // both admin → no real accounts, nothing moves
         } catch (Exception e) {
             log.warn("Treasury: Could not settle " + amount + " from " + sender + " to " + receiver, e);
-            return false;
+            return SettleResult.REFUSED;
+        }
+
+        long settlementTxnId = 0;
+        if (transferAuthorizer != null) {
+            try {
+                settlementTxnId = transfer(fromAccountId, toAccountId, amount, memo, transferAuthorizer, tradeId);
+            } catch (UnknownOutcome first) {
+                // The ledger may have committed before the failure reached us. The retry carries the same
+                // dedup key, so if it did the ledger hands back the committed transaction instead of
+                // moving the money again; if it did not, the retry is the attempt that moves it.
+                log.warn(
+                        "Treasury: Settling " + amount + " from " + sender + " to " + receiver
+                                + " did not report an outcome; retrying once with the same dedup key (trade "
+                                + tradeId + ")",
+                        first.getCause());
+                try {
+                    settlementTxnId = transfer(fromAccountId, toAccountId, amount, memo, transferAuthorizer, tradeId);
+                } catch (UnknownOutcome second) {
+                    log.error(
+                            "Treasury: The settlement of trade " + tradeId + " (" + amount + " from " + sender + " to "
+                                    + receiver + ") still has no known outcome",
+                            second.getCause());
+                    return SettleResult.UNKNOWN;
+                } catch (Exception refusedOnRetry) {
+                    // The first attempt may have committed in the meantime and changed what the ledger
+                    // checks (the payer's balance, for one), so this refusal does not show that no
+                    // money moved. Only a transaction id settles an attempt with no known outcome.
+                    log.error(
+                            "Treasury: The settlement of trade " + tradeId + " (" + amount + " from " + sender + " to "
+                                    + receiver + ") was refused on its retry, after an attempt with no known outcome",
+                            refusedOnRetry);
+                    return SettleResult.UNKNOWN;
+                }
+            } catch (Exception refused) {
+                log.warn("Treasury: Could not settle " + amount + " from " + sender + " to " + receiver, refused);
+                return SettleResult.REFUSED;
+            }
         }
 
         // Link the recorded sale back to its primary money leg's ledger txn (PAR-234).
@@ -309,16 +348,47 @@ public class EconomyServiceImpl implements EconomyService {
             txn.setSalesTax(collectSalesTax(
                     receiverAccountId, receiver, amount, resolvedPartner, initiator, txn, memo, tradeId));
         }
-        return true;
+        return SettleResult.SETTLED;
     }
 
-    /** @return the ledger txn id of the posted transfer (PAR-234). */
+    /**
+     * The failure of a transfer whose outcome the caller cannot tell: the ledger may have committed
+     * it. Anything the ledger refuses outright (see {@link #transfer}) is thrown as it is instead.
+     */
+    private static final class UnknownOutcome extends RuntimeException {
+        private static final long serialVersionUID = 1L;
+
+        UnknownOutcome(Throwable cause) {
+            super(cause);
+        }
+    }
+
+    /**
+     * Post one transfer. The ledger's definite refusals (an unknown or identical account, a failed
+     * authorizer, insufficient funds) all come before it writes anything and are thrown as they are
+     * (ADT-261); every other failure may have come after the commit and is thrown as an
+     * {@link UnknownOutcome}.
+     *
+     * @return the ledger txn id of the posted transfer (PAR-234).
+     */
     private long transfer(int from, int to, BigDecimal amount, String memo, UUID initiator, UUID tradeId) {
         // ADT-129: deterministic dedup key anchored on the per-trade nonce, so a
         // double-fired settle of the same trade is collapsed by the ledger's UNIQUE
         // constraint instead of being recorded as a second money movement.
         byte[] dedupKey = Idempotency.sha256("chestshop:settle:" + tradeId);
-        return treasury.transfer(new TransferRequest(from, to, amount, memo, initiator, null, "ChestShop", dedupKey));
+        try {
+            return treasury.transfer(
+                    new TransferRequest(from, to, amount, memo, initiator, null, "ChestShop", dedupKey));
+        } catch (IllegalArgumentException | SecurityException refused) {
+            throw refused;
+        } catch (IllegalStateException failure) {
+            if (INSUFFICIENT_FUNDS.equals(failure.getMessage())) {
+                throw failure;
+            }
+            throw new UnknownOutcome(failure);
+        } catch (RuntimeException failure) {
+            throw new UnknownOutcome(failure);
+        }
     }
 
     private UUID transferInitiator(UUID sender) {

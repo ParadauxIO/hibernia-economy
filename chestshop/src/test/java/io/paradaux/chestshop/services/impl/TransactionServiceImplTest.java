@@ -359,12 +359,14 @@ class TransactionServiceImplTest {
         }
 
         @Override
-        public boolean settle(
+        public io.paradaux.chestshop.services.EconomyService.SettleResult settle(
                 java.math.BigDecimal amount,
                 org.bukkit.entity.Player initiator,
                 java.util.UUID partner,
                 io.paradaux.chestshop.model.Transaction txn) {
-            return settleResult;
+            return settleResult
+                    ? io.paradaux.chestshop.services.EconomyService.SettleResult.SETTLED
+                    : io.paradaux.chestshop.services.EconomyService.SettleResult.REFUSED;
         }
 
         @Override

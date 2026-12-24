@@ -4,7 +4,6 @@ import static io.paradaux.chestshop.model.Transaction.TransactionType.BUY;
 import static io.paradaux.chestshop.model.Transaction.TransactionType.SELL;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -118,7 +117,7 @@ class TradeSettlementTest {
     // ═══════════════════════════ execute() ═══════════════════════════
 
     @Test
-    void execute_movesGoodsAndSettles_forBuy() {
+    void execute_takesTheGoodsSettlesThenDelivers_forBuy() {
         Player client = player("Notch", UUID.randomUUID());
         Account owner = new Account("Alice", "Alice", UUID.randomUUID());
         Inventory ownerInv = mock(Inventory.class);
@@ -133,18 +132,21 @@ class TradeSettlementTest {
                 clientInv,
                 new ItemStack[] {item(Material.STONE, 1)},
                 new BigDecimal("5.00"));
-        when(goodsTransfer.transfer(eq(ownerInv), eq(clientInv), any())).thenReturn(true);
-        economy.settleResult = true;
+        ItemStack[] held = {item(Material.STONE, 1)};
+        when(goodsTransfer.take(event)).thenReturn(held);
+        economy.settleResult = io.paradaux.chestshop.services.EconomyService.SettleResult.SETTLED;
 
         settlement.execute(event);
 
         assertThat(event.isCancelled()).isFalse();
         assertThat(economy.settleCalls).isEqualTo(1);
-        verify(goodsTransfer, never()).reverse(any());
+        verify(goodsTransfer).deliver(event, held);
+        verify(goodsTransfer, never()).giveBack(any(), any());
+        verify(goodsTransfer, never()).retainForReview(any(), any());
     }
 
     @Test
-    void execute_reversesGoods_whenSettlementFails() {
+    void execute_givesTheGoodsBack_whenTheLedgerRefuses() {
         Player client = player("Notch", UUID.randomUUID());
         Account owner = new Account("Alice", "Alice", UUID.randomUUID());
         Inventory ownerInv = mock(Inventory.class);
@@ -159,13 +161,41 @@ class TradeSettlementTest {
                 clientInv,
                 new ItemStack[] {item(Material.STONE, 1)},
                 new BigDecimal("5.00"));
-        when(goodsTransfer.transfer(eq(clientInv), eq(ownerInv), any())).thenReturn(true);
-        economy.settleResult = false;
+        ItemStack[] held = {item(Material.STONE, 1)};
+        when(goodsTransfer.take(event)).thenReturn(held);
+        economy.settleResult = io.paradaux.chestshop.services.EconomyService.SettleResult.REFUSED;
 
         settlement.execute(event);
 
         assertThat(event.isCancelled()).isTrue();
-        verify(goodsTransfer).reverse(event);
+        verify(goodsTransfer).giveBack(event, held);
+        verify(goodsTransfer, never()).deliver(any(), any());
+    }
+
+    @Test
+    void execute_holdsTheGoodsForReview_whenTheLedgerOutcomeIsUnknown() {
+        Player client = player("Notch", UUID.randomUUID());
+        Account owner = new Account("Alice", "Alice", UUID.randomUUID());
+        Transaction event = txn(
+                BUY,
+                false,
+                sign(location(mock(World.class))),
+                client,
+                owner,
+                mock(Inventory.class),
+                mock(Inventory.class),
+                new ItemStack[] {item(Material.STONE, 1)},
+                new BigDecimal("5.00"));
+        ItemStack[] held = {item(Material.STONE, 1)};
+        when(goodsTransfer.take(event)).thenReturn(held);
+        economy.settleResult = io.paradaux.chestshop.services.EconomyService.SettleResult.UNKNOWN;
+
+        settlement.execute(event);
+
+        assertThat(event.isCancelled()).isTrue();
+        verify(goodsTransfer).retainForReview(event, held);
+        verify(goodsTransfer, never()).deliver(any(), any());
+        verify(goodsTransfer, never()).giveBack(any(), any());
     }
 
     @Test
@@ -184,7 +214,7 @@ class TradeSettlementTest {
                 clientInv,
                 new ItemStack[] {item(Material.STONE, 1)},
                 new BigDecimal("5.00"));
-        when(goodsTransfer.transfer(any(), any(), any())).thenReturn(false);
+        when(goodsTransfer.take(any())).thenReturn(null);
 
         settlement.execute(event);
 
@@ -206,7 +236,7 @@ class TradeSettlementTest {
                 mock(Inventory.class),
                 new ItemStack[] {item(Material.STONE, 1)},
                 new BigDecimal("5.00"));
-        when(goodsTransfer.transfer(any(), any(), any())).thenReturn(false);
+        when(goodsTransfer.take(any())).thenReturn(null);
 
         settlement.execute(event);
 
@@ -214,7 +244,7 @@ class TradeSettlementTest {
     }
 
     @Test
-    void execute_unlimitedAdminShop_movesViaSpawnPath() {
+    void execute_unlimitedAdminShop_deliversTheSpawnedStock() {
         Player client = player("Notch", UUID.randomUUID());
         Account owner = new Account("Server", "Server", UUID.randomUUID());
         Inventory clientInv = mock(Inventory.class);
@@ -228,13 +258,14 @@ class TradeSettlementTest {
                 clientInv,
                 new ItemStack[] {item(Material.STONE, 1)},
                 new BigDecimal("5.00"));
-        when(goodsTransfer.moveUnlimited(eq(clientInv), any(), eq(true))).thenReturn(true);
-        economy.settleResult = true;
+        ItemStack[] held = {item(Material.STONE, 1)};
+        when(goodsTransfer.take(event)).thenReturn(held);
+        economy.settleResult = io.paradaux.chestshop.services.EconomyService.SettleResult.SETTLED;
 
         settlement.execute(event);
 
         assertThat(event.isCancelled()).isFalse();
-        verify(goodsTransfer).moveUnlimited(eq(clientInv), any(), eq(true));
+        verify(goodsTransfer).deliver(event, held);
     }
 
     /**
@@ -250,7 +281,8 @@ class TradeSettlementTest {
         java.util.function.BiPredicate<java.util.UUID, java.math.BigDecimal> hasFunds = (u, a) -> true;
         java.util.function.Function<java.util.UUID, java.math.BigDecimal> balance = u -> java.math.BigDecimal.ZERO;
         boolean hasAccount = true;
-        boolean settleResult = true;
+        io.paradaux.chestshop.services.EconomyService.SettleResult settleResult =
+                io.paradaux.chestshop.services.EconomyService.SettleResult.SETTLED;
         int settleCalls = 0;
 
         @Override
@@ -297,7 +329,7 @@ class TradeSettlementTest {
         }
 
         @Override
-        public boolean settle(
+        public io.paradaux.chestshop.services.EconomyService.SettleResult settle(
                 java.math.BigDecimal amount,
                 org.bukkit.entity.Player initiator,
                 java.util.UUID partner,

@@ -328,25 +328,55 @@ Treasury and Business so a sale can pay a player or a firm.
   |---|---|---|
   | 1 | main | `prepare`, then the world checks (`TradeValidator.validateWorld`): sign, container, stock, space, permissions |
   | 2 | worker | the ledger checks (`validateEconomy`): owner wallet closed/missing, funds; the market's owner lookup |
-  | 3 | main | the world checks again (the world moves on while stage 2 runs, and the shop must still match what was priced), the preview-confirmation gate, then the atomic goods move (`GoodsTransfer`); everything the money leg and the market row need from Bukkit is read here |
-  | 4 | worker | `settleMoney` (transfer and sales tax), then the market sale write |
-  | 5 | main | if the money failed, `GoodsTransfer.reverse`; otherwise the post-trade reactions in the order `process` always ran them |
+  | 3 | main | the world checks again (the world moves on while stage 2 runs, and the shop must still match what was priced), the preview-confirmation gate, then the goods are taken out of their *source only* (`GoodsTransfer.take`, all or nothing: the shop's container for a buy, the client's inventory for a sell) and held by the trade; everything the money leg and the market row need from Bukkit is read here |
+  | 4 | worker | `settleMoney` (transfer and sales tax; answers `SETTLED`, `REFUSED` or `UNKNOWN`), then the market sale write if it settled |
+  | 5 | main | the ledger's answer decides who gets the held goods: `SETTLED` delivers them (`GoodsTransfer.deliver`), `REFUSED` gives them back to the source (`giveBack`), `UNKNOWN` leaves them out of both inventories and records them (`retainForReview`); then the post-trade reactions in the order `process` always ran them |
 
-  Money never moves without goods or the reverse: the goods move before the money and are
-  reversed if it fails; the ledger enforces funds atomically under a row lock, so the stage-2
-  funds check is a courtesy, not the guarantee. Every accepted click is its own trade, queued and run strictly in click order per shop (sign
+  The goods are held between stages 3 and 5, in neither party's inventory, so neither can change
+  who gets them (ADT-232): a settled payment delivers them and a refused one returns them. Goods
+  are never destroyed silently. What cannot be placed where it belongs (the buyer's inventory
+  filled up, the shop's container filled up or is gone, the player left) is placed as far as it
+  fits and the remainder is dropped at the player if the goods are theirs and they are online,
+  and otherwise written to `trade_recovery` (`TradeRecoveryService.recordOutstanding`: the
+  `reason`, who the items are `owed-to`, the exact `owed-items`, and the ledger dedup keys). An
+  admin shop with no container keeps nothing for a sale and makes the stock for a buy, so it
+  has nothing to return or deliver on that side. The ledger enforces funds atomically under a
+  row lock, so the stage-2 funds check is a courtesy, not the guarantee. `EconomyService.settle`
+  distinguishes a definite refusal (an unknown or identical account, a failed authorizer,
+  `IllegalStateException("Insufficient funds")`) from any other failure, which may have come
+  after the ledger committed (ADT-261): it retries once with the same `chestshop:settle:<tradeId>`
+  dedup key, for which `LedgerServiceImpl.transferInternal` returns the committed transaction
+  instead of posting again. Only a transaction id settles a retried payment: if the retry fails
+  too, or the ledger refuses it (the first attempt may have committed and changed what the
+  ledger checks, the payer's balance for one), the outcome is `UNKNOWN`: the goods are
+  neither delivered nor returned, a `SETTLEMENT_OUTCOME_UNKNOWN` row holds them and staff settle
+  the trade from the ledger. An exception the money stage did not classify is also `UNKNOWN`,
+  and so is a database fault that rolls back before committing, because the plugin cannot tell
+  it from one that came after. Held goods exist only in memory: there is no persistent pending-hold
+  table, so a crash while goods are held writes no row, and staff reconcile from the ledger and the last
+  world save. Every accepted click is its own trade, queued and run strictly in click order per shop (sign
   location) and per player: a trade starts its world checks only when every earlier trade of that
   player and of that shop has ended, so it sees the state they left (two buyers at one shop never
   oversell; the later one gets the normal out-of-stock message). Unrelated shops and players run in
   parallel. A player may have 8 trades waiting or running; a click beyond that is dropped silently,
-  like the click throttle drops it. A player who quits drops their queued trades, and one who quits before the goods move ends the trade quietly. On shutdown, trades that never started are cancelled (the player is told) and in-flight ones drain. One who
-  quits while the money is in flight is never reversed into (their inventory is already saved
-  with the goods): the trade is written to `trade_recovery` for staff instead. On disable,
+  like the click throttle drops it. A player who quits drops their queued trades, and one who quits before the goods move ends the trade quietly. On shutdown, trades that never started are cancelled (the player is told) and in-flight ones drain.
+  A trade belongs to the session that clicked (`LiveSession`): if that player left and came back
+  before the goods were taken, the trade ends without trading. Goods already held are placed
+  with whoever is online for that player when they are due, in the inventory they hold then. If
+  nobody is, goods owed to the player are written to `trade_recovery` for staff (an offline
+  player's saved inventory is never written to), while goods owed to the shop go back to its
+  container as usual. On disable,
   `TransactionService.shutdown` refuses new trades and waits (bounded) for those in flight,
   running their main-thread stages on the disabling thread because the Bukkit scheduler is
-  gone. If the wait times out, every trade still in flight is written to `trade_recovery`
-  (`TradeRecoveryService.recordInFlight`: state, trade id, whether the goods moved or the money
-  settled, the ledger txn id if one was reported, and the `chestshop:settle:<tradeId>` /
+  gone, so a trade that is waiting for its final stage delivers or returns its held goods there.
+  If the wait times out, each trade still in flight places the goods it holds by what is known
+  of its money: a money leg that has not started is cancelled for good and the goods go back to
+  their source (`RETURNED_TO_SOURCE`), as they do after a refusal; a settled one has them
+  delivered (`DELIVERED`); one that has started and not answered, or answered `UNKNOWN`, has
+  them recorded for staff and placed nowhere (`HELD_FOR_REVIEW`). The trade is then written
+  to `trade_recovery`
+  (`TradeRecoveryService.recordInFlight`: state, trade id, whether the goods were taken or the money
+  settled, what became of the held goods (`goods-disposition`, one of the three values above or `PLACEMENT_FAILED`), the ledger txn id if one was reported, and the `chestshop:settle:<tradeId>` /
   `chestshop:tax:<tradeId>` dedup keys to look the legs up by). The trade id is chosen when the
   trade starts, so that row and the ledger name the same trade. `process`/`execute` remain as the
   synchronous form of the same trade.
