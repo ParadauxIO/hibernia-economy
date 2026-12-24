@@ -37,6 +37,9 @@ routine checklist and procedures by task.
 - **[Government account access](/docs/admin/government-accounts)** — grant access to
   department accounts by individual player or LuckPerms group, and the permission nodes
   behind it.
+- **[Account redirects](/docs/admin/account-redirects)** — send a legacy government
+  player's Vault payments to its government account, and review who can spend
+  through one.
 - **[Operator commands](/docs/admin/operator-commands)** — `/eco` balance adjustments,
   `/tax` cycles, and where salaries are configured.
 - **[Plugin configuration](/docs/admin/configuration)** — every config setting across
