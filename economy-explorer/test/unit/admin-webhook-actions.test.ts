@@ -23,7 +23,7 @@ beforeEach(() => {
 it('rotates across owners and returns the new secret once without auditing it', async () => {
   const result = await adminRotateWebhookSecretAction(17);
   expect(result.secret).toMatch(/^[0-9a-f]{64}$/);
-  expect(setWebhookSecret).toHaveBeenCalledWith(17, result.secret);
+  expect(setWebhookSecret).toHaveBeenCalledWith(17, result.secret, 'any-owner');
   expect(JSON.stringify(vi.mocked(auditMutation).mock.calls)).not.toContain(result.secret);
 });
 it('requires fleet permission even for a self-service webhook manager', async () => {
