@@ -247,6 +247,12 @@ unchanged and runs everything unless you pass `--tests`. Inspect a PR selection
 locally with `python3 ops/integration/select_tests.py --base origin/develop`.
 CI prints the selection and its reason in the **Select affected live tests** step.
 
+CI then splits what was selected across parallel runners, each with a server and
+database of its own: 14 for the full suite, fewer for a small selection. The
+split is planned by `ops/integration/shards.mjs`; see
+[Split suites](../wiki/ci-cd.md#split-suites) for how it is balanced and how to run
+one shard locally.
+
 ### Running
 
 From the repository root:
