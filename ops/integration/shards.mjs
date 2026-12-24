@@ -28,9 +28,13 @@ const TIMINGS_FILE = path.join(HERE, 'test-timings.json');
 
 /** Weight for a test class that has no recorded duration yet (above the median class). */
 export const DEFAULT_SECONDS = 8;
-const MAX_SHARDS = 10;
-/** Test time one shard should carry before another runner is worth its ~2 minute boot. */
-const TARGET_SECONDS = 200;
+/** The most runners one run fans out to, however long the suite grows. */
+const MAX_SHARDS = 16;
+/**
+ * The least test time worth a shard: each one builds and boots for about two minutes
+ * before its first test, so a shard carrying less than that is mostly overhead.
+ */
+const TARGET_SECONDS = 120;
 
 const TEST_ANNOTATION = /@(Test|ParameterizedTest|RepeatedTest|TestFactory|TestTemplate)\b/;
 // A class that only inherits its tests still has to be weighed as a test class.
@@ -115,7 +119,10 @@ export function plan({ classes, timings = {}, filters = [], maxShards = MAX_SHAR
   const totalSeconds = weighted.reduce((sum, c) => sum + c.seconds, 0);
   // Each shard must run at least one test or Gradle fails it for matching nothing.
   const runnable = weighted.filter((c) => c.seconds > 0).length;
-  const count = Math.max(1, Math.min(maxShards, Math.ceil(totalSeconds / targetSeconds), runnable));
+  // The shard holding the longest class cannot finish before that class does, so
+  // shards lighter than it would add runners without ending the run any sooner.
+  const perShard = Math.max(targetSeconds, weighted[0].seconds);
+  const count = Math.max(1, Math.min(maxShards, Math.ceil(totalSeconds / perShard), runnable));
 
   const bins = Array.from({ length: count }, (_, i) => ({ index: i + 1, total: count, seconds: 0, classes: [] }));
   const least = (measure) => bins.reduce((best, bin) => (measure(bin) < measure(best) ? bin : best));

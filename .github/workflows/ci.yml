@@ -483,8 +483,6 @@ jobs:
           IT_DB_PORT: '3306'
           IT_DB_USER: root
           IT_DB_PASSWORD: dev
-          # Every shard builds the plugins before it can boot: use all the cores.
-          IT_GRADLE_ARGS: --parallel
           SHARD_TESTS: ${{ toJSON(fromJSON(needs.changes.outputs.integration-plan).tests[matrix.shard]) }}
         run: |
           patterns="$(jq -r '.[]' <<<"$SHARD_TESTS")"

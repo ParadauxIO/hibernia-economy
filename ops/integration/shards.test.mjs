@@ -112,6 +112,15 @@ test('a selection worth less than one shard runs on one runner', () => {
   assert.deepEqual(result.shards[0].classes, ['pkg.A', 'pkg.B']);
 });
 
+// A shard is never quicker than its longest class, so lighter shards buy nothing.
+test('no more shards are planned than the longest class makes worthwhile', () => {
+  const { classes, timings: even } = suite(40);   // 39 classes of 10 s, and one of 1000 s
+  const result = plan({ classes, timings: { ...even, 'pkg.T007': 1000 }, maxShards: 8, targetSeconds: 100 });
+
+  // By test time alone 1390 s would be 8 shards. Two end the run just as soon.
+  assert.deepEqual(result.shards.map((shard) => shard.seconds), [1000, 390]);
+});
+
 // Gradle fails a run whose filters match no test, so a shard of helpers alone would fail.
 test('there are never more shards than classes with tests to run', () => {
   const classes = [cls('pkg.Slow'), cls('pkg.AlsoSlow'), cls('pkg.HelperOne', false), cls('pkg.HelperTwo', false)];
@@ -120,6 +129,11 @@ test('there are never more shards than classes with tests to run', () => {
   assert.equal(result.shards.length, 2);
   for (const shard of result.shards) assert.ok(shard.seconds > 0);
   assert.deepEqual(assigned(result).sort(), classes.map((c) => c.name).sort());
+
+  // 0.1 + 0.1 + 0.1 is a shade over three times 0.1: rounding must not plan a fourth shard.
+  const equal = [cls('pkg.A'), cls('pkg.B'), cls('pkg.C')];
+  const tenths = plan({ classes: equal, timings: { 'pkg.A': 0.1, 'pkg.B': 0.1, 'pkg.C': 0.1 }, maxShards: 8, targetSeconds: 0.05 });
+  assert.deepEqual(tenths.shards.map((shard) => shard.classes), [['pkg.A'], ['pkg.B'], ['pkg.C']]);
 });
 
 test('a selection with nothing to run still gets its one shard', () => {
