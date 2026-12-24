@@ -24,7 +24,7 @@ public interface WebhookDeliveryMapper {
             @Param("accountId") long accountId);
 
     /**
-     * Deliveries due now, joined to their (still-active) subscription and the
+     * Deliveries due now, joined to their (still-active, still-authorised) subscription and the
      * matched posting/transaction for the payload. Inactive/deleted
      * subscriptions drop out of the join and are simply skipped. The posting's
      * counterparty is attached to the due batch afterwards (see
@@ -63,6 +63,9 @@ public interface WebhookDeliveryMapper {
                 // Only webhooks created through a government API key wait for the release
                 // flag; Explorer-managed government webhooks (api_key_id NULL) predate it (PAR-561).
                 + "AND (#{governmentEnabled} = TRUE OR s.key_type <> 'GOVERNMENT' OR s.api_key_id IS NULL) "
+                // A queued delivery is only sent while its subscription's key and owner still
+                // have access, whatever the permissions flag says (ADT-236).
+                + "AND %a "
                 + "ORDER BY d.next_attempt_at ASC, d.delivery_id ASC LIMIT #{limit}"
                 + ") h "
                 + "LEFT JOIN ledger_postings cp ON cp.posting_id = ("
@@ -72,11 +75,13 @@ public interface WebhookDeliveryMapper {
                 + "ORDER BY h.nextAttemptAt ASC, h.deliveryId ASC";
 
         public static String live() {
-            return QUERY.replace("%s", "authorized_webhook");
+            return QUERY.replace("%s", "authorized_webhook")
+                    .replace("%a", WebhookSubscriptionMapper.CURRENT_ACCESS_LIVE);
         }
 
         public static String legacy() {
-            return QUERY.replace("%s", "webhook_subscription");
+            return QUERY.replace("%s", "webhook_subscription")
+                    .replace("%a", WebhookSubscriptionMapper.CURRENT_ACCESS_LEGACY);
         }
     }
 

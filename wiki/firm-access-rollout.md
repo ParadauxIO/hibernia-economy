@@ -49,8 +49,18 @@ Personal transaction requests for another account still require current member
 access. Scoped business keys require the current proprietor and their existing
 account or firm scope. Service and government identities remain separate.
 Existing direct debits are firm mandates and continue on staff changes.
-Pending webhook deliveries recheck authority on selection. A delivery already
-in flight cannot be recalled.
+Webhook subscriptions are rechecked when a transaction is matched to them and
+when a queued delivery is selected, with the switch off or on (ADT-236). A
+subscription made with an API key needs that key to be unrevoked. Its owner
+must still hold what creating it needed: the account's current owner for a
+personal account, the current proprietor for a firm account or a key-made firm
+subscription, and for an Explorer-made firm subscription the proprietor or an
+employee with financial access (`webhook.manage` once the switch is on, where
+the `authorized_webhook` view also checks the key's expiry and an unarchived
+firm). Key expiry is not checked while the switch is off. Revoking a key,
+changing a personal account's owner or a firm's proprietor also marks the
+affected subscriptions inactive; a revocation made inside the Paper plugin only
+stops delivery by the recheck. A delivery already in flight cannot be recalled.
 
 ## Staged rollout
 

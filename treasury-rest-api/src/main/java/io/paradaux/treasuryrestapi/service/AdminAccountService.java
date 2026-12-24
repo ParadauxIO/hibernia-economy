@@ -79,6 +79,7 @@ public class AdminAccountService {
         accountMapper.updateOwner(accountId, newOwner);
         if ("PERSONAL".equals(type)) {
             accountMapper.revokeFormerPersonalOwnerKeys(accountId, newOwner);
+            accountMapper.deactivateFormerOwnerWebhooks(accountId, newOwner);
         }
         log.info("Admin changed owner of accountId={} to {} by keyId={}", accountId, newOwner, verified.keyId());
         return summary(accountId);

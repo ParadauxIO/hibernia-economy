@@ -54,7 +54,7 @@ class WebhookDispatcherIT extends EmbeddedDbIT {
     @Test
     void disabledGovernmentDeliveryPausesWithoutBlockingOtherSubscriptions() {
         insertAccount(1, "GOVERNMENT", OWNER, "Government");
-        insertAccount(2, "PERSONAL", null, "Personal");
+        insertAccount(2, "PERSONAL", OWNER, "Personal");
         long government = insertSubscription(OWNER, "GOVERNMENT", 1, null, BLOCKED_URL, "s".repeat(64), true, 0);
         createdByGovernmentKey(government, 1);
         long personal = insertSubscription(OWNER, "PERSONAL", 2, null, BLOCKED_URL, "s".repeat(64), true, 0);
@@ -113,8 +113,8 @@ class WebhookDispatcherIT extends EmbeddedDbIT {
 
     @Test
     void ingest_enqueuesForAccountScopedSubscription_andAdvancesCursor() {
-        insertAccount(1, "PERSONAL", OWNER, "Payer");
-        insertAccount(2, "PERSONAL", null, "Payee");
+        insertAccount(1, "PERSONAL", null, "Payer");
+        insertAccount(2, "PERSONAL", OWNER, "Payee");
         long sub = insertSubscription(OWNER, "PERSONAL", 2, null, BLOCKED_URL, "s".repeat(64), true, 0);
         long txn = insertSettledTxn(2, "100.00", "pay", INITIATOR);
 
@@ -140,7 +140,7 @@ class WebhookDispatcherIT extends EmbeddedDbIT {
 
     @Test
     void ingest_inactiveSubscription_notMatched() {
-        insertAccount(1, "PERSONAL", null, "Payee");
+        insertAccount(1, "PERSONAL", OWNER, "Payee");
         long sub = insertSubscription(OWNER, "PERSONAL", 1, null, BLOCKED_URL, "s".repeat(64), false, 0);
         insertSettledTxn(1, "10.00", "x", INITIATOR);
 
@@ -151,7 +151,7 @@ class WebhookDispatcherIT extends EmbeddedDbIT {
 
     @Test
     void ingest_isIdempotent_reScanDoesNotDoubleEnqueue() {
-        insertAccount(1, "PERSONAL", null, "Payee");
+        insertAccount(1, "PERSONAL", OWNER, "Payee");
         long sub = insertSubscription(OWNER, "PERSONAL", 1, null, BLOCKED_URL, "s".repeat(64), true, 0);
         long txn = insertSettledTxn(1, "10.00", "x", INITIATOR);
 
@@ -168,7 +168,7 @@ class WebhookDispatcherIT extends EmbeddedDbIT {
 
     @Test
     void deliver_failure_belowMaxAttempts_retriesWithBackoff() {
-        insertAccount(1, "PERSONAL", null, "Payee");
+        insertAccount(1, "PERSONAL", OWNER, "Payee");
         long sub = insertSubscription(OWNER, "PERSONAL", 1, null, BLOCKED_URL, "s".repeat(64), true, 0);
         long txn = insertSettledTxn(1, "10.00", "x", INITIATOR);
         long delivery = insertDueDelivery(sub, txn, 1, /* attempts */ 0); // 0+1 < max(2) → retry
@@ -188,7 +188,7 @@ class WebhookDispatcherIT extends EmbeddedDbIT {
 
     @Test
     void deliver_retryBackoff_growsWithAttempts() {
-        insertAccount(1, "PERSONAL", null, "Payee");
+        insertAccount(1, "PERSONAL", OWNER, "Payee");
         long sub = insertSubscription(OWNER, "PERSONAL", 1, null, BLOCKED_URL, "s".repeat(64), true, 0);
         long txnA = insertSettledTxn(1, "10.00", "a", INITIATOR);
         long txnB = insertSettledTxn(1, "10.00", "b", INITIATOR);
@@ -209,7 +209,7 @@ class WebhookDispatcherIT extends EmbeddedDbIT {
 
     @Test
     void deliver_atMaxAttempts_marksFailed_incrementsAndAutoDisables() {
-        insertAccount(1, "PERSONAL", null, "Payee");
+        insertAccount(1, "PERSONAL", OWNER, "Payee");
         // consecutive_failures=2; after the terminal increment → 3 >= threshold(3) → disabled.
         long sub = insertSubscription(OWNER, "PERSONAL", 1, null, BLOCKED_URL, "s".repeat(64), true, 2);
         long txn = insertSettledTxn(1, "10.00", "x", INITIATOR);
@@ -225,7 +225,7 @@ class WebhookDispatcherIT extends EmbeddedDbIT {
 
     @Test
     void deliver_terminal_belowThreshold_failsButStaysActive() {
-        insertAccount(1, "PERSONAL", null, "Payee");
+        insertAccount(1, "PERSONAL", OWNER, "Payee");
         long sub = insertSubscription(OWNER, "PERSONAL", 1, null, BLOCKED_URL, "s".repeat(64), true, 0);
         long txn = insertSettledTxn(1, "10.00", "x", INITIATOR);
         long delivery = insertDueDelivery(sub, txn, 1, /* attempts */ 1); // terminal
@@ -239,7 +239,7 @@ class WebhookDispatcherIT extends EmbeddedDbIT {
 
     @Test
     void deliver_skipsDeliveryWhoseSubscriptionIsInactive() {
-        insertAccount(1, "PERSONAL", null, "Payee");
+        insertAccount(1, "PERSONAL", OWNER, "Payee");
         // Subscription inactive → the findDue join (s.active = 1) drops the row entirely.
         long sub = insertSubscription(OWNER, "PERSONAL", 1, null, BLOCKED_URL, "s".repeat(64), false, 0);
         long txn = insertSettledTxn(1, "10.00", "x", INITIATOR);

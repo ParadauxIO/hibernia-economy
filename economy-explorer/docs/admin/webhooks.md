@@ -22,8 +22,9 @@ consecutive-failure count, and source. You can:
   account / firm).
 - **Filter** by:
   - **Scope** — account-scoped vs firm-scoped.
-  - **Status** — *active*, *paused* (manually disabled), or *auto-disabled* (paused by the
-    system after repeated delivery failures).
+  - **Status** — *active*, *paused* (manually disabled), or *auto-disabled* (stopped by the
+    system: after repeated delivery failures, or by one of the admin actions listed under
+    [When a webhook stops delivering](#when-a-webhook-stops-delivering)).
   - **Source** — *explorer* (created on the website) vs *API key* (created in-game via a
     REST API key).
 
@@ -42,6 +43,22 @@ else.
 > [!NOTE]
 > The webhook is visible to the account's owner. There's no "covert" oversight webhook
 > today — if you need one the owner can't see, raise it as a feature request.
+
+## When a webhook stops delivering
+
+A subscription delivers only while its owner still has access to the account or firm it
+watches and, if it was created with an API key, while that key is not revoked. Delivery
+stops when the owner loses that access: a personal account gets a new owner, a firm gets a
+new proprietor, the owner's employment with the firm ends, or the owner no longer owns or
+is a member of a department account.
+
+Revoking a key, changing a personal account's owner or changing a firm's proprietor from
+the admin tools also marks the affected subscriptions *auto-disabled*. In every other case
+the subscription keeps its *active* status and sends nothing.
+
+A webhook created on this page belongs to the account's owner at that time. When the
+account changes hands, create a new webhook for the new owner. **Enable** does not resume
+delivery for a subscription whose owner has no access.
 
 ## Per-row actions
 

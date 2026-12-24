@@ -60,6 +60,22 @@ class AdminFirmOperationsIT extends EmbeddedDbIT {
     }
 
     @Test
+    void handoverDeactivatesTheFormerProprietorsWebhookSubscriptions() {
+        seed();
+        long viaKey = insertSubscription(OLD, "BUSINESS", null, 10, "https://example.com/a", "s".repeat(64), true, 0);
+        jdbc().update("UPDATE webhook_subscription SET api_key_id=20 WHERE subscription_id=?", viaKey);
+        long viaExplorer =
+                insertSubscription(OLD, "BUSINESS", null, 10, "https://example.com/b", "s".repeat(64), true, 0);
+        long other = insertSubscription(NEXT, "BUSINESS", null, 10, "https://example.com/c", "s".repeat(64), true, 0);
+
+        service.changeProprietor(token(), 10, "NextOwner", FINANCE);
+
+        assertThat(subscriptionActive(viaKey)).isFalse();
+        assertThat(subscriptionActive(viaExplorer)).isFalse();
+        assertThat(subscriptionActive(other)).isTrue();
+    }
+
+    @Test
     void handoverReconcilesAllAccountsAndCancelsTheOldTransfer() {
         seed();
         var result = service.changeProprietor(token(), 10, "NextOwner", FINANCE);

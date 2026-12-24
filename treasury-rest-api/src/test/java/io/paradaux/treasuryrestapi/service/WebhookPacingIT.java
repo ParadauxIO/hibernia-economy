@@ -36,7 +36,6 @@ import org.springframework.test.context.TestPropertySource;
         })
 class WebhookPacingIT extends EmbeddedDbIT {
 
-    private static final UUID OWNER = UUID.fromString("11111111-1111-1111-1111-111111111111");
     private static final UUID INITIATOR = UUID.fromString("99999999-9999-9999-9999-999999999999");
 
     /** Path → response headers on a 204. */
@@ -88,9 +87,10 @@ class WebhookPacingIT extends EmbeddedDbIT {
     }
 
     private long subscription(int accountId, String path) {
-        insertAccount(accountId, "PERSONAL", null, "Account " + accountId);
+        insertAccount(accountId, "PERSONAL", placeholderOwner(accountId), "Account " + accountId);
         String url = "http://127.0.0.1:" + SERVER.getAddress().getPort() + path;
-        return insertSubscription(OWNER, "PERSONAL", accountId, null, url, "s".repeat(64), true, 0);
+        return insertSubscription(
+                placeholderOwner(accountId), "PERSONAL", accountId, null, url, "s".repeat(64), true, 0);
     }
 
     private long due(long subscription, int accountId) {

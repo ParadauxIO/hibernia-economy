@@ -175,7 +175,12 @@ class WebhookServiceTest {
         }
 
         @Override
-        public List<SubscriptionMatch> findAccountMatches(List<Long> accountIds) {
+        public List<SubscriptionMatch> findAccountMatchesLive(List<Long> accountIds) {
+            return List.of();
+        }
+
+        @Override
+        public List<SubscriptionMatch> findAccountMatchesLegacy(List<Long> accountIds) {
             return List.of();
         }
 
