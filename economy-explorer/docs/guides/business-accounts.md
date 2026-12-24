@@ -130,9 +130,11 @@ Financial permissions on a role apply across all current and future firm account
 
 - Staff whose role has **`money.spend`** become **members**: they can see the account
   and its history, and spend from it.
-- Staff whose role has **`money.authorize`** become members and **authorizers**. Being an
-  authorizer only adds something on an account set to require authorization, which
-  firm accounts aren't unless server staff change it.
+- Staff whose role has **`money.authorize`** become members and **authorizers**. For
+  payments, being an authorizer only adds something on an account set to require
+  authorization, which firm accounts aren't unless server staff change it. For land
+  it matters more: only authorizers can
+  [buy, price or sell plots for the firm](/docs/guides/property-realty#buy-for-your-firm).
 - `finance.read` grants read-only access, including Explorer statements and exports.
 - For narrower in-game access, grant `finance.balance` to check individual account
   balances or `finance.history` to read transactions.

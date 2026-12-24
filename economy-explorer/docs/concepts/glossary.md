@@ -71,12 +71,18 @@ A shared account has three access tiers: **Viewer** < **Member** < **Authorizer*
 
 - **Freehold** — a plot you own permanently; can be sold or auctioned.
 - **Leasehold** — a plot you rent for a fixed time; expires unless extended.
-- **Title holder** — the owner of a freehold.
-- **Landlord / tenant** — the owner and the renter of a leasehold.
-- **Authority** — someone allowed to manage a plot (without owning it).
-- **Agent** — a co-manager invited to help run a freehold.
+- **Title holder** — the owner of a freehold: a player, a firm, a government
+  account or a permission group.
+- **Landlord / tenant** — the owner and the renter of a leasehold. A tenant is
+  always a player.
+- **Authority** — the party, often a government, that oversees a freehold
+  without owning it. Its managers can run the plot's sales and choose its levy.
+- **Agent** — a player invited to run a freehold's auctions and offers for its
+  owner.
 - **Offer** — a price you propose to a plot's owner.
 - **Auction** — a competitive, timed sale of a plot to the highest bidder.
+- **Sale fee / levy** — a percentage of a sale price paid to someone other than
+  the seller. A levy is a fee whose rates the server sets.
 
 ## Developers
 

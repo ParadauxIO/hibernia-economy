@@ -154,6 +154,29 @@ export const setRateLimitOverride = (ownerUuid: string, multiplier: string, note
 export const clearRateLimitOverride = (ownerUuid: string) =>
   callVoid(`/api/v1/admin/rate-limit-overrides/${encodeURIComponent(ownerUuid)}`, 'DELETE');
 
+export interface AccountRedirectValue {
+  playerUuid: string;
+  accountId: number;
+  note: string | null;
+}
+/** A redirect before and after one change: no `previous` on a create, no `current` on a removal. */
+export interface AccountRedirectChange {
+  previous: AccountRedirectValue | null;
+  current: AccountRedirectValue | null;
+}
+
+/**
+ * Create a player's Vault redirect (`expectedAccountId` null), or change the one
+ * that still points at `expectedAccountId`. The API refuses when the stored
+ * redirect differs from what the caller expected.
+ */
+export const setAccountRedirect = (playerUuid: string, body: { accountId: number; note: string | null; expectedAccountId: number | null }) =>
+  call<AccountRedirectChange>(`/api/v1/admin/account-redirects/${encodeURIComponent(playerUuid)}`, 'PUT', body);
+
+/** Remove a player's Vault redirect, provided it still points at `expectedAccountId`. */
+export const deleteAccountRedirect = (playerUuid: string, expectedAccountId: number) =>
+  call<AccountRedirectChange>(`/api/v1/admin/account-redirects/${encodeURIComponent(playerUuid)}?expectedAccountId=${expectedAccountId}`, 'DELETE');
+
 /** Revoke an API key (admin). */
 export const revokeApiKey = (keyId: number) =>
   callVoid(`/api/v1/admin/api-keys/${keyId}/revoke`, 'POST');
