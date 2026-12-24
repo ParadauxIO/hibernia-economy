@@ -3,6 +3,9 @@ import { readFile } from 'node:fs/promises';
 import { getAllDocSlugs, getDocBySlug, getDocsTree, isAdminDoc, type DocPage } from '@/lib/docs';
 
 describe('published documentation', () => {
+  // Rendering every page is CPU work that grows with docs/ and about doubles under
+  // coverage. At 425 KB of Markdown it took up to 5.1 s on a CI runner, past vitest's
+  // 5 s default, so this test gets the same 30 s as the integration project (ADT-311).
   it('renders every page and resolves internal documentation links and anchors', async () => {
     const slugs = await getAllDocSlugs();
     const pages = new Map<string, DocPage>(await Promise.all(slugs.map(async (slug) => {
@@ -27,7 +30,7 @@ describe('published documentation', () => {
       }
     }
     expect(failures).toEqual([]);
-  });
+  }, 30_000);
 
   it('keeps admin pages out of public navigation and exposes valid sidebar targets', async () => {
     const tree = await getDocsTree();
