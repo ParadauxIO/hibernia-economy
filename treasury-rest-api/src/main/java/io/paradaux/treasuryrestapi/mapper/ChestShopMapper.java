@@ -1,16 +1,16 @@
 package io.paradaux.treasuryrestapi.mapper;
 
-import io.paradaux.treasuryrestapi.model.ChestShopItemRow;
-import io.paradaux.treasuryrestapi.model.ChestShopItemStatsRow;
-import io.paradaux.treasuryrestapi.model.ChestShopMarketStatsRow;
+import io.paradaux.treasuryrestapi.model.ChestShopItemAllTimeRow;
+import io.paradaux.treasuryrestapi.model.ChestShopItemVariantRow;
+import io.paradaux.treasuryrestapi.model.ChestShopItemWindowRow;
 import io.paradaux.treasuryrestapi.model.ChestShopPriceDayRow;
 import io.paradaux.treasuryrestapi.model.ChestShopShopRow;
-import org.apache.ibatis.annotations.Mapper;
-import org.apache.ibatis.annotations.Param;
-import org.apache.ibatis.annotations.Select;
-
 import java.time.LocalDateTime;
 import java.util.List;
+import org.apache.ibatis.annotations.Mapper;
+import org.apache.ibatis.annotations.Options;
+import org.apache.ibatis.annotations.Param;
+import org.apache.ibatis.annotations.Select;
 
 /**
  * Read-only access to the ChestShop analytics tables ({@code chestshop_shop},
@@ -35,6 +35,13 @@ import java.util.List;
  */
 @Mapper
 public interface ChestShopMapper {
+
+    /**
+     * Seconds {@link #itemVariants()} may run. It reads the whole of
+     * {@code chestshop_sale}, so it gets more than the default statement time; it
+     * runs on one background thread, not on a request thread.
+     */
+    int ITEM_VARIANTS_TIMEOUT_SECONDS = 120;
 
     // ── live shop directory (chestshop_shop) ────────────────────────────────────
 
@@ -69,14 +76,15 @@ public interface ChestShopMapper {
                      s.last_seen DESC
             LIMIT #{limit} OFFSET #{offset}
             """)
-    List<ChestShopShopRow> listShops(@Param("itemKey") String itemKey,
-                                     @Param("material") String material,
-                                     @Param("firmId") Integer firmId,
-                                     @Param("buyable") int buyable,
-                                     @Param("inStock") int inStock,
-                                     @Param("search") String search,
-                                     @Param("limit") int limit,
-                                     @Param("offset") int offset);
+    List<ChestShopShopRow> listShops(
+            @Param("itemKey") String itemKey,
+            @Param("material") String material,
+            @Param("firmId") Integer firmId,
+            @Param("buyable") int buyable,
+            @Param("inStock") int inStock,
+            @Param("search") String search,
+            @Param("limit") int limit,
+            @Param("offset") int offset);
 
     @Select("""
             SELECT COUNT(*)
@@ -91,67 +99,75 @@ public interface ChestShopMapper {
                    OR s.item_name LIKE CONCAT('%', #{search}, '%')
                    OR s.material  LIKE CONCAT('%', #{search}, '%'))
             """)
-    long countShops(@Param("itemKey") String itemKey,
-                    @Param("material") String material,
-                    @Param("firmId") Integer firmId,
-                    @Param("buyable") int buyable,
-                    @Param("inStock") int inStock,
-                    @Param("search") String search);
+    long countShops(
+            @Param("itemKey") String itemKey,
+            @Param("material") String material,
+            @Param("firmId") Integer firmId,
+            @Param("buyable") int buyable,
+            @Param("inStock") int inStock,
+            @Param("search") String search);
 
     // ── item directory (chestshop_sale, grouped) ────────────────────────────────
 
+    /**
+     * One full-table aggregate: sales grouped by every attribute the item directory
+     * can filter or label on ({@code item_key}, {@code material}, {@code item_name},
+     * {@code item_custom}). Each text column also comes back as its
+     * {@code WEIGHT_STRING}, the sort key under the column collation, so the
+     * service groups and orders the rows as the database would. The service holds
+     * the result in memory and derives every search and page of the directory, and
+     * the market totals, from it (ADT-237), so no request reaches this scan.
+     *
+     * <p>The sort keys are computed outside the grouping, once per group, and the
+     * grouping is given room to stay in memory: the server's default limit for an
+     * in-memory temporary table is below what the groups need, and on disk the same
+     * grouping takes about twice as long.
+     */
     @Select("""
-            SELECT item_key,
-                   MAX(material)    AS material,
-                   MAX(item_name)   AS item_name,
-                   MAX(item_custom) AS item_custom,
-                   COUNT(*)                       AS trade_count,
-                   COALESCE(SUM(quantity), 0)     AS total_quantity,
-                   COALESCE(SUM(total_price), 0.00) AS total_volume
-            FROM chestshop_sale
-            WHERE (#{search} IS NULL
-                   OR item_name LIKE CONCAT('%', #{search}, '%')
-                   OR material  LIKE CONCAT('%', #{search}, '%')
-                   OR item_key  LIKE CONCAT('%', #{search}, '%'))
-            GROUP BY item_key
-            ORDER BY trade_count DESC, item_name ASC
-            LIMIT #{limit} OFFSET #{offset}
+            SET STATEMENT tmp_table_size = 67108864, max_heap_table_size = 67108864 FOR
+            SELECT v.item_key, v.material, v.item_name, v.item_custom,
+                   WEIGHT_STRING(RTRIM(v.item_key))  AS item_key_weight,
+                   WEIGHT_STRING(RTRIM(v.material))  AS material_weight,
+                   WEIGHT_STRING(RTRIM(v.item_name)) AS item_name_weight,
+                   v.trade_count, v.total_quantity, v.total_volume
+            FROM (SELECT item_key, material, item_name, item_custom,
+                         COUNT(*)                         AS trade_count,
+                         COALESCE(SUM(quantity), 0)       AS total_quantity,
+                         COALESCE(SUM(total_price), 0.00) AS total_volume
+                  FROM chestshop_sale
+                  GROUP BY item_key, material, item_name, item_custom
+                  ORDER BY NULL) v
             """)
-    List<ChestShopItemRow> listItems(@Param("search") String search,
-                                     @Param("limit") int limit,
-                                     @Param("offset") int offset);
+    @Options(timeout = ITEM_VARIANTS_TIMEOUT_SECONDS)
+    List<ChestShopItemVariantRow> itemVariants();
 
-    @Select("""
-            SELECT COUNT(DISTINCT item_key)
-            FROM chestshop_sale
-            WHERE (#{search} IS NULL
-                   OR item_name LIKE CONCAT('%', #{search}, '%')
-                   OR material  LIKE CONCAT('%', #{search}, '%')
-                   OR item_key  LIKE CONCAT('%', #{search}, '%'))
-            """)
-    long countItems(@Param("search") String search);
-
-    // ── per-item detail (chestshop_sale, windowed) ──────────────────────────────
+    // ── per-item detail (chestshop_sale) ────────────────────────────────────────
 
     /**
-     * Windowed stats for one item plus its lifetime trade count. Returns a row
-     * even when the item has no sales at all (zeros + null label + 0 allTime),
-     * so the service can distinguish "exists, quiet" from "never traded".
+     * All-time facts for one item. Returns a row even when the item has no sales
+     * at all (null label + 0 trades), so the service can distinguish "exists,
+     * quiet" from "never traded".
      */
     @Select("""
             SELECT #{itemKey} AS item_key,
                    MAX(material)    AS material,
                    MAX(item_name)   AS item_name,
                    COALESCE(MAX(item_custom), 0) AS item_custom,
-                   COALESCE(SUM(CASE WHEN occurred_at >= #{since} THEN 1 ELSE 0 END), 0)          AS trade_count,
-                   COALESCE(SUM(CASE WHEN occurred_at >= #{since} THEN quantity ELSE 0 END), 0)   AS total_quantity,
-                   COALESCE(SUM(CASE WHEN occurred_at >= #{since} THEN total_price ELSE 0 END), 0.00) AS total_volume,
                    COUNT(*) AS all_time_trades
             FROM chestshop_sale
             WHERE item_key = #{itemKey}
             """)
-    ChestShopItemStatsRow itemStats(@Param("itemKey") String itemKey,
-                                    @Param("since") LocalDateTime since);
+    ChestShopItemAllTimeRow itemAllTime(@Param("itemKey") String itemKey);
+
+    /** Trade totals for one item since {@code since}; zeros when there are none. */
+    @Select("""
+            SELECT COUNT(*)                       AS trade_count,
+                   COALESCE(SUM(quantity), 0)     AS total_quantity,
+                   COALESCE(SUM(total_price), 0.00) AS total_volume
+            FROM chestshop_sale
+            WHERE item_key = #{itemKey} AND occurred_at >= #{since}
+            """)
+    ChestShopItemWindowRow itemWindow(@Param("itemKey") String itemKey, @Param("since") LocalDateTime since);
 
     /** Count of active live shops trading this item (used for the 404 check). */
     @Select("SELECT COUNT(*) FROM chestshop_shop WHERE item_key = #{itemKey} AND active = 1")
@@ -168,18 +184,9 @@ public interface ChestShopMapper {
             GROUP BY DATE(occurred_at)
             ORDER BY day ASC
             """)
-    List<ChestShopPriceDayRow> itemPriceByDay(@Param("itemKey") String itemKey,
-                                              @Param("since") LocalDateTime since);
+    List<ChestShopPriceDayRow> itemPriceByDay(@Param("itemKey") String itemKey, @Param("since") LocalDateTime since);
 
     // ── global market stats ─────────────────────────────────────────────────────
-
-    @Select("""
-            SELECT COUNT(*)                       AS total_sales,
-                   COALESCE(SUM(total_price), 0.00) AS total_volume,
-                   COUNT(DISTINCT item_key)       AS distinct_items
-            FROM chestshop_sale
-            """)
-    ChestShopMarketStatsRow marketStats();
 
     @Select("SELECT COUNT(*) FROM chestshop_shop WHERE active = 1")
     long countActiveShops();

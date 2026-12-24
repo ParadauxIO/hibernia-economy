@@ -23,8 +23,10 @@ import org.springframework.web.bind.annotation.RestController;
  * All key types may read these market views; the rate limiter accounts for usage
  * per key owner, using the personal or business request budget.
  *
- * <p>Aggregate endpoints are cached in the service; the shop directory is a single
- * index-served table with a hard page cap.
+ * <p>The item list and the market totals are read from one in-memory copy of the
+ * sale aggregates, which the service reloads in the background; while it has none
+ * they answer {@code 503}. The per-item detail is cached in the service. The shop
+ * directory is a single index-served table with a hard page cap.
  */
 @RestController
 @RequestMapping("/api/v1/chestshop")
@@ -77,7 +79,7 @@ public class ChestShopController {
     /**
      * GET /api/v1/chestshop/items
      * Item directory with all-time aggregate trade stats. Optional {@code search}
-     * over item name / material / key. Paged. Cached.
+     * over item name / material / key. Paged in memory.
      */
     @GetMapping("/items")
     @RateLimit(personalPerMinute = 120, businessPerMinute = 600)
@@ -124,7 +126,9 @@ public class ChestShopController {
 
     /**
      * GET /api/v1/chestshop/stats
-     * Global market totals (sales, volume, distinct items, active shops). Cached.
+     * Global market totals (sales, volume, distinct items, active shops). The
+     * sales totals come from the same in-memory copy as the item list; the active
+     * shop count is cached.
      */
     @GetMapping("/stats")
     @RateLimit(personalPerMinute = 120, businessPerMinute = 600)

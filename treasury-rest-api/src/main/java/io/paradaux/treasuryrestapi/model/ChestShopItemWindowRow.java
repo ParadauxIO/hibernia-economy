@@ -1,19 +1,18 @@
 package io.paradaux.treasuryrestapi.model;
 
+import java.math.BigDecimal;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
-import java.math.BigDecimal;
-
-/** Global market totals over {@code chestshop_sale} (full-table aggregate). */
+/** Trade totals for one item over a reporting window (the item-detail endpoint's {@code days}). */
 @Data
 @Builder
 @NoArgsConstructor
 @AllArgsConstructor
-public class ChestShopMarketStatsRow {
-    private long totalSales;
+public class ChestShopItemWindowRow {
+    private long tradeCount;
+    private long totalQuantity;
     private BigDecimal totalVolume;
-    private long distinctItems;
 }
