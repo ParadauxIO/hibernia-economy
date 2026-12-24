@@ -1,16 +1,12 @@
 import Link from 'next/link';
 
 /**
- * What stands beside "Link player to account": whether the player's Minecraft
- * account already redirects to the government account and, when it does not, the
- * way to the tool that adds the redirect for a viewer who may open it (PAR-501).
+ * The Fix cell of a "Link player to account" row (PAR-501). The player is linked
+ * with a redirect, which is made in the account redirects tool, so the cell is the
+ * way there: for a player that is not linked yet, and for a viewer who may open
+ * that tool. Every other case has nothing to do from this page.
  */
-export function LinkState({ linked, canOpenRedirects }: { linked: boolean; canOpenRedirects: boolean }) {
-  if (linked) return <span className="dt-sub"> Already linked</span>;
-  return (
-    <span className="dt-sub">
-      {' Not linked yet'}
-      {canOpenRedirects ? <>{'. '}<Link href="/admin/account-redirects" prefetch={false}>Add a redirect</Link></> : null}
-    </span>
-  );
+export function LinkFix({ linked, canOpenRedirects }: { linked: boolean; canOpenRedirects: boolean }) {
+  if (!linked && canOpenRedirects) return <Link href="/admin/account-redirects" prefetch={false}>Add a redirect</Link>;
+  return <span className="dt-sub">Not fixable here yet</span>;
 }

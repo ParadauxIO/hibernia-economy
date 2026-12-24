@@ -15,7 +15,7 @@ import { getNameClashes } from '@/lib/services/names';
 import { namesTable } from '@/lib/tables/names';
 import { cleared, parseTableState, tableHref, withFilter, withPage, withSort, type TableState } from '@/lib/tables/core';
 import { AdminGate } from '../_components/AdminGate';
-import { LinkState } from './link-state';
+import { LinkFix } from './link-fix';
 import { BulkFix, NameFixes, RowFix } from './name-fixes';
 import styles from '../admin.module.css';
 import { MAX_BULK_FIRMS } from '@/lib/names/fixes';
@@ -61,7 +61,7 @@ const columnsFor = (reasons: Reasons, canOpenRedirects: boolean): Column<NameCla
             ? <span className="dt-sub">{' Rename to '}<span className="mono">{c.suggestedName}</span></span>
             : <span className="dt-sub"> No free name fits, staff must choose one</span>
         ) : null}
-        {c.linked || c.action === 'link-identity' ? <LinkState linked={c.linked === true} canOpenRedirects={canOpenRedirects} /> : null}
+        {c.linked ? <span className="dt-sub"> Already linked</span> : c.action === 'link-identity' ? <span className="dt-sub"> Not linked yet</span> : null}
       </>
     ),
   },
@@ -102,7 +102,9 @@ const columnsFor = (reasons: Reasons, canOpenRedirects: boolean): Column<NameCla
     header: 'Fix',
     cell: (c) => (c.action === 'rename-firm' || c.action === 'release-name') && c.firm
       ? <RowFix rowKey={c.key} action={c.action} firmName={c.firm.name} suggestedName={c.suggestedName} disabledReason={reasons[c.action]} />
-      : <span className="dt-sub">Not fixable here yet</span>,
+      : c.action === 'link-identity'
+        ? <LinkFix linked={c.linked === true} canOpenRedirects={canOpenRedirects} />
+        : <span className="dt-sub">Not fixable here yet</span>,
   },
   { key: 'accounts', header: 'Live accounts', numeric: true, secondary: true, optional: true, cell: (c) => c.firm?.liveAccounts ?? '—' },
   { key: 'shops', header: 'Active shops', numeric: true, secondary: true, optional: true, cell: (c) => c.firm?.activeShops ?? '—' },

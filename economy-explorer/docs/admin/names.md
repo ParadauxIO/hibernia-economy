@@ -173,8 +173,8 @@ firm's name before and after. Previews are not recorded as changes.
 ### What you cannot fix here yet
 
 - **Link player to account** rows (a government account owned by a same-named
-  player). A row that reads **Not linked yet** has an **Add a redirect** link. It
-  opens [Admin → Account redirects](/docs/admin/account-redirects), which lists the
+  player). A row that reads **Not linked yet** has an **Add a redirect** link in its
+  **Fix** column. It opens [Admin → Account redirects](/docs/admin/account-redirects), which lists the
   same player under *Name clashes without a redirect*. Decide there who controls the
   Minecraft account before you add a redirect. The row stays on this list afterwards
   and reads **Already linked**, because the player entry still holds the name.
