@@ -7,6 +7,11 @@ import { requirePermission } from '@/lib/auth/access';
 import { auditMutation } from '@/lib/audit';
 import { changeFirmProprietor, releaseFirmName, setFirmTaxExempt, syncFirmAccounts, type FirmOperationResult, disbandFirm, renameFirm, updateFirmDetails, type DisbandResult, type FirmResult } from '@/lib/treasury';
 import { getFirmOperationState, findFirmById, getFirmHeader, type FirmReportHeader } from '@/lib/sql/firm';
+import { isId } from '@/lib/util/ids';
+
+// An action receives whatever its caller posts, so each one checks the firm id
+// before it reads or changes anything.
+const INVALID = { ok: false, error: 'Invalid request.' };
 
 /** The firm fields admin tools change, as recorded before and after. */
 function firmSnapshot(f: FirmReportHeader | null) {
@@ -31,6 +36,7 @@ export async function disbandFirmAction(
 ): Promise<{ ok: boolean; error?: string; result?: DisbandResult }> {
   const viewer = await requireLinkedViewer();
   requirePermission(viewer, 'firm.disband');
+  if (!isId(firmId)) return INVALID;
   try {
     const firm = await findFirmById(firmId);
     if (!firm) return { ok: false, error: 'Firm not found.' };
@@ -59,6 +65,7 @@ export async function renameFirmAction(
 ): Promise<{ ok: boolean; error?: string; result?: FirmResult }> {
   const viewer = await requireLinkedViewer();
   requirePermission(viewer, 'firm.rename');
+  if (!isId(firmId)) return INVALID;
   try {
     const name = newName.trim();
     if (!name) return { ok: false, error: 'A new name is required.' };
@@ -82,6 +89,7 @@ export async function updateFirmDetailsAction(
 ): Promise<{ ok: boolean; error?: string; result?: FirmResult }> {
   const viewer = await requireLinkedViewer();
   requirePermission(viewer, 'firm.details.update');
+  if (!isId(firmId)) return INVALID;
   try {
     const before = firmSnapshot(await getFirmHeader(firmId));
     const result = await updateFirmDetails(firmId, body);
@@ -111,7 +119,7 @@ export async function operateFirmAction(firmId: number, raw: unknown): Promise<{
     'tax-exemption': 'firm.tax.update', 'sync-accounts': 'firm.accounts.sync',
   } as const;
   const parsed = firmOperationSchema.safeParse(raw);
-  if (!parsed.success || !Number.isSafeInteger(firmId) || firmId <= 0) return { ok: false, error: 'Invalid operation.' };
+  if (!parsed.success || !isId(firmId)) return { ok: false, error: 'Invalid operation.' };
   const input = parsed.data;
   requirePermission(viewer, permissions[input.operation]);
   try {

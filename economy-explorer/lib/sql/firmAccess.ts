@@ -4,8 +4,12 @@ import { hasFirmFinancialAccess } from '@/lib/sql/firm';
 import { grantSources } from '@/lib/firmPermissions';
 import { sql } from 'kysely';
 import { db, uuidToBin } from '@/lib/db';
+import { isId } from '@/lib/util/ids';
 
 export async function hasFirmAction(id: number, player: string, action: string) {
+  // MariaDB compares an INT column with text by the number the text starts with,
+  // so "5 or anything" would be read as firm 5. Only a real id may be compared.
+  if (!isId(id)) return false;
   const mode = await firmRollout();
   if (!mode.enabled) {
     return (action === 'sales.export' || action === 'webhook.manage') && hasFirmFinancialAccess(id, player);
