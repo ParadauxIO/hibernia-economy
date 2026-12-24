@@ -433,7 +433,7 @@ class InfoServiceImplTest extends ServerTest {
     void showShopInfo_invalidSign() {
         Player p = mock(Player.class);
         Sign sign = shopSign("Owner", "1", "B 10", "Stone");
-        when(signService.isValid(sign)).thenReturn(false);
+        when(signService.isValid(sign.getLines())).thenReturn(false);
         info.showShopInfo(p, sign);
         assertRejectedAsInvalid(p);
     }
@@ -442,7 +442,7 @@ class InfoServiceImplTest extends ServerTest {
     void showShopInfo_badQuantity() {
         Player p = mock(Player.class);
         Sign sign = shopSign("Owner", "abc", "B 10", "Stone");
-        when(signService.isValid(sign)).thenReturn(true);
+        when(signService.isValid(sign.getLines())).thenReturn(true);
         info.showShopInfo(p, sign);
         assertRejectedAsInvalid(p);
     }
@@ -451,7 +451,7 @@ class InfoServiceImplTest extends ServerTest {
     void showShopInfo_unknownAccount() {
         Player p = mock(Player.class);
         Sign sign = shopSign("Owner", "1", "B 10", "Stone");
-        when(signService.isValid(sign)).thenReturn(true);
+        when(signService.isValid(sign.getLines())).thenReturn(true);
         when(accounts.resolveAccount("Owner")).thenReturn(null);
         info.showShopInfo(p, sign);
         assertRejectedAsInvalid(p);
@@ -461,7 +461,7 @@ class InfoServiceImplTest extends ServerTest {
     void showShopInfo_itemUnparseable() {
         Player p = mock(Player.class);
         Sign sign = shopSign("Owner", "1", "B 10", "Bogus");
-        when(signService.isValid(sign)).thenReturn(true);
+        when(signService.isValid(sign.getLines())).thenReturn(true);
         when(accounts.resolveAccount("Owner")).thenReturn(new Account("Owner", java.util.UUID.randomUUID()));
         when(items.parse(any())).thenReturn(null);
         info.showShopInfo(p, sign);
@@ -472,7 +472,7 @@ class InfoServiceImplTest extends ServerTest {
     void showShopInfo_amountBelowOne() {
         Player p = mock(Player.class);
         Sign sign = shopSign("Owner", "0", "B 10", "Stone");
-        when(signService.isValid(sign)).thenReturn(true);
+        when(signService.isValid(sign.getLines())).thenReturn(true);
         when(accounts.resolveAccount("Owner")).thenReturn(new Account("Owner", java.util.UUID.randomUUID()));
         when(items.parse(any())).thenReturn(new ItemStack(Material.STONE));
         info.showShopInfo(p, sign);
@@ -484,7 +484,7 @@ class InfoServiceImplTest extends ServerTest {
     void showShopInfo_businessOwnerIsFirmNotNonDefaultWalletLabel(String ownerToken) {
         Player p = mock(Player.class);
         Sign sign = shopSign(ownerToken, "1", "B 10", "Stone");
-        when(signService.isValid(sign)).thenReturn(true);
+        when(signService.isValid(sign.getLines())).thenReturn(true);
         io.paradaux.treasury.api.TreasuryApi treasury = mock(io.paradaux.treasury.api.TreasuryApi.class);
         io.paradaux.business.api.BusinessApi business = mock(io.paradaux.business.api.BusinessApi.class);
         io.paradaux.business.api.FirmApi firms = mock(io.paradaux.business.api.FirmApi.class);
@@ -523,12 +523,12 @@ class InfoServiceImplTest extends ServerTest {
     void showShopInfoWildcardShowsPatternAndTotalMatchingStock() {
         Player p = mock(Player.class);
         Sign sign = shopSign("Owner", "2", "B 10", "carlton_dry*");
-        when(signService.isValid(sign)).thenReturn(true);
+        when(signService.isValid(sign.getLines())).thenReturn(true);
         when(accounts.resolveAccount("Owner")).thenReturn(new Account("Owner", java.util.UUID.randomUUID()));
         Container container = mock(Container.class);
         var inventory = chestWith(27, item(Material.PAPER, 7), item(Material.DIAMOND, 4));
         when(container.getInventory()).thenReturn(inventory);
-        when(shopBlockService.findConnectedContainer(sign)).thenReturn(container);
+        when(shopBlockService.liveContainer(sign)).thenReturn(container);
         when(items.wildcardName(any()))
                 .thenAnswer(call ->
                         ((ItemStack) call.getArgument(0)).getType() == Material.PAPER ? "carlton_dry_bottle" : "other");
@@ -541,14 +541,14 @@ class InfoServiceImplTest extends ServerTest {
     void showShopInfo_full_withStock_bothPrices() {
         Player p = mock(Player.class);
         Sign sign = shopSign("Owner", "5", "B 10 : S 5", "Stone");
-        when(signService.isValid(sign)).thenReturn(true);
+        when(signService.isValid(sign.getLines())).thenReturn(true);
         when(accounts.resolveAccount("Owner")).thenReturn(new Account("Owner Display", java.util.UUID.randomUUID()));
         ItemStack stone = new ItemStack(Material.STONE);
         when(items.parse(any())).thenReturn(stone);
         Container container = mock(Container.class);
         org.bukkit.inventory.Inventory inv = chest(27);
         when(container.getInventory()).thenReturn(inv);
-        when(shopBlockService.findConnectedContainer(sign)).thenReturn(container);
+        when(shopBlockService.liveContainer(sign)).thenReturn(container);
         when(inventoryService.getAmount(stone, inv)).thenReturn(42);
         when(economy.format(any(BigDecimal.class)))
                 .thenAnswer(call -> "$"
@@ -570,11 +570,11 @@ class InfoServiceImplTest extends ServerTest {
     void showShopInfo_noStock_ownerNameFallback_buyOnly() {
         Player p = mock(Player.class);
         Sign sign = shopSign("Owner", "5", "B 10", "Stone"); // sell price absent -> sell line skipped
-        when(signService.isValid(sign)).thenReturn(true);
+        when(signService.isValid(sign.getLines())).thenReturn(true);
         when(accounts.resolveAccount("Owner"))
                 .thenReturn(new Account(null, "Owner", java.util.UUID.randomUUID())); // name null -> nameLine
         when(items.parse(any())).thenReturn(new ItemStack(Material.STONE));
-        when(shopBlockService.findConnectedContainer(sign)).thenReturn(null); // no chest -> infinity
+        when(shopBlockService.liveContainer(sign)).thenReturn(null); // no chest -> infinity
         when(economy.format(any(BigDecimal.class))).thenReturn("$X");
 
         info.showShopInfo(p, sign);
@@ -588,10 +588,10 @@ class InfoServiceImplTest extends ServerTest {
     void showShopInfo_sellOnly() {
         Player p = mock(Player.class);
         Sign sign = shopSign("Owner", "5", "S 5", "Stone"); // buy absent -> buy line skipped
-        when(signService.isValid(sign)).thenReturn(true);
+        when(signService.isValid(sign.getLines())).thenReturn(true);
         when(accounts.resolveAccount("Owner")).thenReturn(new Account("Owner", java.util.UUID.randomUUID()));
         when(items.parse(any())).thenReturn(new ItemStack(Material.STONE));
-        when(shopBlockService.findConnectedContainer(sign)).thenReturn(null);
+        when(shopBlockService.liveContainer(sign)).thenReturn(null);
         when(economy.format(any(BigDecimal.class))).thenReturn("$X");
 
         info.showShopInfo(p, sign);

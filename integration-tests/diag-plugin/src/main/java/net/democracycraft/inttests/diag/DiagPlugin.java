@@ -1110,6 +1110,13 @@ public final class DiagPlugin extends JavaPlugin implements Listener {
             Object service = getInstance(injector, serviceType);
             total += (int) call(field(service, "flights"), "inFlight");
         }
+        // A protected inventory click has the same worker-to-main handoff as a sign click.
+        try {
+            Class<?> type = Class.forName("io.paradaux.chestshop.services.impl.ShopAccessCheck", true, loader);
+            total += ((java.util.Set<?>) field(getInstance(injector, type), "pending")).size();
+        } catch (ClassNotFoundException olderChestShop) {
+            // Previous releases handled direct container clicks synchronously.
+        }
         return total;
     }
 

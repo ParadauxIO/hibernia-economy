@@ -70,6 +70,17 @@ public class ShopBlockServiceImpl implements ShopBlockService {
 
     @Override
     public Container findConnectedContainer(Sign sign) {
+        Block block = containerBlock(sign);
+        return block == null ? null : (Container) block.getState();
+    }
+
+    @Override
+    public Container liveContainer(Sign sign) {
+        Block block = containerBlock(sign);
+        return block == null ? null : (Container) block.getState(false);
+    }
+
+    private Block containerBlock(Sign sign) {
         if (!BlockUtil.isLoaded(sign.getBlock())) {
             return null;
         }
@@ -79,7 +90,7 @@ public class ShopBlockServiceImpl implements ShopBlockService {
         if (data instanceof WallSign) {
             signFace = ((WallSign) data).getFacing().getOppositeFace();
         }
-        return findConnectedContainer(sign.getLocation(), signFace);
+        return findConnectedContainerBlock(sign.getBlock(), signFace);
     }
 
     @Override

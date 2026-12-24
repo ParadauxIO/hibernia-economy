@@ -32,6 +32,9 @@ public interface StockCounterService {
      */
     void updateCounterForItem(Sign sign, Inventory chestShopInventory, ItemStack itemTradedByShop);
 
+    /** Apply a stock reading already taken for the registry during this refresh. */
+    void updateCounterForAmount(Sign sign, int amount);
+
     /** Strip the {@code : C m} counter suffix back to a bare quantity on {@code sign}. */
     void removeCounterFromQuantityLine(Sign sign);
 

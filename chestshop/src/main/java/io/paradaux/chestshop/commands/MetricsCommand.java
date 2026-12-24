@@ -19,6 +19,15 @@ import org.bukkit.command.CommandSender;
 @io.paradaux.hibernia.framework.commander.annotations.Permission("ChestShop.admin")
 public class MetricsCommand implements CommandHandler {
 
+    @Inject
+    private io.paradaux.chestshop.services.MarketService market;
+
+    @Inject
+    private io.paradaux.chestshop.services.PreviewService previews;
+
+    @Inject
+    private io.paradaux.chestshop.services.TradeScheduler trades;
+
     private final AccountService accounts;
     private final Message message;
 
@@ -54,5 +63,17 @@ public class MetricsCommand implements CommandHandler {
                 String.valueOf(metrics.getBoughtItemsCount()),
                 "soldItems",
                 String.valueOf(metrics.getSoldItemsCount()));
+        String registry = market.market() instanceof io.paradaux.chestshop.services.OrderedMarketWriter writer
+                ? writer.summary()
+                : "disabled";
+        message.send(
+                sender,
+                "chestshop.WORKER_METRICS",
+                "trades",
+                trades.queueSummary(),
+                "registry",
+                registry,
+                "previews",
+                previews.cleanupSummary());
     }
 }

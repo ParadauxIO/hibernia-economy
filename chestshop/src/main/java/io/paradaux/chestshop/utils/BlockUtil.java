@@ -59,12 +59,15 @@ public final class BlockUtil {
         return SIGN_TYPES.contains(type);
     }
 
-    /**
-     * Checks if the block is a sign
-     *
-     * @param block Block to check
-     * @return Is this block a sign?
-     */
+    /** Physics can check the support before reading any sign text or block entity. */
+    public static boolean hasMissingSupport(Block block) {
+        if (!isLoaded(block) || !isSignType(block.getType())) return false;
+        BlockData data = block.getBlockData();
+        if (data instanceof WallSign wall)
+            return block.getRelative(wall.getFacing().getOppositeFace()).getType() == Material.AIR;
+        return data instanceof Sign && block.getRelative(BlockFace.DOWN).getType() == Material.AIR;
+    }
+
     public static boolean isSign(Block block) {
         if (!isLoaded(block) || !isSignType(block.getType())) {
             return false;

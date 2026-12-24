@@ -87,6 +87,16 @@ public final class LegacyCompatibility implements Listener {
                 com.Acrobot.ChestShop.Security.Type.valueOf(type.toUpperCase(java.util.Locale.ROOT))));
     }
 
+    /** Check at dispatch time so an add-on can register or unregister while the server is running. */
+    public static boolean observesRemoval() {
+        if (services == null) return true;
+        for (var listener :
+                com.Acrobot.ChestShop.Events.ShopDestroyedEvent.getHandlerList().getRegisteredListeners()) {
+            if (!(listener.getListener() instanceof LegacyCompatibility)) return true;
+        }
+        return false;
+    }
+
     public static void destroyed(DestroyedShop shop) {
         if (forwardingRemoval) return;
         forwardingRemoval = true;

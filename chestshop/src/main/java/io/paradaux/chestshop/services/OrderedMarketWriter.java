@@ -6,8 +6,6 @@ import io.paradaux.treasury.api.market.ChestShopShopRecord;
 import java.time.Instant;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Supplier;
@@ -21,8 +19,13 @@ import lombok.extern.slf4j.Slf4j;
 @Slf4j
 public final class OrderedMarketWriter implements MarketApi, AutoCloseable {
     private final MarketApi delegate;
-    private final ExecutorService worker = Executors.newSingleThreadExecutor(
-            Thread.ofPlatform().daemon().name("ChestShop-registry").factory());
+    private final MeasuredExecutor worker = new MeasuredExecutor(1, "ChestShop-registry-");
+    private final java.util.concurrent.atomic.LongAccumulator peakWait =
+            new java.util.concurrent.atomic.LongAccumulator(Long::max, 0);
+
+    public String summary() {
+        return worker.summary() + ", peak write barrier " + peakWait.get() / 1000 + " µs";
+    }
 
     public OrderedMarketWriter(MarketApi delegate) {
         this.delegate = delegate;
@@ -40,7 +43,9 @@ public final class OrderedMarketWriter implements MarketApi, AutoCloseable {
 
     /** Off-thread read barrier: wait only for mutations submitted before this call. */
     public void awaitWrites() {
+        long start = System.nanoTime();
         CompletableFuture.runAsync(() -> {}, worker).join();
+        peakWait.accumulate(System.nanoTime() - start);
     }
 
     @Override
@@ -78,6 +83,13 @@ public final class OrderedMarketWriter implements MarketApi, AutoCloseable {
             written.complete(false); // shutting down
         }
         return written;
+    }
+
+    /** Reserve the FIFO slot before another sign can be placed at the same position. */
+    public void deactivateIf(String world, int x, int y, int z, java.util.function.BooleanSupplier valid) {
+        enqueue(() -> {
+            if (valid.getAsBoolean()) delegate.deactivateShop(world, x, y, z);
+        });
     }
 
     @Override

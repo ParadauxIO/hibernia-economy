@@ -495,10 +495,13 @@ class PostTradeReactionsTest {
                     new BigDecimal("5.00"));
             when(config.isShowTransactionInformationClient()).thenReturn(true);
             when(config.isShowTransactionInformationOwner()).thenReturn(true);
+            Player muted = player("Alice", ownerId);
+            bk.when(() -> Bukkit.getPlayer(ownerId)).thenReturn(muted);
             when(accounts.isIgnoring(ownerId)).thenReturn(true); // owner muted → skip owner notify
 
             postTrade.sendTransactionMessages(event);
 
+            verify(muted, never()).sendMessage(any(net.kyori.adventure.text.Component.class));
             verify(client).sendMessage(any(net.kyori.adventure.text.Component.class));
         }
     }
@@ -524,10 +527,9 @@ class PostTradeReactionsTest {
                     new BigDecimal("5.00"));
             when(config.isShowTransactionInformationClient()).thenReturn(false); // skip client branch
             when(config.isShowTransactionInformationOwner()).thenReturn(true);
-            when(accounts.isIgnoring(ownerId)).thenReturn(false);
-            bk.when(() -> Bukkit.getPlayer(ownerId)).thenReturn(null); // owner offline → sendTradeMessage returns
-
+            bk.when(() -> Bukkit.getPlayer(ownerId)).thenReturn(null);
             postTrade.sendTransactionMessages(event);
+            verify(accounts, never()).isIgnoring(ownerId);
 
             verify(client, never()).sendMessage(any(net.kyori.adventure.text.Component.class));
         }
@@ -594,8 +596,6 @@ class PostTradeReactionsTest {
 
     @Test
     void sendTradeMessage_usesPlaceholderForUnloadedWorld() throws Exception {
-        // sendTradeMessage's world-null guard (ADT-140) is unreachable through sendTransactionMessages()
-        // because logTransaction dereferences the world first; exercise it directly.
         Player recipient = player("Alice", UUID.randomUUID());
         Sign s = sign(location(null)); // unloaded world
         Account owner = new Account("Alice", "Alice", UUID.randomUUID());
@@ -603,18 +603,15 @@ class PostTradeReactionsTest {
                 BUY,
                 false,
                 s,
-                player("Notch", UUID.randomUUID()),
+                recipient,
                 owner,
                 mock(Inventory.class),
                 mock(Inventory.class),
                 new ItemStack[] {item(Material.STONE, 1)},
                 new BigDecimal("5"));
 
-        var m = PostTradeReactionsImpl.class.getDeclaredMethod(
-                "sendTradeMessage", Player.class, String.class, Transaction.class, String[].class);
-        m.setAccessible(true);
-        m.invoke(postTrade, recipient, "chestshop.YOU_BOUGHT_FROM_SHOP", event, new String[] {"owner", "Alice"});
-
+        when(config.isShowTransactionInformationClient()).thenReturn(true);
+        postTrade.sendTransactionMessages(event);
         verify(recipient).sendMessage(any(net.kyori.adventure.text.Component.class));
     }
 

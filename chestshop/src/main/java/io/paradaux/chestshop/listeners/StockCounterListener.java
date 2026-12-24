@@ -1,21 +1,13 @@
 package io.paradaux.chestshop.listeners;
 
-import io.paradaux.chestshop.services.ShopBlockService;
-import io.paradaux.chestshop.services.StockCounterService;
 import com.google.inject.Inject;
 import com.google.inject.Singleton;
-import io.paradaux.chestshop.utils.QuantityUtil;
 import io.paradaux.chestshop.model.config.ChestShopConfiguration;
 import io.paradaux.chestshop.services.SignService;
+import io.paradaux.chestshop.services.StockCounterService;
+import io.paradaux.chestshop.utils.QuantityUtil;
 import lombok.extern.slf4j.Slf4j;
 import org.bukkit.block.Sign;
-import org.bukkit.event.EventHandler;
-import org.bukkit.event.Listener;
-import org.bukkit.event.inventory.InventoryCloseEvent;
-import org.bukkit.event.inventory.InventoryType;
-import org.bukkit.inventory.InventoryHolder;
-
-import static io.paradaux.chestshop.utils.InventoryUtil.getHolder;
 
 /**
  * Bukkit entrypoint that refreshes shop-sign stock counters when a container is closed. The counter
@@ -26,34 +18,24 @@ import static io.paradaux.chestshop.utils.InventoryUtil.getHolder;
  */
 @Singleton
 @Slf4j
-public class StockCounterListener implements Listener {
+public class StockCounterListener {
 
     private final ChestShopConfiguration config;
     private final SignService signService;
-    private final ShopBlockService shopBlockService;
+
     private final StockCounterService stockCounter;
 
     @Inject
-    public StockCounterListener(ChestShopConfiguration config, SignService signService,
-                                ShopBlockService shopBlockService, StockCounterService stockCounter) {
+    public StockCounterListener(
+            ChestShopConfiguration config, SignService signService, StockCounterService stockCounter) {
         this.config = config;
         this.signService = signService;
-        this.shopBlockService = shopBlockService;
+
         this.stockCounter = stockCounter;
     }
 
-    @EventHandler
-    public void onInventoryClose(InventoryCloseEvent event) {
-        if (event.getInventory().getType() == InventoryType.ENDER_CHEST || event.getInventory().getLocation() == null) {
-            return;
-        }
-
-        InventoryHolder holder = getHolder(event.getInventory(), false);
-        if (!shopBlockService.couldBeShopContainer(holder)) {
-            return;
-        }
-
-        for (Sign shopSign : shopBlockService.findConnectedShopSigns(holder)) {
+    void update(java.util.List<Sign> signs, org.bukkit.inventory.Inventory inventory) {
+        for (Sign shopSign : signs) {
             if (!config.isUseStockCounter()
                     || (config.isForceUnlimitedAdminShop() && signService.isAdminShop(shopSign))) {
                 if (QuantityUtil.quantityLineContainsCounter(SignService.getQuantityLine(shopSign))) {
@@ -70,7 +52,7 @@ public class StockCounterListener implements Listener {
                 return;
             }
 
-            stockCounter.updateCounterOnQuantityLine(shopSign, event.getInventory());
+            stockCounter.updateCounterOnQuantityLine(shopSign, inventory);
         }
     }
 }

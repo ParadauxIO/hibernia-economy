@@ -115,6 +115,8 @@ public class ShopClickServiceImpl implements ShopClickService {
     private final Message message;
     private final TradeFlights flights;
 
+    private final ShopAccessCheck accessChecks;
+
     /**
      * Per-player timestamp of the last click handled (ADT-44). Main thread only, so a plain
      * {@link WeakHashMap} is safe; weak keys let logged-out players' entries be collected.
@@ -133,7 +135,9 @@ public class ShopClickServiceImpl implements ShopClickService {
             SignService signs,
             ChestShopConfiguration config,
             Message message,
-            TradeScheduler scheduler) {
+            TradeScheduler scheduler,
+            ShopAccessCheck accessChecks) {
+        this.accessChecks = accessChecks;
         this.accounts = accounts;
         this.economy = economy;
         this.transactions = transactions;
@@ -159,11 +163,12 @@ public class ShopClickServiceImpl implements ShopClickService {
         }
         lastClick.put(player, now);
 
+        String[] lines = sign.getLines();
         Click click = new Click(
                 player,
                 block,
-                java.util.List.of(sign.getLines()),
-                SignService.getOwner(sign),
+                java.util.List.of(lines),
+                SignService.getOwner(lines),
                 signs.isAdminShop(sign),
                 action,
                 player.getInventory().getItemInMainHand().getType(),
@@ -177,9 +182,19 @@ public class ShopClickServiceImpl implements ShopClickService {
 
     /** The click has reached the head of its player's and its shop's queue: read the ledger. */
     private void begin(Click click) {
+        java.util.UUID playerId = click.player().getUniqueId();
         flights.async(() -> {
             Verdict verdict;
             try {
+                if (SignService.isAccountToken(click.owner())) {
+                    var scope = accessChecks.read(
+                            playerId,
+                            java.util.Set.of(click.owner()),
+                            java.util.Set.of(io.paradaux.chestshop.services.BusinessAccountService.Action.STOCK));
+                    Verdict result = scope.call(() -> decide(click));
+                    flights.main(() -> scope.run(() -> apply(click, result)));
+                    return;
+                }
                 verdict = decide(click);
             } catch (Throwable failure) {
                 log.warn(

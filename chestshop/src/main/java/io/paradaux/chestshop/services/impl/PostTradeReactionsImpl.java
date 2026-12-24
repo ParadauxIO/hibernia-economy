@@ -177,28 +177,11 @@ public class PostTradeReactionsImpl implements PostTradeReactions {
         Player player = event.getClient();
         boolean buy = event.getTransactionType() == BUY;
 
-        if (config.isShowTransactionInformationClient()) {
-            sendTradeMessage(
-                    player,
-                    buy ? "chestshop.YOU_BOUGHT_FROM_SHOP" : "chestshop.YOU_SOLD_TO_SHOP",
-                    event,
-                    buy ? "owner" : "buyer",
-                    event.getOwnerAccount().getName());
-        }
-
-        if (config.isShowTransactionInformationOwner()
-                && !accounts.isIgnoring(event.getOwnerAccount().getUuid())) {
-            Player owner = Bukkit.getPlayer(event.getOwnerAccount().getUuid());
-            sendTradeMessage(
-                    owner,
-                    buy ? "chestshop.SOMEBODY_BOUGHT_FROM_YOUR_SHOP" : "chestshop.SOMEBODY_SOLD_TO_YOUR_SHOP",
-                    event,
-                    buy ? "buyer" : "seller",
-                    player.getName());
-        }
-    }
-
-    private void sendTradeMessage(Player player, String key, Transaction event, String... replacements) {
+        Player owner = config.isShowTransactionInformationOwner()
+                ? Bukkit.getPlayer(event.getOwnerAccount().getUuid())
+                : null;
+        if (owner != null && accounts.isIgnoring(event.getOwnerAccount().getUuid())) owner = null;
+        if (owner == null && !config.isShowTransactionInformationClient()) return;
         Location loc = event.getSign().getLocation();
         Map<String, String> replacementMap = new LinkedHashMap<>();
         replacementMap.put("price", economy.format(event.getExactPrice()));
@@ -208,16 +191,20 @@ public class PostTradeReactionsImpl implements PostTradeReactions {
         replacementMap.put("z", String.valueOf(loc.getBlockZ()));
         replacementMap.put("material", "%item");
 
-        for (int i = 0; i + 1 < replacements.length; i += 2) {
-            replacementMap.put(replacements[i], replacements[i + 1]);
-        }
-
-        if (player == null) {
-            return; // recipient isn't on this server — nothing to notify
-        }
-
         replacementMap.put("item", items.getItemList(event.getStock()));
-        player.sendMessage(
-                message.component(key, io.paradaux.chestshop.utils.MessageUtil.values(true, replacementMap)));
+        if (config.isShowTransactionInformationClient()) {
+            String name = buy ? "owner" : "buyer";
+            replacementMap.put(name, event.getOwnerAccount().getName());
+            player.sendMessage(message.component(
+                    buy ? "chestshop.YOU_BOUGHT_FROM_SHOP" : "chestshop.YOU_SOLD_TO_SHOP",
+                    io.paradaux.chestshop.utils.MessageUtil.values(true, replacementMap)));
+            replacementMap.remove(name);
+        }
+        if (owner != null) {
+            replacementMap.put(buy ? "buyer" : "seller", player.getName());
+            owner.sendMessage(message.component(
+                    buy ? "chestshop.SOMEBODY_BOUGHT_FROM_YOUR_SHOP" : "chestshop.SOMEBODY_SOLD_TO_YOUR_SHOP",
+                    io.paradaux.chestshop.utils.MessageUtil.values(true, replacementMap)));
+        }
     }
 }

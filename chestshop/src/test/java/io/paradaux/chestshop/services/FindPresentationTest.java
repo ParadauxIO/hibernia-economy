@@ -53,6 +53,31 @@ class FindPresentationTest extends ServerTest {
     }
 
     @Test
+    void invalidIconsAndMultiLineNavigationCannotBeUsedFromAResultPage() throws Exception {
+        Path config = root.resolve("find.yml");
+        Player player = mock(Player.class);
+        World world = mock(World.class);
+        when(player.getWorld()).thenReturn(world);
+        when(world.getName()).thenReturn("world");
+        for (String material : new String[] {"AIR", "WATER", "NOT_A_MATERIAL"}) {
+            Files.writeString(
+                    config,
+                    "shop-template-both:\n  material: " + material
+                            + "\nshop-icon-left-click-command: \"one\\ntwo\"\nshop-icon-right-click-command: \"one\\rtwo\"\n");
+            var presentation = new FindPresentation(root.toFile());
+            assertThat(presentation.icon(shop())).isNull();
+            presentation.navigate(player, shop(), true);
+            presentation.navigate(player, shop(), false);
+        }
+        verify(player, never()).performCommand(anyString());
+        Files.writeString(config, "shop-icon-left-click-command: '/find <x>'\nshop-icon-right-click-command: ''\n");
+        var presentation = new FindPresentation(root.toFile());
+        presentation.navigate(player, shop(), true);
+        presentation.navigate(player, shop(), false);
+        verify(player).performCommand("find -3");
+    }
+
+    @Test
     void invalidScaleFallsBackToSaneDefault() throws Exception {
         Files.createDirectories(root.resolve("ChestShop"));
         Files.writeString(root.resolve("ChestShop/find.yml"), "shop-preview-scale: -1\n");

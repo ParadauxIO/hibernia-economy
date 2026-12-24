@@ -31,6 +31,13 @@ public interface ShopQueryApi {
      */
     List<ShopResult> shopsInChunk(String world, int chunkX, int chunkZ);
 
+    /** Reconciliation needs only coordinates. Support older providers during upgrades. */
+    default List<ShopLocation> locationsInChunk(String world, int chunkX, int chunkZ) {
+        return shopsInChunk(world, chunkX, chunkZ).stream()
+                .map(s -> new ShopLocation(s.world(), s.worldUuid(), s.signX(), s.signY(), s.signZ()))
+                .toList();
+    }
+
     /**
      * Locations of every active shop sign, optionally scoped to one world
      * (null = all). Used by resync to enumerate known shops and reconcile against

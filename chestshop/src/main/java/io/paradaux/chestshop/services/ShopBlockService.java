@@ -26,6 +26,9 @@ public interface ShopBlockService {
 
     Container findConnectedContainer(Sign sign);
 
+    /** Only for immediate reads on the main thread. The inventory may be backed by live stacks. */
+    Container liveContainer(Sign sign);
+
     Container findConnectedContainer(Block block);
 
     List<Sign> findConnectedShopSigns(InventoryHolder chestShopInventoryHolder);

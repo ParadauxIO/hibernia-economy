@@ -5,8 +5,8 @@ import java.util.Map;
 import org.bukkit.inventory.ItemStack;
 
 /**
- * Preview item cache shared by the preview pump's worker, which decodes ahead (PAR-586), and the
- * main thread, which renders. Decoding runs outside the lock, so a render never waits on a worker.
+ * Preview items decoded by the registry worker and handed to the main thread for rendering.
+ * Decoding runs outside the lock so shutdown can clear the cache without waiting for YAML.
  * Content keys prevent stale metadata; callers receive independent stacks.
  */
 public final class ShopItemCache {

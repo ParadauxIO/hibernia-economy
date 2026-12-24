@@ -297,10 +297,12 @@ public class TradeValidatorImpl implements TradeValidator {
             return;
         }
         try {
-            if (!SignService.getOwner(before).equals(SignService.getOwner(live))
-                    || !SignService.getPrice(before).equals(SignService.getPrice(live))
-                    || !SignService.getItem(before).equals(SignService.getItem(live))
-                    || SignService.getQuantity(before) != SignService.getQuantity(live)) {
+            String[] original = before.getLines();
+            String[] current = live.getLines();
+            if (!SignService.getOwner(original).equals(SignService.getOwner(current))
+                    || !SignService.getPrice(original).equals(SignService.getPrice(current))
+                    || !SignService.getItem(original).equals(SignService.getItem(current))
+                    || SignService.getQuantity(original) != SignService.getQuantity(current)) {
                 ctx.setCancelled(INVALID_SHOP);
                 return;
             }
@@ -309,7 +311,7 @@ public class TradeValidatorImpl implements TradeValidator {
             return;
         }
         if (ctx.getOwnerInventory() != null) {
-            Container container = shopBlocks.findConnectedContainer(live);
+            Container container = shopBlocks.liveContainer(live);
             if (container == null || !isSameInventory(container.getInventory(), ctx.getOwnerInventory())) {
                 ctx.setCancelled(INVALID_SHOP);
             }

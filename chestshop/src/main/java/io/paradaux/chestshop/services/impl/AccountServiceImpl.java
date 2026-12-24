@@ -203,6 +203,8 @@ public class AccountServiceImpl implements AccountService {
 
     @Override
     public Account resolveAccount(String name) {
+        var check = ShopAccessCheck.current(name);
+        if (check != null) return check.account();
         Account business = businessAccounts.resolveBusinessAccount(name);
         if (business != null) {
             return business;
@@ -352,7 +354,10 @@ public class AccountServiceImpl implements AccountService {
     }
 
     private boolean canAccess(Player player, Account account, BusinessAccountService.Action action) {
-        if (businessAccounts.canAccessBusinessAccount(player, account, action)) {
+        var check = ShopAccessCheck.current(account.getShortName());
+        if ((check != null && check.account() == account && check.player().equals(player.getUniqueId()))
+                ? check.allowed().contains(action)
+                : businessAccounts.canAccessBusinessAccount(player, account, action)) {
             return true;
         }
         if (governmentAccounts.canAccessGovernmentAccount(player, account)) {

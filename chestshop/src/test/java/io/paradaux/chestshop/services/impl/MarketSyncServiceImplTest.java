@@ -39,8 +39,6 @@ import org.bukkit.block.Block;
 import org.bukkit.block.BlockState;
 import org.bukkit.block.Container;
 import org.bukkit.block.Sign;
-import org.bukkit.block.sign.Side;
-import org.bukkit.block.sign.SignSide;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.InventoryHolder;
@@ -120,15 +118,40 @@ class MarketSyncServiceImplTest {
         return w;
     }
 
-    /** The front-side text the registry reads the price line from. */
-    private static void withPriceLine(Sign sign, String price) {
-        SignSide side = mock(SignSide.class);
-        lenient().when(side.line(SignService.PRICE_LINE)).thenReturn(net.kyori.adventure.text.Component.text(price));
-        lenient().when(sign.getSide(Side.FRONT)).thenReturn(side);
-    }
-
     private MarketService.Owner anOwner() {
         return new MarketService.Owner(1, "PERSONAL", null, UUID.randomUUID(), false);
+    }
+
+    @Test
+    void losingSupportClearsPreviewsImmediatelyAndOnlyDeactivatesValidShops() {
+        var where = location(world("world"), 1, 64, 2);
+        String[] shop = {"Seller", "1", "B 10", "STONE"};
+        String[] ordinary = {"News", "Open", "until", "noon"};
+        Runnable logger = mock(Runnable.class);
+        when(signService.isValid(shop)).thenReturn(true);
+        try (var writer = new io.paradaux.chestshop.services.OrderedMarketWriter(market)) {
+            when(marketService.market()).thenReturn(writer);
+            sync.onSupportLost(where, shop, logger);
+            verify(previews).destroy("world", 1, 64, 2);
+            sync.onSupportLost(where, ordinary, logger);
+            writer.awaitWrites();
+            verify(logger).run();
+            verify(market).deactivateShop("world", 1, 64, 2);
+        }
+    }
+
+    @Test
+    void aLoggingFailureDoesNotLeaveADeletedListingInTheRegistry() {
+        var where = location(world("world"), 1, 64, 2);
+        String[] shop = {"Seller", "1", "B 10", "STONE"};
+        when(signService.isValid(shop)).thenReturn(true);
+        sync.onSupportLost(where, shop, () -> {
+            throw new IllegalStateException("closing");
+        });
+        sync.onSupportLost(where, new String[] {"not", "a", "shop", "sign"}, () -> {
+            throw new AssertionError("ordinary sign logged");
+        });
+        verify(market).deactivateShop("world", 1, 64, 2);
     }
 
     @Test
@@ -497,13 +520,13 @@ class MarketSyncServiceImplTest {
     void onInventoryClose_adminSign_isSkipped() {
         InventoryHolder holder = mock(InventoryHolder.class);
         Inventory inv = mock(Inventory.class);
-        Sign sign = mock(Sign.class);
+        Sign sign = shopSign("Owner", "Diamond");
         when(shopBlockService.findConnectedShopSigns(holder)).thenReturn(List.of(sign));
-        when(signService.isAdminShop(sign)).thenReturn(true);
+        when(signService.isAdminShop(sign.getLines())).thenReturn(true);
 
         try (MockedStatic<SignService> statics = mockStatic(SignService.class)) {
             sync.onInventoryClose(holder, inv);
-            statics.verify(() -> SignService.getItem(any(Sign.class)), never());
+            statics.verify(() -> SignService.getItem(any(String[].class)), never());
         }
         verify(market, never()).updateShopStock(any(), anyInt(), anyInt(), anyInt(), anyInt(), any());
     }
@@ -512,12 +535,12 @@ class MarketSyncServiceImplTest {
     void onInventoryClose_nullItemName_isSkipped() {
         InventoryHolder holder = mock(InventoryHolder.class);
         Inventory inv = mock(Inventory.class);
-        Sign sign = mock(Sign.class);
+        Sign sign = shopSign("Owner", "Diamond");
         when(shopBlockService.findConnectedShopSigns(holder)).thenReturn(List.of(sign));
-        when(signService.isAdminShop(sign)).thenReturn(false);
+        when(signService.isAdminShop(sign.getLines())).thenReturn(false);
 
         try (MockedStatic<SignService> statics = mockStatic(SignService.class)) {
-            statics.when(() -> SignService.getItem(sign)).thenReturn(null); // itemName null -> item null
+            statics.when(() -> SignService.getItem(sign.getLines())).thenReturn(null); // itemName null -> item null
             sync.onInventoryClose(holder, inv);
         }
         verify(market, never()).updateShopStock(any(), anyInt(), anyInt(), anyInt(), anyInt(), any());
@@ -527,12 +550,12 @@ class MarketSyncServiceImplTest {
     void onInventoryClose_decodeNull_isSkipped() {
         InventoryHolder holder = mock(InventoryHolder.class);
         Inventory inv = mock(Inventory.class);
-        Sign sign = mock(Sign.class);
+        Sign sign = shopSign("Owner", "Diamond");
         when(shopBlockService.findConnectedShopSigns(holder)).thenReturn(List.of(sign));
-        when(signService.isAdminShop(sign)).thenReturn(false);
+        when(signService.isAdminShop(sign.getLines())).thenReturn(false);
 
         try (MockedStatic<SignService> statics = mockStatic(SignService.class)) {
-            statics.when(() -> SignService.getItem(sign)).thenReturn("Diamond");
+            statics.when(() -> SignService.getItem(sign.getLines())).thenReturn("Diamond");
             when(items.parse("Diamond")).thenReturn(null); // item null -> skip
             sync.onInventoryClose(holder, inv);
         }
@@ -543,13 +566,12 @@ class MarketSyncServiceImplTest {
     void onInventoryClose_namedWorld_upsertsCompleteShop() {
         InventoryHolder holder = mock(InventoryHolder.class);
         Inventory inv = mock(Inventory.class);
-        Sign sign = mock(Sign.class);
+        Sign sign = shopSign("Owner", "Diamond");
         ItemStack item = mock(ItemStack.class);
         Location l = location(world("world"), 7, 8, 9);
         when(sign.getLocation()).thenReturn(l);
-        withPriceLine(sign, "B 10");
         when(shopBlockService.findConnectedShopSigns(holder)).thenReturn(List.of(sign));
-        when(signService.isAdminShop(sign)).thenReturn(false);
+        when(signService.isAdminShop(sign.getLines())).thenReturn(false);
         Account account = mock(Account.class);
         UUID uuid = UUID.randomUUID();
         when(account.getUuid()).thenReturn(uuid);
@@ -561,13 +583,9 @@ class MarketSyncServiceImplTest {
         when(marketService.stockIn(eq(item), any(InventorySnapshot.class))).thenReturn(11);
         when(marketService.capacityIn(eq(item), any(InventorySnapshot.class))).thenReturn(22);
 
-        try (MockedStatic<SignService> statics = mockStatic(SignService.class)) {
-            statics.when(() -> SignService.getItem(sign)).thenReturn("Diamond");
-            statics.when(() -> SignService.getOwner(sign)).thenReturn("Owner");
-            when(marketService.shop(eq(l), eq(item), eq(owner), any(), any(), anyInt(), any(), any()))
-                    .thenReturn(record);
-            sync.onInventoryClose(holder, inv);
-        }
+        when(marketService.shop(eq(l), eq(item), eq(owner), any(), any(), anyInt(), any(), any()))
+                .thenReturn(record);
+        sync.onInventoryClose(holder, inv);
         verify(market).upsertShop(record);
         verify(marketService).shop(eq(l), eq(item), eq(owner), any(), any(), anyInt(), eq(11), eq(22));
         verify(previews).refresh("world", 7, 8, 9);
@@ -577,13 +595,12 @@ class MarketSyncServiceImplTest {
     void onInventoryClose_nullWorld_upsertsCompleteShop() {
         InventoryHolder holder = mock(InventoryHolder.class);
         Inventory inv = mock(Inventory.class);
-        Sign sign = mock(Sign.class);
+        Sign sign = shopSign("Owner", "Diamond");
         ItemStack item = mock(ItemStack.class);
         Location l = location(null, 1, 2, 3);
         when(sign.getLocation()).thenReturn(l);
-        withPriceLine(sign, "B 10");
         when(shopBlockService.findConnectedShopSigns(holder)).thenReturn(List.of(sign));
-        when(signService.isAdminShop(sign)).thenReturn(false);
+        when(signService.isAdminShop(sign.getLines())).thenReturn(false);
         Account account = mock(Account.class);
         UUID uuid = UUID.randomUUID();
         when(account.getUuid()).thenReturn(uuid);
@@ -595,13 +612,9 @@ class MarketSyncServiceImplTest {
         when(marketService.stockIn(eq(item), any(InventorySnapshot.class))).thenReturn(0);
         when(marketService.capacityIn(eq(item), any(InventorySnapshot.class))).thenReturn(5);
 
-        try (MockedStatic<SignService> statics = mockStatic(SignService.class)) {
-            statics.when(() -> SignService.getItem(sign)).thenReturn("Diamond");
-            statics.when(() -> SignService.getOwner(sign)).thenReturn("Owner");
-            when(marketService.shop(eq(l), eq(item), eq(owner), any(), any(), anyInt(), any(), any()))
-                    .thenReturn(record);
-            sync.onInventoryClose(holder, inv);
-        }
+        when(marketService.shop(eq(l), eq(item), eq(owner), any(), any(), anyInt(), any(), any()))
+                .thenReturn(record);
+        sync.onInventoryClose(holder, inv);
         verify(market).upsertShop(record);
         verify(marketService).shop(eq(l), eq(item), eq(owner), any(), any(), anyInt(), eq(0), eq(5));
     }
@@ -657,7 +670,6 @@ class MarketSyncServiceImplTest {
         lenient().when(s.getLines()).thenReturn(new String[] {owner, "1", "B 10", item});
         Location at = location(world("world"), 1, 64, 2);
         lenient().when(s.getLocation()).thenReturn(at);
-        withPriceLine(s, "B 10");
         return s;
     }
 
@@ -685,10 +697,10 @@ class MarketSyncServiceImplTest {
         MarketService.Owner owner = anOwner();
         ChestShopShopRecord shopRec = mock(ChestShopShopRecord.class);
         when(items.parse("ruby_sword")).thenReturn(item);
-        when(signService.isAdminShop(sign)).thenReturn(false);
+        when(signService.isAdminShop(sign.getLines())).thenReturn(false);
         when(accounts.resolveAccount("Owner")).thenReturn(new Account("Owner", "o", uuid));
         when(marketService.ownerFromUuid(uuid, false)).thenReturn(owner);
-        when(shopBlockService.findConnectedContainer(sign)).thenReturn(container);
+        when(shopBlockService.liveContainer(sign)).thenReturn(container);
         when(container.getInventory()).thenReturn(inv);
         when(marketService.stockIn(eq(item), any(InventorySnapshot.class))).thenReturn(12);
         when(marketService.capacityIn(eq(item), any(InventorySnapshot.class))).thenReturn(52);
@@ -709,7 +721,7 @@ class MarketSyncServiceImplTest {
         when(items.parse("Diamond")).thenReturn(item);
         when(accounts.resolveAccount("Owner")).thenReturn(new Account("Owner", "o", uuid));
         when(marketService.ownerFromUuid(uuid, false)).thenReturn(owner);
-        when(shopBlockService.findConnectedContainer(sign)).thenReturn(null);
+        when(shopBlockService.liveContainer(sign)).thenReturn(null);
         when(marketService.shop(
                         eq(sign.getLocation()), eq(item), eq(owner), any(), any(), anyInt(), eq(null), eq(null)))
                 .thenReturn(shopRec);
@@ -725,7 +737,7 @@ class MarketSyncServiceImplTest {
         MarketService.Owner owner = new MarketService.Owner(null, null, null, null, true);
         ChestShopShopRecord shopRec = mock(ChestShopShopRecord.class);
         when(items.parse("Diamond")).thenReturn(item);
-        when(signService.isAdminShop(sign)).thenReturn(true);
+        when(signService.isAdminShop(sign.getLines())).thenReturn(true);
         when(marketService.ownerFromUuid(null, true)).thenReturn(owner);
         when(marketService.shop(
                         eq(sign.getLocation()), eq(item), eq(owner), any(), any(), anyInt(), eq(null), eq(null)))
@@ -802,7 +814,7 @@ class MarketSyncServiceImplTest {
         when(items.parse("ruby_sword")).thenReturn(item);
         when(accounts.resolveAccount("Owner")).thenReturn(new Account("Owner", "o", uuid));
         when(marketService.ownerFromUuid(uuid, false)).thenReturn(owner);
-        when(shopBlockService.findConnectedContainer(sign)).thenReturn(null);
+        when(shopBlockService.liveContainer(sign)).thenReturn(null);
         when(marketService.shop(
                         eq(sign.getLocation()), eq(item), eq(owner), any(), any(), anyInt(), eq(null), eq(null)))
                 .thenReturn(shopRec);
@@ -815,7 +827,10 @@ class MarketSyncServiceImplTest {
                 .when(marketService)
                 .upsertResolved(any());
 
+        String[] lines = {"Owner", "2", "B 10", "ruby_sword"};
+        when(sign.getLines()).thenReturn(lines);
         var result = sync.registerShop(sign);
+        java.util.Arrays.fill(lines, "edited after capture");
 
         assertThat(result).isNotDone();
         assertThat(queued.get()).isNotNull();
@@ -828,6 +843,9 @@ class MarketSyncServiceImplTest {
         assertThat(queued.get().get()).isSameAs(shopRec);
         verify(items).parse("ruby_sword");
         verify(accounts).resolveAccount("Owner");
+        verify(marketService)
+                .shop(any(Location.class), eq(item), eq(owner), eq(new BigDecimal("10")), any(), eq(2), any(), any());
+        verify(sign).getLines();
     }
 
     @Test
@@ -844,7 +862,7 @@ class MarketSyncServiceImplTest {
         when(inv.getStorageContents()).thenReturn(new ItemStack[] {live, null});
         when(inv.getMaxStackSize()).thenReturn(64);
         when(container.getInventory()).thenReturn(inv);
-        when(shopBlockService.findConnectedContainer(sign)).thenReturn(container);
+        when(shopBlockService.liveContainer(sign)).thenReturn(container);
         when(items.parse("ruby_sword")).thenReturn(item);
         when(accounts.resolveAccount("Owner")).thenReturn(new Account("Owner", "o", uuid));
         when(marketService.ownerFromUuid(uuid, false)).thenReturn(owner);
@@ -904,9 +922,9 @@ class MarketSyncServiceImplTest {
         ItemStack item = mock(ItemStack.class);
         MarketService.Owner owner = new MarketService.Owner(null, null, null, null, true);
         ChestShopShopRecord shopRec = mock(ChestShopShopRecord.class);
-        when(signService.isValid(sign)).thenReturn(true);
+        when(signService.isValid(sign.getLines())).thenReturn(true);
         when(items.parse("Diamond")).thenReturn(item);
-        when(signService.isAdminShop(sign)).thenReturn(true);
+        when(signService.isAdminShop(sign.getLines())).thenReturn(true);
         when(marketService.ownerFromUuid(null, true)).thenReturn(owner);
         when(marketService.shop(
                         eq(sign.getLocation()), eq(item), eq(owner), any(), any(), anyInt(), eq(null), eq(null)))
@@ -923,7 +941,7 @@ class MarketSyncServiceImplTest {
     void onBlockReplaced_presentButUnresolvableShop_isLeftAlone() {
         Sign sign = shopSign("Owner", "Rubbish");
         loadedWorldWith("world", 1, 2, 3, sign);
-        when(signService.isValid(sign)).thenReturn(true);
+        when(signService.isValid(sign.getLines())).thenReturn(true);
 
         sync.onBlockReplaced("world", 1, 2, 3);
 
@@ -935,7 +953,7 @@ class MarketSyncServiceImplTest {
     void onBlockReplaced_signNoLongerAShop_deactivates() {
         Sign sign = shopSign("just", "text");
         loadedWorldWith("world", 1, 2, 3, sign);
-        when(signService.isValid(sign)).thenReturn(false);
+        when(signService.isValid(sign.getLines())).thenReturn(false);
 
         sync.onBlockReplaced("world", 1, 2, 3);
 

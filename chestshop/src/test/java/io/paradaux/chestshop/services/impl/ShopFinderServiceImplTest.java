@@ -128,10 +128,11 @@ class ShopFinderServiceImplTest extends ServerTest {
                 offer(1, 41, false, null, new BigDecimal("16.00")),
                 offer(2, 42, false, null, new BigDecimal("16.00")),
                 offer(3, 43, false, null, new BigDecimal("16.00")));
-        when(economy.getBalance(BusinessAccountUtil.toBusinessUuid(41))).thenReturn(new BigDecimal("15.99"));
-        when(economy.getBalance(BusinessAccountUtil.toBusinessUuid(42))).thenReturn(new BigDecimal("16.0"));
-        when(economy.getBalance(BusinessAccountUtil.toBusinessUuid(43))).thenReturn(new BigDecimal("17"));
+        when(economy.balances(java.util.Set.of(41, 42, 43)))
+                .thenReturn(java.util.Map.of(
+                        41, new BigDecimal("15.99"), 42, new BigDecimal("16.0"), 43, new BigDecimal("17")));
         assertThat(finder.query(state("world"))).extracting(FoundShop::x).containsExactlyInAnyOrder(2, 3);
+        verify(economy, org.mockito.Mockito.never()).getBalance(any());
     }
 
     @Test

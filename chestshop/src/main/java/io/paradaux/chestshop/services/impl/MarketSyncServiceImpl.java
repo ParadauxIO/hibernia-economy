@@ -18,7 +18,6 @@ import io.paradaux.chestshop.services.ShopStockPublisher;
 import io.paradaux.chestshop.services.SignService;
 import io.paradaux.chestshop.services.WildcardItems;
 import io.paradaux.chestshop.utils.PriceUtil;
-import io.paradaux.chestshop.utils.SignText;
 import io.paradaux.treasury.api.MarketApi;
 import io.paradaux.treasury.api.market.ChestShopSaleRecord;
 import io.paradaux.treasury.api.market.ChestShopShopRecord;
@@ -158,7 +157,8 @@ public class MarketSyncServiceImpl implements MarketSyncService {
                     shopStock,
                     null);
             boolean hidden = WildcardItems.isPattern(SignService.getItem(sign));
-            ChestShopShopRecord shop = hidden ? null : marketService.shop(sign, item, owner, shopStock, capacity);
+            ChestShopShopRecord shop =
+                    hidden ? null : marketService.shopFromSale(sign, item, owner, shopStock, capacity, sale);
             return new SaleCapture(sale, shop, sign.getLocation(), shopStock, capacity, hidden);
         } catch (Throwable t) {
             log.debug("market analytics hook failed (non-fatal)", t);
@@ -222,9 +222,9 @@ public class MarketSyncServiceImpl implements MarketSyncService {
         if (!marketService.enabled()) return;
         try {
             Sign sign = event.getSign();
-            String itemCode = event.getSignLines()[SignService.ITEM_LINE];
-            if (hideWildcard(sign, itemCode)) return;
             String[] lines = event.getSignLines();
+            String itemCode = lines[SignService.ITEM_LINE];
+            if (hideWildcard(sign, itemCode)) return;
             boolean admin = signService.isAdminShop(lines);
             UUID ownerUuid =
                     event.getOwnerAccount() != null ? event.getOwnerAccount().getUuid() : null;
@@ -234,11 +234,10 @@ public class MarketSyncServiceImpl implements MarketSyncService {
             var _ = register(new ShopSnapshot(
                     sign.getLocation(),
                     itemCode,
-                    null,
+                    lines.clone(),
                     ownerUuid,
+                    false,
                     admin,
-                    SignService.getPrice(lines),
-                    quantityOrNull(lines),
                     admin ? null : InventorySnapshot.of(container)));
             Location l = sign.getLocation();
             previews.refresh(worldName(l), l.getBlockX(), l.getBlockY(), l.getBlockZ());
@@ -248,6 +247,36 @@ public class MarketSyncServiceImpl implements MarketSyncService {
     }
 
     // Invoked directly by ShopService#onDestroyed (was a @MONITOR DestroyedShop listener).
+    @Override
+    public void onSupportLost(Location location, String[] lines, Runnable logRemoval) {
+        // Only text and coordinates leave this thread. Keep logging independent of the SQL outcome.
+        java.util.function.BooleanSupplier validate = () -> {
+            if (!signService.isValid(lines)) return false;
+            try {
+                logRemoval.run();
+            } catch (RuntimeException failure) {
+                log.warn("Failed to enqueue a shop removal log", failure);
+            }
+            return true;
+        };
+        if (!marketService.enabled()) {
+            io.paradaux.chestshop.ChestShop.runInAsyncThread(() -> {
+                if (signService.isValid(lines)) logRemoval.run();
+            });
+            return;
+        }
+        String world = worldName(location);
+        int x = location.getBlockX(), y = location.getBlockY(), z = location.getBlockZ();
+        previews.destroy(world, x, y, z);
+        stockPublisher.forget(location);
+        var api = marketService.market();
+        if (api instanceof io.paradaux.chestshop.services.OrderedMarketWriter writer) {
+            writer.deactivateIf(world, x, y, z, validate);
+        } else if (validate.getAsBoolean()) {
+            api.deactivateShop(world, x, y, z);
+        }
+    }
+
     @Override
     public void onShopDestroyed(DestroyedShop event) {
         if (!marketService.enabled()) return;
@@ -266,12 +295,22 @@ public class MarketSyncServiceImpl implements MarketSyncService {
         if (!marketService.enabled()) return;
         try {
             if (holder == null) return;
-            List<Sign> signs = shopBlockService.findConnectedShopSigns(holder);
+            syncClosedInventory(shopBlockService.findConnectedShopSigns(holder), inv);
+        } catch (Throwable t) {
+            log.debug("market close lookup failed", t);
+        }
+    }
+
+    @Override
+    public void syncClosedInventory(List<Sign> signs, Inventory inv) {
+        if (!marketService.enabled()) return;
+        try {
             if (signs.isEmpty()) return;
             for (Sign sign : signs) {
-                if (signService.isAdminShop(sign)) continue;
+                String[] lines = sign.getLines();
+                if (signService.isAdminShop(lines)) continue;
                 // The preview reload waits for the queued registration before it reads the row.
-                var _ = registerShop(sign, inv);
+                var _ = registerShop(sign, lines, false, inv);
                 Location l = sign.getLocation();
                 previews.refresh(worldName(l), l.getBlockX(), l.getBlockY(), l.getBlockZ());
             }
@@ -282,50 +321,44 @@ public class MarketSyncServiceImpl implements MarketSyncService {
 
     @Override
     public CompletableFuture<Boolean> registerShop(Sign sign) {
+        return registerShop(sign, null);
+    }
+
+    @Override
+    public CompletableFuture<Boolean> registerShop(Sign sign, String[] capturedLines) {
         if (!marketService.enabled()) return CompletableFuture.completedFuture(false);
         try {
-            Container container = signService.isAdminShop(sign) ? null : shopBlockService.findConnectedContainer(sign);
-            return registerShop(sign, container == null ? null : container.getInventory());
+            String[] lines = capturedLines != null ? capturedLines : sign.getLines();
+            boolean admin = signService.isAdminShop(lines);
+            Container container = admin ? null : shopBlockService.liveContainer(sign);
+            return registerShop(sign, lines, admin, container == null ? null : container.getInventory());
         } catch (Throwable t) {
             log.debug("market analytics hook failed (non-fatal)", t);
             return CompletableFuture.completedFuture(false);
         }
     }
 
-    private CompletableFuture<Boolean> registerShop(Sign sign, Inventory inventory) {
-        try {
-            String itemCode = SignService.getItem(sign);
-            if (hideWildcard(sign, itemCode)) return CompletableFuture.completedFuture(false);
-            boolean admin = signService.isAdminShop(sign);
-            // Never null for a player shop: a null name would read as an already-resolved owner.
-            String ownerName = admin ? null : java.util.Objects.requireNonNullElse(SignService.getOwner(sign), "");
-            return register(new ShopSnapshot(
-                    sign.getLocation(),
-                    itemCode,
-                    ownerName,
-                    null,
-                    admin,
-                    SignText.getLine(sign, SignService.PRICE_LINE),
-                    quantityOrNull(sign),
-                    admin ? null : InventorySnapshot.of(inventory)));
-        } catch (Throwable t) {
-            log.debug("market analytics hook failed (non-fatal)", t);
-            return CompletableFuture.completedFuture(false);
-        }
+    private CompletableFuture<Boolean> registerShop(Sign sign, String[] lines, boolean admin, Inventory inventory) {
+        String itemCode = SignService.getItem(lines);
+        if (hideWildcard(sign, itemCode)) return CompletableFuture.completedFuture(false);
+        return register(new ShopSnapshot(
+                sign.getLocation(),
+                itemCode,
+                lines.clone(),
+                null,
+                true,
+                admin,
+                admin ? null : InventorySnapshot.of(inventory)));
     }
 
-    /**
-     * The live sign and container state a registry row is built from, copied on the main thread.
-     * The owner is a sign name ({@code ownerName}) or an already-known account UUID.
-     */
+    /** Created shops supply an account (possibly absent). Scanned shops need name resolution. */
     private record ShopSnapshot(
             Location location,
             String itemCode,
-            String ownerName,
+            String[] lines,
             UUID ownerUuid,
+            boolean resolveOwnerName,
             boolean admin,
-            String priceLine,
-            Integer quantity,
             InventorySnapshot inventory) {}
 
     /**
@@ -349,10 +382,10 @@ public class MarketSyncServiceImpl implements MarketSyncService {
             owner = marketService.ownerFromUuid(null, true);
         } else {
             UUID ownerUuid = s.ownerUuid();
-            if (s.ownerName() != null) {
+            if (s.resolveOwnerName()) {
                 // A sign-derived snapshot: the owner is a name to resolve. (A creation event instead
                 // carries the account it already resolved, which may legitimately be absent.)
-                Account account = accounts.resolveAccount(s.ownerName());
+                Account account = accounts.resolveAccount(SignService.getOwner(s.lines()));
                 if (account == null) return null; // owner not resolvable: skip rather than write a half row
                 ownerUuid = account.getUuid();
                 if (ownerUuid == null) return null;
@@ -361,23 +394,17 @@ public class MarketSyncServiceImpl implements MarketSyncService {
         }
         Integer stock = s.inventory() != null ? marketService.stockIn(item, s.inventory()) : null;
         Integer capacity = s.inventory() != null ? marketService.capacityIn(item, s.inventory()) : null;
+        Integer quantity = quantityOrNull(s.lines());
+        String price = SignService.getPrice(s.lines());
         return marketService.shop(
                 s.location(),
                 item,
                 owner,
-                PriceUtil.getExactBuyPrice(s.priceLine()),
-                PriceUtil.getExactSellPrice(s.priceLine()),
-                s.quantity() != null ? s.quantity() : Math.max(1, item.getAmount()),
+                PriceUtil.getExactBuyPrice(price),
+                PriceUtil.getExactSellPrice(price),
+                quantity != null ? quantity : Math.max(1, item.getAmount()),
                 stock,
                 capacity);
-    }
-
-    private static Integer quantityOrNull(Sign sign) {
-        try {
-            return SignService.getQuantity(sign);
-        } catch (RuntimeException e) {
-            return null;
-        }
     }
 
     private static Integer quantityOrNull(String[] lines) {
@@ -394,13 +421,13 @@ public class MarketSyncServiceImpl implements MarketSyncService {
         try {
             World loaded = plugin.getServer().getWorld(world);
             if (loaded == null || !loaded.isChunkLoaded(x >> 4, z >> 4)) return;
-            Sign sign = shopSignAt(loaded, x, y, z);
-            if (sign != null) {
-                // Still (or again, after an undo) a shop: keep the row live and current. A row that
-                // can't be rebuilt right now is left as it was rather than deactivated.
-                var _ = registerShop(sign);
-                previews.refresh(world, x, y, z);
-                return;
+            if (loaded.getBlockAt(x, y, z).getState(false) instanceof Sign sign) {
+                String[] lines = sign.getLines();
+                if (signService.isValid(lines)) {
+                    var _ = registerShop(sign, lines);
+                    previews.refresh(world, x, y, z);
+                    return;
+                }
             }
             previews.destroy(world, x, y, z);
             marketService.market().deactivateShop(world, x, y, z);
@@ -408,13 +435,6 @@ public class MarketSyncServiceImpl implements MarketSyncService {
         } catch (Throwable t) {
             log.debug("market analytics hook failed (non-fatal)", t);
         }
-    }
-
-    /** The valid shop sign at a position, or null — never loads a chunk to look. */
-    private Sign shopSignAt(World world, int x, int y, int z) {
-        return world.getBlockAt(x, y, z).getState(false) instanceof Sign sign && signService.isValid(sign)
-                ? sign
-                : null;
     }
 
     private boolean hideWildcard(Sign sign, String itemCode) {

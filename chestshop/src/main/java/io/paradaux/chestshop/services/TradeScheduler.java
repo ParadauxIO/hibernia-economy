@@ -24,5 +24,9 @@ public interface TradeScheduler {
     void main(Runnable task);
 
     /** Release the asynchronous workers. Idempotent. */
+    default String queueSummary() {
+        return "unavailable";
+    }
+
     void close();
 }

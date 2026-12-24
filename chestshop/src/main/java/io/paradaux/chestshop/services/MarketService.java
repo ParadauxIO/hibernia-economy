@@ -69,6 +69,8 @@ public interface MarketService {
     /** The stock of {@code item} in {@code inventory} (0 if none / no inventory). */
     int stockOf(ItemStack item, Inventory inventory);
 
+    InventoryService.Stock measure(ItemStack item, Inventory inventory);
+
     /** Remaining free space for the item in the container; {@code null} if unknown (no inventory). */
     Integer capacityOf(ItemStack item, Inventory inventory);
 
@@ -93,6 +95,10 @@ public interface MarketService {
 
     /** Build a shop record DTO for the live shop registry. */
     ChestShopShopRecord shop(Sign sign, ItemStack item, Owner owner, Integer currentStock, Integer estimatedCapacity);
+
+    /** Reuse the sale's immutable item identity for the same trade. */
+    ChestShopShopRecord shopFromSale(
+            Sign sign, ItemStack item, Owner owner, Integer stock, Integer capacity, ChestShopSaleRecord sale);
 
     /** Build a snapshot without loading its chunk (legacy registry import). */
     ChestShopShopRecord shop(

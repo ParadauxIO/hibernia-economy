@@ -82,6 +82,21 @@ public class ShopFinderServiceImpl implements ShopFinderService {
                 .build());
         // Re-read balances on each search, once per paying account. Never reserve funds here.
         Map<UUID, BigDecimal> balances = new HashMap<>();
+        java.util.Set<Integer> ids = new java.util.HashSet<>();
+        for (ShopResult row : rows) {
+            if (row.sellPrice() != null
+                    && !row.adminShop()
+                    && row.shopAccountId() != null
+                    && (row.estimatedCapacity() == null || row.estimatedCapacity() >= Math.max(1, row.batchQty()))
+                    && (state.queryWorldUuid() == null
+                            || row.worldUuid() == null
+                            || state.queryWorldUuid().equals(row.worldUuid()))) ids.add(row.shopAccountId());
+        }
+        if (ids.size() > 1) {
+            var funds = economy.balances(ids);
+            for (Integer id : ids)
+                balances.put(BusinessAccountUtil.toBusinessUuid(id), funds.getOrDefault(id, BigDecimal.ZERO));
+        }
         List<FoundShop> found = rows.stream()
                 .filter(r -> state.queryWorldUuid() == null
                         || r.worldUuid() == null

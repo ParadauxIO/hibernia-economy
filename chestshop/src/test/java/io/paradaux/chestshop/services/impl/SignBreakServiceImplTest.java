@@ -1,5 +1,15 @@
 package io.paradaux.chestshop.services.impl;
 
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
+
 import io.paradaux.chestshop.ChestShop;
 import io.paradaux.chestshop.model.DestroyedShop;
 import io.paradaux.chestshop.model.config.ChestShopConfiguration;
@@ -9,7 +19,8 @@ import io.paradaux.chestshop.services.ShopService;
 import io.paradaux.chestshop.services.SignService;
 import io.paradaux.chestshop.utils.BlockUtil;
 import io.paradaux.chestshop.utils.Permissions;
-import org.bukkit.Material;
+import java.lang.reflect.Method;
+import java.util.List;
 import org.bukkit.block.Block;
 import org.bukkit.block.BlockFace;
 import org.bukkit.block.Container;
@@ -20,19 +31,6 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.mockito.MockedStatic;
-
-import java.lang.reflect.Method;
-import java.util.List;
-
-import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.mockStatic;
-import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.verifyNoInteractions;
-import static org.mockito.Mockito.when;
 
 /**
  * Full unit coverage of {@link SignBreakServiceImpl}: the physics-driven removal
@@ -77,36 +75,40 @@ class SignBreakServiceImplTest {
     }
 
     @Test
-    void handlePhysicsBreak_signStillAttached_noOp() {
+    void anonymousSupportLossNeedsNeitherAChestSnapshotNorASecondSignRead() {
         Block block = mock(Block.class);
         Sign sign = mock(Sign.class);
-        Block attached = mock(Block.class);
-        when(attached.getType()).thenReturn(Material.STONE); // not AIR
-
-        try (MockedStatic<BlockUtil> bu = mockStatic(BlockUtil.class)) {
-            bu.when(() -> BlockUtil.isSign(block)).thenReturn(true);
-            bu.when(() -> BlockUtil.getState(block, false)).thenReturn(sign);
-            bu.when(() -> BlockUtil.getAttachedBlock(sign)).thenReturn(attached);
-
+        when(block.getState(false)).thenReturn(sign, null);
+        try (var blocks = mockStatic(BlockUtil.class);
+                var legacy = mockStatic(io.paradaux.chestshop.integration.LegacyCompatibility.class)) {
+            blocks.when(() -> BlockUtil.hasMissingSupport(block)).thenReturn(true);
+            service.handlePhysicsBreak(block);
             service.handlePhysicsBreak(block);
         }
-        verifyNoInteractions(shops, shopBlockService);
-        verify(signService, never()).isValid(any(Sign.class));
+        verify(shops).onSupportLost(sign);
+        verify(block, never()).getState();
+        verifyNoInteractions(signService, shopBlockService);
+    }
+
+    @Test
+    void handlePhysicsBreak_signStillAttached_noOp() {
+        Block block = mock(Block.class);
+        try (MockedStatic<BlockUtil> bu = mockStatic(BlockUtil.class)) {
+            bu.when(() -> BlockUtil.hasMissingSupport(block)).thenReturn(false);
+            service.handlePhysicsBreak(block);
+        }
+        verify(block, never()).getState();
+        verifyNoInteractions(shops, shopBlockService, signService);
     }
 
     @Test
     void handlePhysicsBreak_attachedAir_butInvalidSign_noOp() {
         Block block = mock(Block.class);
         Sign sign = mock(Sign.class);
-        Block attached = mock(Block.class);
-        when(attached.getType()).thenReturn(Material.AIR);
-
+        when(block.getState()).thenReturn(sign);
         try (MockedStatic<BlockUtil> bu = mockStatic(BlockUtil.class)) {
-            bu.when(() -> BlockUtil.isSign(block)).thenReturn(true);
-            bu.when(() -> BlockUtil.getState(block, false)).thenReturn(sign);
-            bu.when(() -> BlockUtil.getAttachedBlock(sign)).thenReturn(attached);
+            bu.when(() -> BlockUtil.hasMissingSupport(block)).thenReturn(true);
             when(signService.isValid(sign)).thenReturn(false);
-
             service.handlePhysicsBreak(block);
         }
         verifyNoInteractions(shops, shopBlockService);
@@ -115,14 +117,11 @@ class SignBreakServiceImplTest {
     @Test
     void handlePhysicsBreak_attachedAirValidSign_withMetadata_extractsPlayer() {
         Block block = mock(Block.class);
-        Sign sign = mock(Sign.class);
         Sign liveState = mock(Sign.class);
-        Block attached = mock(Block.class);
         Block signBlock = mock(Block.class);
         Container container = mock(Container.class);
         Player player = mock(Player.class);
         MetadataValue mv = mock(MetadataValue.class);
-        when(attached.getType()).thenReturn(Material.AIR);
         when(block.getState()).thenReturn(liveState);
         when(block.hasMetadata(SignBreakServiceImpl.METADATA_NAME)).thenReturn(true);
         when(block.getMetadata(SignBreakServiceImpl.METADATA_NAME)).thenReturn(List.of(mv));
@@ -131,10 +130,8 @@ class SignBreakServiceImplTest {
         when(shopBlockService.findConnectedContainer(signBlock)).thenReturn(container);
 
         try (MockedStatic<BlockUtil> bu = mockStatic(BlockUtil.class)) {
-            bu.when(() -> BlockUtil.isSign(block)).thenReturn(true);
-            bu.when(() -> BlockUtil.getState(block, false)).thenReturn(sign);
-            bu.when(() -> BlockUtil.getAttachedBlock(sign)).thenReturn(attached);
-            when(signService.isValid(sign)).thenReturn(true);
+            bu.when(() -> BlockUtil.hasMissingSupport(block)).thenReturn(true);
+            when(signService.isValid(liveState)).thenReturn(true);
 
             service.handlePhysicsBreak(block);
         }
@@ -149,21 +146,16 @@ class SignBreakServiceImplTest {
     @Test
     void handlePhysicsBreak_attachedAirValidSign_withoutMetadata_nullPlayer() {
         Block block = mock(Block.class);
-        Sign sign = mock(Sign.class);
         Sign liveState = mock(Sign.class);
-        Block attached = mock(Block.class);
         Block signBlock = mock(Block.class);
-        when(attached.getType()).thenReturn(Material.AIR);
         when(block.getState()).thenReturn(liveState);
         when(block.hasMetadata(SignBreakServiceImpl.METADATA_NAME)).thenReturn(false);
         when(liveState.getBlock()).thenReturn(signBlock);
         when(shopBlockService.findConnectedContainer(signBlock)).thenReturn(null);
 
         try (MockedStatic<BlockUtil> bu = mockStatic(BlockUtil.class)) {
-            bu.when(() -> BlockUtil.isSign(block)).thenReturn(true);
-            bu.when(() -> BlockUtil.getState(block, false)).thenReturn(sign);
-            bu.when(() -> BlockUtil.getAttachedBlock(sign)).thenReturn(attached);
-            when(signService.isValid(sign)).thenReturn(true);
+            bu.when(() -> BlockUtil.hasMissingSupport(block)).thenReturn(true);
+            when(signService.isValid(liveState)).thenReturn(true);
 
             service.handlePhysicsBreak(block);
         }
@@ -206,14 +198,15 @@ class SignBreakServiceImplTest {
         when(block.getState()).thenReturn(sign);
 
         try (MockedStatic<BlockUtil> bu = mockStatic(BlockUtil.class);
-             MockedStatic<SignService> ss = mockStatic(SignService.class);
-             MockedStatic<ChestShop> cs = mockStatic(ChestShop.class)) {
+                MockedStatic<SignService> ss = mockStatic(SignService.class);
+                MockedStatic<ChestShop> cs = mockStatic(ChestShop.class)) {
             bu.when(() -> BlockUtil.isSign(block)).thenReturn(true);
             ss.when(() -> SignService.getOwner(sign)).thenReturn("Alice");
             cs.when(ChestShop::getPlugin).thenReturn(plugin);
             when(signService.isValid(sign)).thenReturn(true);
             when(config.isTurnOffSignProtection()).thenReturn(false);
-            when(accounts.canUseName(breaker, Permissions.OTHER_NAME_DESTROY, "Alice")).thenReturn(true);
+            when(accounts.canUseName(breaker, Permissions.OTHER_NAME_DESTROY, "Alice"))
+                    .thenReturn(true);
 
             boolean result = service.canBlockBeBroken(block, breaker);
 
@@ -231,8 +224,8 @@ class SignBreakServiceImplTest {
         when(block.getState()).thenReturn(sign);
 
         try (MockedStatic<BlockUtil> bu = mockStatic(BlockUtil.class);
-             MockedStatic<SignService> ss = mockStatic(SignService.class);
-             MockedStatic<ChestShop> cs = mockStatic(ChestShop.class)) {
+                MockedStatic<SignService> ss = mockStatic(SignService.class);
+                MockedStatic<ChestShop> cs = mockStatic(ChestShop.class)) {
             bu.when(() -> BlockUtil.isSign(block)).thenReturn(true);
             ss.when(() -> SignService.getOwner(sign)).thenReturn("Bob");
             cs.when(ChestShop::getPlugin).thenReturn(plugin);
@@ -256,12 +249,13 @@ class SignBreakServiceImplTest {
         when(block.getState()).thenReturn(sign);
 
         try (MockedStatic<BlockUtil> bu = mockStatic(BlockUtil.class);
-             MockedStatic<SignService> ss = mockStatic(SignService.class)) {
+                MockedStatic<SignService> ss = mockStatic(SignService.class)) {
             bu.when(() -> BlockUtil.isSign(block)).thenReturn(true);
             ss.when(() -> SignService.getOwner(sign)).thenReturn("Carol");
             when(signService.isValid(sign)).thenReturn(true);
             when(config.isTurnOffSignProtection()).thenReturn(false);
-            when(accounts.canUseName(breaker, Permissions.OTHER_NAME_DESTROY, "Carol")).thenReturn(false);
+            when(accounts.canUseName(breaker, Permissions.OTHER_NAME_DESTROY, "Carol"))
+                    .thenReturn(false);
 
             boolean result = service.canBlockBeBroken(block, breaker);
 
@@ -278,7 +272,7 @@ class SignBreakServiceImplTest {
         when(block.getState()).thenReturn(sign);
 
         try (MockedStatic<BlockUtil> bu = mockStatic(BlockUtil.class);
-             MockedStatic<SignService> ss = mockStatic(SignService.class)) {
+                MockedStatic<SignService> ss = mockStatic(SignService.class)) {
             bu.when(() -> BlockUtil.isSign(block)).thenReturn(true);
             when(signService.isValid(sign)).thenReturn(false); // skipped via continue
 
@@ -297,7 +291,7 @@ class SignBreakServiceImplTest {
         when(block.getState()).thenReturn(sign);
 
         try (MockedStatic<BlockUtil> bu = mockStatic(BlockUtil.class);
-             MockedStatic<SignService> ss = mockStatic(SignService.class)) {
+                MockedStatic<SignService> ss = mockStatic(SignService.class)) {
             bu.when(() -> BlockUtil.isSign(block)).thenReturn(true);
             ss.when(() -> SignService.getOwner(sign)).thenReturn("Dave");
             when(signService.isValid(sign)).thenReturn(true);
@@ -342,15 +336,15 @@ class SignBreakServiceImplTest {
         when(block.getRelative(BlockFace.UP)).thenReturn(upRel);
 
         try (MockedStatic<BlockUtil> bu = mockStatic(BlockUtil.class);
-             MockedStatic<SignService> ss = mockStatic(SignService.class);
-             MockedStatic<ChestShop> cs = mockStatic(ChestShop.class)) {
+                MockedStatic<SignService> ss = mockStatic(SignService.class);
+                MockedStatic<ChestShop> cs = mockStatic(ChestShop.class)) {
             bu.when(() -> BlockUtil.isSign(block)).thenReturn(false);
             bu.when(() -> BlockUtil.isSign(southRel)).thenReturn(true);
             bu.when(() -> BlockUtil.isSign(northRel)).thenReturn(false);
             bu.when(() -> BlockUtil.isSign(eastRel)).thenReturn(true);
             bu.when(() -> BlockUtil.isSign(westRel)).thenReturn(false);
             bu.when(() -> BlockUtil.isSign(upRel)).thenReturn(false);
-            bu.when(() -> BlockUtil.getAttachedBlock(southSign)).thenReturn(block);   // equals block -> collected
+            bu.when(() -> BlockUtil.getAttachedBlock(southSign)).thenReturn(block); // equals block -> collected
             bu.when(() -> BlockUtil.getAttachedBlock(eastSign)).thenReturn(otherBlock); // not equal -> dropped
             ss.when(() -> SignService.getOwner(southSign)).thenReturn("Eve");
             cs.when(ChestShop::getPlugin).thenReturn(plugin);
@@ -390,7 +384,7 @@ class SignBreakServiceImplTest {
         when(block.getRelative(BlockFace.UP)).thenReturn(upRel);
 
         try (MockedStatic<BlockUtil> bu = mockStatic(BlockUtil.class);
-             MockedStatic<SignService> ss = mockStatic(SignService.class)) {
+                MockedStatic<SignService> ss = mockStatic(SignService.class)) {
             bu.when(() -> BlockUtil.isSign(block)).thenReturn(false);
             bu.when(() -> BlockUtil.isSign(southRel)).thenReturn(true);
             bu.when(() -> BlockUtil.isSign(northRel)).thenReturn(true);
@@ -403,7 +397,8 @@ class SignBreakServiceImplTest {
             when(signService.isValid(firstSign)).thenReturn(true);
             when(signService.isValid(secondSign)).thenReturn(true);
             when(config.isTurnOffSignProtection()).thenReturn(false);
-            when(accounts.canUseName(breaker, Permissions.OTHER_NAME_DESTROY, "Frank")).thenReturn(false);
+            when(accounts.canUseName(breaker, Permissions.OTHER_NAME_DESTROY, "Frank"))
+                    .thenReturn(false);
 
             boolean result = service.canBlockBeBroken(block, breaker);
 
@@ -425,7 +420,7 @@ class SignBreakServiceImplTest {
     void getAttachedSigns_nullBlock_returnsEmptyList() throws Exception {
         Method m = SignBreakServiceImpl.class.getDeclaredMethod("getAttachedSigns", org.bukkit.block.Block.class);
         m.setAccessible(true);
-        List<Sign> result = (List<Sign>) m.invoke(null, new Object[]{null});
+        List<Sign> result = (List<Sign>) m.invoke(null, new Object[] {null});
         assertThat(result).isEmpty();
     }
 }

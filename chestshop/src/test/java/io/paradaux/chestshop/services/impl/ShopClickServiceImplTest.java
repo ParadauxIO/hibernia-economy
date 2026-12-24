@@ -142,7 +142,9 @@ class ShopClickServiceImplTest extends ServerTest {
                 new SignService(config),
                 config,
                 message,
-                tradeScheduler);
+                tradeScheduler,
+                new ShopAccessCheck(
+                        tradeScheduler, accounts, mock(io.paradaux.chestshop.services.BusinessAccountService.class)));
     }
 
     private void click(Action action) {
@@ -188,6 +190,24 @@ class ShopClickServiceImplTest extends ServerTest {
     }
 
     // ── nothing is read on the main thread ─────────────────────────────────────────────────────
+
+    @Test
+    void businessClickSharesItsResolutionWithTheDecisionButNotTheNextPlayerAction() {
+        lines[0] = "B:7";
+        var firm = new Account("Store", "B:7", UUID.randomUUID());
+        when(accounts.resolveAccount("B:7")).thenReturn(firm);
+        when(accounts.isOwnerName(player, "B:7")).thenAnswer(call -> {
+            assertThat(ShopAccessCheck.current("B:7").account()).isSameAs(firm);
+            return true;
+        });
+        holding(Material.OAK_SIGN, 1);
+        click(RIGHT);
+        verify(accounts, never()).resolveAccount("B:7");
+        settle();
+        verify(accounts).resolveAccount("B:7");
+        verify(accounts).isOwnerName(player, "B:7");
+        assertThat(ShopAccessCheck.current("B:7")).isNull();
+    }
 
     @Test
     void theClickItselfReadsNoLedgerAndLeavesTheDecisionToAWorker() {

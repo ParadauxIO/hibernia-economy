@@ -124,6 +124,16 @@ No chunks are forced to load. `/chestshop resync <chunks>` remains the explicit
 loaded-chunk repair command; automatic discovery does not replace imports for
 shops in chunks that have never loaded.
 
+Discovery queries only the sign coordinates in the chunk. Discovery and manual
+resync share a limit of 16 sign or missing-row checks per tick. They also yield
+after 2 ms between checks. Enumerating block entities and checking one position
+can exceed that target. Unload discards unfinished work for the chunk.
+
+Use `/chestshop metrics` to check the trade and registry queues, the oldest
+waiting job, the peak wait for preceding registry writes, and preview cleanup
+times. Compare repeated samples during a resync. A growing queue can delay
+finder and preview reads even when individual ticks are short.
+
 ### World replacement and defaults
 
 World names can be reused after a reset. Do not assign an unmatched old UUID to

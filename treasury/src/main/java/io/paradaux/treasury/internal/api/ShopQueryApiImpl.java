@@ -60,6 +60,13 @@ public class ShopQueryApiImpl implements ShopQueryApi {
 
     @Override
     @Transactional
+    public List<ShopLocation> locationsInChunk(String world, int chunkX, int chunkZ) {
+        int x = chunkX << 4, z = chunkZ << 4;
+        return mapper.locationsInChunk(world, x, x + 15, z, z + 15);
+    }
+
+    @Override
+    @Transactional
     public List<ShopLocation> activeShopLocations(String world) {
         return mapper.activeShopLocations(world);
     }

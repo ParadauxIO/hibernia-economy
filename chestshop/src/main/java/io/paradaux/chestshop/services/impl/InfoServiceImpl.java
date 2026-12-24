@@ -101,20 +101,21 @@ public class InfoServiceImpl implements InfoService {
     /** Render the {@code /shopinfo} (or middle-click) output for a shop sign. */
     @Override
     public void showShopInfo(Player sender, Sign sign) {
-        if (!signService.isValid(sign)) {
+        String[] signLines = sign.getLines();
+        if (!signService.isValid(signLines)) {
             message.send(sender, "chestshop.INVALID_SHOP_DETECTED");
             return;
         }
 
-        String nameLine = SignService.getOwner(sign);
+        String nameLine = SignService.getOwner(signLines);
         int amount;
         try {
-            amount = SignService.getQuantity(sign);
+            amount = SignService.getQuantity(signLines);
         } catch (NumberFormatException notANumber) {
             message.send(sender, "chestshop.INVALID_SHOP_DETECTED");
             return;
         }
-        String pricesLine = SignService.getPrice(sign);
+        String pricesLine = SignService.getPrice(signLines);
 
         Account account = accounts.resolveAccount(nameLine);
         if (account == null) {
@@ -125,7 +126,7 @@ public class InfoServiceImpl implements InfoService {
         String ownerName = account.getName();
         ownerName = ownerName != null ? ownerName : nameLine;
 
-        String itemCode = SignService.getItem(sign);
+        String itemCode = SignService.getItem(signLines);
         boolean wildcard = io.paradaux.chestshop.services.WildcardItems.isPattern(itemCode);
         ItemStack item = wildcard ? null : items.parse(itemCode);
         if ((!wildcard && item == null) || amount < 1) {
@@ -133,7 +134,7 @@ public class InfoServiceImpl implements InfoService {
             return;
         }
 
-        Container shopBlock = shopBlockService.findConnectedContainer(sign);
+        Container shopBlock = shopBlockService.liveContainer(sign);
         String stock = shopBlock != null
                 ? String.valueOf(
                         wildcard

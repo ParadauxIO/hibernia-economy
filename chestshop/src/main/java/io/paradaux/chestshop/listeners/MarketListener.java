@@ -1,8 +1,8 @@
 package io.paradaux.chestshop.listeners;
 
-import io.paradaux.chestshop.services.MarketSyncService;
 import com.google.inject.Inject;
 import com.google.inject.Singleton;
+import io.paradaux.chestshop.services.MarketSyncService;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
@@ -19,15 +19,31 @@ import org.bukkit.inventory.InventoryHolder;
 public class MarketListener implements Listener {
 
     private final MarketSyncService marketSync;
+    private final io.paradaux.chestshop.services.ShopBlockService blocks;
+    private final StockCounterListener counters;
 
     @Inject
-    public MarketListener(MarketSyncService marketSync) {
+    public MarketListener(
+            MarketSyncService marketSync,
+            io.paradaux.chestshop.services.ShopBlockService blocks,
+            StockCounterListener counters) {
+        this.blocks = blocks;
+        this.counters = counters;
         this.marketSync = marketSync;
     }
 
     @EventHandler(priority = EventPriority.MONITOR)
     public void onInventoryClose(InventoryCloseEvent event) {
-        InventoryHolder holder = event.getInventory().getHolder();
-        marketSync.onInventoryClose(holder, event.getInventory());
+        var inventory = event.getInventory();
+        if (!blocks.couldBeShopInventory(inventory)) return;
+        InventoryHolder holder = io.paradaux.chestshop.utils.InventoryUtil.getHolder(inventory, false);
+        if (!blocks.couldBeShopContainer(holder)) return;
+        var signs = blocks.findConnectedShopSigns(holder, false);
+        if (signs.isEmpty()) return;
+        try {
+            counters.update(signs, inventory);
+        } finally {
+            marketSync.syncClosedInventory(signs, inventory);
+        }
     }
 }

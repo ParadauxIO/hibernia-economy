@@ -53,6 +53,13 @@ public final class PacketEventsPreviewSender implements PreviewPacketSender {
     private static final byte BILLBOARD_CENTER = 3;
     private static final byte CONTEXT_GROUND = 7;
 
+    /** Initialise conversion and packet codecs at enable, before the first dense chunk is sent. */
+    static void warmup() {
+        var zero = new java.util.UUID(0, 0);
+        encodeMetadata(new PacketPreview(
+                0, zero, zero, 0, 0, 0, new org.bukkit.inventory.ItemStack(org.bukkit.Material.STONE), "", 1));
+    }
+
     @Override
     public void spawn(Player viewer, PacketPreview preview) {
         // The preview floats one block above the sign, centred on the block.

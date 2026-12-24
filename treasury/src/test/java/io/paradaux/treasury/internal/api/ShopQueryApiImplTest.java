@@ -126,6 +126,8 @@ class ShopQueryApiImplTest {
         api.shopsInChunk("world", 2, -1);
         // chunk 2 → x 32..47 ; chunk -1 → z -16..-1
         verify(mapper).shopsInChunk("world", 32, 47, -16, -1);
+        api.locationsInChunk("world", -1, 2);
+        verify(mapper).locationsInChunk("world", -16, -1, 32, 47);
     }
 
     @Test

@@ -12,18 +12,18 @@ import io.paradaux.treasury.api.market.ShopLocation;
 import java.util.ArrayDeque;
 import java.util.Deque;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
+import java.util.SequencedSet;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import lombok.extern.slf4j.Slf4j;
 import org.bukkit.Chunk;
 import org.bukkit.World;
-import org.bukkit.block.BlockState;
+import org.bukkit.block.Block;
 import org.bukkit.block.Sign;
 import org.bukkit.command.CommandSender;
 import org.bukkit.plugin.java.JavaPlugin;
@@ -35,12 +35,9 @@ import org.bukkit.scheduler.BukkitRunnable;
  * deactivates any previously-registered shop in that chunk whose sign is gone.
  * The {@code /find resync} maintenance command drives it (PAR-169/174).
  *
- * <p>Pragmatic for the single-host envelope: it scans only currently-loaded
- * chunks (no forced chunk loading) plus the chunks of known registry shops that
- * happen to be loaded, rate-limited to {@code chunksPerTick}. Chunk access runs on
- * the main thread; building and writing each registry row, and the initial enumeration of
- * known shop locations, run off it (PAR-586). Vanished shops in unloaded chunks are left
- * untouched until a later scan reaches them.
+ * <p>Only loaded chunks are scanned. Discovery and manual resync share a per-tick allowance for
+ * sign checks on the main thread. Registry lookups and registration writes run on the worker
+ * (PAR-586). An unload discards unfinished work until a later scan reaches that chunk.
  */
 @Singleton
 @Slf4j
@@ -48,6 +45,18 @@ public class MarketResyncServiceImpl implements MarketResyncService {
 
     /** Upper bound on chunks scanned per tick: the tile-entity scan and sign/chest copies run on the main thread. */
     static final int MAX_CHUNKS_PER_TICK = 64;
+
+    // PAR-622 measured ~0.055 ms/shop. Share the allowance across discovery and manual resync,
+    // including orphan checks. Paper still enumerates a chunk's tile entities in one call.
+    static final int MAX_CHECKS_PER_TICK = 16;
+
+    private static final long SCAN_NANOS = 2_000_000L;
+    private final java.util.function.LongSupplier clock;
+    private long started;
+    private int budgetTick = -1;
+    private int checksLeft;
+    private ChunkScan discoveryScan;
+    private ChunkScan manualScan;
 
     private final JavaPlugin plugin;
     private final MarketService marketService;
@@ -65,9 +74,9 @@ public class MarketResyncServiceImpl implements MarketResyncService {
     private boolean discoveryInFlight;
     private boolean discoveryTimerRunning;
 
-    private record DiscoveryScan(ChunkKey key, Chunk chunk, String worldName, Map<String, Set<String>> known) {}
+    private record DiscoveryLookup(ChunkKey key, String worldName, Map<String, SequencedSet<Position>> known) {}
 
-    private volatile DiscoveryScan completedDiscovery;
+    private volatile DiscoveryLookup completedDiscovery;
 
     private final AtomicBoolean running = new AtomicBoolean(false);
 
@@ -79,6 +88,18 @@ public class MarketResyncServiceImpl implements MarketResyncService {
             MarketSyncService marketSync,
             PreviewService previews,
             Message message) {
+        this(plugin, marketService, signService, marketSync, previews, message, System::nanoTime);
+    }
+
+    MarketResyncServiceImpl(
+            JavaPlugin plugin,
+            MarketService marketService,
+            SignService signService,
+            MarketSyncService marketSync,
+            PreviewService previews,
+            Message message,
+            java.util.function.LongSupplier clock) {
+        this.clock = clock;
         this.plugin = plugin;
         this.marketService = marketService;
         this.signService = signService;
@@ -104,20 +125,9 @@ public class MarketResyncServiceImpl implements MarketResyncService {
             new BukkitRunnable() {
                 @Override
                 public void run() {
-                    DiscoveryScan completed = completedDiscovery;
-                    if (completed != null) {
-                        completedDiscovery = null;
-                        try {
-                            World current = plugin.getServer().getWorld(completed.worldName());
-                            if (completed.known() != null
-                                    && current != null
-                                    && completed.key().worldUuid().equals(current.getUID())
-                                    && completed.chunk().isLoaded())
-                                scanChunk(completed.chunk(), completed.known(), null);
-                        } finally {
-                            discovery.remove(completed.key());
-                            discoveryInFlight = false;
-                        }
+                    DiscoveryLookup lookup = completedDiscovery;
+                    if (lookup != null) {
+                        if (hasBudget()) advanceDiscovery(lookup);
                         // Leave a full tick between background jobs. Do not chain one-shot
                         // continuations that make unrelated command barriers permanently busy.
                     } else if (!discoveryInFlight && !discovery.isEmpty()) {
@@ -134,9 +144,38 @@ public class MarketResyncServiceImpl implements MarketResyncService {
 
     @Override
     public void forgetChunk(Chunk chunk) {
-        // Safe while this chunk's lookup is in flight: the result is applied only if the chunk is loaded
-        // when it arrives, and finishing it clears whatever a reload queued in the meantime.
-        discovery.remove(new ChunkKey(chunk.getWorld().getUID(), chunk.getX(), chunk.getZ()));
+        ChunkKey key = new ChunkKey(chunk.getWorld().getUID(), chunk.getX(), chunk.getZ());
+        discovery.remove(key);
+        // Discard partially visited positions even if the same chunk reloads before the next tick.
+        if (discoveryScan != null && discoveryScan.key.equals(key)) {
+            completedDiscovery = null;
+            discoveryScan = null;
+            discoveryInFlight = false;
+        }
+        if (manualScan != null && manualScan.key.equals(key)) manualScan.unloaded = true;
+    }
+
+    private void advanceDiscovery(DiscoveryLookup lookup) {
+        ChunkKey key = lookup.key();
+        // A reload during the lookup can reuse the result, but must scan the current chunk.
+        Chunk chunk = discovery.get(key);
+        World current = plugin.getServer().getWorld(lookup.worldName());
+        try {
+            if (lookup.known() != null
+                    && chunk != null
+                    && current != null
+                    && key.worldUuid().equals(current.getUID())
+                    && chunk.isLoaded()) {
+                if (discoveryScan == null) discoveryScan = new ChunkScan(chunk, lookup.known());
+                if (!discoveryScan.advance(null)) return;
+            }
+        } catch (RuntimeException e) {
+            log.warn("Could not scan loaded shop chunk {} ({}, {})", lookup.worldName(), key.x(), key.z(), e);
+        }
+        discovery.remove(key);
+        completedDiscovery = null;
+        discoveryScan = null;
+        discoveryInFlight = false;
     }
 
     private void pumpDiscovery() {
@@ -149,16 +188,14 @@ public class MarketResyncServiceImpl implements MarketResyncService {
         String worldName = chunk.getWorld().getName();
         var scheduler = plugin.getServer().getScheduler();
         scheduler.runTaskAsynchronously(plugin, () -> {
-            Map<String, Set<String>> known = null;
+            Map<String, SequencedSet<Position>> known = null;
             try {
                 marketService.awaitWrites();
-                known = groupKnownByChunk(marketService.shopQuery().shopsInChunk(worldName, key.x(), key.z()).stream()
-                        .map(s -> new ShopLocation(s.world(), s.worldUuid(), s.signX(), s.signY(), s.signZ()))
-                        .toList());
+                known = groupKnownByChunk(marketService.shopQuery().locationsInChunk(worldName, key.x(), key.z()));
             } catch (RuntimeException e) {
                 log.warn("Could not reconcile loaded shop chunk {} ({}, {})", worldName, key.x(), key.z(), e);
             }
-            completedDiscovery = new DiscoveryScan(key, chunk, worldName, known);
+            completedDiscovery = new DiscoveryLookup(key, worldName, known);
         });
     }
 
@@ -176,7 +213,7 @@ public class MarketResyncServiceImpl implements MarketResyncService {
         message.send(initiator, "chestshop.resync.queued");
         // The only off-main step: enumerate known shop locations, then hand back to the main thread.
         plugin.getServer().getScheduler().runTaskAsynchronously(plugin, () -> {
-            Map<String, Set<String>> knownByChunk;
+            Map<String, SequencedSet<Position>> knownByChunk;
             try {
                 marketService.awaitWrites();
                 knownByChunk = groupKnownByChunk(marketService.shopQuery().activeShopLocations(null));
@@ -191,7 +228,7 @@ public class MarketResyncServiceImpl implements MarketResyncService {
         });
     }
 
-    private void startScan(CommandSender initiator, int perTick, Map<String, Set<String>> knownByChunk) {
+    private void startScan(CommandSender initiator, int perTick, Map<String, SequencedSet<Position>> knownByChunk) {
         Deque<Chunk> queue = new ArrayDeque<>();
         for (World world : plugin.getServer().getWorlds()) {
             for (Chunk chunk : world.getLoadedChunks()) {
@@ -205,20 +242,26 @@ public class MarketResyncServiceImpl implements MarketResyncService {
         new BukkitRunnable() {
             int processed = 0;
             int deactivated = 0;
+            int ticks;
 
             @Override
             public void run() {
-                for (int i = 0; i < perTick && !queue.isEmpty(); i++) {
-                    Chunk chunk = queue.poll();
-                    if (chunk.isLoaded()) {
-                        deactivated += scanChunk(chunk, knownByChunk, upserted);
+                ticks++;
+                for (int i = 0; i < perTick && !queue.isEmpty() && hasBudget(); i++) {
+                    Chunk chunk = queue.element();
+                    if (chunk.isLoaded() && (manualScan == null || !manualScan.unloaded)) {
+                        if (manualScan == null) manualScan = new ChunkScan(chunk, knownByChunk);
+                        if (!manualScan.advance(upserted)) break;
                     }
+                    if (manualScan != null) deactivated += manualScan.deactivated;
+                    manualScan = null;
+                    queue.remove();
                     processed++;
                 }
                 if (queue.isEmpty()) {
                     cancel();
                     finish(initiator, upserted, deactivated);
-                } else if (total > 0 && processed % (perTick * 200) == 0) {
+                } else if (ticks % 200 == 0) {
                     message.send(initiator, "chestshop.resync.progress", "done", processed, "total", total);
                 }
             }
@@ -246,64 +289,93 @@ public class MarketResyncServiceImpl implements MarketResyncService {
         });
     }
 
-    /**
-     * Scan one loaded chunk and return its deactivations. Registrations are resolved and written
-     * on the registry worker (PAR-586); each one written increments {@code upserted} when given.
-     */
-    private int scanChunk(Chunk chunk, Map<String, Set<String>> knownByChunk, AtomicInteger upserted) {
-        String world = chunk.getWorld().getName();
-        Set<String> seen = new HashSet<>();
-        for (BlockState state : chunk.getTileEntities(false)) {
-            if (state instanceof Sign sign && signService.isValid(sign)) {
-                // The sign is physically there, so its row is never a deactivation candidate —
-                // even when the row can't be rebuilt right now (item/owner not resolvable).
-                seen.add(posKey(sign.getX(), sign.getY(), sign.getZ()));
-                var registered = marketSync.registerShop(sign);
-                if (upserted != null) {
-                    var _ = registered.thenAccept(written -> {
-                        if (written) upserted.incrementAndGet();
-                    });
-                }
-            }
+    private boolean hasBudget() {
+        int tick = plugin.getServer().getCurrentTick();
+        if (tick != budgetTick) {
+            budgetTick = tick;
+            started = clock.getAsLong();
+            checksLeft = MAX_CHECKS_PER_TICK;
         }
-        int deactivated = 0;
-        Set<String> known = knownByChunk.get(chunkKey(world, chunk.getX(), chunk.getZ()));
-        if (known != null) {
-            for (String pos : known) {
-                if (!seen.contains(pos)) {
-                    int[] xyz = parsePos(pos);
-                    marketService.market().deactivateShop(world, xyz[0], xyz[1], xyz[2]);
-                    previews.destroy(world, xyz[0], xyz[1], xyz[2]);
+        return checksLeft > 0 && clock.getAsLong() - started < SCAN_NANOS;
+    }
+
+    private record Position(int x, int y, int z) {}
+
+    /** Main-thread cursor. Keep block locations, never sign contents that may change between ticks. */
+    private final class ChunkScan {
+        final ChunkKey key;
+        final World level;
+        final String world;
+        final Deque<Block> signs = new ArrayDeque<>();
+        final SequencedSet<Position> missing;
+        boolean unloaded;
+        boolean found;
+        int deactivated;
+
+        ChunkScan(Chunk chunk, Map<String, SequencedSet<Position>> known) {
+            level = chunk.getWorld();
+            key = new ChunkKey(level.getUID(), chunk.getX(), chunk.getZ());
+            world = level.getName();
+            missing = known.remove(chunkKey(world, key.x(), key.z()));
+            // Paper calls the predicate before constructing a BlockState. Collect only locations
+            // and decline every eager state copy, including those for chests and hoppers.
+            chunk.getTileEntities(
+                    block -> {
+                        if (block.getType().name().endsWith("_SIGN")) signs.add(block);
+                        return false;
+                    },
+                    false);
+        }
+
+        boolean advance(AtomicInteger upserted) {
+            while (!signs.isEmpty()) {
+                if (!hasBudget()) return false;
+                checksLeft--;
+                registerIfValid(signs.remove(), upserted);
+            }
+            while (missing != null && !missing.isEmpty()) {
+                if (!hasBudget()) return false;
+                checksLeft--;
+                Position pos = missing.removeFirst();
+                // A player may have replaced a missing sign while the scan was suspended.
+                Block block = level.getBlockAt(pos.x(), pos.y(), pos.z());
+                if (!registerIfValid(block, upserted)) {
+                    marketService.market().deactivateShop(world, pos.x(), pos.y(), pos.z());
+                    previews.destroy(world, pos.x(), pos.y(), pos.z());
                     deactivated++;
                 }
             }
+            if (found) previews.loadChunk(world, key.x(), key.z());
+            return true;
         }
-        if (!seen.isEmpty()) {
-            // Previews for newly discovered shops; the load waits for the queued registrations.
-            previews.loadChunk(world, chunk.getX(), chunk.getZ());
+
+        private boolean registerIfValid(Block block, AtomicInteger upserted) {
+            if (!(block.getState(false) instanceof Sign sign)) return false;
+            String[] lines = sign.getLines();
+            if (!signService.isValid(lines)) return false;
+            // A physically present sign is safe even if registration cannot resolve its item.
+            if (missing != null) missing.remove(new Position(sign.getX(), sign.getY(), sign.getZ()));
+            found = true;
+            var registered = marketSync.registerShop(sign, lines);
+            if (upserted != null) {
+                var _ = registered.thenAccept(written -> {
+                    if (written) upserted.incrementAndGet();
+                });
+            }
+            return true;
         }
-        return deactivated;
     }
 
-    private static Map<String, Set<String>> groupKnownByChunk(List<ShopLocation> locations) {
-        Map<String, Set<String>> byChunk = new HashMap<>();
+    private static Map<String, SequencedSet<Position>> groupKnownByChunk(List<ShopLocation> locations) {
+        Map<String, SequencedSet<Position>> byChunk = new HashMap<>();
         for (ShopLocation l : locations) {
             String key = chunkKey(l.world(), l.signX() >> 4, l.signZ() >> 4);
-            byChunk.computeIfAbsent(key, k -> new HashSet<>()).add(posKey(l.signX(), l.signY(), l.signZ()));
+            byChunk.computeIfAbsent(key, k -> new LinkedHashSet<>()).add(new Position(l.signX(), l.signY(), l.signZ()));
         }
         return byChunk;
     }
 
     private static String chunkKey(String world, int chunkX, int chunkZ) {
         return world + ':' + chunkX + ':' + chunkZ;
-    }
-
-    private static String posKey(int x, int y, int z) {
-        return x + ":" + y + ":" + z;
-    }
-
-    private static int[] parsePos(String pos) {
-        String[] parts = pos.split(":");
-        return new int[] {Integer.parseInt(parts[0]), Integer.parseInt(parts[1]), Integer.parseInt(parts[2])};
     }
 }

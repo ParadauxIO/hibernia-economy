@@ -21,7 +21,6 @@ import io.paradaux.chestshop.listeners.PlayerTeleportListener;
 import io.paradaux.chestshop.listeners.RestrictedSignListener;
 import io.paradaux.chestshop.listeners.SignBreakListener;
 import io.paradaux.chestshop.listeners.SignCreateListener;
-import io.paradaux.chestshop.listeners.StockCounterListener;
 import io.paradaux.chestshop.model.config.ChestShopConfiguration;
 import io.paradaux.chestshop.services.ItemCodeService;
 import io.paradaux.chestshop.services.MarketService;
@@ -131,6 +130,7 @@ public class ChestShop extends JavaPlugin {
                         .listeners(
                                 IntegrationRegistrar.class,
                                 io.paradaux.chestshop.integration.LegacyCompatibility.class,
+                                io.paradaux.chestshop.listeners.ShopAccessListener.class,
                                 SignBreakListener.class,
                                 io.paradaux.chestshop.listeners.PhysicsBreakListener.class,
                                 io.paradaux.chestshop.listeners.PaperBlockDestroyListener.class,
@@ -145,7 +145,6 @@ public class ChestShop extends JavaPlugin {
                                 PlayerTeleportListener.class,
                                 GarbageTextListener.class,
                                 RestrictedSignListener.class,
-                                StockCounterListener.class,
                                 ItemMoveListener.class,
                                 io.paradaux.chestshop.listeners.PreviewListener.class)
                         .build();
@@ -181,6 +180,16 @@ public class ChestShop extends JavaPlugin {
         injector.getInstance(MarketService.class).init();
         injector.getInstance(io.paradaux.chestshop.commands.resolvers.FindItemResolver.class)
                 .start();
+        // The first CraftSign text conversion can take an entire tick on a cold server.
+        // Initialise it on an unplaced block state before discovery touches a live chunk.
+        try {
+            if (org.bukkit.Material.OAK_SIGN.createBlockData().createBlockState()
+                    instanceof org.bukkit.block.Sign sign) {
+                sign.getLines();
+            }
+        } catch (UnsupportedOperationException ignored) {
+            // Some test servers do not support unplaced block states.
+        }
         // Chunks already loaded at enable never fire a ChunkLoadEvent for us — give them their previews.
         injector.getInstance(io.paradaux.chestshop.services.PreviewService.class)
                 .loadAll();

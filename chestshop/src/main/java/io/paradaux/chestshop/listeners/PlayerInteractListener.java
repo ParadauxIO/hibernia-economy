@@ -41,6 +41,8 @@ import org.bukkit.inventory.ItemStack;
  */
 @Slf4j
 public class PlayerInteractListener implements Listener {
+    @Inject
+    private ShopAccessListener accessListener;
 
     private final InfoService info;
     private final AccountService accounts;
@@ -78,6 +80,27 @@ public class PlayerInteractListener implements Listener {
         this.shopBlockService = shopBlockService;
     }
 
+    /** Run after earlier protection listeners, before vanilla opens the inventory. */
+    @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
+    public void onContainer(PlayerInteractEvent event) {
+        Block block = event.getClickedBlock();
+        if (block == null || !config.isUseBuiltInProtection() || !shopBlockService.couldBeShopContainer(block)) return;
+        Sign sign = shopBlockService.getConnectedSign(block);
+        if (sign == null) return;
+        Player player = event.getPlayer();
+        if (accessListener.deferContainer(event, block, sign, live -> canView(player, block, live))) return;
+        if (!canView(player, block, sign)) event.setCancelled(true);
+    }
+
+    private boolean canView(Player player, Block block, Sign sign) {
+        boolean external = config.isTurnOffDefaultProtectionWhenProtectedExternally();
+        if (protection.canView(block, player, external)) return true;
+        if (adminBypass.has(player, Permissions.SHOPINFO)) info.showShopInfo(player, sign);
+        else if (!external) message.send(player, "chestshop.ACCESS_DENIED", "prefix", "");
+        else return true;
+        return false;
+    }
+
     @EventHandler(priority = EventPriority.LOW, ignoreCancelled = true)
     public void onInteract(PlayerInteractEvent event) {
         Block block = event.getClickedBlock();
@@ -85,24 +108,6 @@ public class PlayerInteractListener implements Listener {
 
         Action action = event.getAction();
         Player player = event.getPlayer();
-
-        if (config.isUseBuiltInProtection() && shopBlockService.couldBeShopContainer(block)) {
-            Sign sign = shopBlockService.getConnectedSign(block);
-            if (sign != null) {
-
-                if (!protection.canView(block, player, config.isTurnOffDefaultProtectionWhenProtectedExternally())) {
-                    if (adminBypass.has(player, Permissions.SHOPINFO)) {
-                        info.showShopInfo(player, sign);
-                        event.setCancelled(true);
-                    } else if (!config.isTurnOffDefaultProtectionWhenProtectedExternally()) {
-                        message.send(player, "chestshop.ACCESS_DENIED", "prefix", "");
-                        event.setCancelled(true);
-                    }
-                }
-
-                return;
-            }
-        }
 
         if (!isSign(block)) return;
 
