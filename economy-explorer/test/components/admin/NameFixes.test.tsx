@@ -1,3 +1,4 @@
+import { Profiler, type ReactElement } from 'react';
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -60,6 +61,20 @@ async function openRow(ui = <NameFixes>{row}</NameFixes>) {
   await user.click(screen.getByRole('button', { name: 'Rename Tilly' }));
   await screen.findByText('1 firm will be renamed');
   return { user, ...view };
+}
+
+/**
+ * Wraps `ui` so that `read` runs after every render React commits, and collects
+ * what it returns. A query that waits (findBy) only sees the screen now and
+ * then; this sees each state the dialog passes through, however briefly.
+ */
+function everyRender<T>(ui: ReactElement, read: () => T | null): { ui: ReactElement; seen: T[] } {
+  const seen: T[] = [];
+  const record = () => {
+    const value = read();
+    if (value !== null) seen.push(value);
+  };
+  return { seen, ui: <Profiler id="name-fixes" onRender={record}>{ui}</Profiler> };
 }
 
 beforeEach(() => {
@@ -172,6 +187,28 @@ describe('a row fix', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('The list changed since the preview. Review it again.');
     expect(screen.getByText('1 firm will be renamed')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Cancel' })).toBeEnabled();
+  });
+
+  it('shows the dry run and the button that confirms it in the same render', async () => {
+    // The dry run used to be on screen one render before the dialog stopped being
+    // busy, over a disabled "Working…" button, and a test that looked then failed.
+    const { ui, seen } = everyRender(<NameFixes>{row}</NameFixes>, () =>
+      screen.queryByText('1 firm will be renamed') ? within(dialog()).getAllByRole('button').map((b) => `${b.textContent}${(b as HTMLButtonElement).disabled ? ' (disabled)' : ''}`) : null);
+    await openRow(ui);
+    await screen.findByRole('button', { name: 'Rename 1' });
+    expect(seen.length).toBeGreaterThan(0);
+    for (const buttons of seen) expect(buttons).toEqual(['Check name', 'Cancel', 'Rename 1 (disabled)']);
+  });
+
+  it('shows the result and a Close button that works in the same render', async () => {
+    const { ui, seen } = everyRender(<NameFixes>{row}</NameFixes>, () =>
+      screen.queryByText(/1 applied/) ? within(dialog()).getAllByRole('button').map((b) => `${b.textContent}${(b as HTMLButtonElement).disabled ? ' (disabled)' : ''}`) : null);
+    const { user } = await openRow(ui);
+    await user.type(screen.getByRole('textbox', { name: 'Retype Tilly to confirm' }), 'Tilly');
+    await user.click(screen.getByRole('button', { name: 'Rename 1' }));
+    await screen.findByRole('status');
+    expect(seen.length).toBeGreaterThan(0);
+    for (const buttons of seen) expect(buttons.filter((b) => b.endsWith('(disabled)'))).toEqual([]);
   });
 
   it('stays open while the changes are being made', async () => {

@@ -136,11 +136,17 @@ export function NameFixes({ children }: { children: ReactNode }) {
   const selectionOf = (r: FixRequest, typed: string): Selection =>
     r.editableName !== undefined && r.selection.kind === 'row' ? { ...r.selection, newName: typed.trim() || null } : r.selection;
 
+  // A result is applied in a transition of its own: an update made after an
+  // await is not part of the action, and would be on screen one render before
+  // `pending` ends, with the dialog still saying it is working.
   function runPreview(r: FixRequest, typed: string) {
     setOutcome(null);
     setConfirmation('');
     setPreview(null);
-    start(async () => setPreview(await previewNameFixesAction(selectionOf(r, typed))));
+    start(async () => {
+      const result = await previewNameFixesAction(selectionOf(r, typed));
+      start(() => setPreview(result));
+    });
   }
   function open(r: FixRequest) {
     const initial = r.editableName ?? '';
@@ -151,11 +157,12 @@ export function NameFixes({ children }: { children: ReactNode }) {
   function apply() {
     if (!request || !preview?.ok) return;
     start(async () => {
-      setOutcome(await applyNameFixesAction({
+      const result = await applyNameFixesAction({
         selection: selectionOf(request, name),
         expected: preview.plan.fixes.map((f) => ({ firmId: f.firmId, action: f.action, newName: f.newName })),
         confirmation,
-      }));
+      });
+      start(() => setOutcome(result));
     });
   }
 
