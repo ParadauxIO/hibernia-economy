@@ -7,6 +7,7 @@ import { DescriptionList, Tag, When } from '@democracycraft/design-system';
 import { Dialog } from '@democracycraft/design-system/popover';
 import { removeAccountRedirectAction, reviewAccountRedirectAction, saveAccountRedirectAction } from '@/lib/actions/accountRedirects';
 import type { RedirectReview } from '@/lib/services/accountRedirects';
+import { useRefocusAfterRefusal } from '../_components/useRefocusAfterRefusal';
 import styles from '../admin.module.css';
 
 export interface RedirectTarget { accountId: number; label: string }
@@ -19,19 +20,6 @@ const APPLIES = 'Game servers apply the change within about 30 seconds.';
 
 const playerLabel = (p: RedirectPlayer) => p.name ?? p.uuid;
 const accountLabel = (name: string | null, id: number) => `${name ?? 'Unnamed account'} (#${id})`;
-
-/**
- * A button is disabled while its request runs, and Chrome then drops keyboard
- * focus to the page. When the request is refused, focus returns to the button.
- * This is a layout effect so that focus is back in the same commit that shows
- * the refusal. A passive effect runs a moment later, and until then the refusal
- * is on screen with focus still on the page.
- */
-function useRefocusAfterRefusal(error: string | null) {
-  const button = useRef<HTMLButtonElement>(null);
-  useLayoutEffect(() => { if (error && document.activeElement === document.body) button.current?.focus(); }, [error]);
-  return button;
-}
 
 /** What the server resolved, and what saving it will do. Focusable, so the dialog can move focus to it. */
 function Review({ review, note, ref }: { review: RedirectReview; note: string | null; ref: RefObject<HTMLDivElement | null> }) {

@@ -17,6 +17,7 @@ export const AUDIT_ACTIONS = [
   { action: 'account_redirect.create', label: 'Account redirect: add' },
   { action: 'account_redirect.update', label: 'Account redirect: change' },
   { action: 'account_redirect.delete', label: 'Account redirect: remove' },
+  { action: 'player.name.retire', label: 'Player name: retire' },
   { action: 'firm.owner.change', label: 'Firm: change proprietor' },
   { action: 'firm.name.release', label: 'Firm: release name' },
   { action: 'firm.tax.update', label: 'Firm: change tax exemption' },

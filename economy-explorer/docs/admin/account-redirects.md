@@ -22,7 +22,7 @@ departments used before Treasury. Older plugins still pay those names and UUIDs.
 | Permission | Allows |
 |---|---|
 | `account_redirects.read` | Open the tool and read both tables. |
-| `account_redirects.manage` | Add, change and remove redirects. |
+| `account_redirects.manage` | Add, change and remove redirects. Also retire the player name of a linked player on [Admin → Names](/docs/admin/names). |
 | `account.read.all` | See the balance of each personal wallet. Without it the tool shows the wallet's number only. |
 
 Give out `account_redirects.manage` as carefully as `account.transfer`: it decides
