@@ -17,9 +17,9 @@ migration base ref).
 | `Coverage comment` | Comments Treasury's and Business's JaCoCo coverage on the PR. Advisory: the line + branch ratchets are `jacocoTestCoverageVerification` in their builds and already ran in `JVM`. | PRs |
 | `Mutation testing` | PIT (`:common`, `:treasury`, `:business`, `:treasury-api-plugin`, `:chestshop` `pitest`), each module failing under its `mutationThreshold`. History is cached per commit, so PR and push runs only re-analyse changed code; the nightly run starts cold. Reports are uploaded as `pitest-reports`. | as `Integration`; nightly always cold |
 | `REST API contract` | `oasdiff breaking` between the base branch's and this PR's `treasury-rest-api/openapi/openapi.json`; fails on breaking changes unless the PR has the `api-breaking-change` label. | PRs |
-| `Explorer` | `explorer-check.yml`: typecheck, lint, vitest with coverage thresholds (MariaDB 10.11), then the Playwright e2e suite including the axe accessibility scan. Flaky tests (pass only on retry) fail the run. | always; e2e only if the PR touches `economy-explorer/**` or the migrations |
+| `Explorer` | `explorer-check.yml`: typecheck, lint, vitest with coverage thresholds (MariaDB 10.11), then the Playwright e2e suite including the axe accessibility scan, split across four runners (below). Flaky tests (pass only on retry) fail the run. | always; e2e only if the PR touches `economy-explorer/**` or the migrations |
 | `Migrations` | The migration guard, the upgrade test, money invariants and the kysely schema-drift check (below). | always |
-| `Integration (live server)` | `ops/integration/run.sh`: a real Paper server with this commit's plugins, the REST API and a migrated MariaDB, driven by the suite in `integration-tests/` (~6 min). | always, except PRs that touch none of the plugins, REST API, `common`, migrations, build files or the suite |
+| `Integration (live server)` | `ops/integration/run.sh`: a real Paper server with this commit's plugins, the REST API and a migrated MariaDB, driven by the suite in `integration-tests/`, split across up to eight runners (below). | always, except PRs that touch none of the plugins, REST API, `common`, migrations, build files or the suite |
 | `ci-gate` | Fails if any job above failed or was cancelled; skipped jobs are fine. | always |
 
 **`ci-gate` is the one required status check** for branch protection. Required
@@ -29,6 +29,55 @@ checks can't be path-filtered, so the expensive jobs skip themselves instead and
 
 PR runs are cancelled when a newer commit is pushed to the PR; runs on
 `main` never is.
+
+### Split suites
+
+The two slowest suites each run on several runners at once, so a run takes as
+long as one shard rather than the whole suite. Every shard is a complete stack of
+its own, and a failing shard does not stop the others.
+
+**Live integration suite.** Its test classes run one after another against one
+Paper server, and they assume they are alone on it, so they cannot share a server
+in parallel. Instead the `Changed paths and shard plan` job runs
+`ops/integration/shards.mjs`, which deals every class of the suite to exactly
+one shard, and each `Integration (live server) (n)` job runs
+`ops/integration/run.sh` with its own list:
+
+- The classes are balanced by the durations in `ops/integration/test-timings.json`.
+  A class missing from that file gets a default weight, so out-of-date timings
+  make the shards uneven but never drop a test.
+- A full run gets eight shards. A PR's [affected-test selection](../integration-tests/README.md#affected-tests-in-ci)
+  gets one shard per 200 seconds of selected tests, because every shard spends
+  about two minutes building and booting before its first test.
+- A manual `test_filter` that is not a class or a package (`*PayCommandTest`, a
+  method) is passed to Gradle as it is, on a single runner.
+- Each shard uploads its logs and reports as `integration-tests-<n>`.
+
+To run a shard as CI does, for example when a test only fails alongside the
+others in it:
+
+```bash
+node ops/integration/shards.mjs plan            # the shards and their sizes
+node ops/integration/shards.mjs plan --shard 3 | xargs bash ops/integration/run.sh --
+```
+
+Refresh the timings when the plan printed by the `Changed paths and shard plan`
+job has drifted apart, or after adding a batch of slow tests. Take them from a
+full run (a push to `main` or the nightly):
+
+```bash
+gh run download <run-id> -p 'integration-tests-*' -D /tmp/live-reports
+node ops/integration/shards.mjs timings /tmp/live-reports
+```
+
+**Playwright suite.** `explorer-check.yml` runs it as `playwright (1)` to `(4)`
+with Playwright's own `--shard`: the desktop and phone tests are divided between
+the shards, and the two setup projects they depend on run on every one. A failed
+shard uploads its report as `economy-explorer-playwright-<n>`. To change the
+number of shards, change the job's matrix.
+
+A full run now starts up to 18 jobs at once. Jobs beyond the account's limit for
+concurrent runners queue; they do not fail.
 
 ### `./gradlew check` is the contract
 

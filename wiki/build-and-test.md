@@ -301,9 +301,11 @@ runs the tests and tears everything down. Work files and logs go to
 - **Waiting in tests:** never `Thread.sleep` for the server. Poll converging state with
   `Await`, and before asserting that something did *not* happen use a positive barrier
   (`Barrier.sync` / `Barrier.settle`) — see the suite README.
-- **In CI:** the `Integration (live server)` job in `ci.yml` runs the same script
+- **In CI:** the `Integration (live server)` jobs in `ci.yml` run the same script
   on every push to `develop`/`main`, nightly, and on pull requests that touch a
   plugin, the REST API, `common`, the migrations, the build files or the suite.
+  The suite is split across parallel runners there
+  ([Split suites](ci-cd.md#split-suites)).
 
 ## The web app (`economy-explorer`)
 

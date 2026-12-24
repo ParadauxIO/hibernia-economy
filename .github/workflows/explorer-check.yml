@@ -77,11 +77,21 @@ jobs:
   # role shim for smoke tests and signed Auth.js sessions for real DB-grant tests,
   # on a desktop and a phone viewport. Under CI a test that only passes on retry
   # fails the run (failOnFlakyTests).
+  #
+  # The suite is split across runners with Playwright's own --shard, each with a
+  # database and a build of its own: the desktop and phone tests are divided
+  # between the shards, and the two setup projects they depend on (fresh-deploy,
+  # rollups) run on every one. To change the split, change the matrix: the total
+  # is read from it.
   e2e:
     name: playwright
     if: inputs.e2e
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false   # report every failing shard, as one unsplit run would
+      matrix:
+        shard: [1, 2, 3, 4]
     services:
       mariadb:
         image: mariadb:10.11
@@ -110,13 +120,15 @@ jobs:
       - name: Install Chromium
         run: npx playwright install --with-deps chromium
       - name: End-to-end tests
-        run: npm run test:e2e
+        env:
+          SHARD: ${{ matrix.shard }}/${{ strategy.job-total }}
+        run: npm run test:e2e -- --shard="$SHARD"
       - name: Upload Playwright report
         if: failure()
         continue-on-error: true
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: economy-explorer-playwright
+          name: economy-explorer-playwright-${{ matrix.shard }}
           path: |
             economy-explorer/playwright-report/
             economy-explorer/test-results/

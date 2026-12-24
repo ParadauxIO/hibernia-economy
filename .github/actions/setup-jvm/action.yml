@@ -10,6 +10,14 @@ description: >-
 # setup-gradle writes its cache only from the default branch (main) and reads
 # it everywhere else, so PR runs reuse main's build cache but never pollute it.
 
+inputs:
+  cache-read-only:
+    description: >-
+      'true' restores the Gradle caches without saving them at the end of the job,
+      on any branch. For matrix legs that build the same thing: one leg saving is
+      enough, and setup-gradle keys its saves per leg.
+    default: 'false'
+
 runs:
   using: composite
   steps:
@@ -24,5 +32,8 @@ runs:
         distribution: temurin
         java-version: '25'
 
+    # The second half of the expression is setup-gradle's own default.
     - name: Set up Gradle
       uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+      with:
+        cache-read-only: ${{ inputs.cache-read-only == 'true' || (github.event.repository != null && github.ref_name != github.event.repository.default_branch) }}
