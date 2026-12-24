@@ -165,6 +165,29 @@ Each line shows the time, whether you **Sold** or **Bought**, the quantity and i
 customer, and the total and tax. The summary rolls those up into sale counts, units,
 volume, and your top items for the window.
 
+### `/treasury wrapped`
+
+Your year in review. Wrapped is a short recap of your own year on your personal account:
+money in and out, shops, the people you dealt with, and a closing summary. It opens as a
+multi-page window with Back, Next and Close buttons.
+
+```text
+/treasury wrapped
+```
+
+Wrapped appears when staff release it at the end of the year. Until then the command
+says it isn't available. It covers players who were active in the last three months of
+the year; if you weren't, the command tells you there is no Wrapped for you. The first
+time you open it, the server records that you have, so the reminder you get when you log
+in stops. Your recap is built once and doesn't change afterwards.
+
+The closing lines are written by an AI model from your totals; the figures themselves
+come from the ledger.
+
+> [!NOTE]
+> Wrapped only covers your personal account. Money held in a firm or other shared account
+> is not counted as yours.
+
 ## Government accounts
 
 Government **departments** share accounts that several people can use. You can only
@@ -475,6 +498,7 @@ these — see [Government accounts](#government-accounts).
 | `/baltop` | `treasury.baltop` | `true` |
 | `/economy` | `treasury.economy` | `true` |
 | `/sales` | `treasury.sales` | `true` |
+| `/treasury wrapped` | `treasury.command.wrapped` | `true` |
 | `/transactions` | `treasury.transactions` | `true` |
 | `/transactions export` | `treasury.transactions.export` | `true` |
 | `/transactions audit` · `auditaccount` | `treasury.transactions.audit` | `op` |
