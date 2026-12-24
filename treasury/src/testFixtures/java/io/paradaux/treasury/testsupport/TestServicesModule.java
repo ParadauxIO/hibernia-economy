@@ -3,6 +3,7 @@ package io.paradaux.treasury.testsupport;
 import com.google.inject.AbstractModule;
 import com.google.inject.Provides;
 import com.google.inject.Singleton;
+import io.paradaux.treasury.api.FeatureFlagApi;
 import io.paradaux.treasury.api.TaxApi;
 import io.paradaux.treasury.internal.api.TaxApiImpl;
 import io.paradaux.treasury.internal.model.config.BalanceTaxConfiguration;
@@ -20,6 +21,7 @@ import io.paradaux.treasury.services.LedgerService;
 import io.paradaux.treasury.services.MembershipService;
 import io.paradaux.treasury.services.PlayerDirectoryService;
 import io.paradaux.treasury.services.TaxCycleRegistry;
+import io.paradaux.treasury.services.WrappedService;
 import io.paradaux.treasury.services.cache.AccountRedirectCache;
 import io.paradaux.treasury.services.cache.PersonalAccountCache;
 import io.paradaux.treasury.services.cache.PluginSystemAccountCache;
@@ -31,6 +33,7 @@ import io.paradaux.treasury.services.impl.LedgerServiceImpl;
 import io.paradaux.treasury.services.impl.MembershipServiceImpl;
 import io.paradaux.treasury.services.impl.PlayerDirectoryServiceImpl;
 import io.paradaux.treasury.services.impl.TaxCycleRegistryImpl;
+import io.paradaux.treasury.services.impl.WrappedServiceImpl;
 import java.math.BigDecimal;
 import java.util.Map;
 import java.util.NavigableMap;
@@ -60,6 +63,11 @@ public class TestServicesModule extends AbstractModule {
         bind(GovService.class).to(GovServiceImpl.class).in(Singleton.class);
         bind(PlayerDirectoryService.class).to(PlayerDirectoryServiceImpl.class).in(Singleton.class);
         bind(DataExportService.class).to(DataExportServiceImpl.class).in(Singleton.class);
+
+        // Release flags: all off until a test switches one on through TestFeatureFlags.
+        bind(TestFeatureFlags.class).in(Singleton.class);
+        bind(FeatureFlagApi.class).to(TestFeatureFlags.class);
+        bind(WrappedService.class).to(WrappedServiceImpl.class).in(Singleton.class);
 
         // No-op notifier: the service layer under test has no Bukkit server to
         // deliver player chat to. Notification content is covered by EconomyNotifierImplTest.

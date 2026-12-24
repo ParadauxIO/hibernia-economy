@@ -89,7 +89,8 @@ Steve accepts:
 > An offer **expires after 5 minutes**. If Steve doesn't accept in time, just send it
 > again. You can also pull it back early with `/business offer rescind Acme Steve`.
 
-New hires join on the lowest role, **Employee**. To see who works for you:
+The firm's owner cannot be hired as an employee of their own firm; owners already
+have full control. New hires join on the lowest role, **Employee**. To see who works for you:
 
 ```text
 /business staff list Acme
@@ -214,6 +215,11 @@ Selling or passing on the business? Ownership transfers in a confirmed handshake
 /business transfer confirm Acme Steve <code>   # you confirm with that code
 /business transfer complete Acme Steve     # Steve accepts and becomes owner
 ```
+
+When the transfer completes, the previous owner's employment in the firm ends and
+their access to the firm's accounts is removed. Everyone else on staff keeps their
+role. To keep the previous owner on staff, the new owner sends them a job offer
+after the transfer.
 
 ## Reusing a disbanded firm's name
 

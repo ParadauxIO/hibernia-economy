@@ -57,3 +57,17 @@ before enabling either feature.
 Pausing hides the new activity views and blocks oversight changes. Government
 keys can still be listed and revoked. A pause preserves earlier limits and
 agreements. Government webhooks tied to keys may have queued deliveries.
+
+## Treasury Wrapped
+
+`treasury.wrapped` switches on `/treasury wrapped`, the year-end recap, and the
+login reminder that points players to it.
+
+| Flag | Required migration | Before enabling |
+|---|---|---|
+| `treasury.wrapped` | V68 | Seed the edition with the operator script in `ops/wrapped`. Keep the flag off while an edition is being seeded. |
+
+While the flag is off, the command replies that Wrapped isn't available, no
+reminder is sent and the recap table is left alone. Turning the flag on shows
+whatever the newest edition in the table holds, so check a few seeded players
+first.
