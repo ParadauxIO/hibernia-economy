@@ -58,15 +58,15 @@ See [Selling with ChestShops](/docs/guides/chestshop-basics).
 
 ### Can I sell custom (Nexo) items in a shop?
 
-Yes — custom items work exactly like vanilla ones. Hold the item and put `?` on the item
-line (line 4), or run `/iteminfo` while holding it to see the name to type. Stock the
-chest with the real custom item. See
+Yes — custom items work exactly like vanilla ones. Put the item in the chest and put `?`
+on the item line (line 4), or run `/iteminfo` while holding it to see the name to type.
+Stock the chest with the real custom item. See
 [Selling custom items](/docs/guides/chestshop-basics#selling-custom-items).
 
 ### How do I sell potions or enchanted books?
 
-Hold the item and put `?` on the item line (line 4). Plain potions and single-enchantment
-books get a short name such as `Spl Healing II` or `Bk Sharpness V`; anything else gets a
+Put the item in the chest and put `?` on the item line (line 4). Plain potions and
+single-enchantment books get a short name such as `Spl Healing II` or `Bk Sharpness V`; anything else gets a
 `Name#code`. See
 [Selling potions and enchanted books](/docs/guides/chestshop-basics#selling-potions-and-enchanted-books).
 

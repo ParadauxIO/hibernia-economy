@@ -132,6 +132,8 @@ collect once for the current period. Skipped periods aren't billed together.
 
 ## Check a payment
 
-Payments show in both accounts' transaction history as `Direct debit: <firm> — <reference>`.
+Payments show in both accounts' transaction history as
+`Direct debit: <firm> — <reference> #<number>`, ending with the agreement's number. A
+charge sent with a memo shows it in brackets before the number.
 They also reach any [webhooks](/docs/guides/webhooks) your firm has set up, tagged with
 the `business-direct-debit` plugin system.

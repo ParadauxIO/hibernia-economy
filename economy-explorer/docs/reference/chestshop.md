@@ -73,11 +73,12 @@ Numbers accept `K` and `M` shorthand: `1.5K` = 1,500, `2M` = 2,000,000.
 ### Line 4 — item
 
 The item being traded, e.g. `DIAMOND` or `OAK_PLANKS`. Use `?` to fill it in from the
-item you're holding when you place the sign.
+first item in the connected container when you place the sign. If the container is
+empty, the sign keeps the `?`; click it while holding the item to fill it in.
 
 **Custom items** (from the **Nexo** item plugin) go on this line too — as a short item
 id or configured nickname (e.g. `ruby_gem`) rather than a vanilla material name. The
-simplest way is to hold the item and use `?`, which encodes it correctly; `/iteminfo`
+simplest way is to put the item in the container and use `?`, which encodes it correctly; `/iteminfo`
 shows the exact text otherwise. Custom items trade identically to vanilla ones. (Item ids
 appear *bare*, without a `nexo:` prefix, because a colon isn't allowed on the item line.)
 See [Selling custom items](/docs/guides/chestshop-basics#selling-custom-items).
@@ -154,7 +155,7 @@ still show a `Name#code`.
 | `/chestshop metrics` | Show server-wide trades, worker queues, registry wait times and preview cleanup costs (admin only). |
 | `/chestshop give <item code> [amount] [player]` | Admin: give an item by its shop code. |
 | `/chestshop importpreferences` | Admin/console: import missing player preview preferences from `plugins/ChestShop/legacy-preferences.jsonl`, preserving newer native choices. |
-| `/chestshop importlegacy` | Admin/console: import missing shops from `plugins/ChestShop/legacy-shops.jsonl`; preserves existing rows. See the repository [cutover runbook](https://github.com/ParadauxIO/hibernia-economy/blob/develop/wiki/shop-registry-backfill.md). |
+| `/chestshop importlegacy` | Admin/console: import missing shops from `plugins/ChestShop/legacy-shops.jsonl`; preserves existing rows. See the repository [cutover runbook](https://github.com/ParadauxIO/hibernia-economy/blob/main/wiki/shop-registry-backfill.md). |
 | `/chestshop resync <chunks>` | Rebuild the `/find` registry from loaded chunks (admin or console). Set a ceiling of 1–64 chunks per tick. A dense chunk can take several ticks. |
 
 ## Shops and firms

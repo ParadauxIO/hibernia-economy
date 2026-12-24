@@ -9,7 +9,7 @@ description: Prepare and verify releases, schema upgrades, backups, restores, ro
 Choose one release SHA and a compatible set of plugin jars, REST/Explorer images,
 configurations and schema migrations. Record the current and target versions for
 **every tenant**. The detailed repository
-[release runbook](https://github.com/ParadauxIO/hibernia-economy/blob/develop/wiki/release-runbook.md)
+[release runbook](https://github.com/ParadauxIO/hibernia-economy/blob/main/wiki/release-runbook.md)
 contains the coordinated cutover through V42 and rollout holds; use its version at
 your release SHA. V15 is a historical baseline, not a verified current tenant state.
 The plugin bundle requires Java 25 and Paper 26.3. Verify installed integrations
@@ -33,14 +33,14 @@ on staging. Stop staging writers, rebuild from a verified pre-V40 backup and app
 the remaining scripts through V42 with the matching bundle. Confirm that neither
 the withdrawn history nor namespace tables, routines or triggers remain. Deleting
 history rows or running Flyway `repair` does not remove their enforcement. See the
-[staging rebuild procedure](https://github.com/ParadauxIO/hibernia-economy/blob/develop/wiki/name-namespace.md#staging-rebuild).
+[staging rebuild procedure](https://github.com/ParadauxIO/hibernia-economy/blob/main/wiki/name-namespace.md#staging-rebuild).
 
 V42 must capture original SYSTEM identities before display labels are renamed.
 Verify the plugin-to-account mappings, IDs, owners and balances before and after
 migration. Do not infer a missing original key from an already-renamed label or
 combine wallets to resolve a conflict. The optional preparation procedure and its
 DDL/rollback constraints are in
-[SYSTEM wallet routing](https://github.com/ParadauxIO/hibernia-economy/blob/develop/wiki/system-wallet-routing.md).
+[SYSTEM wallet routing](https://github.com/ParadauxIO/hibernia-economy/blob/main/wiki/system-wallet-routing.md).
 
 ## Backup and restore prerequisites
 
@@ -58,7 +58,7 @@ and object inventory. Do not print credentials or store dumps in the repository.
 
 Rehearse restoring to an isolated target with outbound integrations disabled.
 Check schema history, tables/views/triggers/routines, the
-[money invariants](https://github.com/ParadauxIO/hibernia-economy/blob/develop/ops/money-invariants.sql),
+[money invariants](https://github.com/ParadauxIO/hibernia-economy/blob/main/ops/money-invariants.sql),
 and representative account/firm/shop/property records. A file existing is not a
 successful restore test. Define acceptable data loss and recovery time with the
 server owner before a production maintenance window.
@@ -123,7 +123,7 @@ reconcile them; do not silently overwrite new financial activity.
 ## DemocracyCraft staging refresh
 
 Follow the guarded
-[staging-refresh procedure](https://github.com/ParadauxIO/hibernia-economy/blob/develop/ops/dev-server/staging-refresh.md)
+[staging-refresh procedure](https://github.com/ParadauxIO/hibernia-economy/blob/main/ops/dev-server/staging-refresh.md)
 for `ops/dev-server/refresh-staging.py`. It copies **four** databases: economy,
 ChestShop, Realty and LuckPerms. Older three-database manifests are invalid.
 
