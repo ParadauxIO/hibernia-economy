@@ -24,7 +24,7 @@ server-side files (`plugins/<Plugin>/…`), edited on the host, not from the web
 - **[ChestShop configuration](/docs/admin/config-chestshop)** — trade limits and rules
   and sales-tax percentages (Treasury collects the resulting tax).
 - **[Realty configuration](/docs/admin/config-realty)** — property **tax** (the formula,
-  ordered rules and per-rule exemptions), plus leases, signs, and tags.
+  ordered rules and exemptions), sale levies and default parties, plus leases, signs, and tags.
 
 ## When changes take effect
 
@@ -36,7 +36,7 @@ edit is live:
 | **Treasury** | **`/treasury reload` applies most changes live** — it re-reads `config.yml` + `messages.properties`, refreshing salaries, tax brackets/rates, government account names, and log level. Only `database.*`, the tax/salary schedule intervals, and the `economy.format` currency pattern need a restart. |
 | **Business** | **`/business reload` applies most changes live** — it re-reads `config.yml`, refreshing the firm ownership limit, the creation cooldown, and the balance-tax brackets (plus message strings). Only the database connection needs a restart. |
 | **ChestShop** | **`/chestshop reload`** (alias `/cs reload`) re-reads `config.yml` live; a full restart isn't required. |
-| **Realty** | **`/realty reload` applies most changes live**, including `taxes.yml` (it takes effect on the next tax cycle). Database changes still need a restart. |
+| **Realty** | **`/realty reload` applies most changes live**, including `taxes.yml` (it takes effect on the next tax cycle) and `fees.yml`. Database changes still need a restart. |
 
 ## How the pieces fit together
 
