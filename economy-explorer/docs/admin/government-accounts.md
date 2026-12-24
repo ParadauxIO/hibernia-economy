@@ -199,7 +199,8 @@ REST player UUIDs and personal-account operations still address the personal wal
 Vault integrations honor configured UUID redirects. Redirected deposits do not
 charge source-income tax to the operator's separate personal wallet. Without a redirect, a
 player/government name collision refuses payments and reports no usable personal
-balance. ChestShop retains its single active government-account owner rule, but
+balance. [Account redirects](/docs/admin/account-redirects) lists the redirects and
+the collisions that have none, and is where you add, change or remove one. ChestShop retains its single active government-account owner rule, but
 refuses multiple government wallets or a name collision without that owner match.
 A database lookup failure does not select a different wallet.
 

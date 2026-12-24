@@ -27,6 +27,8 @@ export const PERMISSION_DESCRIPTIONS = {
   "account.owner.change": "Change any account owner.",
   "account.archive": "Archive or unarchive any account.",
   "account.transfer": "Transfer money between arbitrary accounts.",
+  "account_redirects.read": "Read Vault account redirects and the name clashes that have none.",
+  "account_redirects.manage": "Add, retarget and remove Vault account redirects. The redirected Minecraft account can then spend the government account in game.",
   "firm.admin.read": "Open firm administration tools.",
   "firm.owner.change": "Reassign a firm and its accounts to another proprietor.",
   "firm.name.release": "Release a disbanded firm’s reserved name.",

@@ -145,8 +145,9 @@ its old synced memberships immediately; manual grants remain.
 
 Server operators can also map a group to a Business firm or a Realty region.
 A firm mapping includes its proprietor and employees with **FINANCIAL** or
-**ADMIN** permission. A region mapping includes its title holder and current,
-unexpired tenant. Offline players are included. The group's selected roles apply
+**ADMIN** permission. A region mapping includes its title holder, when that is
+a player, and its current, unexpired tenant. A title held by a firm, an account
+or a permission group adds no title-holder member. Offline players are included. The group's selected roles apply
 to those members just as they do to manual members.
 
 Set these on the group's page under **Membership sources** (needs `groups.sync.update`):

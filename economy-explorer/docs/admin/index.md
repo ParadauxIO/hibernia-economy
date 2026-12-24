@@ -24,7 +24,7 @@ routine checklist and procedures by task.
 - **[Service configuration](/docs/admin/config-services)** — TreasuryAPI, Explorer, REST, identity, caches and monitoring.
 - **[Explorer administration](/docs/admin/explorer-administration)** — player investigations, account/firm changes and audit evidence.
 - **[Access and credentials](/docs/admin/access-and-credentials)** — login recovery, government key spending limits, direct debit disputes and SERVICE-token rotation.
-- **[Realty operations](/docs/admin/realty-operations)** — party/schema upgrades, lease controls, modules and property previews.
+- **[Realty operations](/docs/admin/realty-operations)** — schema upgrades, account and firm owners, sale payments, lease controls, modules and property previews.
 - **[Incident procedures](/docs/admin/incidents)** — ledger, tax/payroll, Business, ChestShop and Realty diagnosis.
 - **[Release and recovery](/docs/admin/release-and-recovery)** — deployment, backups, migrations, rollback and staging refresh.
 
@@ -37,6 +37,9 @@ routine checklist and procedures by task.
 - **[Government account access](/docs/admin/government-accounts)** — grant access to
   department accounts by individual player or LuckPerms group, and the permission nodes
   behind it.
+- **[Account redirects](/docs/admin/account-redirects)** — send a legacy government
+  player's Vault payments to its government account, and review who can spend
+  through one.
 - **[Operator commands](/docs/admin/operator-commands)** — `/eco` balance adjustments,
   `/tax` cycles, and where salaries are configured.
 - **[Plugin configuration](/docs/admin/configuration)** — every config setting across

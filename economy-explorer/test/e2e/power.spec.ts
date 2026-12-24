@@ -158,6 +158,8 @@ test.describe('full exports', () => {
     const lines = (await csv.text()).replace(/^﻿/, '').trimEnd().split('\n');
     expect(lines[0]).toBe('Account ID,Type,Name,Owner,Owner UUID,Balance,Archived,Created');
     // 201–205 and supplier 213 are the government workspace fixtures (gov-fixtures.ts).
+    // The list is exact: a spec that adds a business or government account while
+    // this runs fails it with an extra row (wiki/build-and-test.md).
     expect(lines.slice(1).map((l) => l.split(',')[0]).sort()).toEqual(['201', '202', '203', '204', '205', '213', '3', '5']);
 
     await context.clearCookies();
