@@ -64,7 +64,9 @@ The backend retains account history. Do not assume the generic archive tool chec
 all application relationships or requires a zero balance: settle funds and check
 firm links, aliases, payroll, tax destinations, API keys and shops first. Use firm
 disband for retiring a whole firm. Keep the primitive `Eco`, starting-balance,
-tax and fines accounts available.
+tax and fines accounts available. Archiving a government account does not stop a
+[Vault redirect](/docs/admin/account-redirects#archived-government-accounts) that
+points at it.
 
 If a transfer times out, retry with identical details in the same browser tab.
 The form retains its retry key across reloads until success; Treasury returns

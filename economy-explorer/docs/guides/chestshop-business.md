@@ -57,6 +57,13 @@ from it.
 > Give `chestshop.stock` to staff who open containers and `chestshop.destroy`
 > to staff who remove shops. Each is a separate permission.
 
+> [!NOTE]
+> Per-action permissions are being rolled out. Until the **Access** tab appears on your
+> firm's page in Explorer, role commands refuse individual action names such as
+> `chestshop.create`. Grant the `CHESTSHOP` bundle instead, which covers building,
+> stocking and removing shops. See
+> [Permissions and roles](/docs/concepts/permissions-and-roles#firm-roles).
+
 ## Running shops across several accounts
 
 Because each shop points at a specific account code, you can split your operation
