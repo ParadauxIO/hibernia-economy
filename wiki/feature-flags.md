@@ -261,5 +261,10 @@ reminder sends nothing, the service returns nothing without querying, and the ta
 is not read or written. Disabling again does not clear anything: `opened_at` stays,
 so players who opened their recap are not reminded after a later re-enable. A row
 whose recap this version of Treasury cannot read (a newer `v`, or a value outside
-the format's bounds) is treated as absent and logged once per attempt with the
-player UUID and edition.
+the format's bounds) is treated as absent. It is logged once for each player
+while the server is up, with the player UUID and edition and never the stored
+text.
+
+The `treasury.wrapped.none` reply states the rule the script applies by default:
+played in the last 90 days of the season, and money moved on the personal account.
+If an edition is built with another `--eligible-days`, change the message to match.
