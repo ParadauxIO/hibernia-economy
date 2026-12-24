@@ -1,11 +1,14 @@
 package io.paradaux.chestshop.listeners;
 
+import static io.paradaux.chestshop.utils.BlockUtil.isSign;
+
 import com.google.inject.Inject;
 import com.google.inject.Singleton;
 import io.paradaux.chestshop.model.config.ChestShopConfiguration;
 import io.paradaux.chestshop.services.SignBreakService;
 import io.paradaux.chestshop.services.SignService;
 import io.paradaux.hibernia.framework.i18n.Message;
+import java.util.List;
 import org.bukkit.block.Block;
 import org.bukkit.block.Sign;
 import org.bukkit.event.EventHandler;
@@ -14,8 +17,6 @@ import org.bukkit.event.Listener;
 import org.bukkit.event.block.*;
 import org.bukkit.event.entity.EntityChangeBlockEvent;
 import org.bukkit.event.entity.EntityExplodeEvent;
-
-import static io.paradaux.chestshop.utils.BlockUtil.isSign;
 
 /**
  * Bukkit entrypoint for shop-sign protection and removal: it cancels disallowed breaks (players,
@@ -34,7 +35,8 @@ public class SignBreakListener implements Listener {
     private final SignBreakService signBreak;
 
     @Inject
-    public SignBreakListener(Message message, ChestShopConfiguration config, SignService signService, SignBreakService signBreak) {
+    public SignBreakListener(
+            Message message, ChestShopConfiguration config, SignService signService, SignBreakService signBreak) {
         this.message = message;
         this.config = config;
         this.signService = signService;
@@ -81,16 +83,21 @@ public class SignBreakListener implements Listener {
 
     @EventHandler(ignoreCancelled = true)
     public void onExplosion(EntityExplodeEvent event) {
-        if (event.blockList() == null || !config.isUseBuiltInProtection()) {
+        removeProtectedBlocks(event.blockList());
+    }
+
+    @EventHandler(ignoreCancelled = true)
+    public void onBlockExplosion(BlockExplodeEvent event) {
+        removeProtectedBlocks(event.blockList());
+    }
+
+    /** Keeps protected shop blocks out of an explosion while the rest of the blast proceeds. */
+    private void removeProtectedBlocks(List<Block> blocks) {
+        if (blocks == null || !config.isUseBuiltInProtection()) {
             return;
         }
 
-        for (Block block : event.blockList()) {
-            if (!signBreak.canBlockBeBroken(block, null)) {
-                event.setCancelled(true);
-                return;
-            }
-        }
+        blocks.removeIf(block -> !signBreak.canBlockBeBroken(block, null));
     }
 
     @EventHandler(ignoreCancelled = true)
