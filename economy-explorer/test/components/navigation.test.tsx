@@ -170,7 +170,7 @@ describe('AdminNav', () => {
     ['anon', ['Dashboard']],
     ['player', ['Dashboard']],
     ['moderator', ['Dashboard', 'Players', 'Transactions']],
-    ['admin', ['Dashboard', 'Feature flags', 'Direct debits', 'Players', 'Accounts', 'Firms', 'Transactions', 'Groups', 'Roles', 'Role grants', 'API keys', 'Webhooks', 'Audit log', 'Government units']],
+    ['admin', ['Dashboard', 'Feature flags', 'Direct debits', 'Players', 'Accounts', 'Firms', 'Account redirects', 'Transactions', 'Groups', 'Roles', 'Role grants', 'API keys', 'Webhooks', 'Audit log', 'Government units']],
   ])('lists only the tools the %s viewer holds', (role, expected) => {
     setViewer(role);
     navigation.pathname = '/admin';

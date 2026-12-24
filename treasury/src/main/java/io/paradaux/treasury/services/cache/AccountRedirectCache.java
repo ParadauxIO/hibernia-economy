@@ -9,15 +9,16 @@ import java.util.Map;
 import java.util.UUID;
 
 /**
- * In-memory mirror of {@code account_redirects}. The table is small and effectively
- * static at runtime (only TreasuryIngest writes to it, during one-shot migrations),
- * yet it was being queried on <em>every</em> Vault deposit/withdraw/balance call.
+ * In-memory mirror of {@code account_redirects}. The table is small and rarely changes
+ * (TreasuryIngest seeded it; admins now edit it through the explorer back office), yet
+ * it was being queried on <em>every</em> Vault deposit/withdraw/balance call.
  *
- * <p>We load the whole set once and answer lookups from memory. Because the entire
- * set is loaded, a miss is authoritative — {@code null} means "no redirect for this
- * UUID", not "unknown". Warming happens lazily on first use inside the caller's
- * transaction (the loader joins the active MyBatis session); after that, hits never
- * touch the connection pool. Call {@link #reload()} if redirects change at runtime.
+ * <p>We load the whole set and answer lookups from memory. Because the entire set is
+ * loaded, a miss is authoritative — {@code null} means "no redirect for this UUID", not
+ * "unknown". Warming happens lazily on first use inside the caller's transaction (the
+ * loader joins the active MyBatis session); after that, hits never touch the connection
+ * pool. {@link io.paradaux.treasury.tasks.AccountRedirectRefreshTask} calls
+ * {@link #reload()} periodically so runtime changes take effect.
  */
 @Singleton
 public class AccountRedirectCache {
@@ -45,7 +46,10 @@ public class AccountRedirectCache {
         return map.get(uuid);
     }
 
-    /** Reloads the full set from the DB. Call after TreasuryIngest writes redirects. */
+    /**
+     * Replaces the set with the table's current contents. If the read throws, the
+     * previous set stays in use.
+     */
     public synchronized void reload() {
         redirects = load();
     }
