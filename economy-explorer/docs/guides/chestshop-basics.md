@@ -32,7 +32,7 @@ DIAMOND        ← line 4: the item
 | **1 — Owner** | Your name. Leave it blank and it fills in automatically. |
 | **2 — Quantity** | How many items change hands per trade (e.g. `64` for a stack). |
 | **3 — Price** | What the shop charges and/or pays (see below). |
-| **4 — Item** | The item's name, e.g. `DIAMOND`. Use `?` to fill it from the item in your hand. |
+| **4 — Item** | The item's name, e.g. `DIAMOND`. Use `?` to fill it in from the first item in the chest. |
 
 > [!NOTE]
 > Put the sign on the chest **before** you finish the last line — when you complete a
@@ -80,16 +80,19 @@ money to buy, or the customer can't afford even a single item.
 
 To trade at a shop, click its sign:
 
-- **Right-click** to inspect a purchase in an inventory menu. Hover over the items
-  to inspect their name, lore, and other details, then confirm the displayed quantity
-  and price to **buy**. Close the menu or choose **Cancel** to leave without buying.
+- **Right-click** to **buy** from the shop.
 - **Left-click** to **sell** to it.
+
+The trade happens as soon as you click. There is no confirmation step, so check the
+quantity and price on the sign first. To see an item's enchantments, lore, and other
+details before you buy, look at the sign and run [`/shopinfo`](#check-a-shop).
 
 The [partial-trade](#partial-trades) rule works in your favour as a shopper too: if you
 can't afford a full stack, you'll still get as many as your money covers.
 
-If stock, price, quantity, or access changes before confirmation, the purchase may
-be rejected. Click the sign again to review a fresh offer.
+A shop whose item line ends in `*` works differently: clicking it opens a menu where
+you choose a variation and confirm the trade. See
+[Sell several variations with one sign](#sell-several-variations-with-one-sign).
 
 ## Sell several variations with one sign
 
@@ -103,8 +106,10 @@ sign. Keep sample items in the container for unlimited admin shops too. The sign
 quantity and price apply to whichever variation the customer chooses.
 
 Buying opens a menu of matching variations currently in the chest. Selling opens
-matching variations in the customer's inventory. Select one, inspect the exact
-items and price, then confirm. Different names, lore, and other metadata remain
+matching variations in the customer's inventory. Select one to open a preview of
+the trade. Hover over the items to inspect their name, lore, and other details,
+then confirm the displayed quantity and price. Close the menu or choose **Cancel**
+to leave without trading. Different names, lore, and other metadata remain
 separate choices; a trade never automatically substitutes another variation.
 
 In the preview, choose **Change quantity** to trade **1×, 2×, 4×, or 8×** the
@@ -113,6 +118,9 @@ for $10 lets you choose 3 items for $15. Available shortcuts respect the server'
 maximum trade quantity. The refreshed preview shows the actual quantity and total
 price after stock, balance, and inventory limits; confirm it to complete the trade.
 This works for both buying and selling the selected variation.
+
+If stock, price, quantity, or access changes before you confirm, the trade may be
+rejected. Click the sign again to review a fresh offer.
 
 The stock counter totals all matching variations. Wildcard shops are currently
 excluded from `/find` and market shop listings, which represent one exact item per
@@ -139,10 +147,12 @@ Custom items from the server's item plugin (**Nexo**) trade just like vanilla on
 don't need to do anything special. The easiest way is to let the sign fill the item in
 for you:
 
-1. **Hold the custom item** you want to sell.
+1. **Put the custom item** you want to sell **in the chest**.
 2. Build the sign as usual, and put `?` on **line 4** (the item line).
 
-The `?` reads whatever you're holding, so the correct name lands on the sign automatically.
+The `?` reads the first item it finds in the chest, so the correct name lands on the sign
+automatically. If the chest is empty, the sign keeps the `?` and asks you to click it with
+the item: hold the item and click the sign to fill it in.
 If you'd rather type it, hold the item and run `/iteminfo` — it prints the exact name to
 put on line 4 (custom items show a short id or nickname, e.g. `ruby_gem`, rather than a
 vanilla material name).
@@ -151,7 +161,7 @@ vanilla material name).
 Steve
 16
 B 500
-ruby_gem       ← a custom item's id, or just use ? while holding it
+ruby_gem       ← a custom item's id, or just use ? with the item in the chest
 ```
 
 > [!NOTE]
@@ -161,8 +171,8 @@ ruby_gem       ← a custom item's id, or just use ? while holding it
 
 ## Selling potions and enchanted books
 
-Potions and enchanted books get a short, readable name on the sign. Hold one and put `?`
-on **line 4**, and the sign fills in a name like these:
+Potions and enchanted books get a short, readable name on the sign. Put one in the chest
+and put `?` on **line 4**, and the sign fills in a name like these:
 
 ```text
 Bk Sharpness V     ← an enchanted book with Sharpness V

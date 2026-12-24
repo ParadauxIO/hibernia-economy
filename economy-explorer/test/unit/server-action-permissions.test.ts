@@ -5,6 +5,7 @@ import { PERMISSIONS, type Permission } from '@/lib/auth/policy';
 import * as accounts from '@/lib/actions/admin-accounts';
 import * as firms from '@/lib/actions/admin-firms';
 import * as admin from '@/lib/actions/admin';
+import * as redirects from '@/lib/actions/accountRedirects';
 import * as roles from '@/lib/actions/roles';
 import * as webhooks from '@/lib/actions/webhooks';
 
@@ -17,7 +18,10 @@ const boundary = vi.hoisted(() => {
     rest: functions(['adminTransfer', 'renameAccount', 'changeAccountOwner', 'archiveAccount', 'unarchiveAccount',
       'disbandFirm', 'renameFirm', 'updateFirmDetails', 'changeFirmProprietor', 'releaseFirmName', 'setFirmTaxExempt', 'syncFirmAccounts',
       'setRateLimitOverride', 'clearRateLimitOverride', 'revokeApiKey', 'rotateApiKey',
-      'createWebhook', 'setWebhookActive', 'setWebhookUrl', 'setWebhookSecret', 'deleteWebhook']),
+      'createWebhook', 'setWebhookActive', 'setWebhookUrl', 'setWebhookSecret', 'deleteWebhook',
+      'setAccountRedirect', 'deleteAccountRedirect']),
+    redirect: functions(['findAccountRedirect', 'listAccountRedirects', 'listNameClashesWithoutRedirect', 'listRedirectTargets']),
+    player: functions(['findPlayerByName', 'findPlayerByUuid', 'listOwnedAccounts']),
     group: functions(['updateGroupMetadata', 'createGroup', 'deleteGroup', 'getGroup', 'isManualMember',
       'setGroupCapabilities', 'setGroupSyncSource', 'setLuckpermsNode', 'addManualMember', 'removeManualMember', 'resolvePlayerUuid']),
     role: functions(['createRole', 'updateRole', 'deleteRole', 'setDirectRoleMember']),
@@ -38,6 +42,8 @@ vi.mock('@/lib/sql/ledger', () => boundary.ledger);
 vi.mock('@/lib/sql/firmAccess', () => ({hasFirmAction: boundary.firm.hasFirmFinancialAccess}));
 vi.mock('@/lib/sql/firm', () => boundary.firm);
 vi.mock('@/lib/sql/admin', () => boundary.admin);
+vi.mock('@/lib/sql/accountRedirects', () => boundary.redirect);
+vi.mock('@/lib/sql/players', () => boundary.player);
 vi.mock('@/lib/sql/me', () => boundary.me);
 vi.mock('@/lib/audit', () => boundary.audit);
 vi.mock('@/lib/util/ssrf', () => boundary.ssrf);
@@ -71,6 +77,10 @@ const cases: ActionCase[] = [
   { name: 'change account owner', permission: 'account.owner.change', invoke: () => accounts.changeAccountOwnerAction(1, uuid), write: boundary.rest.changeAccountOwner! },
   { name: 'archive account', permission: 'account.archive', invoke: () => accounts.archiveAccountAction(1), write: boundary.rest.archiveAccount! },
   { name: 'unarchive account', permission: 'account.archive', invoke: () => accounts.unarchiveAccountAction(1), write: boundary.rest.unarchiveAccount! },
+  // The review changes nothing, but it discloses who a UUID is and their wallet: its downstream access is the read.
+  { name: 'review account redirect', permission: 'account_redirects.manage', invoke: () => redirects.reviewAccountRedirectAction({ player: uuid, accountId: 5, expectedAccountId: null }), write: boundary.redirect.findAccountRedirect! },
+  { name: 'save account redirect', permission: 'account_redirects.manage', invoke: () => redirects.saveAccountRedirectAction({ playerUuid: uuid, accountId: 5, note: null, expectedAccountId: null }), write: boundary.rest.setAccountRedirect! },
+  { name: 'remove account redirect', permission: 'account_redirects.manage', invoke: () => redirects.removeAccountRedirectAction({ playerUuid: uuid, expectedAccountId: 5 }), write: boundary.rest.deleteAccountRedirect! },
   { name: 'disband firm', permission: 'firm.disband', invoke: () => firms.disbandFirmAction(7, 'Acme'), write: boundary.rest.disbandFirm! },
   { name: 'rename firm', permission: 'firm.rename', invoke: () => firms.renameFirmAction(7, 'New Acme'), write: boundary.rest.renameFirm! },
   { name: 'update firm details', permission: 'firm.details.update', invoke: () => firms.updateFirmDetailsAction(7, { discordUrl: null, hqRegion: null }), write: boundary.rest.updateFirmDetails! },
@@ -113,7 +123,12 @@ beforeEach(() => {
   for (const fn of Object.values(boundary.rest)) {
     fn.mockResolvedValue({ affected: 1, txnId: 9, amount: '1.00', memo: 'test', displayName: 'Acme', accounts: [], expiresAt: '2027-01-01' });
   }
-  boundary.ledger.findAccount!.mockResolvedValue({ account_id: 1, owner_uuid: uuid, account_type: 'PERSONAL', display_name: 'Savings', balance: '5.00', archived: 0 });
+  boundary.ledger.findAccount!.mockImplementation(async (id: number) => id === 5
+    ? { account_id: 5, owner_uuid: null, account_type: 'GOVERNMENT', display_name: 'City Hall', balance: '8000.00', archived: 0 }
+    : { account_id: 1, owner_uuid: uuid, account_type: 'PERSONAL', display_name: 'Savings', balance: '5.00', archived: 0 });
+  boundary.redirect.findAccountRedirect!.mockResolvedValue(null);
+  boundary.player.findPlayerByUuid!.mockResolvedValue(null);
+  boundary.player.listOwnedAccounts!.mockResolvedValue([]);
   boundary.firm.findFirmById!.mockResolvedValue({ firm_id: 7, display_name: 'Acme', archived: 0 });
   boundary.firm.getFirmHeader!.mockResolvedValue({ firm_id: 7, display_name: 'Acme', archived: 0 });
   boundary.firm.getFirmOperationState!.mockResolvedValue({ nameReleased: false, taxExempt: false, accounts: [] });

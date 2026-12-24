@@ -41,7 +41,9 @@ import io.paradaux.treasury.services.LedgerService;
 import io.paradaux.treasury.services.SalaryService;
 import io.paradaux.treasury.services.TaxCycleRegistry;
 import io.paradaux.treasury.services.TaxWebhookService;
+import io.paradaux.treasury.services.cache.AccountRedirectCache;
 import io.paradaux.treasury.services.cache.BalanceDisplayCache;
+import io.paradaux.treasury.tasks.AccountRedirectRefreshTask;
 import io.paradaux.treasury.tasks.AccountResolutionAuditTask;
 import io.paradaux.treasury.tasks.SalaryTask;
 import io.paradaux.treasury.tasks.TaxCycleTask;
@@ -224,6 +226,7 @@ public class Treasury extends JavaPlugin {
         unregisterPlaceholders = TreasuryPlaceholderHook.register(this, displayBalances);
         scheduleSalaries();
         new AccountResolutionAuditTask(injector.getInstance(AccountResolutionAuditService.class)).schedule(this);
+        new AccountRedirectRefreshTask(injector.getInstance(AccountRedirectCache.class)).schedule(this);
 
         log.info("Treasury enabled.");
         io.paradaux.treasury.deployment.TasklieDeploymentListener.register(this);

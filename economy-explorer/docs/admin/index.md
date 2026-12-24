@@ -39,6 +39,9 @@ routine checklist and procedures by task.
   behind it.
 - **[Shared names](/docs/admin/names)** — find names held by more than one player, firm or
   government account, and the recommended fix for each.
+- **[Account redirects](/docs/admin/account-redirects)** — send a legacy government
+  player's Vault payments to its government account, and review who can spend
+  through one.
 - **[Operator commands](/docs/admin/operator-commands)** — `/eco` balance adjustments,
   `/tax` cycles, and where salaries are configured.
 - **[Plugin configuration](/docs/admin/configuration)** — every config setting across

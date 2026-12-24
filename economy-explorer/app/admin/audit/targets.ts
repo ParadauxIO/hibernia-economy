@@ -26,6 +26,7 @@ export function targetHref(kind: string | null, value: string | null): AppHref |
     case 'transaction': return /^\d+$/.test(value) ? `/transactions/${value}` : null;
     case 'group': return /^\d+$/.test(value) ? `/admin/groups/${value}` : null;
     case 'role': return `/admin/roles/${encodeURIComponent(value)}`;
+    case 'account_redirect': return '/admin/account-redirects';
     default: return null;
   }
 }

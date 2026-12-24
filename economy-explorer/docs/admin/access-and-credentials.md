@@ -121,7 +121,7 @@ and a linked staff account.
 The SERVICE token grants REST administrative authority and belongs only on the
 Explorer server. Players cannot issue or manage it through in-game key commands.
 Use the repository's
-[mint script](https://github.com/ParadauxIO/hibernia-economy/blob/develop/economy-explorer/scripts/mint-service-token.mjs).
+[mint script](https://github.com/ParadauxIO/hibernia-economy/blob/main/economy-explorer/scripts/mint-service-token.mjs).
 It does not connect to the database: minting alone changes nothing.
 
 1. Select the correct tenant and operator Minecraft UUID. This UUID becomes the
