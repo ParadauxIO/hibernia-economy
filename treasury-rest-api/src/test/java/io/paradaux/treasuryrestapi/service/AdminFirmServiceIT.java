@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.catchThrowableOfType;
 
 import io.paradaux.treasuryrestapi.dto.FirmDisbandResponse;
+import io.paradaux.treasuryrestapi.dto.FirmRenameResponse;
 import io.paradaux.treasuryrestapi.dto.FirmResponse;
 import io.paradaux.treasuryrestapi.exception.ApiException;
 import io.paradaux.treasuryrestapi.security.VerifiedToken;
@@ -270,6 +271,121 @@ class AdminFirmServiceIT extends EmbeddedDbIT {
                 () -> adminFirmService.rename(personalToken(), 10, "Acme Corp"), ApiException.class);
         assertThat(ex).isNotNull();
         assertThat(ex.getStatus()).isEqualTo(HttpStatus.FORBIDDEN);
+    }
+
+    // ── rename: corporate account labels (opt-in) ───────────────────────────────
+
+    @Test
+    void rename_withoutTheFlag_leavesAccountLabelsAlone() {
+        insertFirm(10, "Acme", PROPRIETOR, null);
+        insertAccount(2, "BUSINESS", null, "Acme Corporate Account");
+        linkFirmAccount(10, 2);
+
+        FirmRenameResponse resp = adminFirmService.rename(serviceToken(), 10, "Acme-Firm", false);
+
+        assertThat(resp.displayName()).isEqualTo("Acme-Firm");
+        assertThat(resp.renamedAccountIds()).isNull();
+        assertThat(accountLabel(2)).isEqualTo("Acme Corporate Account");
+    }
+
+    @Test
+    void rename_withTheFlag_relabelsBothCorporateAccountForms() {
+        insertFirm(10, "Acme", PROPRIETOR, null);
+        insertAccount(2, "BUSINESS", null, "Acme Corporate Account");
+        insertAccount(3, "BUSINESS", null, "Acme Corporate Account (10)");
+        linkFirmAccount(10, 2);
+        linkFirmAccount(10, 3);
+
+        FirmRenameResponse resp = adminFirmService.rename(serviceToken(), 10, "Acme-Firm", true);
+
+        assertThat(resp.renamedAccountIds()).containsExactly(2L, 3L);
+        assertThat(accountLabel(2)).isEqualTo("Acme-Firm Corporate Account");
+        assertThat(accountLabel(3)).isEqualTo("Acme-Firm Corporate Account (10)");
+    }
+
+    @Test
+    void rename_withTheFlag_leavesCustomLabelsAndOtherFirmsAccountsAlone() {
+        insertFirm(10, "Acme", PROPRIETOR, null);
+        insertFirm(11, "Beta", PROPRIETOR, null);
+        insertAccount(2, "BUSINESS", null, "Payroll");
+        insertAccount(3, "BUSINESS", null, "Acme Corporate Account");
+        insertAccount(4, "BUSINESS", null, "Acme Corporate Account (11)");
+        insertAccount(5, "BUSINESS", null, "Acme Corporate Account Reserve");
+        linkFirmAccount(10, 2);
+        linkFirmAccount(11, 3); // the right label, but another firm's account
+        linkFirmAccount(10, 4); // the id form with the wrong id
+        linkFirmAccount(10, 5);
+
+        FirmRenameResponse resp = adminFirmService.rename(serviceToken(), 10, "Acme-Firm", true);
+
+        assertThat(resp.displayName()).isEqualTo("Acme-Firm");
+        assertThat(resp.renamedAccountIds()).isEmpty();
+        assertThat(accountLabel(2)).isEqualTo("Payroll");
+        assertThat(accountLabel(3)).isEqualTo("Acme Corporate Account");
+        assertThat(accountLabel(4)).isEqualTo("Acme Corporate Account (11)");
+        assertThat(accountLabel(5)).isEqualTo("Acme Corporate Account Reserve");
+    }
+
+    @Test
+    void rename_withTheFlag_leavesARemovedLinkAlone() {
+        insertFirm(10, "Acme", PROPRIETOR, null);
+        insertAccount(2, "BUSINESS", null, "Acme Corporate Account");
+        insertAccount(3, "BUSINESS", null, "Acme Corporate Account (10)");
+        linkFirmAccount(10, 2);
+        linkFirmAccount(10, 3);
+        exec("UPDATE firm_accounts SET removed_at = CURRENT_TIMESTAMP WHERE account_id = 2", ps -> {});
+
+        FirmRenameResponse resp = adminFirmService.rename(serviceToken(), 10, "Acme-Firm", true);
+
+        assertThat(resp.renamedAccountIds()).containsExactly(3L);
+        assertThat(accountLabel(2)).isEqualTo("Acme Corporate Account");
+        assertThat(accountLabel(3)).isEqualTo("Acme-Firm Corporate Account (10)");
+    }
+
+    @Test
+    void rename_withTheFlag_matchesTheOldLabelCaseInsensitivelyAndHandlesACaseOnlyRename() {
+        insertFirm(10, "Acme", PROPRIETOR, null);
+        insertAccount(2, "BUSINESS", null, "ACME corporate account");
+        insertAccount(3, "BUSINESS", null, "Acme Corporate Account (10)");
+        linkFirmAccount(10, 2);
+        linkFirmAccount(10, 3);
+
+        FirmRenameResponse resp = adminFirmService.rename(serviceToken(), 10, "ACME", true);
+
+        assertThat(resp.displayName()).isEqualTo("ACME");
+        assertThat(resp.renamedAccountIds()).containsExactly(2L, 3L);
+        assertThat(accountLabel(2)).isEqualTo("ACME Corporate Account");
+        assertThat(accountLabel(3)).isEqualTo("ACME Corporate Account (10)");
+    }
+
+    @Test
+    void rename_withTheFlag_nameCollisionIs409AndNothingIsRenamed() {
+        insertFirm(10, "Acme", PROPRIETOR, null);
+        insertFirm(11, "Taken", PROPRIETOR, null);
+        insertAccount(2, "BUSINESS", null, "Acme Corporate Account");
+        linkFirmAccount(10, 2);
+
+        ApiException ex = catchThrowableOfType(
+                () -> adminFirmService.rename(serviceToken(), 10, "taken", true), ApiException.class);
+
+        assertThat(ex).isNotNull();
+        assertThat(ex.getStatus()).isEqualTo(HttpStatus.CONFLICT);
+        assertThat(ex.getErrorCode()).isEqualTo("NAME_TAKEN");
+        assertThat(accountLabel(2)).isEqualTo("Acme Corporate Account");
+        assertThat(firmService.getPublicFirm("Acme").firmId()).isEqualTo(10);
+    }
+
+    private String accountLabel(int accountId) {
+        try (var c = dataSource.getConnection();
+                var st = c.prepareStatement("SELECT display_name FROM accounts WHERE account_id = ?")) {
+            st.setInt(1, accountId);
+            try (var rs = st.executeQuery()) {
+                rs.next();
+                return rs.getString(1);
+            }
+        } catch (java.sql.SQLException e) {
+            throw new IllegalStateException(e);
+        }
     }
 
     private void assertBadName(int firmId, String name) {

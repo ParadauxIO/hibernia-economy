@@ -2,6 +2,7 @@ package io.paradaux.treasuryrestapi.controller;
 
 import io.paradaux.treasuryrestapi.dto.FirmDisbandResponse;
 import io.paradaux.treasuryrestapi.dto.FirmRenameRequest;
+import io.paradaux.treasuryrestapi.dto.FirmRenameResponse;
 import io.paradaux.treasuryrestapi.dto.FirmResponse;
 import io.paradaux.treasuryrestapi.security.VerifiedToken;
 import io.paradaux.treasuryrestapi.service.AdminFirmService;
@@ -42,30 +43,44 @@ public class AdminFirmController {
 
     /** POST /api/v1/admin/firms/{firmId}/disband — sweep balances, archive accounts + firm. */
     @PostMapping("/{firmId}/disband")
-    public ResponseEntity<FirmDisbandResponse> disband(@AuthenticationPrincipal VerifiedToken verified,
-                                                       @PathVariable long firmId) {
-        log.info("POST /admin/firms/{}/disband requested by keyId={}",
-                firmId, verified != null ? verified.keyId() : null);
+    public ResponseEntity<FirmDisbandResponse> disband(
+            @AuthenticationPrincipal VerifiedToken verified, @PathVariable long firmId) {
+        log.info(
+                "POST /admin/firms/{}/disband requested by keyId={}",
+                firmId,
+                verified != null ? verified.keyId() : null);
         return ResponseEntity.ok(adminFirmService.disband(verified, firmId));
     }
 
-    /** POST /api/v1/admin/firms/{firmId}/rename — rename with the in-game name rules. */
+    /**
+     * POST /api/v1/admin/firms/{firmId}/rename — rename with the in-game name rules. The optional
+     * {@code renameCorporateAccount} body flag also relabels the firm's corporate account(s); the
+     * response then lists them in {@code renamedAccountIds}.
+     */
     @PostMapping("/{firmId}/rename")
-    public ResponseEntity<FirmResponse> rename(@AuthenticationPrincipal VerifiedToken verified,
-                                               @PathVariable long firmId,
-                                               @Valid @RequestBody FirmRenameRequest request) {
-        log.info("POST /admin/firms/{}/rename requested by keyId={}",
-                firmId, verified != null ? verified.keyId() : null);
-        return ResponseEntity.ok(adminFirmService.rename(verified, firmId, request.newName()));
+    public ResponseEntity<FirmRenameResponse> rename(
+            @AuthenticationPrincipal VerifiedToken verified,
+            @PathVariable long firmId,
+            @Valid @RequestBody FirmRenameRequest request) {
+        log.info(
+                "POST /admin/firms/{}/rename requested by keyId={}",
+                firmId,
+                verified != null ? verified.keyId() : null);
+        return ResponseEntity.ok(
+                adminFirmService.rename(verified, firmId, request.newName(), request.shouldRenameCorporateAccount()));
     }
 
     /** PATCH /api/v1/admin/firms/{firmId} — update business details (HQ region, Discord URL). */
     @PatchMapping("/{firmId}")
-    public ResponseEntity<FirmResponse> updateDetails(@AuthenticationPrincipal VerifiedToken verified,
-                                                      @PathVariable long firmId,
-                                                      @RequestBody io.paradaux.treasuryrestapi.dto.FirmDetailsRequest request) {
-        log.info("PATCH /admin/firms/{} (details) requested by keyId={}",
-                firmId, verified != null ? verified.keyId() : null);
-        return ResponseEntity.ok(adminFirmService.updateDetails(verified, firmId, request.discordUrl(), request.hqRegion()));
+    public ResponseEntity<FirmResponse> updateDetails(
+            @AuthenticationPrincipal VerifiedToken verified,
+            @PathVariable long firmId,
+            @RequestBody io.paradaux.treasuryrestapi.dto.FirmDetailsRequest request) {
+        log.info(
+                "PATCH /admin/firms/{} (details) requested by keyId={}",
+                firmId,
+                verified != null ? verified.keyId() : null);
+        return ResponseEntity.ok(
+                adminFirmService.updateDetails(verified, firmId, request.discordUrl(), request.hqRegion()));
     }
 }

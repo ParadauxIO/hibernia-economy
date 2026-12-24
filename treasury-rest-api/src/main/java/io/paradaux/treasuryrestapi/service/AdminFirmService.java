@@ -2,6 +2,7 @@ package io.paradaux.treasuryrestapi.service;
 
 import io.paradaux.treasuryrestapi.dto.FirmDisbandResponse;
 import io.paradaux.treasuryrestapi.dto.FirmDisbandResponse.DisbandedAccount;
+import io.paradaux.treasuryrestapi.dto.FirmRenameResponse;
 import io.paradaux.treasuryrestapi.dto.FirmResponse;
 import io.paradaux.treasuryrestapi.dto.TransferResponse;
 import io.paradaux.treasuryrestapi.exception.ApiException;
@@ -37,6 +38,9 @@ public class AdminFirmService {
 
     /** Memo recorded on each disband sweep, mirroring the plugin's transfer reason. */
     private static final String DISBAND_MEMO = "Firm disbanded";
+
+    /** The label the Business plugin gives a firm's first account, after the firm name. */
+    private static final String CORPORATE_ACCOUNT = " Corporate Account";
 
     // Firm-name rules, mirroring business-rian's NameValidator / validateFirmName.
     private static final int NAME_MIN = 2;
@@ -133,10 +137,32 @@ public class AdminFirmService {
     /**
      * Renames a firm, applying the in-game name rules (2–32 chars, allowed charset,
      * no leading digit) and a case-insensitive uniqueness check (a case-only
-     * self-rename is allowed). Archived firms cannot be renamed.
+     * self-rename is allowed). Archived firms cannot be renamed. Account labels are left alone.
      */
     @Transactional
     public FirmResponse rename(VerifiedToken verified, long firmId, String newName) {
+        return renameFirm(verified, firmId, newName, false).firm();
+    }
+
+    /**
+     * {@link #rename(VerifiedToken, long, String)}, optionally relabelling the firm's corporate
+     * account(s) in the same transaction. When {@code renameCorporateAccount} is true, every account
+     * live-linked to the firm whose label is exactly {@code "<old name> Corporate Account"} or
+     * {@code "<old name> Corporate Account (<firm id>)"} gets the same label with the new name; any
+     * other label is untouched. The response lists the relabelled account ids (empty when none
+     * matched); when the flag is false the list is null and the response is a plain rename's.
+     */
+    @Transactional
+    public FirmRenameResponse rename(
+            VerifiedToken verified, long firmId, String newName, boolean renameCorporateAccount) {
+        RenameOutcome outcome = renameFirm(verified, firmId, newName, renameCorporateAccount);
+        return FirmRenameResponse.of(outcome.firm(), outcome.renamedAccountIds());
+    }
+
+    private record RenameOutcome(FirmResponse firm, List<Long> renamedAccountIds) {}
+
+    private RenameOutcome renameFirm(
+            VerifiedToken verified, long firmId, String newName, boolean renameCorporateAccount) {
         requireServiceKey(verified);
 
         Firm firm = firmMapper.findFirmById(firmId);
@@ -153,12 +179,37 @@ public class AdminFirmService {
             throw new ApiException(HttpStatus.CONFLICT, "NAME_TAKEN", "A firm named '" + newName + "' already exists.");
         }
 
+        String oldName = firm.getDisplayName();
+        List<Long> renamedAccountIds = null;
+        if (renameCorporateAccount) {
+            renamedAccountIds = new ArrayList<>();
+            for (long accountId : firmMapper.listCorporateAccountIds(firmId, oldName)) {
+                // Keep the "(<firm id>)" form when that is the form the account has.
+                String label = firmMapper.findAccountDisplayName(accountId);
+                boolean withId = label != null
+                        && label.toLowerCase(java.util.Locale.ROOT).endsWith(" corporate account (" + firmId + ")");
+                firmMapper.updateAccountDisplayName(
+                        accountId, newName + CORPORATE_ACCOUNT + (withId ? " (" + firmId + ")" : ""));
+                renamedAccountIds.add(accountId);
+            }
+        }
         firmMapper.renameFirm(firmId, newName);
-        log.info("Renamed firmId={} to '{}' by keyId={}", firmId, newName, verified.keyId());
+        log.info(
+                "Renamed firmId={} to '{}' by keyId={} (corporate account labels renamed: {})",
+                firmId,
+                newName,
+                verified.keyId(),
+                renamedAccountIds);
 
         firm.setDisplayName(newName);
-        return new FirmResponse(
-                firm.getFirmId(), firm.getDisplayName(), firm.getDiscordUrl(), firm.getHqRegion(), firm.isArchived());
+        return new RenameOutcome(
+                new FirmResponse(
+                        firm.getFirmId(),
+                        firm.getDisplayName(),
+                        firm.getDiscordUrl(),
+                        firm.getHqRegion(),
+                        firm.isArchived()),
+                renamedAccountIds);
     }
 
     /**

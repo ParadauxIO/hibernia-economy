@@ -170,6 +170,24 @@ public interface FirmMapper {
     @Update("UPDATE firm SET is_archived = 1, default_account_id = NULL WHERE firm_id = #{firmId}")
     int archiveFirm(@Param("firmId") long firmId);
 
+    /**
+     * Ids of the accounts live-linked to the firm ({@code removed_at IS NULL}) whose label is exactly
+     * {@code <oldName> Corporate Account} or {@code <oldName> Corporate Account (<firmId>)}, the two
+     * labels the Business plugin gives a firm's first account. The comparison is the column's own
+     * (case-insensitive) collation, so a label differing from the old name only in case still matches.
+     * Locks the rows for the relabel that follows in the same transaction.
+     */
+    @Select("SELECT a.account_id FROM firm_accounts fa "
+            + "JOIN accounts a ON a.account_id = fa.account_id "
+            + "WHERE fa.firm_id = #{firmId} AND fa.removed_at IS NULL "
+            + "  AND (a.display_name = CONCAT(#{oldName}, ' Corporate Account') "
+            + "    OR a.display_name = CONCAT(#{oldName}, ' Corporate Account (', #{firmId}, ')')) "
+            + "ORDER BY a.account_id FOR UPDATE")
+    List<Long> listCorporateAccountIds(@Param("firmId") long firmId, @Param("oldName") String oldName);
+
+    @Select("SELECT display_name FROM accounts WHERE account_id = #{accountId}")
+    String findAccountDisplayName(@Param("accountId") long accountId);
+
     /** Renames a firm (display_name only), mirroring the plugin's rename. */
     @Update("UPDATE firm SET display_name = #{displayName} WHERE firm_id = #{firmId}")
     int renameFirm(@Param("firmId") long firmId, @Param("displayName") String displayName);
