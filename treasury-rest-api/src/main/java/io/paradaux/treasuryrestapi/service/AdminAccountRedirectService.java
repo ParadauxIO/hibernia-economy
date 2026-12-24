@@ -125,9 +125,12 @@ public class AdminAccountRedirectService {
             VerifiedToken verified, UUID playerUuid, long expectedAccountId, String expectedName) {
         AdminScope.require(verified);
         requirePlayerUuid(playerUuid);
+        // The player's row is locked before the redirect. Treasury locks a player's row when they
+        // log in and, while the name namespace is enforced, then reads their redirect. Taking the
+        // two in the same order here means a login and a retire can never wait on each other.
+        String current = playerNames.findNameForUpdate(playerUuid);
         requireUnchanged(playerUuid, expectedAccountId);
 
-        String current = playerNames.findNameForUpdate(playerUuid);
         if (current == null) {
             throw new ApiException(
                     HttpStatus.CONFLICT, "PLAYER_NAME_CHANGED", "That player has no name on record. Refresh the page.");
