@@ -14,14 +14,15 @@ All of them live under `/government` (you can shorten it to `/gov`).
 
 For an app that needs department access, see [Government API keys](/docs/guides/government-api-keys).
 
-## See what you can access
+## List the accounts
 
 ```text
 /government account list
 ```
 
-This lists the government accounts you're allowed to see, with their balances. Check
-one in detail, or read its history:
+This lists every active government account with its balance, not only the ones you've
+been added to. It needs the `treasury.gov.account.list` permission. Check one in detail, or
+read its history:
 
 ```text
 /government account balance Treasury
@@ -74,9 +75,11 @@ member or authorizer of the `from` account.
 
 Being an **authorizer** lets you *spend*, but managing who has access is gated by
 separate permissions, not by your authorizer status alone. Adding or removing **viewers
-and members** needs the `treasury.gov.account.manage` right; adding or removing
-**authorizers** is an operator/admin action (`treasury.gov.admin`). If you hold those
-rights, the commands are:
+and members** needs both: you must be an authorizer of that account and hold the
+`treasury.gov.account.manage` right. Adding or removing **authorizers** is an
+operator/admin action (`treasury.gov.admin`), and a player must already be a **member**
+of the account before they can be made an authorizer. If you hold those rights, the
+commands are:
 
 ```text
 /government account viewer add Treasury Steve

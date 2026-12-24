@@ -22,7 +22,7 @@ could compound the problem. Never infer a missing payment from a timeout alone.
 3. Check archived state, current owner, memberships/authorizers and available funds.
    A permission refusal is not a reason to edit balances directly.
 4. If ledger integrity is suspect, pause writers and run the repository's
-   [money invariant checks](https://github.com/ParadauxIO/hibernia-economy/blob/develop/ops/money-invariants.sql)
+   [money invariant checks](https://github.com/ParadauxIO/hibernia-economy/blob/main/ops/money-invariants.sql)
    on an isolated backup or during controlled maintenance. Every reported mismatch
    needs investigation; preserve the snapshot and stop automated repair attempts.
 5. If an actual loss is established, use a documented compensating transfer,
@@ -55,7 +55,7 @@ with `business.admin.chatspy`; record the scope and toggle it off after the case
 If creation fails or crashes, inspect the firm ID, roles, default account/link and
 owner access before trying to create another firm. Business's startup transaction
 covers firm metadata but Treasury account creation is a separate commit boundary;
-see the [creation crash-window notes](https://github.com/ParadauxIO/hibernia-economy/blob/develop/wiki/components.md).
+see the [creation crash-window notes](https://github.com/ParadauxIO/hibernia-economy/blob/main/wiki/components.md).
 Do not delete a suspected orphan account until its ledger and links are understood.
 
 Business repairs incomplete account membership updates at startup and roughly
@@ -89,8 +89,8 @@ Explorer LP reconciliation separately from in-game Business access.
 ## ChestShop cutover and registry repair
 
 For a first legacy migration, follow the full
-[registry backfill](https://github.com/ParadauxIO/hibernia-economy/blob/develop/wiki/shop-registry-backfill.md)
-and [add-on cutover](https://github.com/ParadauxIO/hibernia-economy/blob/develop/wiki/chestshop-add-on-compatibility.md)
+[registry backfill](https://github.com/ParadauxIO/hibernia-economy/blob/main/wiki/shop-registry-backfill.md)
+and [add-on cutover](https://github.com/ParadauxIO/hibernia-economy/blob/main/wiki/chestshop-add-on-compatibility.md)
 procedures, using scripts from the same release revision.
 
 1. Back up both databases, `users.db`/item-code data, configs, Nexo definitions and
@@ -127,7 +127,7 @@ replacements for missing item definitions. [Configuration details](/docs/admin/c
 
 New settled sales record their primary transaction ID. Older sales can have a
 NULL `chestshop_sale.txn_id`; this alone does not establish a missing payment.
-The [historical sale-link backfill](https://github.com/ParadauxIO/hibernia-economy/blob/develop/ops/sale-ledger-backfill/README.md)
+The [historical sale-link backfill](https://github.com/ParadauxIO/hibernia-economy/blob/main/ops/sale-ledger-backfill/README.md)
 is a separate bounded operator tool, not a startup repair or Flyway migration.
 Start with its read-only dry-run and review each proposed link before applying.
 For legacy two-hop trades, the canonical link is the seller-credit transaction

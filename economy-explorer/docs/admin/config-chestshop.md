@@ -60,7 +60,7 @@ buy and sell after changing these settings.
 | `ALLOW_FREE_SHOPS` | `false` | Reject free/zero-price shops when disabled. |
 | `USE_STOCK_COUNTER` | `false` | Show stock counts on shop signs. Hopper transfers also keep `/find` stock current whether or not this is on. |
 | `HOPPER_STOCK_REFRESH_INTERVAL_TICKS` | `100` | Wait from the first hopper change before recounting stock for the sign and `/find` (about five seconds at 20 TPS). Batches drain across ticks, with at most 32 normal and 32 recovery containers per tick and separate 0.5 ms soft budgets. Values below 1 use 1; reload applies the interval to pending work. |
-| `ALLOW_AUTO_ITEM_FILL` | `true` | Allows `?` on the item line to fill from the held item. |
+| `ALLOW_AUTO_ITEM_FILL` | `true` | Allows `?` on the item line to fill in the item: from the first item in the connected container, or, when the container is empty, from the item held when clicking the sign afterwards. |
 | `EXCLUDED_ITEM_ATTRIBUTES` | `[]` | Item-data attributes ignored when deciding whether two items are the same. It applies to **every** item, not just one kind. `[repair-cost]` makes anvil-combined items trade as their plain equivalents, so a combined enchanted book also gets the plain book's [short sign name](/docs/reference/chestshop#potions-and-enchanted-books); buyers can then receive a book that costs more levels to apply. While a container holds both versions, the purchase preview is refused rather than show one and hand over the other. |
 
 ## Admin shops & naming
@@ -127,7 +127,7 @@ Configuration lives in `plugins/ChestShop/nexo.yml`, generated on first run:
 | `input.supportItemsAdder` | `true` | Also detect ItemsAdder items. |
 
 > [!NOTE]
-> Players don't touch `nexo.yml` — they just hold the item and use `?`, or type its id.
+> Players don't touch `nexo.yml` — they just put the item in the chest and use `?`, or type its id.
 > Aliases are an admin convenience for nicer/shorter sign text. See
 > [Selling custom items](/docs/guides/chestshop-basics#selling-custom-items).
 
@@ -243,5 +243,5 @@ At startup, missing nonblank Utilities aliases merge into `ChestShop/nexo.yml`
 without replacing native aliases. Keep both original item databases and Nexo
 definitions during cutover. `/chestshop importpreferences` imports missing player
 preview choices from `legacy-preferences.jsonl`, preserving native choices.
-See the repository's [cutover guide](https://github.com/ParadauxIO/hibernia-economy/blob/develop/wiki/chestshop-add-on-compatibility.md)
+See the repository's [cutover guide](https://github.com/ParadauxIO/hibernia-economy/blob/main/wiki/chestshop-add-on-compatibility.md)
 for exports, plugin ordering and acceptance checks.
