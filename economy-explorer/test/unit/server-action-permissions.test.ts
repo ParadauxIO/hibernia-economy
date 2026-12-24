@@ -5,6 +5,7 @@ import { PERMISSIONS, type Permission } from '@/lib/auth/policy';
 import * as accounts from '@/lib/actions/admin-accounts';
 import * as firms from '@/lib/actions/admin-firms';
 import * as admin from '@/lib/actions/admin';
+import * as firmAccess from '@/lib/actions/firmAccess';
 import * as redirects from '@/lib/actions/accountRedirects';
 import * as roles from '@/lib/actions/roles';
 import * as webhooks from '@/lib/actions/webhooks';
@@ -12,11 +13,13 @@ import * as webhooks from '@/lib/actions/webhooks';
 // Keep actions, linked-viewer guards and permission policy real. Replace only
 // downstream services/SQL/REST and framework effects; this checks the action
 // boundary independently of the services' additional authorization checks.
+// The boundary is also where a posted id is checked: an action receives whatever
+// its caller sends, whatever type its parameter declares.
 const boundary = vi.hoisted(() => {
   const functions = (names: string[]) => Object.fromEntries(names.map(name => [name, vi.fn()]));
   return {
     rest: functions(['adminTransfer', 'renameAccount', 'changeAccountOwner', 'archiveAccount', 'unarchiveAccount',
-      'disbandFirm', 'renameFirm', 'updateFirmDetails', 'changeFirmProprietor', 'releaseFirmName', 'setFirmTaxExempt', 'syncFirmAccounts',
+      'disbandFirm', 'renameFirm', 'updateFirmDetails', 'changeFirmProprietor', 'releaseFirmName', 'setFirmTaxExempt', 'syncFirmAccounts', 'editFirmRole',
       'setRateLimitOverride', 'clearRateLimitOverride', 'revokeApiKey', 'rotateApiKey',
       'createWebhook', 'setWebhookActive', 'setWebhookUrl', 'setWebhookSecret', 'deleteWebhook',
       'setAccountRedirect', 'deleteAccountRedirect']),
@@ -65,57 +68,69 @@ const anonymous: Viewer = {
   minecraftName: null, role: null, capabilities: [], permissions: [],
 };
 
+type Outcome = { ok: boolean; error?: string };
 type ActionCase = {
   name: string;
   permission: Permission;
-  invoke: () => Promise<{ ok: boolean; error?: string }>;
+  invoke: () => Promise<Outcome>;
   write: ReturnType<typeof vi.fn>;
+  /** The same call with a posted value in place of each row id the action takes. */
+  withId?: ((id: never) => Promise<Outcome>)[];
+  /** The same call with a posted value in place of the player UUID the action takes. */
+  withPlayer?: (player: never) => Promise<Outcome>;
+  /** Boundary calls the action makes before it looks at the id, which a refusal still makes. */
+  beforeId?: ReturnType<typeof vi.fn>[];
 };
+const roleEdit = { operation: 'SAVE', name: 'Lead', newName: 'Lead', actions: ['money.spend'], rank: 2, revision: 3 } as const;
+/** saveFirmRole answers with an error message, or null once the edit is saved. */
+const saveRole = (id: number) => firmAccess.saveFirmRole(id, { ...roleEdit, actions: [...roleEdit.actions] })
+  .then((error): Outcome => (error === null ? { ok: true } : { ok: false, error }));
 const cases: ActionCase[] = [
-  { name: 'transfer money', permission: 'account.transfer', invoke: () => accounts.adminTransferAction({ fromAccountId: 1, toAccountId: 2, amount: '1.00', memo: 'test', idempotencyKey: retryKey }), write: boundary.rest.adminTransfer! },
-  { name: 'rename account', permission: 'account.rename', invoke: () => accounts.renameAccountAction(1, 'Savings'), write: boundary.rest.renameAccount! },
-  { name: 'change account owner', permission: 'account.owner.change', invoke: () => accounts.changeAccountOwnerAction(1, uuid), write: boundary.rest.changeAccountOwner! },
-  { name: 'archive account', permission: 'account.archive', invoke: () => accounts.archiveAccountAction(1), write: boundary.rest.archiveAccount! },
-  { name: 'unarchive account', permission: 'account.archive', invoke: () => accounts.unarchiveAccountAction(1), write: boundary.rest.unarchiveAccount! },
+  { name: 'transfer money', permission: 'account.transfer', invoke: () => accounts.adminTransferAction({ fromAccountId: 1, toAccountId: 2, amount: '1.00', memo: 'test', idempotencyKey: retryKey }), write: boundary.rest.adminTransfer!, withId: [(id) => accounts.adminTransferAction({ fromAccountId: id, toAccountId: 2, amount: '1.00', memo: 'test', idempotencyKey: retryKey }), (id) => accounts.adminTransferAction({ fromAccountId: 1, toAccountId: id, amount: '1.00', memo: 'test', idempotencyKey: retryKey })] },
+  { name: 'rename account', permission: 'account.rename', invoke: () => accounts.renameAccountAction(1, 'Savings'), write: boundary.rest.renameAccount!, withId: [(id) => accounts.renameAccountAction(id, 'Savings')] },
+  { name: 'change account owner', permission: 'account.owner.change', invoke: () => accounts.changeAccountOwnerAction(1, uuid), write: boundary.rest.changeAccountOwner!, withId: [(id) => accounts.changeAccountOwnerAction(id, uuid)] },
+  { name: 'archive account', permission: 'account.archive', invoke: () => accounts.archiveAccountAction(1), write: boundary.rest.archiveAccount!, withId: [(id) => accounts.archiveAccountAction(id)] },
+  { name: 'unarchive account', permission: 'account.archive', invoke: () => accounts.unarchiveAccountAction(1), write: boundary.rest.unarchiveAccount!, withId: [(id) => accounts.unarchiveAccountAction(id)] },
   // The review changes nothing, but it discloses who a UUID is and their wallet: its downstream access is the read.
-  { name: 'review account redirect', permission: 'account_redirects.manage', invoke: () => redirects.reviewAccountRedirectAction({ player: uuid, accountId: 5, expectedAccountId: null }), write: boundary.redirect.findAccountRedirect! },
-  { name: 'save account redirect', permission: 'account_redirects.manage', invoke: () => redirects.saveAccountRedirectAction({ playerUuid: uuid, accountId: 5, note: null, expectedAccountId: null }), write: boundary.rest.setAccountRedirect! },
-  { name: 'remove account redirect', permission: 'account_redirects.manage', invoke: () => redirects.removeAccountRedirectAction({ playerUuid: uuid, expectedAccountId: 5 }), write: boundary.rest.deleteAccountRedirect! },
-  { name: 'disband firm', permission: 'firm.disband', invoke: () => firms.disbandFirmAction(7, 'Acme'), write: boundary.rest.disbandFirm! },
-  { name: 'rename firm', permission: 'firm.rename', invoke: () => firms.renameFirmAction(7, 'New Acme'), write: boundary.rest.renameFirm! },
-  { name: 'update firm details', permission: 'firm.details.update', invoke: () => firms.updateFirmDetailsAction(7, { discordUrl: null, hqRegion: null }), write: boundary.rest.updateFirmDetails! },
-  { name: 'change proprietor', permission: 'firm.owner.change', invoke: () => firms.operateFirmAction(7, { operation: 'proprietor', owner: uuid, confirmName: 'Acme' }), write: boundary.rest.changeFirmProprietor! },
-  { name: 'release firm name', permission: 'firm.name.release', invoke: () => firms.operateFirmAction(7, { operation: 'release-name', confirmName: 'Acme' }), write: boundary.rest.releaseFirmName! },
-  { name: 'set firm tax exemption', permission: 'firm.tax.update', invoke: () => firms.operateFirmAction(7, { operation: 'tax-exemption', exempt: true }), write: boundary.rest.setFirmTaxExempt! },
-  { name: 'sync firm accounts', permission: 'firm.accounts.sync', invoke: () => firms.operateFirmAction(7, { operation: 'sync-accounts' }), write: boundary.rest.syncFirmAccounts! },
+  { name: 'review account redirect', permission: 'account_redirects.manage', invoke: () => redirects.reviewAccountRedirectAction({ player: uuid, accountId: 5, expectedAccountId: null }), write: boundary.redirect.findAccountRedirect!, withId: [(id) => redirects.reviewAccountRedirectAction({ player: uuid, accountId: id, expectedAccountId: null })] },
+  { name: 'save account redirect', permission: 'account_redirects.manage', invoke: () => redirects.saveAccountRedirectAction({ playerUuid: uuid, accountId: 5, note: null, expectedAccountId: null }), write: boundary.rest.setAccountRedirect!, withId: [(id) => redirects.saveAccountRedirectAction({ playerUuid: uuid, accountId: id, note: null, expectedAccountId: null })], withPlayer: (player) => redirects.saveAccountRedirectAction({ playerUuid: player, accountId: 5, note: null, expectedAccountId: null }) },
+  { name: 'remove account redirect', permission: 'account_redirects.manage', invoke: () => redirects.removeAccountRedirectAction({ playerUuid: uuid, expectedAccountId: 5 }), write: boundary.rest.deleteAccountRedirect!, withId: [(id) => redirects.removeAccountRedirectAction({ playerUuid: uuid, expectedAccountId: id })], withPlayer: (player) => redirects.removeAccountRedirectAction({ playerUuid: player, expectedAccountId: 5 }) },
+  { name: 'disband firm', permission: 'firm.disband', invoke: () => firms.disbandFirmAction(7, 'Acme'), write: boundary.rest.disbandFirm!, withId: [(id) => firms.disbandFirmAction(id, 'Acme')] },
+  { name: 'rename firm', permission: 'firm.rename', invoke: () => firms.renameFirmAction(7, 'New Acme'), write: boundary.rest.renameFirm!, withId: [(id) => firms.renameFirmAction(id, 'New Acme')] },
+  { name: 'update firm details', permission: 'firm.details.update', invoke: () => firms.updateFirmDetailsAction(7, { discordUrl: null, hqRegion: null }), write: boundary.rest.updateFirmDetails!, withId: [(id) => firms.updateFirmDetailsAction(id, { discordUrl: null, hqRegion: null })] },
+  { name: 'change proprietor', permission: 'firm.owner.change', invoke: () => firms.operateFirmAction(7, { operation: 'proprietor', owner: uuid, confirmName: 'Acme' }), write: boundary.rest.changeFirmProprietor!, withId: [(id) => firms.operateFirmAction(id, { operation: 'proprietor', owner: uuid, confirmName: 'Acme' })] },
+  { name: 'release firm name', permission: 'firm.name.release', invoke: () => firms.operateFirmAction(7, { operation: 'release-name', confirmName: 'Acme' }), write: boundary.rest.releaseFirmName!, withId: [(id) => firms.operateFirmAction(id, { operation: 'release-name', confirmName: 'Acme' })] },
+  { name: 'set firm tax exemption', permission: 'firm.tax.update', invoke: () => firms.operateFirmAction(7, { operation: 'tax-exemption', exempt: true }), write: boundary.rest.setFirmTaxExempt!, withId: [(id) => firms.operateFirmAction(id, { operation: 'tax-exemption', exempt: true })] },
+  { name: 'sync firm accounts', permission: 'firm.accounts.sync', invoke: () => firms.operateFirmAction(7, { operation: 'sync-accounts' }), write: boundary.rest.syncFirmAccounts!, withId: [(id) => firms.operateFirmAction(id, { operation: 'sync-accounts' })] },
   { name: 'create group', permission: 'groups.create', invoke: () => admin.createGroupAction({ name: 'Readers', description: null }), write: boundary.group.createGroup! },
-  { name: 'delete group', permission: 'groups.delete', invoke: () => admin.deleteGroupAction(3), write: boundary.group.deleteGroup! },
-  { name: 'update group metadata', permission: 'groups.update', invoke: () => admin.updateGroupMetadataAction(3, { name: 'Readers', description: null }), write: boundary.group.updateGroupMetadata! },
-  { name: 'assign group roles', permission: 'groups.roles.update', invoke: () => admin.setGroupCapabilitiesAction(3, ['reader']), write: boundary.group.setGroupCapabilities! },
-  { name: 'set LuckPerms source', permission: 'groups.sync.update', invoke: () => admin.setLuckpermsNodeAction(3, 'group.reader'), write: boundary.group.setLuckpermsNode! },
-  { name: 'set Business source', permission: 'groups.sync.update', invoke: () => admin.setGroupSyncSourceAction(3, 'business', '7'), write: boundary.group.setGroupSyncSource! },
-  { name: 'add group member', permission: 'groups.members.update', invoke: () => admin.addGroupMemberAction(3, uuid), write: boundary.group.addManualMember! },
-  { name: 'remove group member', permission: 'groups.members.update', invoke: () => admin.removeGroupMemberAction(3, uuid), write: boundary.group.removeManualMember! },
-  { name: 'revoke API key', permission: 'api_keys.revoke', invoke: () => admin.revokeApiKeyAction(4), write: boundary.rest.revokeApiKey! },
-  { name: 'rotate API key', permission: 'api_keys.rotate', invoke: () => admin.rotateApiKeyAction(4), write: boundary.rest.rotateApiKey! },
-  { name: 'set rate limit', permission: 'rate_limits.update', invoke: () => admin.setRateLimitAction({ ownerUuid: uuid, multiplier: 2, note: null }), write: boundary.rest.setRateLimitOverride! },
-  { name: 'clear rate limit', permission: 'rate_limits.update', invoke: () => admin.setRateLimitAction({ ownerUuid: uuid, multiplier: 1, note: null }), write: boundary.rest.clearRateLimitOverride! },
+  { name: 'delete group', permission: 'groups.delete', invoke: () => admin.deleteGroupAction(3), write: boundary.group.deleteGroup!, withId: [(id) => admin.deleteGroupAction(id)] },
+  { name: 'update group metadata', permission: 'groups.update', invoke: () => admin.updateGroupMetadataAction(3, { name: 'Readers', description: null }), write: boundary.group.updateGroupMetadata!, withId: [(id) => admin.updateGroupMetadataAction(id, { name: 'Readers', description: null })] },
+  { name: 'assign group roles', permission: 'groups.roles.update', invoke: () => admin.setGroupCapabilitiesAction(3, ['reader']), write: boundary.group.setGroupCapabilities!, withId: [(id) => admin.setGroupCapabilitiesAction(id, ['reader'])] },
+  { name: 'set LuckPerms source', permission: 'groups.sync.update', invoke: () => admin.setLuckpermsNodeAction(3, 'group.reader'), write: boundary.group.setLuckpermsNode!, withId: [(id) => admin.setLuckpermsNodeAction(id, 'group.reader')] },
+  { name: 'set Business source', permission: 'groups.sync.update', invoke: () => admin.setGroupSyncSourceAction(3, 'business', '7'), write: boundary.group.setGroupSyncSource!, withId: [(id) => admin.setGroupSyncSourceAction(id, 'business', '7')] },
+  { name: 'add group member', permission: 'groups.members.update', invoke: () => admin.addGroupMemberAction(3, uuid), write: boundary.group.addManualMember!, withId: [(id) => admin.addGroupMemberAction(id, uuid)] },
+  { name: 'remove group member', permission: 'groups.members.update', invoke: () => admin.removeGroupMemberAction(3, uuid), write: boundary.group.removeManualMember!, withId: [(id) => admin.removeGroupMemberAction(id, uuid)], withPlayer: (player) => admin.removeGroupMemberAction(3, player) },
+  { name: 'revoke API key', permission: 'api_keys.revoke', invoke: () => admin.revokeApiKeyAction(4), write: boundary.rest.revokeApiKey!, withId: [(id) => admin.revokeApiKeyAction(id)] },
+  { name: 'rotate API key', permission: 'api_keys.rotate', invoke: () => admin.rotateApiKeyAction(4), write: boundary.rest.rotateApiKey!, withId: [(id) => admin.rotateApiKeyAction(id)] },
+  { name: 'set rate limit', permission: 'rate_limits.update', invoke: () => admin.setRateLimitAction({ ownerUuid: uuid, multiplier: 2, note: null }), write: boundary.rest.setRateLimitOverride!, withPlayer: (player) => admin.setRateLimitAction({ ownerUuid: player, multiplier: 2, note: null }) },
+  { name: 'clear rate limit', permission: 'rate_limits.update', invoke: () => admin.setRateLimitAction({ ownerUuid: uuid, multiplier: 1, note: null }), write: boundary.rest.clearRateLimitOverride!, withPlayer: (player) => admin.setRateLimitAction({ ownerUuid: player, multiplier: 1, note: null }) },
   { name: 'create role', permission: 'roles.create', invoke: () => roles.createRoleAction(role), write: boundary.role.createRole! },
   { name: 'update role', permission: 'roles.update', invoke: () => roles.updateRoleAction(role, 1), write: boundary.role.updateRole! },
   { name: 'delete role', permission: 'roles.delete', invoke: () => roles.deleteRoleAction('reader', 1), write: boundary.role.deleteRole! },
   { name: 'grant direct role', permission: 'roles.assign', invoke: () => roles.setDirectRoleMemberAction('reader', uuid, true), write: boundary.role.setDirectRoleMember! },
   { name: 'revoke direct role', permission: 'roles.assign', invoke: () => roles.setDirectRoleMemberAction('reader', uuid, false), write: boundary.role.setDirectRoleMember! },
-  { name: 'create fleet webhook', permission: 'webhooks.create.all', invoke: () => webhooks.adminCreateWebhookAction({ accountId: 1, url }), write: boundary.rest.createWebhook! },
-  { name: 'activate fleet webhook', permission: 'webhooks.update.all', invoke: () => webhooks.adminSetWebhookActiveAction(5, true), write: boundary.rest.setWebhookActive! },
-  { name: 'update fleet webhook URL', permission: 'webhooks.update.all', invoke: () => webhooks.adminSetWebhookUrlAction(5, url), write: boundary.rest.setWebhookUrl! },
-  { name: 'rotate fleet webhook secret', permission: 'webhooks.update.all', invoke: () => webhooks.adminRotateWebhookSecretAction(5), write: boundary.rest.setWebhookSecret! },
-  { name: 'delete fleet webhook', permission: 'webhooks.delete.all', invoke: () => webhooks.adminDeleteWebhookAction(5), write: boundary.rest.deleteWebhook! },
+  { name: 'create fleet webhook', permission: 'webhooks.create.all', invoke: () => webhooks.adminCreateWebhookAction({ accountId: 1, url }), write: boundary.rest.createWebhook!, withId: [(id) => webhooks.adminCreateWebhookAction({ accountId: id, url })] },
+  { name: 'activate fleet webhook', permission: 'webhooks.update.all', invoke: () => webhooks.adminSetWebhookActiveAction(5, true), write: boundary.rest.setWebhookActive!, withId: [(id) => webhooks.adminSetWebhookActiveAction(id, true)] },
+  { name: 'update fleet webhook URL', permission: 'webhooks.update.all', invoke: () => webhooks.adminSetWebhookUrlAction(5, url), write: boundary.rest.setWebhookUrl!, withId: [(id) => webhooks.adminSetWebhookUrlAction(id, url)] },
+  { name: 'rotate fleet webhook secret', permission: 'webhooks.update.all', invoke: () => webhooks.adminRotateWebhookSecretAction(5), write: boundary.rest.setWebhookSecret!, withId: [(id) => webhooks.adminRotateWebhookSecretAction(id)] },
+  { name: 'delete fleet webhook', permission: 'webhooks.delete.all', invoke: () => webhooks.adminDeleteWebhookAction(5), write: boundary.rest.deleteWebhook!, withId: [(id) => webhooks.adminDeleteWebhookAction(id)] },
   { name: 'create personal webhook', permission: 'webhooks.manage', invoke: () => webhooks.createWebhookAction({ scope: 'account', url }), write: boundary.rest.createWebhook! },
-  { name: 'create firm webhook', permission: 'webhooks.manage', invoke: () => webhooks.createWebhookAction({ scope: 'firm', firmId: 7, url }), write: boundary.rest.createWebhook! },
-  { name: 'activate own webhook', permission: 'webhooks.manage', invoke: () => webhooks.setWebhookActiveAction(5, true), write: boundary.rest.setWebhookActive! },
-  { name: 'update own webhook URL', permission: 'webhooks.manage', invoke: () => webhooks.setWebhookUrlAction(5, url), write: boundary.rest.setWebhookUrl! },
-  { name: 'rotate own webhook secret', permission: 'webhooks.manage', invoke: () => webhooks.rotateWebhookSecretAction(5), write: boundary.rest.setWebhookSecret! },
-  { name: 'delete own webhook', permission: 'webhooks.manage', invoke: () => webhooks.deleteWebhookAction(5), write: boundary.rest.deleteWebhook! },
+  { name: 'create firm webhook', permission: 'webhooks.manage', invoke: () => webhooks.createWebhookAction({ scope: 'firm', firmId: 7, url }), write: boundary.rest.createWebhook!, withId: [(id) => webhooks.createWebhookAction({ scope: 'firm', firmId: id, url })], beforeId: [boundary.ssrf.assertPublicHttpsUrl] },
+  { name: 'activate own webhook', permission: 'webhooks.manage', invoke: () => webhooks.setWebhookActiveAction(5, true), write: boundary.rest.setWebhookActive!, withId: [(id) => webhooks.setWebhookActiveAction(id, true)] },
+  { name: 'update own webhook URL', permission: 'webhooks.manage', invoke: () => webhooks.setWebhookUrlAction(5, url), write: boundary.rest.setWebhookUrl!, withId: [(id) => webhooks.setWebhookUrlAction(id, url)] },
+  { name: 'rotate own webhook secret', permission: 'webhooks.manage', invoke: () => webhooks.rotateWebhookSecretAction(5), write: boundary.rest.setWebhookSecret!, withId: [(id) => webhooks.rotateWebhookSecretAction(id)] },
+  { name: 'edit firm role', permission: 'firm.read', invoke: () => saveRole(7), write: boundary.rest.editFirmRole!, withId: [(id) => saveRole(id)] },
+  { name: 'delete own webhook', permission: 'webhooks.manage', invoke: () => webhooks.deleteWebhookAction(5), write: boundary.rest.deleteWebhook!, withId: [(id) => webhooks.deleteWebhookAction(id)] },
 ];
 
 beforeEach(() => {
@@ -148,9 +163,9 @@ async function outcome(invoke: ActionCase['invoke']) {
   }
 }
 
-function expectNoBoundaryAccess() {
+function expectNoBoundaryAccess(except: ReturnType<typeof vi.fn>[] = []) {
   for (const boundaryGroup of Object.values(boundary)) {
-    for (const fn of Object.values(boundaryGroup)) expect(fn).not.toHaveBeenCalled();
+    for (const fn of Object.values(boundaryGroup)) if (!except.includes(fn)) expect(fn).not.toHaveBeenCalled();
   }
 }
 
@@ -183,5 +198,38 @@ describe.each(cases)('$name requires $permission', ({ permission, invoke, write 
     vi.mocked(getViewer).mockResolvedValue(member([permission]));
     expect(await invoke()).toMatchObject({ ok: true });
     expect(write).toHaveBeenCalledTimes(1);
+  });
+});
+
+// What a caller can post where an action declares a row id or a player UUID.
+const notRowIds: unknown[] = [
+  '1#', '1?x=', '1/../2/disband#', '7', '', 1.5, 0, -1, Number.NaN, Number.POSITIVE_INFINITY, 2 ** 53,
+  null, undefined, [7], { id: 7 }, true,
+];
+const notPlayers: unknown[] = ['.', '..', 'not-a-uuid', `${uuid}#`, `${uuid}/../${uuid}`, uuid.replaceAll('-', ''), '', 7, null, undefined, [uuid]];
+
+/** A refusal for the value itself: not a permission failure, and no redirect to sign in. */
+async function expectRefused(invoke: () => Promise<Outcome>, given: unknown, except?: ReturnType<typeof vi.fn>[]) {
+  const label = `given ${typeof given === 'string' ? JSON.stringify(given) : String(given)}`;
+  const result = await outcome(invoke);
+  expect(result.ok, label).toBe(false);
+  expect(result.error, label).not.toMatch(/^Forbidden\.$|NEXT_REDIRECT/);
+  expectNoBoundaryAccess(except);
+  vi.clearAllMocks();
+}
+
+describe.each(cases.filter((c) => c.withId))('$name checks the row id it is given', ({ permission, withId, beforeId }) => {
+  it('refuses anything else before any downstream access', async () => {
+    vi.mocked(getViewer).mockResolvedValue(member([permission]));
+    for (const invoke of withId!) {
+      for (const id of notRowIds) await expectRefused(() => invoke(id as never), id, beforeId);
+    }
+  });
+});
+
+describe.each(cases.filter((c) => c.withPlayer))('$name checks the player it is given', ({ permission, withPlayer }) => {
+  it('refuses anything but a UUID before any downstream access', async () => {
+    vi.mocked(getViewer).mockResolvedValue(member([permission]));
+    for (const player of notPlayers) await expectRefused(() => withPlayer!(player as never), player);
   });
 });
