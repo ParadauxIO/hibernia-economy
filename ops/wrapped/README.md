@@ -210,6 +210,17 @@ WRAPPED_TEST_DB=1 DB_HOST=127.0.0.1 DB_PORT=3306 DB_NAME=economy_upgrade DB_USER
 CI runs the unit tests in the release metadata job and the integration test in
 the migrations job, against the schema the migrations have just produced.
 
+The recap format is shared with the Treasury plugin, which cannot import this
+code. The two meet in `treasury/src/test/resources/wrapped/recap-samples.json`:
+real recaps built from the fixture, with the limits and styles this script works
+to. `test/contract.test.mjs` fails when a change here alters any of them. Rewrite
+the file, then run the Treasury tests, which parse and render every sample:
+
+```bash
+WRAPPED_UPDATE_SAMPLES=1 node --test ops/wrapped/test/contract.test.mjs
+sh ./gradlew :treasury:test --tests '*WrappedRecapContractTest'
+```
+
 ## The stored documents
 
 Each row holds three JSON documents. `facts` is the figures, with the season
