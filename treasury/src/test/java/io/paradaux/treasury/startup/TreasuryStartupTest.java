@@ -18,9 +18,12 @@ import io.paradaux.treasury.commands.SalesCommand;
 import io.paradaux.treasury.commands.TaxCommand;
 import io.paradaux.treasury.commands.TransactionsCommand;
 import io.paradaux.treasury.commands.TreasuryCommand;
+import io.paradaux.treasury.commands.WrappedCommand;
 import io.paradaux.treasury.commands.resolvers.PayTargetResolver;
+import io.paradaux.treasury.dialogs.WrappedDialog;
 import io.paradaux.treasury.events.FirstPlayerJoinEvent;
 import io.paradaux.treasury.events.PlayerLoginListener;
+import io.paradaux.treasury.events.WrappedReminderListener;
 import io.paradaux.treasury.guice.DatabaseModule;
 import io.paradaux.treasury.guice.TreasuryModule;
 import java.util.List;
@@ -80,9 +83,11 @@ class TreasuryStartupTest {
                         EcoCommand.class,
                         GovCommand.class,
                         FineCommand.class,
-                        TaxCommand.class)
+                        TaxCommand.class,
+                        WrappedCommand.class)
                 .resolvers(PayTargetResolver.class)
-                .listeners(FirstPlayerJoinEvent.class, PlayerLoginListener.class)
+                .dialogs(WrappedDialog.class)
+                .listeners(FirstPlayerJoinEvent.class, PlayerLoginListener.class, WrappedReminderListener.class)
                 .build();
 
         // A non-connecting DataSource: registerAll builds MyBatis mapper proxies without

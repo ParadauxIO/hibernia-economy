@@ -62,6 +62,9 @@ permissions:
   treasury.command:
     description: Access /treasury command
     default: true
+  treasury.command.wrapped:
+    description: Open your year-end Wrapped recap
+    default: true
   treasury.pay:
     description: Pay another player
     default: true
