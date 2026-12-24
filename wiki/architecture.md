@@ -105,8 +105,8 @@ Some integrations live outside Minecraft:
   log. Every other mutation goes through the `treasury-rest-api` admin API with a
   SERVICE token (`TREASURY_API_BASE_URL` / `TREASURY_ADMIN_TOKEN`,
   `economy-explorer/lib/treasury.ts`): webhook subscriptions, API-key
-  revoke/rotate, rate-limit overrides (ADT-14), and the privileged admin ops
-  (firm disband/rename, account edits, arbitrary transfers).
+  revoke/rotate, rate-limit overrides (ADT-14), Vault account redirects, and the
+  privileged admin ops (firm disband/rename, account edits, arbitrary transfers).
 
 ### Who may read an account, and who owns writes
 

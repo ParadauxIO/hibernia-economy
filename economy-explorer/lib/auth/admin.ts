@@ -20,6 +20,7 @@ export const ADMIN_TOOLS: AdminTool[] = [
   { href: '/admin/players', title: 'Players', permission: 'player.read.all', desc: 'Look up a player and open their personal dashboard.', group: 'Economy' },
   { href: '/admin/accounts', title: 'Accounts', permission: 'account.admin.read', desc: 'Move money, rename, change owner, archive. Each change needs its own permission.', group: 'Economy' },
   { href: '/admin/firms', title: 'Firms', permission: 'firm.admin.read', desc: 'Rename, update details or disband a firm.', group: 'Economy' },
+  { href: '/admin/account-redirects', title: 'Account redirects', permission: 'account_redirects.read', desc: 'Send a legacy government player’s Vault payments to its government account.', group: 'Economy' },
   { href: '/transactions', title: 'Transactions', permission: 'transactions.read', desc: 'The global ledger and transaction details.', group: 'Economy' },
   { href: '/admin/groups', title: 'Groups', permission: 'groups.read', desc: 'Manual, LuckPerms, firm and region groups, and the roles they grant.', group: 'Access' },
   { href: '/admin/roles', title: 'Roles', permission: 'roles.read', desc: 'Role definitions, their permissions and direct assignments.', group: 'Access' },

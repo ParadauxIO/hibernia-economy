@@ -1,9 +1,12 @@
 # Explorer documentation coverage (PAR-498)
 
 Initial audit baseline: `develop` **99c7a0b5a07d5c509952c2f94bc394e52c164770**,
-verified against the remote branch on 2026-10-20. Realty was checked at the
-repository's pinned **95eba03c1041f57e79f9f0a659d9d392d0f2ddab**, not its newer
-upstream head. Tracking: [PAR-498](https://app.taskl.ie/w/paradaux/issues/PAR-498).
+verified against the remote branch on 2026-10-20. Realty was checked at
+**95eba03c1041f57e79f9f0a659d9d392d0f2ddab** (release 2.0.0), the revision the
+repository pinned at the time, not its newer upstream head. The pin has since
+moved to 2.7.0 and the Realty pages were re-audited against it; see
+[Realty re-audited at 2.7.0](#realty-re-audited-at-270--24-december-2026).
+Tracking: [PAR-498](https://app.taskl.ie/w/paradaux/issues/PAR-498).
 
 This is a source-to-documentation review. It does not certify production tenant
 configuration or execute the operational actions described. Rates/defaults are
@@ -55,7 +58,7 @@ are the maintenance points when changing a corresponding feature.
 | `Business` command handlers, roles/account access, name filter, tax allocator, PlaceholderAPI/chat integrations | Business setup/accounts/hiring/shop guides; Business reference/configuration; Explorer administration; incidents |
 | `TreasuryAPICommand`, UI/password/key handlers, plugin config/permissions | TreasuryAPI reference; Explorer linking/password guide; API guide; access and credentials; service configuration |
 | ChestShop command handlers/configuration, `EconomyServiceImpl`, finder and import/recovery services | ChestShop guide/reference/configuration; firm shop guide; incidents and cutover links |
-| Pinned Realty command registrations, settings/taxes, `PropertyTaxPolicy`, parties, set/lease routing, preview capture and 2.0.0 release notes | Property guide; Realty reference/configuration; Realty operations and upgrades |
+| Pinned Realty (2.7.0) command registrations and `paper-plugin.yml` permission defaults, shipped `settings.yml`/`taxes.yml`/`fees.yml`, `PropertyTaxPolicy` and `PropertyTaxListener`, party names and rights (`PartyResolver`, `ActorContext`, `RegionRights`), set/lease routing, sale fees and settlement, plot access sync, preview capture, the migration list and the 2.0.0 to 2.7.0 release notes | Property guide; Realty reference/configuration; Realty operations and upgrades; incidents |
 | Explorer page routes, SQL/services, `lib/auth/policy.ts`, relationship checks, role/group services and admin actions | Using the Explorer; roles; Explorer administration; webhook admin; runbook |
 | REST controllers/services, issuer rate-limit interceptor, idempotency checks and webhook dispatcher | API/webhook guides; access and credentials; service configuration; webhook incident procedure |
 | `.env.example` files, Auth.js setup, `lib/treasury.ts`, mint script, `/healthz` and management configuration | Service configuration; access and credentials; daily operator checklist |
@@ -142,6 +145,78 @@ check `docs.admin.read`, including custom permission bundles. `test/e2e/docs.spe
 checks player recovery/reference discovery and admin gating/navigation on desktop
 and mobile. They do not replace source review for prose semantics or live game,
 Keycloak, webhook, upgrade and disaster-recovery acceptance tests.
+
+### Realty re-audited at 2.7.0 — 24 December 2026
+
+[PAR-650](https://app.taskl.ie/w/paradaux/issues/PAR-650) moved the `realty`
+submodule from 2.0.0 to 2.7.0 (**986d61a03055f11e8cf7d5c559a006257ad8afc3**) and re-audited the Realty pages
+against that revision.
+
+The two reflective integrations were re-read against it and still match:
+`RealtyBackend.getRegionState` and `getRegionInfo`, the `RealtyBackend` service
+registration, and the `titleHolderId`, `tenantId`, `endDate` and
+`terminationEffectiveDate` accessors. `titleHolderId` is null when a firm,
+account or group holds the title, so a region membership source then
+contributes no title holder; the roles page now says so.
+
+The property guide, Realty reference, Realty configuration and Realty operations
+pages now describe 2.7.0. The incident, roles, glossary and configuration
+overview pages were corrected where they described Realty. The audit applied
+the 2.1.0 to 2.7.0 release notes and the `2.0.0..2.7.0` source diff to the pages
+audited at 2.0.0, and checked each changed claim against the 2.7.0 source:
+command registrations and flags, `paper-plugin.yml` permission defaults,
+party-name resolution, the rights test behind each command, set routing,
+extension caps, fees and levies, sale settlement and the holding account, plot
+access sync, the property-tax listener, the shipped `settings.yml`, `taxes.yml`
+and `fees.yml`, the migration list and the REST schema check.
+
+This is a source review. Nothing was exercised against a running 2.7.0 server,
+and the multi-release upgrade order on the operations page was assembled from
+the release notes, not rehearsed.
+
+| Realty change | Release | Pages updated |
+|---|---|---|
+| `--government`, `--business`, `--system` and `--group` flags replaced by `gov:`, `bus:`, `sys:`, `grp:` and `plr:` name prefixes; a bare name shared by two parties is refused | 2.6.0, 2.7.0 | Realty reference; Realty configuration; Realty operations |
+| Firms, government accounts and groups can hold titles and buy, bid and offer with `--as`; `/realty add` and `remove` take firms, firm roles, accounts and groups; plot access sync and `/realty sync` | 2.7.0 | Property guide; Realty reference; Realty configuration; Realty operations; incidents; roles; glossary |
+| Property tax on plots held by accounts (`exempt-account-types`, `exempt-parties`) | 2.7.0 | Property guide; Realty configuration; incidents |
+| Sale fees and levies (`fees.yml`, `/realty fee`, `/realty levy`), instalments held in a holding account, refunds on a missed deadline, payments that need staff | 2.3.0 | Property guide; Realty reference; Realty configuration; Realty operations; incidents |
+| Offers off until the titleholder turns them on; `offer toggle` open to every player | 2.2.0 | Property guide; Realty reference; Realty operations |
+| `/realty subregion delete`, `/realty rename`, `/realty redefine` and `/realty subregion redefine`; flags and signs redrawn on change; tags per region and world | 2.4.0 | Property guide; Realty reference; Realty configuration; Realty operations |
+| Lease extension caps (`realty.leasehold.extensions.<n>`, `.unlimited`); an ended lease removes region members | 2.5.0 | Property guide; Realty reference; Realty operations |
+| Schema 19 to 25 (V20 in 2.2.0, V21 in 2.3.0, V22 to V24 in 2.4.0, V25 in 2.7.0), each with its own upgrade order | 2.2.0 to 2.7.0 | Realty operations |
+
+Where the upstream notes and the 2.7.0 code disagree, the pages follow the code:
+
+| Upstream text | What the 2.7.0 code does |
+|---|---|
+| 2.7.0 release notes: a member of an account that holds a plot may take it off sale | `/realty unset price` routes with `SetRouter.HolderTest.DISPOSES`, which needs an authorizer. Only the backend call accepts a member. The pages say an authorizer sets or clears the price. |
+| 2.7.0 release notes: a member may edit the plot's tags | The tag commands check the command permission and the tag's `realty.tag.<id>` node, not who holds the plot. The pages say tags are permission-only. |
+| Shipped `fees.yml` comment: a levy tier follows the plots "the buyer or seller already holds" | `SaleFeeResolver` always counts the buyer's plots, including for a seller-paid levy. The pages say the buyer's count. |
+| Shipped `fees.yml` comment: `authority-kind` may be `group` | `SaleFeeResolver.authorityKind` classes a group authority as the kind of its mapped account and never returns `GROUP`, so a levy limited to `group` matches no plot. The configuration page says so. |
+| 2.3.0 release notes: a failed payout is retried every scheduler run, up to 24 times | `PAYOUT_RETRY_MINUTES = 60`: a failed payout or refund is selected again only once its last attempt is an hour old. The operations page says hourly, for about a day. |
+
+The 2.7.0 release notes name a firm's authorizers and members by the `ADMIN`
+and `FINANCIAL` bundles. That agrees with Business in this repository, which
+derives them from `money.authorize` and `money.spend`
+(`FirmAccountServiceImpl.expectedAccess`): `ADMIN` includes both and `FINANCIAL`
+only `money.spend`. The pages give the per-action names and the bundles.
+
+After the rewrite, two independent passes compared the Realty pages with the
+2.7.0 source claim by claim, and each finding was checked against the source
+before it was applied. They produced the last two rows above, the note on firm
+bundles, and these corrections: the merge of shipped defaults into config files (it also runs on
+`/realty reload` and refills an emptied list, confirmed against Configurate
+4.2.0), property-tax warnings appearing at the cycle and not at reload, the
+2.6.0 stray-`type` check, the downgrade guard, the rule that an account takes a
+title only from one of its authorizers, and offers and auctions excluding each
+other. The business accounts guide and the Business reference were corrected
+where they said authorizer status matters only on accounts that require
+authorization.
+
+One behaviour is documented as found and looks unintended upstream:
+`PropertyTaxListener` groups an owner's plots by WorldGuard region id without
+the world, so two plots of one owner that share a name in different worlds are
+taxed as one plot with their tags combined.
 
 ## Verification evidence
 
