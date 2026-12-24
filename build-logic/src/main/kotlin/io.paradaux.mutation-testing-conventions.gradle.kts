@@ -12,10 +12,11 @@ import info.solidsoft.gradle.pitest.PitestPluginExtension
 // matters for logic.
 //
 // Deliberately NOT wired into `check`: a full run is minutes per module, too slow
-// for every local build. It is the plugin's standard `pitest` task, run by CI as
-//   * a PR job — incremental, reusing the history file below (only mutants in
-//     changed classes / covered by changed tests are re-analysed), and
-//   * a nightly job — full (delete/skip the restored history first).
+// for every local build. It is the plugin's standard `pitest` task, run by CI
+//   * on PRs and pushes — incremental, starting from the kept history below (only
+//     mutants in changed classes / covered by changed tests are re-analysed), and
+//   * nightly — in full: no kept history, and `--rerun` so the result is not
+//     taken from the build cache either.
 //
 // Each module sets only what genuinely differs: `targetClasses` (its logic
 // packages — never commands/listeners/guice glue, which are excluded from jacoco
@@ -41,6 +42,27 @@ plugins {
 // shared catalog (gradle/libs.versions.toml) the consuming build already has.
 val catalog = extensions.getByType<VersionCatalogsExtension>().named("libs")
 fun catalogVersion(alias: String): String = catalog.findVersion(alias).get().requiredVersion
+
+// Incremental analysis: PIT records per-mutant results keyed on class + test
+// bytecode hashes, and on the next run reuses every result whose class and
+// covering tests are unchanged. Reading a stale or missing history is safe: PIT
+// just re-analyses.
+//
+// A run reads the kept history and writes a new one to a different file, which
+// `keepPitestHistory` then copies over the kept one. They cannot be the same
+// file, because the one PIT writes is a declared task output:
+//   * under build/, Gradle deletes it as a stale output before the task starts
+//     in any checkout with no execution history, which is every CI run. CI's
+//     restored history was emptied that way, so each "incremental" run
+//     re-analysed every mutant (PAR-631);
+//   * anywhere else it survives, but an output that exists before a task's first
+//     run switches off the build cache for that task, and an unchanged module
+//     would be analysed again instead of restored.
+// The kept copy lives in the root .gradle/ directory (ignored by git, not a task
+// output, not removed by `clean`), one file per module; CI caches that directory
+// between runs (see ci.yml). Delete it to start from scratch.
+val keptHistory = rootProject.layout.projectDirectory.file(".gradle/pitest-history/${project.name}.bin")
+val writtenHistory = layout.buildDirectory.file("pitest-history/history.bin")
 
 configure<PitestPluginExtension> {
     pitestVersion.set(catalogVersion("pitest"))
@@ -78,14 +100,27 @@ configure<PitestPluginExtension> {
     // is counted as killed anyway, so a tight timeout would only add noise.
     timeoutConstInMillis.set(10_000)
 
-    // Incremental analysis: PIT records per-mutant results keyed on class + test
-    // bytecode hashes; on the next run it reuses every result whose class and
-    // covering tests are unchanged. One file per module under build/ — CI caches
-    // `*/build/pitest-history/` between PR runs (see the CI note in the PR).
-    // Reading a stale or missing history is safe: PIT just re-analyses.
-    val history = layout.buildDirectory.file("pitest-history/history.bin")
-    historyInputLocation.set(history)
-    historyOutputLocation.set(history)
+    historyInputLocation.set(keptHistory)
+    historyOutputLocation.set(writtenHistory)
+}
+
+// A finalizer rather than a doLast: it also runs when the analysis was restored
+// from the build cache (seeding the kept history from that entry) and when it
+// failed a threshold (the next push then only re-analyses what changed since).
+val keepPitestHistory = tasks.register("keepPitestHistory") {
+    description = "Keeps the history the pitest task wrote as the starting point of its next run."
+    val written = writtenHistory
+    val kept = keptHistory.asFile
+    doLast {
+        val source = written.get().asFile
+        if (source.isFile) {
+            source.copyTo(kept, overwrite = true)
+        }
+    }
+}
+
+tasks.named("pitest") {
+    finalizedBy(keepPitestHistory)
 }
 
 dependencies {

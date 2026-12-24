@@ -15,7 +15,7 @@ migration base ref).
 |---|---|---|
 | `JVM` | `./gradlew build --parallel --continue -Pci=true` — every project's `check` plus `assemble`, including Error Prone/NullAway, Spotless, ArchUnit and the coverage ratchets — against one **MariaDB 10.11** service with a database per suite. Full-history checkout so Spotless can ratchet against `origin/main`. Publishes JUnit results as a check. | always |
 | `Coverage comment` | Comments Treasury's and Business's JaCoCo coverage on the PR. Advisory: the line + branch ratchets are `jacocoTestCoverageVerification` in their builds and already ran in `JVM`. | PRs |
-| `Mutation testing` | PIT (`:common`, `:treasury`, `:business`, `:treasury-api-plugin`, `:chestshop` `pitest`), each module failing under its `mutationThreshold`. History is cached per commit, so PR and push runs only re-analyse changed code; the nightly run starts cold. Reports are uploaded as `pitest-reports`. | as `Integration`; nightly always cold |
+| `Mutation testing` | PIT (`:common`, `:treasury`, `:business`, `:treasury-api-plugin`, `:chestshop` `pitest`), each module failing under its `mutationThreshold`. PR and push runs are incremental and the nightly run analyses every mutant (below). Reports are uploaded as `pitest-reports`. | as `Integration`; nightly always in full |
 | `REST API contract` | `oasdiff breaking` between the base branch's and this PR's `treasury-rest-api/openapi/openapi.json`; fails on breaking changes unless the PR has the `api-breaking-change` label. | PRs |
 | `Explorer` | `explorer-check.yml`: typecheck, lint, vitest with coverage thresholds (MariaDB 10.11), then the Playwright e2e suite including the axe accessibility scan, split across four runners (below). Flaky tests (pass only on retry) fail the run. | always; e2e only if the PR touches `economy-explorer/**` or the migrations |
 | `Migrations` | The migration guard, the upgrade test, money invariants and the kysely schema-drift check (below). | always |
@@ -78,6 +78,26 @@ number of shards, change the job's matrix.
 
 A full run now starts up to 18 jobs at once. Jobs beyond the account's limit for
 concurrent runners queue; they do not fail.
+
+### Mutation testing history
+
+PIT can reuse a mutant's previous result when neither its class nor the tests
+covering it changed. Each analysis writes a history file, and the build keeps a
+copy outside `build/` as the starting point of the next one (the reasons are in
+`io.paradaux.mutation-testing-conventions`). CI caches those copies
+(`.gradle/pitest-history/`) under a new key for every run and restores the newest
+one the ref can see: a PR's own last run, otherwise `main`'s.
+
+- A module with no changed input is not analysed at all: its result comes from
+  the Gradle build cache.
+- A module with changes re-analyses only the affected mutants.
+- The nightly run restores no history and passes `--rerun`, so it analyses every
+  mutant and the scores cannot drift for more than a day.
+
+Locally the same history makes a second `./gradlew :treasury:pitest` incremental.
+Delete `.gradle/pitest-history/` to start from scratch; in CI, delete the
+`pitest-history-*` caches (`gh cache list --key pitest-history-`), which is also
+the fix if PIT ever fails to read one.
 
 ### `./gradlew check` is the contract
 

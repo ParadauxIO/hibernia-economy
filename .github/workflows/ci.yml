@@ -208,11 +208,12 @@ jobs:
           fail-emoji: ':x:'
 
   # PIT mutation testing for the money-critical modules (thresholds live in each
-  # module's `pitest {}` block). Too slow for `check`, so it is its own job:
-  # PRs and pushes restore the newest history file and only re-analyse what
-  # changed (seconds per module); the nightly run starts cold, so the score is
-  # recomputed from scratch at least daily. Treasury runs its DB ITs under PIT,
-  # hence the MariaDB service.
+  # module's `pitest {}` block). Too slow for `check`, so it is its own job.
+  # PRs and pushes start from the newest kept history, so PIT only re-analyses
+  # mutants in changed classes or covered by changed tests, and a module with no
+  # changed input is restored from the Gradle build cache without running at
+  # all. The nightly run uses neither, so every score is recomputed from scratch
+  # at least daily. Treasury runs its DB ITs under PIT, hence the MariaDB service.
   mutation:
     name: Mutation testing
     needs: changes
@@ -243,28 +244,36 @@ jobs:
       - name: Set up JVM build
         uses: ./.github/actions/setup-jvm
 
-      # Saved under a per-commit key; restore-keys picks the newest one this ref
-      # can see (a PR sees its own and its base branch's). Skipped nightly.
+      # The history each module's last analysis left behind (one file per module,
+      # see the mutation-testing convention plugin for why it is not under
+      # build/). Every run saves its own entry; restore-keys picks the newest one
+      # this ref can see (a PR sees its own and its base branch's). Skipped nightly.
       - name: Restore PIT history
         if: github.event_name != 'schedule'
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: '*/build/pitest-history/'
-          key: pitest-${{ runner.os }}-${{ github.sha }}
-          restore-keys: pitest-${{ runner.os }}-
+          path: .gradle/pitest-history/
+          key: pitest-history-${{ runner.os }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: pitest-history-${{ runner.os }}-
 
       - name: gradle pitest
-        run: >-
-          sh ./gradlew --continue -Pci=true
-          :common:pitest :treasury:pitest :business:pitest
-          :treasury-api-plugin:pitest :chestshop:pitest
+        env:
+          # Without it the nightly run would restore an unchanged module from the
+          # build cache, i.e. from whichever earlier run analysed it.
+          RERUN: ${{ github.event_name == 'schedule' && '--rerun' || '' }}
+        run: |
+          tasks=()
+          for module in common treasury business treasury-api-plugin chestshop; do
+            tasks+=(":$module:pitest" ${RERUN:+"$RERUN"})
+          done
+          sh ./gradlew --continue -Pci=true "${tasks[@]}"
 
       - name: Save PIT history
         if: ${{ !cancelled() }}
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: '*/build/pitest-history/'
-          key: pitest-${{ runner.os }}-${{ github.sha }}
+          path: .gradle/pitest-history/
+          key: pitest-history-${{ runner.os }}-${{ github.run_id }}-${{ github.run_attempt }}
 
       - name: Upload PIT reports
         if: ${{ !cancelled() }}
