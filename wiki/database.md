@@ -165,6 +165,25 @@ them; nothing else does.
   then walked on `idx_postings_account_txn_amount`. This relies on txn ids being
   assigned in settlement order.
 
+## Treasury Wrapped (V68, PAR-654)
+
+`treasury_wrapped` holds one frozen year-end recap per player and edition, where
+the edition is the calendar year the recap looks back on. An operator script
+(`ops/wrapped`) seeds an edition from the rollups above and the ChestShop sale
+log, so `/treasury wrapped` reads one row by primary key and does no ledger work.
+
+- **Derived, apart from one column.** `facts` (the figures), `captions` (the
+  closing lines a language model wrote, NULL for players who get the fixed lines)
+  and `recap` (the screens Treasury shows, already worded and formatted) are JSON
+  the script can rebuild, so an edition can be deleted and seeded again.
+  `opened_at` is the exception: Treasury sets it when the player first opens the
+  recap, and the script never changes it.
+- **No foreign keys.** `account_id` is the PERSONAL account that was summarised.
+  A recap is a record of the year and must not block, or be removed by, a later
+  change to that account.
+- **Release.** V68 registers `treasury.wrapped`, disabled. Nothing reads or
+  writes the table until an edition has been seeded and the flag enabled.
+
 ## Deploying a schema change
 
 Normal plugin releases are staged on `main` merges and **migrated by Treasury on

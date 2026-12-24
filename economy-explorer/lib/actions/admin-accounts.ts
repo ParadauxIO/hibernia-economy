@@ -11,6 +11,7 @@ import {
   adminTransfer, renameAccount, changeAccountOwner, archiveAccount, unarchiveAccount,
   type TransferResult, type AccountResult,
 } from '@/lib/treasury';
+import { isId } from '@/lib/util/ids';
 
 type Result<T> = { ok: boolean; error?: string; result?: T };
 
@@ -19,13 +20,20 @@ function accountSnapshot(a: ExplorerAccountRow | null) {
   return a && { displayName: a.display_name, ownerUuid: a.owner_uuid, ownerName: a.owner_name, archived: a.archived === 1, balance: a.balance };
 }
 
+/**
+ * Runs one audited account change. `accountIds` are the ids the caller posted:
+ * an action receives whatever is sent, so they are checked before anything is
+ * read or changed.
+ */
 async function run<T>(
   permission: Permission,
+  accountIds: readonly unknown[],
   audit: { action: string; path: string; targetId: string; before: () => Promise<unknown>; after: (result: T) => Promise<unknown> },
   op: (viewer: Extract<Viewer, { anon: false }>) => Promise<T>,
 ): Promise<Result<T>> {
   const viewer = await requireLinkedViewer();
   requirePermission(viewer, permission);
+  if (!accountIds.every(isId)) return { ok: false, error: 'Invalid request.' };
   try {
     const before = await audit.before();
     const result = await op(viewer);
@@ -61,7 +69,7 @@ export async function adminTransferAction(args: {
     const [from, to] = await Promise.all([findAccount(args.fromAccountId), findAccount(args.toAccountId)]);
     return { fromBalance: from?.balance ?? null, toBalance: to?.balance ?? null };
   };
-  return run<TransferResult>('account.transfer',
+  return run<TransferResult>('account.transfer', [args.fromAccountId, args.toAccountId],
     {
       action: 'account.transfer',
       path: '/admin/accounts/transfer',
@@ -74,21 +82,21 @@ export async function adminTransferAction(args: {
 }
 
 export async function renameAccountAction(accountId: number, displayName: string): Promise<Result<AccountResult>> {
-  return run<AccountResult>('account.rename', accountAudit('account.rename', '/admin/accounts/rename', accountId),
+  return run<AccountResult>('account.rename', [accountId], accountAudit('account.rename', '/admin/accounts/rename', accountId),
     () => renameAccount(accountId, displayName.trim()));
 }
 
 export async function changeAccountOwnerAction(accountId: number, owner: string): Promise<Result<AccountResult>> {
-  return run<AccountResult>('account.owner.change', accountAudit('account.owner.change', '/admin/accounts/owner', accountId),
+  return run<AccountResult>('account.owner.change', [accountId], accountAudit('account.owner.change', '/admin/accounts/owner', accountId),
     () => changeAccountOwner(accountId, owner.trim()));
 }
 
 export async function archiveAccountAction(accountId: number): Promise<Result<AccountResult>> {
-  return run<AccountResult>('account.archive', accountAudit('account.archive', '/admin/accounts/archive', accountId),
+  return run<AccountResult>('account.archive', [accountId], accountAudit('account.archive', '/admin/accounts/archive', accountId),
     () => archiveAccount(accountId));
 }
 
 export async function unarchiveAccountAction(accountId: number): Promise<Result<AccountResult>> {
-  return run<AccountResult>('account.archive', accountAudit('account.unarchive', '/admin/accounts/unarchive', accountId),
+  return run<AccountResult>('account.archive', [accountId], accountAudit('account.unarchive', '/admin/accounts/unarchive', accountId),
     () => unarchiveAccount(accountId));
 }

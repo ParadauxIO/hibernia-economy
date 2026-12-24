@@ -24,6 +24,7 @@ import {
 } from '@/lib/services/group';
 import { findAdminApiKey, findRateLimitOverride } from '@/lib/sql/admin';
 import { requirePermission } from '@/lib/auth/access';
+import { isId, isUuid } from '@/lib/util/ids';
 
 // Every action records an audit row with the values before and after the change
 // (lib/audit.ts auditMutation). The before value is read just before the write;
@@ -34,6 +35,10 @@ type ActionResult = { ok: boolean; error?: string };
 function failure(e: unknown): ActionResult {
   return { ok: false, error: e instanceof Error ? e.message : String(e) };
 }
+
+// An action receives whatever its caller posts, so each one checks the ids it was
+// given before it reads or changes anything.
+const INVALID: ActionResult = { ok: false, error: 'Invalid request.' };
 
 /** The parts of a group an admin can change, as recorded in the audit log. */
 function groupSnapshot(g: GroupSummary | null) {
@@ -72,6 +77,7 @@ export async function createGroupAction(args: { name: string; description: strin
 export async function deleteGroupAction(groupId: number): Promise<ActionResult> {
   const viewer = await requireLinkedViewer();
   requirePermission(viewer, 'groups.delete');
+  if (!isId(groupId)) return INVALID;
   try {
     const before = groupSnapshot(await getGroup(groupId));
     await deleteGroup(groupId);
@@ -86,6 +92,7 @@ export async function deleteGroupAction(groupId: number): Promise<ActionResult> 
 export async function setGroupCapabilitiesAction(groupId: number, capabilities: string[]): Promise<ActionResult> {
   const viewer = await requireLinkedViewer();
   requirePermission(viewer, 'groups.roles.update');
+  if (!isId(groupId)) return INVALID;
   try {
     const before = (await getGroup(groupId))?.capabilities ?? null;
     await setGroupCapabilities(groupId, capabilities);
@@ -104,6 +111,7 @@ export async function setGroupCapabilitiesAction(groupId: number, capabilities: 
 export async function setLuckpermsNodeAction(groupId: number, node: string | null): Promise<ActionResult> {
   const viewer = await requireLinkedViewer();
   requirePermission(viewer, 'groups.sync.update');
+  if (!isId(groupId)) return INVALID;
   try {
     const before = await getGroup(groupId);
     await setLuckpermsNode(groupId, node?.trim() || null);
@@ -125,6 +133,7 @@ export async function setLuckpermsNodeAction(groupId: number, node: string | nul
 export async function setGroupSyncSourceAction(groupId: number, source: 'business' | 'realty', selector: string | null): Promise<ActionResult> {
   const viewer = await requireLinkedViewer();
   requirePermission(viewer, 'groups.sync.update');
+  if (!isId(groupId)) return INVALID;
   try {
     const pick = (g: GroupSummary | null) => g?.syncSources.find((s) => s.source === source)?.selector ?? null;
     const before = pick(await getGroup(groupId));
@@ -145,6 +154,7 @@ export async function setGroupSyncSourceAction(groupId: number, source: 'busines
 export async function addGroupMemberAction(groupId: number, identifier: string): Promise<ActionResult> {
   const viewer = await requireLinkedViewer();
   requirePermission(viewer, 'groups.members.update');
+  if (!isId(groupId)) return INVALID;
   try {
     const uuid = await resolvePlayerUuid(identifier);
     if (!uuid) return { ok: false, error: `No player found for "${identifier}".` };
@@ -164,6 +174,7 @@ export async function addGroupMemberAction(groupId: number, identifier: string):
 export async function removeGroupMemberAction(groupId: number, playerUuid: string): Promise<ActionResult> {
   const viewer = await requireLinkedViewer();
   requirePermission(viewer, 'groups.members.update');
+  if (!isId(groupId) || !isUuid(playerUuid)) return INVALID;
   try {
     const was = await isManualMember(groupId, playerUuid);
     await removeManualMember(groupId, playerUuid);
@@ -187,6 +198,7 @@ function keySnapshot(k: Awaited<ReturnType<typeof findAdminApiKey>>) {
 export async function revokeApiKeyAction(keyId: number): Promise<{ ok: boolean; error?: string }> {
   const viewer = await requireLinkedViewer();
   requirePermission(viewer, 'api_keys.revoke');
+  if (!isId(keyId)) return INVALID;
   try {
     const before = keySnapshot(await findAdminApiKey(keyId));
     // ADT-14: route through the REST admin API (kysely stays read-only).
@@ -212,6 +224,7 @@ export async function revokeApiKeyAction(keyId: number): Promise<{ ok: boolean; 
 export async function rotateApiKeyAction(keyId: number): Promise<{ ok: boolean; expiresAt?: string; error?: string }> {
   const viewer = await requireLinkedViewer();
   requirePermission(viewer, 'api_keys.rotate');
+  if (!isId(keyId)) return INVALID;
   try {
     const before = keySnapshot(await findAdminApiKey(keyId));
     const { expiresAt } = await rotateApiKey(keyId);
@@ -238,6 +251,7 @@ export async function setRateLimitAction(args: {
 }): Promise<{ ok: boolean; error?: string }> {
   const viewer = await requireLinkedViewer();
   requirePermission(viewer, 'rate_limits.update');
+  if (!isUuid(args.ownerUuid) || typeof args.multiplier !== 'number' || !Number.isFinite(args.multiplier)) return INVALID;
   try {
     const mult = clamp(args.multiplier, 0.1, 1000);
     const note = args.note?.trim() || null;
@@ -267,6 +281,7 @@ function clamp(v: number, min: number, max: number): number {
 export async function updateGroupMetadataAction(groupId: number, input: unknown): Promise<ActionResult> {
   const viewer = await requireLinkedViewer();
   requirePermission(viewer, 'groups.update');
+  if (!isId(groupId)) return INVALID;
   try {
     const before = groupSnapshot(await getGroup(groupId));
     await updateGroupMetadata(groupId, input);
