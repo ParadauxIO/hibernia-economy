@@ -60,6 +60,8 @@ class FirmCreationIT extends IntegrationTestBase {
                             protected void configure() {
                                 bind(DataSource.class).toInstance(dataSource);
                                 bind(TreasuryApi.class).toInstance(treasury);
+                                bind(io.paradaux.treasury.api.FeatureFlagApi.class)
+                                        .toInstance(io.paradaux.treasury.api.FeatureFlagApi.DISABLED);
                                 bind(FirmConfiguration.class).toInstance(config);
                                 bind(FirmStaffService.class).toInstance(mock(FirmStaffService.class));
                                 bind(FirmAccountService.class).toInstance(mock(FirmAccountService.class));

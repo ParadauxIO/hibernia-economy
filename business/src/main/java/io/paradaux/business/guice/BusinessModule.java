@@ -56,6 +56,7 @@ public class BusinessModule extends AbstractModule {
         bind(RegionValidator.class).to(RealtyRegionValidator.class).in(Singleton.class);
         bind(FirmRoleService.class).to(FirmRoleServiceImpl.class).in(Singleton.class);
         bind(FirmService.class).to(FirmServiceImpl.class).in(Singleton.class);
+        bind(DisplacedFirmService.class).to(DisplacedFirmServiceImpl.class).in(Singleton.class);
         bind(FirmStaffService.class).to(FirmStaffServiceImpl.class).in(Singleton.class);
         bind(FirmTransactionService.class).to(FirmTransactionServiceImpl.class).in(Singleton.class);
         bind(FirmNotificationService.class)

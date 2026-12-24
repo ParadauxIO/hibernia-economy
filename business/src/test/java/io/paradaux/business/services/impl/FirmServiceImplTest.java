@@ -98,7 +98,8 @@ class FirmServiceImplTest {
                 () -> firmAccountService,
                 firmConfig,
                 areas,
-                () -> chat);
+                () -> chat,
+                io.paradaux.treasury.api.FeatureFlagApi.DISABLED);
         bukkit = org.mockito.Mockito.mockStatic(Bukkit.class);
         // Default to the production limit of 3 (lenient — not every test reaches the check).
         org.mockito.Mockito.lenient().when(firmConfig.hasOwnedFirmLimit()).thenReturn(true);

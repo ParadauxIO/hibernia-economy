@@ -20,10 +20,12 @@ import io.paradaux.business.services.FirmService;
 import io.paradaux.business.services.FirmStaffService;
 import io.paradaux.business.utils.NameValidator;
 import io.paradaux.common.NameReservationErrors;
+import io.paradaux.common.flags.NameNamespaceFlags;
 import io.paradaux.hibernia.framework.exceptions.BadCommandException;
 import io.paradaux.hibernia.framework.exceptions.ExceedsLimitException;
 import io.paradaux.hibernia.framework.exceptions.NoPermissionException;
 import io.paradaux.hibernia.framework.utils.StringUtils;
+import io.paradaux.treasury.api.FeatureFlagApi;
 import io.paradaux.treasury.api.TreasuryApi;
 import io.paradaux.treasury.model.economy.Account;
 import io.paradaux.treasury.model.economy.AccountType;
@@ -58,6 +60,8 @@ public class FirmServiceImpl implements FirmService {
     /** Lazy-injected to break the FirmService ↔ FirmChatService cycle. */
     private final Provider<FirmChatService> chatProvider;
 
+    private final FeatureFlagApi flags;
+
     /** Firms with a disband drain currently running in this JVM (see disbandInternal). */
     private final Set<Integer> draining = ConcurrentHashMap.newKeySet();
 
@@ -72,7 +76,8 @@ public class FirmServiceImpl implements FirmService {
             Provider<FirmAccountService> firmAccountServiceProvider,
             FirmConfiguration firmConfig,
             FirmAreaShopService areas,
-            Provider<FirmChatService> chatProvider) {
+            Provider<FirmChatService> chatProvider,
+            FeatureFlagApi flags) {
         this.firms = firms;
         this.ownership = ownership;
         this.treasury = treasury;
@@ -83,6 +88,7 @@ public class FirmServiceImpl implements FirmService {
         this.firmConfig = firmConfig;
         this.areas = areas;
         this.chatProvider = chatProvider;
+        this.flags = flags;
     }
 
     /**
@@ -495,9 +501,28 @@ public class FirmServiceImpl implements FirmService {
 
     // ---- Staff/DOC administrative overrides (PAR-11) -------------------------
 
-    @Transactional
+    /**
+     * Renames a firm. The row change commits on its own (see {@link #renameFirmRow}); only then, and
+     * only while the name namespace is enforced, are the firm's corporate account labels brought in
+     * line, through Treasury's own connection. A relabel that fails is logged and never fails the rename.
+     */
     @Override
     public Firm renameFirm(String firmName, String newName) {
+        Renamed renamed = renameFirmRow(firmName, newName);
+        if (NameNamespaceFlags.isEnforcing(flags::isEnabled)) {
+            new CorporateAccountLabels(accounts, treasury)
+                    .relabel(
+                            renamed.firm().getFirmId(),
+                            renamed.oldName(),
+                            renamed.firm().getDisplayName());
+        }
+        return renamed.firm();
+    }
+
+    record Renamed(Firm firm, String oldName) {}
+
+    @Transactional
+    Renamed renameFirmRow(String firmName, String newName) {
         newName = newName == null ? null : newName.replaceAll("^ +| +$", "");
         Firm firm = getFirmByNameOrId(firmName);
         if (firm == null) {
@@ -519,8 +544,9 @@ public class FirmServiceImpl implements FirmService {
             });
             throw e;
         }
+        String oldName = firm.getDisplayName();
         firm.setDisplayName(newName);
-        return firm;
+        return new Renamed(firm, oldName);
     }
 
     @Override
