@@ -19,9 +19,10 @@ public final class PacketPreview implements PreviewRenderer.Handle {
     private ItemStack item;
     private String name;
     private float scale;
-    // Wire-format form of {@link #item}, built lazily by the sender and shared by every viewer (PAR-613).
-    // Opaque here so PacketEvents types stay in the sender. Main thread only, like the rest of this class.
-    private Object wireItem;
+    // The encoded metadata packet for the current item, name and scale, built lazily by the sender and
+    // reused for every viewer (PAR-620). Plain bytes, so PacketEvents types stay in the sender. Never
+    // written to once built; main thread only, like the rest of this class.
+    private byte[] metadata;
 
     PacketPreview(
             int entityId, UUID uuid, UUID worldId, int x, int y, int z, ItemStack item, String name, float scale) {
@@ -74,27 +75,26 @@ public final class PacketPreview implements PreviewRenderer.Handle {
     }
 
     /**
-     * The sender's converted form of {@link #item()}: {@code converter} runs once per item reference and
-     * the result is reused for every viewer until {@link #update} swaps the item.
+     * The sender's encoded metadata packet: {@code encoder} runs once and its bytes are reused for every
+     * viewer until {@link #update} or {@link #rescale} changes what the packet says. The array is shared,
+     * so a caller must copy it before handing it to anything that may write to it.
      */
-    @SuppressWarnings("unchecked")
-    <T> T wireItem(Function<ItemStack, T> converter) {
-        if (wireItem == null) {
-            wireItem = converter.apply(item);
+    byte[] metadata(Function<PacketPreview, byte[]> encoder) {
+        if (metadata == null) {
+            metadata = encoder.apply(this);
         }
-        return (T) wireItem;
+        return metadata;
     }
 
     void update(ItemStack item, String name, float scale) {
-        if (item != this.item) {
-            this.wireItem = null;
-        }
+        this.metadata = null;
         this.item = item;
         this.name = name;
         this.scale = scale;
     }
 
     void rescale(float scale) {
+        this.metadata = null;
         this.scale = scale;
     }
 }

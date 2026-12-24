@@ -17,6 +17,9 @@ dependencies {
                 .orElse(providers.environmentVariable("GRIEFPREVENTION_JAR")),
         ),
     )
+    // PacketEvents API (server-provided; the version the harness installs) for the listener that
+    // decodes preview packets in transit. Non-transitive: Paper supplies Adventure.
+    compileOnly("com.github.retrooper:packetevents-api:2.14.0") { isTransitive = false }
 }
 
 tasks.jar {

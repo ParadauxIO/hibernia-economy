@@ -1,6 +1,9 @@
 package io.paradaux.chestshop.services.preview;
 
 import com.github.retrooper.packetevents.PacketEvents;
+import com.github.retrooper.packetevents.netty.buffer.ByteBufHelper;
+import com.github.retrooper.packetevents.netty.buffer.UnpooledByteBufAllocationHelper;
+import com.github.retrooper.packetevents.netty.channel.ChannelHelper;
 import com.github.retrooper.packetevents.protocol.entity.data.EntityData;
 import com.github.retrooper.packetevents.protocol.entity.data.EntityDataTypes;
 import com.github.retrooper.packetevents.protocol.entity.type.EntityTypes;
@@ -67,8 +70,25 @@ public final class PacketEventsPreviewSender implements PreviewPacketSender {
         update(viewer, preview);
     }
 
+    /**
+     * The metadata packet is encoded once per preview and its bytes are copied to each viewer (PAR-620):
+     * converting and encoding the item, lore above all, was most of the cost of sending a preview. A
+     * server encodes for its own version whoever the viewer is, so the bytes are the same for everyone.
+     */
     @Override
     public void update(Player viewer, PacketPreview preview) {
+        byte[] packet = preview.metadata(PacketEventsPreviewSender::encodeMetadata);
+        Object channel = PacketEvents.getAPI().getPlayerManager().getChannel(viewer);
+        // Each viewer gets its own buffer, never a view of the cached array. PacketEvents re-encodes a
+        // packet into the buffer it arrived in once another plugin's listener has decoded it
+        // (LibsDisguises reads entity metadata), and the channel releases the buffer after writing it.
+        Object buffer = ChannelHelper.pooledByteBuf(channel);
+        ByteBufHelper.writeBytes(buffer, packet);
+        PacketEvents.getAPI().getProtocolManager().sendPacket(channel, buffer);
+    }
+
+    /** What {@code sendPacket(viewer, wrapper)} puts on the wire for this preview: the packet id, then the body. */
+    private static byte[] encodeMetadata(PacketPreview preview) {
         String name = preview.name();
         float scale = preview.scale();
         List<EntityData<?>> data = List.of(
@@ -80,9 +100,18 @@ public final class PacketEventsPreviewSender implements PreviewPacketSender {
                 new EntityData<>(SCALE, EntityDataTypes.VECTOR3F, new Vector3f(scale, scale, scale)),
                 new EntityData<>(BILLBOARD, EntityDataTypes.BYTE, BILLBOARD_CENTER),
                 new EntityData<>(
-                        ITEM, EntityDataTypes.ITEMSTACK, preview.wireItem(SpigotConversionUtil::fromBukkitItemStack)),
+                        ITEM, EntityDataTypes.ITEMSTACK, SpigotConversionUtil.fromBukkitItemStack(preview.item())),
                 new EntityData<>(ITEM_DISPLAY_CONTEXT, EntityDataTypes.BYTE, CONTEXT_GROUND));
-        send(viewer, new WrapperPlayServerEntityMetadata(preview.entityId(), data));
+        WrapperPlayServerEntityMetadata packet = new WrapperPlayServerEntityMetadata(preview.entityId(), data);
+        Object buffer = UnpooledByteBufAllocationHelper.buffer();
+        try {
+            packet.setBuffer(buffer);
+            packet.writeVarInt(packet.getNativePacketId());
+            packet.write();
+            return ByteBufHelper.copyBytes(buffer);
+        } finally {
+            ByteBufHelper.release(buffer);
+        }
     }
 
     @Override

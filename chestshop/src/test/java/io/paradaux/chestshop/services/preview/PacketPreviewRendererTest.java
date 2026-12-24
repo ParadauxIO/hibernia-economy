@@ -219,6 +219,56 @@ class PacketPreviewRendererTest {
     }
 
     @Test
+    void aPreviewIsEncodedOnceHoweverOftenItsChunkIsSent() {
+        show(1, 1);
+        renderer.chunkSent(alice, world, 0, 0);
+        renderer.chunkSent(bob, world, 0, 0);
+        renderer.chunkForgotten(alice, world, 0, 0);
+        renderer.chunkSent(alice, world, 0, 0); // walks away and comes back
+        assertThat(sender.metadata)
+                .containsExactly(
+                        "alice:1000:DIAMOND|name|0.5", "bob:1000:DIAMOND|name|0.5", "alice:1000:DIAMOND|name|0.5");
+        assertThat(sender.encodings).isEqualTo(1);
+    }
+
+    @Test
+    void aChangedPreviewIsEncodedAgainOnceAndNobodyIsSentTheOldPacket() {
+        renderer.chunkSent(alice, world, 0, 0);
+        renderer.chunkSent(bob, world, 0, 0);
+        PreviewRenderer.Handle handle = show(1, 1);
+        sender.clear();
+
+        renderer.show(handle, world, 1, 64, 1, new ItemStack(Material.EMERALD), "n2", 0.5f);
+        assertThat(sender.metadata).containsExactlyInAnyOrder("alice:1000:EMERALD|n2|0.5", "bob:1000:EMERALD|n2|0.5");
+        assertThat(sender.encodings).isEqualTo(1);
+        sender.clear();
+
+        renderer.resize(handle, 0.9f);
+        assertThat(sender.metadata).containsExactlyInAnyOrder("alice:1000:EMERALD|n2|0.9", "bob:1000:EMERALD|n2|0.9");
+        assertThat(sender.encodings).isEqualTo(1);
+        sender.clear();
+
+        renderer.chunkSent(player("carol"), world, 0, 0); // a later arrival gets the current packet from the cache
+        assertThat(sender.metadata).containsExactly("carol:1000:EMERALD|n2|0.9");
+        assertThat(sender.encodings).isZero();
+    }
+
+    @Test
+    void previewsInTheSameChunkKeepSeparatePackets() {
+        show(1, 1);
+        renderer.show(null, world, 2, 64, 2, new ItemStack(Material.EMERALD), "other", 0.5f);
+        renderer.chunkSent(alice, world, 0, 0);
+        renderer.chunkSent(bob, world, 0, 0);
+        assertThat(sender.metadata)
+                .containsExactly(
+                        "alice:1000:DIAMOND|name|0.5",
+                        "alice:1001:EMERALD|other|0.5",
+                        "bob:1000:DIAMOND|name|0.5",
+                        "bob:1001:EMERALD|other|0.5");
+        assertThat(sender.encodings).isEqualTo(2);
+    }
+
+    @Test
     void clearDestroysForViewersAndForgetsEverything() {
         renderer.chunkSent(alice, world, 0, 0);
         renderer.chunkSent(bob, world, 0, 0);
