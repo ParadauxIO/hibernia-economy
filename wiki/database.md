@@ -19,6 +19,48 @@ API, the explorer — points at the same MariaDB and agrees on that schema.
 - Flyway runs with `mysql-connector-j` on its classpath (wire-compatible with
   MariaDB).
 
+## Migrations must be safe to merge
+
+A merge to `main` stages the plugin jars to production, and Treasury applies
+pending migrations at the next server start. If one fails, Treasury stops the
+server. An older jar refuses a schema newer than itself, so putting the previous
+jars back does not help. A migration therefore has to be safe from the moment it
+merges:
+
+- **It installs on any data.** Production holds rows the applications would not
+  create today, such as one name shared by a player, a firm and a government
+  account. A migration must not assume existing rows are clean, and must never
+  fail on purpose: no preflight that raises an error, no unique index or
+  constraint over existing rows that some of them break. Prefer migrations that
+  only add empty tables, columns with defaults, flag rows and triggers, and
+  leave existing rows alone. V40 checked for name clashes before installing,
+  found them, and had to be [withdrawn](name-namespace.md).
+- **It changes no behaviour by itself.** New behaviour, enforcement included,
+  waits behind a [release flag](feature-flags.md) that the migration inserts
+  switched off. A trigger reads its flag first and does nothing while it is off.
+- **It is never withdrawn.** A migration that turns out wrong is switched off
+  by its flag and corrected by a later migration. Deleting an applied script is
+  not an option.
+
+Prefer a pull request that contains the migration and nothing else. The code
+that uses it can then be reverted without touching Flyway history.
+
+Bringing existing rows in line is separate work: staff do it through a reviewed
+tool, one audited change at a time. A migration does not do it on the way in.
+
+CI checks the first rule. The [upgrade test](ci-cd.md#migration-safety) loads
+[`fixtures/dirty-data/seed.sql`](../economy-flyway/scripts/fixtures/dirty-data/seed.sql)
+(name clashes of every kind, blank and padded names, money in the ledger) before
+it applies new migrations, and replays the withdrawn V40 over the same rows to
+prove they still refuse it. When production turns out to hold a shape of data
+the seed lacks, add it to the seed.
+
+Before merging a migration, also apply it to a fresh copy of production (see
+the [staging refresh runbook](../ops/dev-server/staging-refresh.md)) and put the
+result in the pull request: row counts and
+[`ops/money-invariants.sql`](../ops/money-invariants.sql) before and after, and
+a clean server start.
+
 ## Firm names
 
 V33 adds `name_released` (default false) and a generated `reserved_display_name`

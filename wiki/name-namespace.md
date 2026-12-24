@@ -3,8 +3,10 @@
 V40 (global name reservations) and its dependent V41 (sole-claim owner changes)
 have been withdrawn from the Flyway migration set. They were deployed only to
 staging. Versions 40 and 41 remain retired; V42 keeps its existing version and
-checksum. Copies of the withdrawn SQL exist only as migration-guard test fixtures,
-outside Flyway's resource locations.
+checksum. Copies of the withdrawn SQL exist only as test fixtures, outside
+Flyway's resource locations: the migration guard's tests rebuild their bases from
+them, and the upgrade test replays V40 over its dirty-data seed to prove it is
+still refused.
 
 Names no longer share a global reservation namespace. Existing per-table
 constraints still apply: player names, reserved firm names, shop aliases and SYSTEM
