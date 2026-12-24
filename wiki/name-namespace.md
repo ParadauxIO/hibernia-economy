@@ -117,8 +117,11 @@ every claim is checked against its holder's own row before it counts.
 ## Enforcing
 
 Enforcing means both `economy.name_claims` and `economy.name_namespace` are
-on. The plugins and the REST API read the same two flags as the database, so
-they switch together.
+on. The database reads the two flags on every write that changes a name, so
+refusals start with the next write. Treasury and Business read them from the
+flag snapshot that they refresh every five seconds, so the plugin behaviour
+below follows within that time. The REST API reads neither flag. It reports
+what the database refuses.
 
 What changes when enforcing:
 
@@ -137,22 +140,25 @@ What changes when enforcing:
   finished (no linked accounts). A disband that did not finish is left for
   staff, with one warning in the log per server start.
 - **The proprietor is told.** Online members of the firm get a message when the
-  rename happens. The proprietor gets it again when they next join, for up to
-  seven days.
+  rename happens. The proprietor gets it again each time they join, for seven
+  days after the player took the name.
 - **Corporate account labels follow the firm.** A firm's first account is
   labelled `<name> Corporate Account`, or `<name> Corporate Account (<firm id>)`.
-  A rename, by staff or by the sweep, relabels those two forms to the new name.
-  A label anyone chose themselves is left alone. If the relabel fails, the
-  rename stands, Business logs a warning, and the sweep repairs the label on a
-  later run.
+  A rename, by `/firm admin rename` or by the sweep, relabels those two forms to
+  the new name. A label anyone chose themselves is left alone. If the relabel
+  fails, the rename stands and Business logs a warning. For a firm the sweep
+  renamed, a later run repairs the label.
 - **Label lookups stop guessing.** A bare name, or `<name> Corporate Account`,
   used to point at a business account now resolves only if exactly one active
   business account has that label. With two, the lookup finds nothing.
-- **Start-up.** Treasury creates a few government accounts itself (starting
-  balances, tax income, fines, Eco). If the configured name of one is held by
-  someone else, Treasury cannot create it and the server stops, with
-  `Cannot create government account '<name>': ...` in the log. Change the name in
-  the configuration, or rename the holder.
+- **Government accounts Treasury creates itself.** Treasury creates a few
+  government accounts when they are missing: starting balances, tax income and
+  fines at start-up, and others on first use. An account that already exists
+  is not affected. A missing one whose configured name is held by a player or a
+  firm cannot be created. At start-up the server then stops, as it does for any
+  start-up failure. On first use the operation fails. Both log
+  `Cannot create government account '<name>': ...`. Change the name in the
+  configuration, or rename the holder.
 
 ### What is not renamed automatically
 
@@ -169,12 +175,12 @@ What changes when enforcing:
 1. Run the plugins from this change on every server, and deploy the REST API.
 2. Turn on `economy.name_claims`. Check `name_claim_events` as under
    [Recording](#recording).
-3. Clean up the clashes that exist, with the admin Names page.
+3. Fix the clashes that already exist, with the admin Names page.
 4. Turn on `economy.name_namespace`.
 
-Turning it on does not need the existing clashes to be fixed first: holders that
-already share a name are never stopped. They do keep the bare name ambiguous
-until staff fix them.
+Step 4 does not depend on step 3. Holders that already share a name are never
+stopped, and the sweep leaves them alone. Until staff fix them, their bare name
+stays ambiguous, which is the thing this work exists to end.
 
 ### Turning it off
 
