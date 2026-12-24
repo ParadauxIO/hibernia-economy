@@ -5,11 +5,21 @@ import { encode } from 'next-auth/jwt';
 import { randomUUID } from 'node:crypto';
 import mysql, { type Connection, type ResultSetHeader, type RowDataPacket } from 'mysql2/promise';
 import { testDbOptions } from '../integration/db';
+import { GOV_ACCOUNTS } from './gov-fixtures';
 import { visit } from './helpers';
 
 // Admin → Account redirects, with signed sessions and live role resolution.
-// Each test owns its accounts, players and redirects, under names no other spec
-// uses, so both projects can run it at once.
+//
+// Every spec reads one database, and some compare exact lists of its business
+// and government accounts while this one runs (accounts-table.spec.ts, the
+// accounts export in power.spec.ts). So this spec adds no account of those
+// types. It borrows two government accounts from gov-fixtures.ts and gives one
+// a name clash: a player with the account's name. Player names are unique, so
+// a lock lets one copy of the fixture exist at a time, whichever project or
+// worker asks for it. Each copy adds a player, their personal wallet, redirects
+// and roles, and removes them afterwards. A copy that is killed before then
+// leaves its player behind, and later copies fail on the duplicate name until
+// the database is reset.
 //
 // The first test needs only the app. The second changes redirects, which the
 // explorer does through treasury-rest-api: it needs that service on this same
@@ -19,6 +29,14 @@ const secret = process.env.E2E_AUTH_SECRET;
 const baseURL = process.env.E2E_BASE_URL ?? 'http://127.0.0.1:3100';
 const PATH = '/admin/account-redirects';
 const bin = (uuid: string) => Buffer.from(uuid.replaceAll('-', ''), 'hex');
+/**
+ * Government accounts every e2e database has. gov.spec.ts checks that their
+ * names never reach an official's pages or exports. The player added here makes
+ * no payments, so those pages and exports never list them.
+ */
+const BORROWED = { clash: GOV_ACCOUNTS.commerceAnnex, other: GOV_ACCOUNTS.interior };
+/** The second test keeps the fixture for up to its own 90 seconds. */
+const LOCK_WAIT_SECONDS = 240;
 
 async function signIn(context: BrowserContext, uuid: string) {
   const name = baseURL.startsWith('https:') ? '__Secure-authjs.session-token' : 'authjs.session-token';
@@ -39,33 +57,46 @@ interface Fixture {
   auditor: string;
   /** Signed in, with no role beyond the player baseline. */
   outsider: string;
-  /** An active government account and a player with the same name: a clash with no redirect. */
+  /** A borrowed government account and a player this fixture gave its name: a clash with no redirect. */
   clash: { name: string; accountId: number; player: string; walletId: number };
-  /** Another active government account. */
+  /** Another borrowed government account. */
   other: { name: string; accountId: number };
   /** A UUID that never joined, redirected to `other`. */
   legacy: { player: string; note: string };
+  /** Players whose redirects are removed afterwards. A test adds each player it redirects. */
+  redirected: string[];
   stored(player: string): Promise<{ account_id: number; note: string | null } | null>;
 }
 
 const test = base.extend<{ fx: Fixture }>({
-  fx: async ({}, use) => {
-    if (!/test/i.test(process.env.DB_NAME ?? '')) throw new Error('Account redirect E2E requires a disposable DB_NAME containing test.');
+  // The fixture has its own timeout, so that waiting for the lock does not use up the test's.
+  fx: [async ({}, use) => {
+    const database = process.env.DB_NAME ?? '';
+    if (!/test/i.test(database)) throw new Error('Account redirect E2E requires a disposable DB_NAME containing test.');
     const conn = await mysql.createConnection(testDbOptions());
     const suffix = randomUUID().slice(0, 8);
     const roles = { reader: `redirects_${suffix}`, auditor: `auditor_${suffix}` };
     const [admin, reader, auditor, outsider, clashPlayer, legacyPlayer] = [randomUUID(), randomUUID(), randomUUID(), randomUUID(), randomUUID(), randomUUID()];
-    const owner = bin(randomUUID());
-    const account = async (type: string, ownerBin: Buffer, name: string) =>
-      (await conn.query<ResultSetHeader>('INSERT INTO accounts (account_type, owner_uuid_bin, display_name) VALUES (?, ?, ?)', [type, ownerBin, name]))[0].insertId;
-    const accounts: number[] = [];
+    const redirected = [clashPlayer, legacyPlayer];
+    const wallets: number[] = [];
     try {
-      const clash = { name: `Gov${suffix}`, accountId: 0, player: clashPlayer, walletId: 0 };
-      const other = { name: `Dept${suffix}`, accountId: 0 };
-      accounts.push(clash.accountId = await account('GOVERNMENT', owner, clash.name));
-      accounts.push(other.accountId = await account('GOVERNMENT', owner, other.name));
-      accounts.push(clash.walletId = await account('PERSONAL', bin(clashPlayer), clashPlayer));
+      // Held until this connection closes.
+      const [lock] = await conn.query<RowDataPacket[]>('SELECT GET_LOCK(?, ?) AS held', [`e2e-account-redirects:${database}`.slice(0, 64), LOCK_WAIT_SECONDS]);
+      if (Number(lock[0]?.held) !== 1) throw new Error('Another copy of the account redirect fixture kept its lock for too long.');
+      const [borrowed] = await conn.query<RowDataPacket[]>(
+        "SELECT account_id, display_name FROM accounts WHERE account_id IN (?) AND account_type = 'GOVERNMENT' AND is_archived = 0",
+        [Object.values(BORROWED)],
+      );
+      const account = (id: number) => {
+        const row = borrowed.find((candidate) => Number(candidate.account_id) === id);
+        if (!row) throw new Error(`Account redirect E2E needs government account #${id} from gov-fixtures.ts, which global-setup loads.`);
+        return { name: String(row.display_name), accountId: id };
+      };
+      const clash = { ...account(BORROWED.clash), player: clashPlayer, walletId: 0 };
+      const other = account(BORROWED.other);
       await conn.query('INSERT INTO economy_players (player_uuid_bin, current_name) VALUES (?, ?)', [bin(clashPlayer), clash.name]);
+      const [wallet] = await conn.query<ResultSetHeader>("INSERT INTO accounts (account_type, owner_uuid_bin, display_name) VALUES ('PERSONAL', ?, ?)", [bin(clashPlayer), clashPlayer]);
+      wallets.push(clash.walletId = wallet.insertId);
       const legacy = { player: legacyPlayer, note: `Legacy ledger ${suffix}` };
       await conn.query('INSERT INTO account_redirects (redirect_uuid_bin, account_id, note) VALUES (?, ?, ?)', [bin(legacyPlayer), other.accountId, legacy.note]);
       await conn.query('INSERT INTO explorer_role (player_uuid_bin, role) VALUES (?, ?)', [bin(admin), 'admin']);
@@ -75,15 +106,16 @@ const test = base.extend<{ fx: Fixture }>({
         await conn.query('INSERT INTO explorer_role (player_uuid_bin, role) VALUES (?, ?)', [bin(holder), key]);
       }
       await use({
-        conn, suffix, admin, reader, auditor, outsider, clash, other, legacy,
+        conn, suffix, admin, reader, auditor, outsider, clash, other, legacy, redirected,
         stored: async (player) => {
           const [rows] = await conn.query<RowDataPacket[]>('SELECT account_id, note FROM account_redirects WHERE redirect_uuid_bin = ?', [bin(player)]);
           return rows[0] ? { account_id: Number(rows[0].account_id), note: rows[0].note } : null;
         },
       });
     } finally {
-      // Deleting an account removes the redirects that point at it (ON DELETE CASCADE).
-      if (accounts.length) await conn.query('DELETE FROM accounts WHERE account_id IN (?)', [accounts]);
+      // The borrowed accounts stay, so nothing cascades: remove each row by its own key.
+      await conn.query('DELETE FROM account_redirects WHERE redirect_uuid_bin IN (?)', [redirected.map(bin)]);
+      if (wallets.length) await conn.query('DELETE FROM accounts WHERE account_id IN (?)', [wallets]);
       await conn.query('DELETE FROM economy_players WHERE player_uuid_bin = ?', [bin(clashPlayer)]);
       await conn.query('DELETE FROM explorer_role_definition WHERE role_key IN (?)', [Object.values(roles)]);
       for (const uuid of [admin, reader, auditor, outsider]) {
@@ -92,7 +124,7 @@ const test = base.extend<{ fx: Fixture }>({
       }
       await conn.end();
     }
-  },
+  }, { timeout: (LOCK_WAIT_SECONDS + 60) * 1000 }],
 });
 test.beforeEach(async ({ context }) => { await context.clearCookies(); });
 test.skip(!secret, 'Set E2E_AUTH_SECRET to the local test app AUTH_SECRET; managed Playwright runs configure it automatically.');
@@ -136,7 +168,7 @@ test('redirects and name clashes are listed for readers, with balances and contr
   await signIn(context, fx.outsider);
   await visit(page, PATH);
   await expect(page.getByText('Administrative permission required', { exact: true })).toBeVisible();
-  await expect(page.locator('body')).not.toContainText(fx.clash.name);
+  await expect(page.locator('body')).not.toContainText(fx.clash.player);
   await expect(page.locator('body')).not.toContainText(fx.legacy.player);
 
   // Another admin permission: the page names the one it needs, sends none of the data, and is not in the navigation.
@@ -145,7 +177,7 @@ test('redirects and name clashes are listed for readers, with balances and contr
   await expect(page.getByText('Account redirect access required', { exact: true })).toBeVisible();
   await expect(page.locator('main')).toContainText('account_redirects.read');
   await expect(page.locator(`a[href="${PATH}"]`)).toHaveCount(0);
-  await expect(page.locator('body')).not.toContainText(fx.clash.name);
+  await expect(page.locator('body')).not.toContainText(fx.clash.player);
   await expect(page.locator('body')).not.toContainText(fx.legacy.player);
 
   // account_redirects.read: both tables, wallet numbers without balances, nothing to change.
@@ -188,8 +220,9 @@ test('redirects and name clashes are listed for readers, with balances and contr
   expect(errors).toEqual([]);
 });
 
-test('an operator adds, retargets and removes a redirect through the real API', async ({ page, context, fx }) => {
-  test.skip(!process.env.ADMIN_STACK_REST_E2E, 'requires local REST on this disposable database');
+// Requires local REST on this disposable database. Without it the test is skipped
+// where it is declared, so its fixture adds nothing either.
+(process.env.ADMIN_STACK_REST_E2E ? test : test.skip)('an operator adds, retargets and removes a redirect through the real API', async ({ page, context, fx }) => {
   test.setTimeout(90_000);
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
@@ -271,6 +304,7 @@ test('an operator adds, retargets and removes a redirect through the real API', 
 
   // A UUID that never joined can be redirected, after a warning.
   const stranger = randomUUID();
+  fx.redirected.push(stranger);
   await page.getByRole('button', { name: 'New redirect', exact: true }).click();
   await fresh.getByLabel('Player name or UUID', { exact: true }).fill(stranger.replaceAll('-', '').toUpperCase());
   await fresh.getByLabel('Government account', { exact: true }).selectOption(String(other.accountId));
