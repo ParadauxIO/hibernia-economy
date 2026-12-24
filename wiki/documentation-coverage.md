@@ -1,9 +1,11 @@
 # Explorer documentation coverage (PAR-498)
 
 Initial audit baseline: `develop` **99c7a0b5a07d5c509952c2f94bc394e52c164770**,
-verified against the remote branch on 2026-10-20. Realty was checked at the
-repository's pinned **95eba03c1041f57e79f9f0a659d9d392d0f2ddab**, not its newer
-upstream head. Tracking: [PAR-498](https://app.taskl.ie/w/paradaux/issues/PAR-498).
+verified against the remote branch on 2026-10-20. Realty was checked at
+**95eba03c1041f57e79f9f0a659d9d392d0f2ddab** (release 2.0.0), the revision the
+repository pinned at the time, not its newer upstream head. The pin has since
+moved; see [Realty pin moved to 2.7.0](#realty-pin-moved-to-270--24-december-2026).
+Tracking: [PAR-498](https://app.taskl.ie/w/paradaux/issues/PAR-498).
 
 This is a source-to-documentation review. It does not certify production tenant
 configuration or execute the operational actions described. Rates/defaults are
@@ -142,6 +144,31 @@ check `docs.admin.read`, including custom permission bundles. `test/e2e/docs.spe
 checks player recovery/reference discovery and admin gating/navigation on desktop
 and mobile. They do not replace source review for prose semantics or live game,
 Keycloak, webhook, upgrade and disaster-recovery acceptance tests.
+
+### Realty pin moved to 2.7.0 — 24 December 2026
+
+[PAR-650](https://app.taskl.ie/w/paradaux/issues/PAR-650) moved the `realty`
+submodule from 2.0.0 to 2.7.0 (**986d61a03055f11e8cf7d5c559a006257ad8afc3**). The
+two reflective integrations were re-read against that revision and still match:
+`RealtyBackend.getRegionState` and `getRegionInfo`, the `RealtyBackend` service
+registration, and the `titleHolderId`, `tenantId`, `endDate` and
+`terminationEffectiveDate` accessors. They were not exercised against a running
+2.7.0 server.
+
+The Realty pages were **not** re-audited and still describe 2.0.0. The operations
+and configuration pages now say so and link the pinned release notes, which are
+the full list. The main changes, by the page each affects:
+
+| Realty change | Release | Page to update |
+|---|---|---|
+| `--government`, `--business`, `--system` and `--group` flags replaced by `gov:`, `bus:`, `sys:`, `grp:` and `plr:` name prefixes; a bare name shared by two parties is refused | 2.6.0, 2.7.0 | Realty reference; Realty operations |
+| Firms, government accounts and groups can hold titles and buy, bid and offer with `--as`; `/realty add` and `remove` take firms, firm roles, accounts and groups | 2.7.0 | Property guide; Realty reference; Realty operations |
+| Property tax on plots held by accounts (`exempt-account-types`, `exempt-parties`) | 2.7.0 | Property guide; Realty configuration |
+| Sale fees and levies (`fees.yml`, `/realty fee`, `/realty levy`), instalments held in a holding account, refunds on a missed deadline | 2.3.0 | Property guide; Realty reference; Realty configuration; incidents |
+| Offers off until the titleholder turns them on; `offer toggle` open to every player | 2.2.0 | Property guide; Realty reference |
+| `/realty subregion delete`, `/realty rename`, `/realty redefine` and `/realty subregion redefine` | 2.4.0 | Property guide; Realty reference |
+| Lease extension caps (`realty.leasehold.extensions.<n>`, `.unlimited`) | 2.5.0 | Realty reference; Realty operations |
+| Schema 19 to 25 (V20 in 2.2.0, V21 in 2.3.0, V22 to V24 in 2.4.0, V25 in 2.7.0), each with its own upgrade order | 2.2.0 to 2.7.0 | Realty operations |
 
 ## Verification evidence
 

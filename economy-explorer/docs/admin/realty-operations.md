@@ -6,12 +6,16 @@ description: Operate account/group parties, lease changes, modules and preview s
 
 # Realty operations and upgrades
 
-Realty is a separately versioned submodule. Match the plugin, modules, REST and
-property website to the revision pinned by your economy release. The detailed
-[2.0.0 upgrade notes](https://github.com/MCCitiesNetwork/realty/blob/95eba03c1041f57e79f9f0a659d9d392d0f2ddab/docs/release-notes/2.0.0.md)
-include the legacy-party migration queries; read them before changing a live
-Realty database. [Commands](/docs/reference/realty) and
-[configuration](/docs/admin/config-realty) describe the pinned behavior.
+Realty is a separately versioned submodule, pinned at release 2.7.0. Match the
+plugin, modules, REST and property website to the revision pinned by your economy
+release. Before changing a live Realty database, read the
+[release notes](https://github.com/MCCitiesNetwork/realty/tree/986d61a03055f11e8cf7d5c559a006257ad8afc3/docs/release-notes)
+for every version between the one you run and the pinned one. Each has its own
+upgrade order, and 2.2.0, 2.3.0, 2.4.0 and 2.7.0 migrate the schema. The detailed
+[2.0.0 upgrade notes](https://github.com/MCCitiesNetwork/realty/blob/986d61a03055f11e8cf7d5c559a006257ad8afc3/docs/release-notes/2.0.0.md)
+include the legacy-party migration queries. This page,
+[commands](/docs/reference/realty) and [configuration](/docs/admin/config-realty)
+describe 2.0.0 behavior; the later notes list what has changed since.
 
 ## Upgrade from the old player-UUID model
 
@@ -89,8 +93,8 @@ jars. Verify the query-service and REST contracts together: party fields now hav
 `kind`, `id`, `name`; party regions are at `GET /v1/parties/{kind}/{id}/regions`.
 The `authority` listing category is separate from leasehold `landlord`. A stale
 client interpreting the old category can show the wrong land without an error.
-The separate [Realty REST guide](https://github.com/MCCitiesNetwork/realty/blob/95eba03c1041f57e79f9f0a659d9d392d0f2ddab/realty-web/realty-rest/README.md)
-and [property web guide](https://github.com/MCCitiesNetwork/realty/blob/95eba03c1041f57e79f9f0a659d9d392d0f2ddab/realty-web/README.md)
+The separate [Realty REST guide](https://github.com/MCCitiesNetwork/realty/blob/986d61a03055f11e8cf7d5c559a006257ad8afc3/realty-web/realty-rest/README.md)
+and [property web guide](https://github.com/MCCitiesNetwork/realty/blob/986d61a03055f11e8cf7d5c559a006257ad8afc3/realty-web/README.md)
 cover service-specific configuration; these are not Economy Explorer routes.
 
 Preview capture is player-only, with membership/override, cooldown and volume

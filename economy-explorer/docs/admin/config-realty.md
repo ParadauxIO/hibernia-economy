@@ -18,9 +18,11 @@ Files: `taxes.yml`, `settings.yml`, `region-tags.yml`, `profiles.yml`, `messages
 # Property tax
 
 Realty charges freehold owners, including offline players, on Treasury's daily
-cycle. This describes the Realty revision pinned by this repository, not a
-promise about a particular server's deployed configuration. Check `taxes.yml`
-and the deployed plugin version before changing tax policy.
+cycle. This describes Realty 2.0.0, not a promise about a particular server's
+deployed configuration. The repository now pins 2.7.0, which also taxes plots held
+by firm accounts unless `exempt-account-types` exempts them; see its
+[release notes](https://github.com/MCCitiesNetwork/realty/blob/986d61a03055f11e8cf7d5c559a006257ad8afc3/docs/release-notes/2.7.0.md#property-tax).
+Check `taxes.yml` and the deployed plugin version before changing tax policy.
 
 ## `taxes.yml` settings
 
