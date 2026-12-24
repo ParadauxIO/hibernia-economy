@@ -44,6 +44,9 @@ public class TreasuryModule extends AbstractModule {
         // Treasury injectees depend on the concrete Treasury type).
         bind(Treasury.class).toInstance(treasury);
 
+        // Release flags: backed by the runtime Treasury starts after the injector exists.
+        bind(io.paradaux.treasury.api.FeatureFlagApi.class).toInstance(treasury::isFlagEnabled);
+
         // Utilities
         bind(PluginSystemAccountCache.class).in(Singleton.class);
         bind(AccountRedirectCache.class).in(Singleton.class);

@@ -8,6 +8,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import io.paradaux.treasury.api.FeatureFlagApi;
 import io.paradaux.treasury.internal.model.config.EconomyConfiguration;
 import io.paradaux.treasury.mappers.AccountMapper;
 import io.paradaux.treasury.mappers.MembershipMapper;
@@ -48,7 +49,13 @@ class AccountServiceImplTest {
     void setUp() {
         EconomyConfiguration econ = TestConfigs.economy();
         // Real PersonalAccountCache (a plain map) so resolve-then-cache behaviour is exercised.
-        svc = new AccountServiceImpl(accountMapper, membershipMapper, redirectCache, new PersonalAccountCache(), econ);
+        svc = new AccountServiceImpl(
+                accountMapper,
+                membershipMapper,
+                redirectCache,
+                new PersonalAccountCache(),
+                econ,
+                FeatureFlagApi.DISABLED);
     }
 
     @Test

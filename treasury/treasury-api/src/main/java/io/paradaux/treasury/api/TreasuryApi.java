@@ -134,6 +134,13 @@ public interface TreasuryApi {
     void updateAccount(Account account);
 
     /**
+     * Changes only the account's display name. Prefer this to {@link #updateAccount} for a rename: it
+     * writes no other column, so it cannot undo a concurrent archive or overdraft change. A name the
+     * shared namespace refuses throws a {@code ConflictException} with the JDBC cause preserved.
+     */
+    void renameAccount(int accountId, String displayName);
+
+    /**
      * Reassigns the owner of an existing (non-PERSONAL) account. The owner is
      * granted access unconditionally by {@link #canAccessAccount}, so this is
      * how a BUSINESS firm account is handed to a new proprietor on transfer.

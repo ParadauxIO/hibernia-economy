@@ -70,6 +70,12 @@ public class Treasury extends JavaPlugin {
     private BukkitTask displayBalanceTask;
     private Runnable unregisterPlaceholders = () -> {};
 
+    /** Release flag lookup for services; false until the flag runtime has started. */
+    public boolean isFlagEnabled(String key) {
+        FeatureFlagRuntime flags = featureFlags;
+        return flags != null && flags.isEnabled(key);
+    }
+
     @Override
     public void onEnable() {
         try {

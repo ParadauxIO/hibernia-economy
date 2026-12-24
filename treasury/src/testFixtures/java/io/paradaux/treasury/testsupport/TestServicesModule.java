@@ -50,6 +50,9 @@ public class TestServicesModule extends AbstractModule {
 
     @Override
     protected void configure() {
+        bind(TestFeatureFlags.class).in(Singleton.class);
+        bind(io.paradaux.treasury.api.FeatureFlagApi.class).to(TestFeatureFlags.class);
+
         bind(PluginSystemAccountCache.class).in(Singleton.class);
         bind(AccountRedirectCache.class).in(Singleton.class);
         bind(PersonalAccountCache.class).in(Singleton.class);
