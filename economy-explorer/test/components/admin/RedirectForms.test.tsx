@@ -45,6 +45,24 @@ function dropFocusAsChromeDoes(): void {
   expect(document.body).toHaveFocus();
 }
 
+/**
+ * What has focus at the moment a refusal appears in the dialog, not a moment
+ * later: a keyboard user must never find the refusal on screen with focus still
+ * on the page.
+ */
+async function focusWhenRefused(dialog: HTMLElement, refuse: () => void): Promise<Element | null> {
+  let focused: Element | null | undefined;
+  const observer = new MutationObserver(() => {
+    if (focused === undefined && within(dialog).queryByRole('alert')) focused = document.activeElement;
+  });
+  observer.observe(dialog, { childList: true, subtree: true });
+  refuse();
+  await within(dialog).findByRole('alert');
+  observer.disconnect();
+  if (focused === undefined) throw new Error('The refusal appeared without the dialog changing.');
+  return focused;
+}
+
 /** A promise the test resolves by hand, to observe the pending state. */
 function deferred<T>(): { promise: Promise<T>; resolve: (value: T) => void } {
   let resolve: (value: T) => void = () => {};
@@ -311,8 +329,7 @@ describe('SaveRedirectButton: a new redirect', () => {
     const { user, dialog } = await fillNew();
     await user.click(button(dialog, 'Review'));
     dropFocusAsChromeDoes();
-    checking.resolve({ ok: false, error: 'Account #201 does not exist.' });
-    await within(dialog).findByRole('alert');
+    expect(await focusWhenRefused(dialog, () => checking.resolve({ ok: false, error: 'Account #201 does not exist.' }))).toBe(button(dialog, 'Review'));
     expect(button(dialog, 'Review')).toHaveFocus();
 
     // Sent with Enter from the field: focus never left it, and is not taken away.
@@ -328,8 +345,7 @@ describe('SaveRedirectButton: a new redirect', () => {
     vi.mocked(saveAccountRedirectAction).mockReturnValue(saving.promise);
     await user.click(await within(dialog).findByRole('button', { name: 'Create redirect' }));
     dropFocusAsChromeDoes();
-    saving.resolve({ ok: false, error: 'Treasury is unavailable.' });
-    await within(dialog).findByRole('alert');
+    expect(await focusWhenRefused(dialog, () => saving.resolve({ ok: false, error: 'Treasury is unavailable.' }))).toBe(button(dialog, 'Create redirect'));
     expect(button(dialog, 'Create redirect')).toHaveFocus();
   });
 
@@ -550,8 +566,7 @@ describe('RemoveRedirectButton', () => {
     const { user, dialog } = await open('Remove redirect for GovInterior', 'Remove redirect for GovInterior?');
     await user.click(button(dialog, 'Remove redirect'));
     dropFocusAsChromeDoes();
-    removing.resolve({ ok: false, error: 'Treasury is unavailable.' });
-    await within(dialog).findByRole('alert');
+    expect(await focusWhenRefused(dialog, () => removing.resolve({ ok: false, error: 'Treasury is unavailable.' }))).toBe(button(dialog, 'Remove redirect'));
     expect(button(dialog, 'Remove redirect')).toHaveFocus();
   });
 

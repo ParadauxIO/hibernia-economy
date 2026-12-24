@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useId, useLayoutEffect, useRef, useState, useTransition, type ReactNode, type RefObject } from 'react';
+import { useId, useLayoutEffect, useRef, useState, useTransition, type ReactNode, type RefObject } from 'react';
 import { flushSync } from 'react-dom';
 import { useRouter } from 'next/navigation';
 import { DescriptionList, Tag, When } from '@democracycraft/design-system';
@@ -23,10 +23,13 @@ const accountLabel = (name: string | null, id: number) => `${name ?? 'Unnamed ac
 /**
  * A button is disabled while its request runs, and Chrome then drops keyboard
  * focus to the page. When the request is refused, focus returns to the button.
+ * This is a layout effect so that focus is back in the same commit that shows
+ * the refusal. A passive effect runs a moment later, and until then the refusal
+ * is on screen with focus still on the page.
  */
 function useRefocusAfterRefusal(error: string | null) {
   const button = useRef<HTMLButtonElement>(null);
-  useEffect(() => { if (error && document.activeElement === document.body) button.current?.focus(); }, [error]);
+  useLayoutEffect(() => { if (error && document.activeElement === document.body) button.current?.focus(); }, [error]);
   return button;
 }
 
