@@ -288,8 +288,10 @@ What people may do with a plot an account holds:
 | Spend the account's money with `--as` | Authorizers. |
 
 For a firm, the authorizers are the proprietor and staff whose role has
-`money.authorize`; staff whose role has only `money.spend` are members. See
-[who can see and spend](/docs/guides/business-accounts#who-can-see-and-spend).
+`money.authorize`; staff whose role has only `money.spend` are members. Where
+firm roles still use bundles, `ADMIN` includes `money.authorize` and `FINANCIAL`
+includes only `money.spend`. See [firm roles](/docs/concepts/permissions-and-roles#firm-roles)
+and [who can see and spend](/docs/guides/business-accounts#who-can-see-and-spend).
 Other employees can build only where they are let in with `/realty add`.
 
 A plot a permission group holds works the same way with different people: the

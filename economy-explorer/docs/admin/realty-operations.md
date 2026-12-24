@@ -157,9 +157,10 @@ Treasury. With the Business plugin, `bus:Acme` names any live firm's default
 account; without it, `bus:` finds only the sender's own business accounts, and a
 firm cannot be let onto a plot. For a firm, Business makes the proprietor and
 staff whose role has `money.authorize` authorizers of every firm account, and
-staff whose role has only `money.spend` members. Realty's 2.7.0 release notes
-name the older permission bundles instead: `ADMIN`, which includes
-`money.authorize`, and `FINANCIAL`, which includes `money.spend`.
+staff whose role has only `money.spend` members. A firm whose roles still use
+bundles gets the same result: `ADMIN` includes `money.authorize` and `FINANCIAL`
+includes only `money.spend` ([firm roles](/docs/concepts/permissions-and-roles#firm-roles)).
+Realty's 2.7.0 release notes describe firms by those bundle names.
 
 Anyone with `realty.command.set.authority` may change any freehold's authority;
 there is no `.others` gate for that command. Review that grant carefully.

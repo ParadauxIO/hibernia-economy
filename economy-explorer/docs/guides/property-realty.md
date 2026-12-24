@@ -138,6 +138,8 @@ and the buyer's name to `buy`, `offer send`, `offer pay`, `offer withdraw`,
 You need to be an **authorizer** of the account that pays. For a firm, that's the
 proprietor and staff whose role has `money.authorize`; see
 [who can see and spend](/docs/guides/business-accounts#who-can-see-and-spend).
+If your firm's roles still use bundles, that means `ADMIN`: `FINANCIAL` lets
+someone spend the firm's money but not buy land with it.
 Refunds go back to the account that paid.
 
 Everyone who is a member or authorizer of the account can build on its plots. Only

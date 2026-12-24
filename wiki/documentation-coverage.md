@@ -194,12 +194,17 @@ Where the upstream notes and the 2.7.0 code disagree, the pages follow the code:
 | Shipped `fees.yml` comment: a levy tier follows the plots "the buyer or seller already holds" | `SaleFeeResolver` always counts the buyer's plots, including for a seller-paid levy. The pages say the buyer's count. |
 | Shipped `fees.yml` comment: `authority-kind` may be `group` | `SaleFeeResolver.authorityKind` classes a group authority as the kind of its mapped account and never returns `GROUP`, so a levy limited to `group` matches no plot. The configuration page says so. |
 | 2.3.0 release notes: a failed payout is retried every scheduler run, up to 24 times | `PAYOUT_RETRY_MINUTES = 60`: a failed payout or refund is selected again only once its last attempt is an hour old. The operations page says hourly, for about a day. |
-| 2.7.0 release notes: a firm's authorizers are staff with `ADMIN`, its members staff with `FINANCIAL` | Business in this repository derives them from `money.authorize` and `money.spend` (`FirmAccountServiceImpl.expectedAccess`); `ADMIN` and `FINANCIAL` are older bundles that include them. The pages use the current names. |
+
+The 2.7.0 release notes name a firm's authorizers and members by the `ADMIN`
+and `FINANCIAL` bundles. That agrees with Business in this repository, which
+derives them from `money.authorize` and `money.spend`
+(`FirmAccountServiceImpl.expectedAccess`): `ADMIN` includes both and `FINANCIAL`
+only `money.spend`. The pages give the per-action names and the bundles.
 
 After the rewrite, two independent passes compared the Realty pages with the
 2.7.0 source claim by claim, and each finding was checked against the source
-before it was applied. They produced the last three rows above, and these
-corrections: the merge of shipped defaults into config files (it also runs on
+before it was applied. They produced the last two rows above, the note on firm
+bundles, and these corrections: the merge of shipped defaults into config files (it also runs on
 `/realty reload` and refills an emptied list, confirmed against Configurate
 4.2.0), property-tax warnings appearing at the cycle and not at reload, the
 2.6.0 stray-`type` check, the downgrade guard, the rule that an account takes a
