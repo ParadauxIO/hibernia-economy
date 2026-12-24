@@ -40,7 +40,7 @@ describe('RetireName', () => {
     const { dialog } = await open();
     expect(dialog).toHaveAccessibleDescription("Sheriff is both a player and government account #203. The player's UUID already redirects to that account.");
     expect(dialog).toHaveTextContent("Retiring the name takes it away from the player, so only the government account holds it. The player's record, wallet and history are kept, and payments other plugins make to that UUID keep going to account #203.");
-    expect(dialog).toHaveTextContent('If that Minecraft account joins the server again, it takes the name back and this row returns.');
+    expect(dialog).toHaveTextContent('Until the name namespace is enforced, that Minecraft account takes the name back if it joins the server again, and this row returns.');
     expect(retirePlayerNameAction).not.toHaveBeenCalled();
   });
 

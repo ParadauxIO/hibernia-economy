@@ -190,10 +190,10 @@ What it does not do:
   and no money moves.
 - It does not touch the redirect. Payments other plugins make to that Minecraft
   account's UUID keep going to the government account.
-- It does not stop the player coming back. If that Minecraft account joins the server
-  again, it takes the name back and the row returns. A later Treasury release stops
-  that once the namespace is enforced. Until then, check **Name clashes** after a
-  player of that name has joined.
+- It does not stop the player coming back yet. If that Minecraft account joins the
+  server again, it takes the name back and the row returns. That stops once the name
+  namespace is enforced, which needs a later Treasury release. Until then, check this
+  page after a player of that name has joined.
 
 The button needs `account_redirects.manage`. Without it the cell says so. It is
 also unavailable when this Explorer has no Treasury admin API configured, or when the

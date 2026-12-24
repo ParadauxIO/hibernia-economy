@@ -64,7 +64,7 @@ export function RetireName({ rowKey, name, accountId }: { rowKey: string; name: 
           ? <p role="alert" className="state-error">{warning}</p>
           : <>
             <p>{`Retiring the name takes it away from the player, so only the government account holds it. The player's record, wallet and history are kept, and payments other plugins make to that UUID keep going to account #${accountId}.`}</p>
-            <p>If that Minecraft account joins the server again, it takes the name back and this row returns.</p>
+            <p>Until the name namespace is enforced, that Minecraft account takes the name back if it joins the server again, and this row returns.</p>
             <label className="field" htmlFor={inputId}>
               <span className="field-label">{`Type ${name} to confirm`}</span>
               <input id={inputId} className="input" value={typed} autoComplete="off" disabled={pending} onChange={(e) => setTyped(e.target.value)} />
