@@ -9,6 +9,7 @@ import { ForbiddenError, UnauthorizedError } from '@/lib/errors';
 import { firmSnapshot } from '@/lib/actions/firm-snapshot';
 import { FIX_ACTIONS, MAX_BULK_FIRMS, bulkConfirmationPhrase, type FixAction, type FixSelection, type FixPlan, type PlannedFix } from '@/lib/names/fixes';
 import { loadNameClashes } from '@/lib/services/names';
+import { retireLinkedPlayerName } from '@/lib/services/name-retire';
 import { planFixes, resolveSelection } from '@/lib/services/name-fixes';
 import { getFirmHeader, getFirmOperationState } from '@/lib/sql/firm';
 import { TreasuryApiError, releaseFirmName, renameFirm, treasuryAdminConfigured } from '@/lib/treasury';
@@ -252,4 +253,24 @@ export async function applyNameFixesAction(raw: unknown): Promise<ApplyResult> {
     changed: results.filter((r) => r.status === 'changed').length,
     notAttempted: results.filter((r) => r.status === 'not-attempted').length,
   };
+}
+
+export type RetireNameResult = { ok: true; warning?: string } | { ok: false; error: string };
+
+/**
+ * Retire the player name of one linked government and player row. The browser
+ * sends the row key and what was typed; the service reloads the report and
+ * checks both, and the Treasury API checks the rest in its own transaction.
+ */
+export async function retirePlayerNameAction(raw: unknown): Promise<RetireNameResult> {
+  const viewer = await requireLinkedViewer();
+  try {
+    const { warning } = await retireLinkedPlayerName(viewer, raw);
+    revalidatePath('/admin/names');
+    revalidatePath('/admin/account-redirects');
+    return { ok: true, ...(warning && { warning }) };
+  } catch (e) {
+    rethrowAccess(e);
+    return { ok: false, error: e instanceof Error ? e.message : String(e) };
+  }
 }

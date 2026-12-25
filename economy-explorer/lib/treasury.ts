@@ -246,6 +246,21 @@ export interface AccountRedirectChange {
 export const setAccountRedirect = async (playerUuid: string, body: { accountId: number; note: string | null; expectedAccountId: number | null }) =>
   call<AccountRedirectChange>(adminPath`/api/v1/admin/account-redirects/${uuid(playerUuid)}`, 'PUT', body);
 
+export interface RetiredPlayerName {
+  playerUuid: string;
+  accountId: number;
+  /** The name that was taken away from the player. */
+  retiredName: string;
+}
+
+/**
+ * Give a linked player no name, so only the government account holds it. The API
+ * refuses unless the redirect still points at `expectedAccountId` and the player
+ * still holds `expectedName`, which must also be that account's name.
+ */
+export const retirePlayerName = async (playerUuid: string, body: { expectedAccountId: number; expectedName: string }) =>
+  call<RetiredPlayerName>(adminPath`/api/v1/admin/account-redirects/${uuid(playerUuid)}/retire-player-name`, 'POST', body);
+
 /** Remove a player's Vault redirect, provided it still points at `expectedAccountId`. */
 export const deleteAccountRedirect = async (playerUuid: string, expectedAccountId: number) =>
   call<AccountRedirectChange>(adminPath`/api/v1/admin/account-redirects/${uuid(playerUuid)}?expectedAccountId=${id(expectedAccountId)}`, 'DELETE');

@@ -1,6 +1,9 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
-import { LinkFix } from '@/app/admin/names/link-fix';
+import { LinkFix, type RetireTarget } from '@/app/admin/names/link-fix';
+
+vi.mock('next/navigation', () => import('../next-navigation'));
+vi.mock('@/lib/actions/admin-names', () => ({ retirePlayerNameAction: vi.fn() }));
 
 // The Fix cell of a names page row with no firm to rename or release (PAR-501).
 // On a "Link player to account" row it is the way to the redirects tool, only
@@ -35,5 +38,48 @@ describe('LinkFix', () => {
       expect(screen.queryByRole('link')).toBeNull();
       unmount();
     }
+  });
+});
+
+// Once the player is linked, the Fix cell offers the second step: retiring the
+// player's name (PAR-501).
+describe('LinkFix on a linked row', () => {
+  const retire = (over: Partial<RetireTarget> = {}): RetireTarget => ({ key: 'government-player:203:p', name: 'Sheriff', accountId: 203, mayRetire: true, ...over });
+
+  it('offers Retire player name to a viewer who may manage redirects', () => {
+    render(<LinkFix action="link-identity" linked canOpenRedirects retire={retire()} notConfigured={null} />);
+    expect(screen.getByRole('button', { name: 'Retire player name Sheriff' })).toHaveTextContent('Retire player name');
+    expect(screen.queryByText('Not fixable here yet')).toBeNull();
+    expect(screen.queryByRole('link')).toBeNull();
+  });
+
+  it('says which permission is missing instead of offering the button', () => {
+    render(<LinkFix action="link-identity" linked canOpenRedirects retire={retire({ mayRetire: false })} notConfigured={null} />);
+    expect(screen.getByText('Linked. Retiring the name needs the account_redirects.manage permission.')).toBeInTheDocument();
+    expect(screen.queryByRole('button')).toBeNull();
+  });
+
+  it('says so when the Treasury admin API is not configured here', () => {
+    render(<LinkFix action="link-identity" linked canOpenRedirects retire={retire()} notConfigured="The Treasury admin API is not configured here." />);
+    expect(screen.getByText('The Treasury admin API is not configured here.')).toBeInTheDocument();
+    expect(screen.queryByRole('button')).toBeNull();
+  });
+
+  it('puts the missing permission first when both apply', () => {
+    render(<LinkFix action="link-identity" linked canOpenRedirects={false} retire={retire({ mayRetire: false })} notConfigured="The Treasury admin API is not configured here." />);
+    expect(screen.getByText(/needs the account_redirects.manage permission/)).toBeInTheDocument();
+    expect(screen.queryByText('The Treasury admin API is not configured here.')).toBeNull();
+  });
+
+  it('still offers the redirect link, not the button, while the player is not linked', () => {
+    render(<LinkFix action="link-identity" linked={false} canOpenRedirects retire={retire()} notConfigured={null} />);
+    expect(screen.getByRole('link', { name: 'Add a redirect' })).toBeInTheDocument();
+    expect(screen.queryByRole('button')).toBeNull();
+  });
+
+  it('offers no retire control on a row that staff have to review', () => {
+    render(<LinkFix action="review" linked retire={retire()} canOpenRedirects notConfigured={null} />);
+    expect(screen.getByText('Not fixable here yet')).toBeInTheDocument();
+    expect(screen.queryByRole('button')).toBeNull();
   });
 });

@@ -244,6 +244,26 @@ describe.runIf(HAS_DB)('name clashes against the real schema', () => {
     expect(exported.next).toBeNull();
   });
 
+  it('stops listing a linked government and player pair once the player has no name', async () => {
+    // What treasury-rest-api's retire-player-name endpoint does to the player: the
+    // placeholder is the name Treasury uses for a player with no name on record.
+    const key = `government-player:203:${U(SHERIFF)}`;
+    const find = async () => (await all()).find((r) => r.key === key);
+    expect(await find()).toMatchObject({ kind: 'government-player', action: 'link-identity', linked: true, government: { id: 203 }, player: { uuid: U(SHERIFF), name: 'Sheriff' } });
+    const before = await sql<{ name: string; lastSeen: Date }>`SELECT current_name AS name, last_seen AS lastSeen FROM economy_players WHERE player_uuid_bin = ${uuidToBin(U(SHERIFF))}`.execute(db);
+    try {
+      await exec(sql`UPDATE economy_players SET current_name = HEX(player_uuid_bin), last_seen = last_seen WHERE player_uuid_bin = ${uuidToBin(U(SHERIFF))}`);
+      expect(await find()).toBeUndefined();
+      // Only that pair left: the unlinked pair, the redirect itself and the other rows are as they were.
+      expect((await all()).map((r) => r.key)).toHaveLength(14);
+      const redirect = await sql<{ accountId: number }>`SELECT account_id AS accountId FROM account_redirects WHERE redirect_uuid_bin = ${uuidToBin(U(SHERIFF))}`.execute(db);
+      expect(redirect.rows).toEqual([{ accountId: 203 }]);
+    } finally {
+      await exec(sql`UPDATE economy_players SET current_name = ${before.rows[0]!.name}, last_seen = ${before.rows[0]!.lastSeen} WHERE player_uuid_bin = ${uuidToBin(U(SHERIFF))}`);
+    }
+    expect(await find()).toBeDefined();
+  });
+
   it('refuses a viewer without both permissions', async () => {
     const withoutAccounts = permissionsFor('player', 'admin').filter((p) => p !== 'account.admin.read');
     const withoutFirms = permissionsFor('player', 'admin').filter((p) => p !== 'firm.admin.read');

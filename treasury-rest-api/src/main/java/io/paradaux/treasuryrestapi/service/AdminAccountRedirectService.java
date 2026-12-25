@@ -1,9 +1,11 @@
 package io.paradaux.treasuryrestapi.service;
 
 import io.paradaux.treasuryrestapi.dto.AccountRedirectChangeResponse;
+import io.paradaux.treasuryrestapi.dto.RetirePlayerNameResponse;
 import io.paradaux.treasuryrestapi.exception.ApiException;
 import io.paradaux.treasuryrestapi.mapper.AccountMapper;
 import io.paradaux.treasuryrestapi.mapper.AccountRedirectMapper;
+import io.paradaux.treasuryrestapi.mapper.PlayerNameMapper;
 import io.paradaux.treasuryrestapi.model.Account;
 import io.paradaux.treasuryrestapi.model.AccountRedirect;
 import io.paradaux.treasuryrestapi.security.AdminScope;
@@ -26,6 +28,9 @@ import org.springframework.transaction.annotation.Transactional;
  * <p>A redirect lets whoever controls that Minecraft account spend from the government
  * account through any Vault plugin, so every write names the redirect the caller last
  * saw and is refused if the stored one differs.
+ *
+ * <p>It also retires the name of a player whose redirect is in place, so a government
+ * account can be the only holder of the name it shares with a legacy Minecraft account.
  */
 @Service
 public class AdminAccountRedirectService {
@@ -36,10 +41,13 @@ public class AdminAccountRedirectService {
 
     private final AccountRedirectMapper redirects;
     private final AccountMapper accounts;
+    private final PlayerNameMapper playerNames;
 
-    public AdminAccountRedirectService(AccountRedirectMapper redirects, AccountMapper accounts) {
+    public AdminAccountRedirectService(
+            AccountRedirectMapper redirects, AccountMapper accounts, PlayerNameMapper playerNames) {
         this.redirects = redirects;
         this.accounts = accounts;
+        this.playerNames = playerNames;
     }
 
     /**
@@ -104,6 +112,48 @@ public class AdminAccountRedirectService {
                 previous.getAccountId(),
                 verified.keyId());
         return new AccountRedirectChangeResponse(previous, null);
+    }
+
+    /**
+     * Takes the player's name away (the player row, wallet and history are kept) so only
+     * the government account holds it. Refused unless the redirect still points at
+     * {@code expectedAccountId}, the player still holds {@code expectedName}, and that
+     * is the government account's name.
+     */
+    @Transactional
+    public RetirePlayerNameResponse retirePlayerName(
+            VerifiedToken verified, UUID playerUuid, long expectedAccountId, String expectedName) {
+        AdminScope.require(verified);
+        requirePlayerUuid(playerUuid);
+        // The player's row is locked before the redirect. Treasury locks a player's row when they
+        // log in and, while the name namespace is enforced, then reads their redirect. Taking the
+        // two in the same order here means a login and a retire can never wait on each other.
+        String current = playerNames.findNameForUpdate(playerUuid);
+        requireUnchanged(playerUuid, expectedAccountId);
+
+        if (current == null) {
+            throw new ApiException(
+                    HttpStatus.CONFLICT, "PLAYER_NAME_CHANGED", "That player has no name on record. Refresh the page.");
+        }
+        if (!current.equals(expectedName)) {
+            throw new ApiException(
+                    HttpStatus.CONFLICT,
+                    "PLAYER_NAME_CHANGED",
+                    "That player is now called " + current + ". Refresh the page.");
+        }
+        if (playerNames.retireIfSharedWithGovernment(playerUuid, expectedAccountId, expectedName) == 0) {
+            throw new ApiException(
+                    HttpStatus.CONFLICT,
+                    "PLAYER_NAME_NOT_SHARED",
+                    "Account #" + expectedAccountId + " is not a government account called " + expectedName
+                            + ", so this player's name cannot be retired.");
+        }
+        log.info(
+                "Admin retired player name player={} accountId={} by keyId={}",
+                playerUuid,
+                expectedAccountId,
+                verified.keyId());
+        return new RetirePlayerNameResponse(playerUuid, expectedAccountId, current);
     }
 
     // -------------------------------------------------------------------------

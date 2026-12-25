@@ -773,6 +773,17 @@ Operator instructions are in `economy-explorer/docs/admin/account-redirects.md`.
   `404 REDIRECT_NOT_FOUND`. A new target must be an active GOVERNMENT account
   (`404 ACCOUNT_NOT_FOUND`, `400 INVALID_REDIRECT_TARGET`). Keeping an archived
   target is allowed, so its note can still be edited.
+- **Retiring the player name.** `POST /api/v1/admin/account-redirects/{playerUuid}/retire-player-name`
+  with `{expectedAccountId, expectedName}` sets the player's `economy_players.current_name`
+  to `HEX(player_uuid_bin)` (the "no name" placeholder) and returns
+  `{playerUuid, accountId, retiredName}`. It needs a SERVICE token and an existing redirect to
+  `expectedAccountId`. The player's row is kept and `last_seen` is not changed. It answers
+  `409 PLAYER_NAME_CHANGED` when the player no longer holds `expectedName`, and
+  `409 PLAYER_NAME_NOT_SHARED` when that is not the name of a GOVERNMENT account
+  `expectedAccountId`. The Explorer offers it on **Admin → Names** for linked rows
+  (`lib/services/name-retire.ts`, audit action `player.name.retire`) and needs
+  `account_redirects.manage`. The player takes the name back by joining again, until the
+  name namespace is enforced by a Treasury release that keeps a linked name retired.
 - **Permissions.** `account_redirects.read` shows the tool.
   `account_redirects.manage` changes redirects and is as powerful as
   `account.transfer`: the redirected Minecraft account can then spend the

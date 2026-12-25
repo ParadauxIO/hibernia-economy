@@ -27,6 +27,7 @@ const OWNER = { ownerUuid: PLAYER };
 const edit = { operation: 'SAVE', name: 'Lead', newName: null, rank: 1, actions: [], revision: 0 } as const;
 const transfer = { fromAccountId: 1, toAccountId: 2, amount: '5.00', memo: 'm' };
 const redirect = { accountId: 5, note: null, expectedAccountId: null };
+const retire = { expectedAccountId: 5, expectedName: 'City Hall' };
 const webhook = { ownerUuid: PLAYER, keyType: 'PERSONAL', accountId: 1, firmId: null, targetUrl: 'https://hooks.test/', secret: 's' } as const;
 
 /** What the client sends: the method, and the path and query as `fetch` resolves them. */
@@ -59,6 +60,7 @@ const requests: [name: string, call: (t: Treasury) => Promise<unknown>, request:
   ['clearRateLimitOverride', (t) => t.clearRateLimitOverride(PLAYER), `DELETE /api/v1/admin/rate-limit-overrides/${PLAYER}`],
   ['setAccountRedirect', (t) => t.setAccountRedirect(PLAYER, redirect), `PUT /api/v1/admin/account-redirects/${PLAYER}`],
   ['deleteAccountRedirect', (t) => t.deleteAccountRedirect(PLAYER, 5), `DELETE /api/v1/admin/account-redirects/${PLAYER}?expectedAccountId=5`],
+  ['retirePlayerName', (t) => t.retirePlayerName(PLAYER, retire), `POST /api/v1/admin/account-redirects/${PLAYER}/retire-player-name`],
   ['revokeApiKey', (t) => t.revokeApiKey(3), 'POST /api/v1/admin/api-keys/3/revoke'],
   ['rotateApiKey', (t) => t.rotateApiKey(3), 'POST /api/v1/admin/api-keys/3/rotate'],
   ['setKeyLimits', (t) => t.setKeyLimits('3', 1, '1.00', '2.00', 'Review'), 'POST /api/v1/admin/api-keys/3/limits'],
@@ -153,6 +155,7 @@ const playerCalls: [name: string, call: (t: Treasury, player: string) => Promise
   ['clearRateLimitOverride', (t, player) => t.clearRateLimitOverride(player)],
   ['setAccountRedirect', (t, player) => t.setAccountRedirect(player, redirect)],
   ['deleteAccountRedirect', (t, player) => t.deleteAccountRedirect(player, 5)],
+  ['retirePlayerName', (t, player) => t.retirePlayerName(player, retire)],
   ['setWebhookActive', (t, player) => t.setWebhookActive(9, true, { ownerUuid: player })],
   ['setWebhookUrl', (t, player) => t.setWebhookUrl(9, 'https://hooks.test/', { ownerUuid: player })],
   ['setWebhookSecret', (t, player) => t.setWebhookSecret(9, 's', { ownerUuid: player })],

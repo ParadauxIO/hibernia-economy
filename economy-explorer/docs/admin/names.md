@@ -1,7 +1,7 @@
 ---
 title: Shared names
 order: 17
-description: The Admin Names page, which lists names held by more than one player, firm or government account, and how to fix the firm side by renaming firms or releasing the names of disbanded firms.
+description: The Admin Names page, which lists names held by more than one player, firm or government account, and how to fix them by renaming firms, releasing the names of disbanded firms, or linking a player to a government account and retiring the player's name.
 ---
 
 # Shared names
@@ -13,9 +13,10 @@ more than once, with the recommended fix for each. The page needs both
 
 Staff with the right permissions can fix the firm side of a clash from the page
 itself: rename an active firm or release a disbanded firm's name, one row at a time
-or for every row in the filtered list. See [Fixing clashes](#fixing-clashes). Linking
-a player to a government account and settling government clashes cannot be done from
-the page yet.
+or for every row in the filtered list. A government account that shares a name with a
+player is fixed in two steps, the second of which is on this page: see
+[Government accounts and players](#government-accounts-and-players). Settling
+government clashes cannot be done from the page yet.
 
 ## The rule
 
@@ -70,7 +71,7 @@ export menu downloads the filtered list as CSV, with ids and UUIDs.
 |---|---|---|
 | Rename firm | An active firm clashes with a player or government account | Rename the firm to the suggested name, `<name>-Firm`. |
 | Release name | A disbanded firm still reserves a clashing name | Release the firm's reserved name. |
-| Link player to account | A government account's owner is the same-named player | Link the player to the government account and retire the player entry. |
+| Link player to account | A government account's owner is the same-named player | Link the player to the government account, then retire the player's name. |
 | Staff review | A real player has arrived with a government account's name, or two government accounts share a name | Staff decide. |
 
 The suggested new name is `<name>-Firm`. If that breaks the firm name rules (2 to 32
@@ -88,7 +89,8 @@ permissions the page itself needs):
 |---|---|---|
 | Rename firm | **Rename** | `firm.rename` |
 | Release name | **Release** | `firm.name.release` |
-| Link player to account | **Add a redirect**, a link to [Admin → Account redirects](/docs/admin/account-redirects) | `account_redirects.read` to see the link |
+| Link player to account, not linked yet | **Add a redirect**, a link to [Admin → Account redirects](/docs/admin/account-redirects) | `account_redirects.read` to see the link |
+| Link player to account, already linked | **Retire player name** | `account_redirects.manage` |
 | Staff review | none | |
 
 Every fix works the same way: a **dry run** shows what would change and what would
@@ -164,20 +166,51 @@ firm *was renamed, but its corporate account label was not*, and lists the rest 
 *not attempted*. Rename that one label from the account's page, update the API, then
 run the fix again for the remaining firms.
 
+### Government accounts and players
+
+A government account that shares its name with the player who owns it is a leftover
+from before Treasury: the player's Minecraft account stood in for the government. It
+is fixed in two steps.
+
+1. **Link.** A row that reads **Not linked yet** has an **Add a redirect** link in its
+   **Fix** column. It opens [Admin → Account redirects](/docs/admin/account-redirects),
+   which lists the same player under *Name clashes without a redirect*. Decide there who
+   controls the Minecraft account before you add a redirect. Once it exists the row
+   reads **Already linked**.
+2. **Retire the player name.** A linked row has a **Retire player name** button. It
+   opens a dialog that says what will happen. Type the name to confirm and press
+   **Retire name**. The dialog closes and the row leaves the list.
+
+Retiring the name takes it away from the player, so only the government account holds
+it. It is the same state as a player whose name is not known yet.
+
+What it does not do:
+
+- It deletes nothing. The player's record, wallet, memberships and history are kept,
+  and no money moves.
+- It does not touch the redirect. Payments other plugins make to that Minecraft
+  account's UUID keep going to the government account.
+- It does not stop the player coming back yet. If that Minecraft account joins the
+  server again, it takes the name back and the row returns. That stops once the name
+  namespace is enforced, which needs a later Treasury release. Until then, check this
+  page after a player of that name has joined.
+
+The button needs `account_redirects.manage`. Without it the cell says so. It is
+also unavailable when this Explorer has no Treasury admin API configured, or when the
+API is older than the page; the dialog says so and nothing is changed. The API checks
+again when you confirm: if the redirect or the player's name changed since the page
+loaded, or the name is no longer the government account's name, it refuses and tells
+you what to refresh.
+
 ### The audit log
 
 Every firm that is changed gets its own audit entry, the same as renaming or
 releasing from the firm's page (`firm.rename` or `firm.name.release`), with the
-firm's name before and after. Previews are not recorded as changes.
+firm's name before and after. Retiring a player's name is recorded as
+`player.name.retire` ("Player name: retire"), with the name and the government account
+before and after. Previews are not recorded as changes.
 
 ### What you cannot fix here yet
 
-- **Link player to account** rows (a government account owned by a same-named
-  player). A row that reads **Not linked yet** has an **Add a redirect** link in its
-  **Fix** column. It opens [Admin → Account redirects](/docs/admin/account-redirects), which lists the
-  same player under *Name clashes without a redirect*. Decide there who controls the
-  Minecraft account before you add a redirect. The row stays on this list afterwards
-  and reads **Already linked**, because the player entry still holds the name.
-  Retiring that entry is not available yet.
 - **Staff review** rows (a real player who arrived with a government account's name,
   and duplicate government accounts). These need a person to decide.

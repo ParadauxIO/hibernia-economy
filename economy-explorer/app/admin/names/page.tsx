@@ -46,7 +46,7 @@ function Government({ account }: { account: ClashGovernment }) {
 /** Why a fix is unavailable to this viewer, or null. */
 type Reasons = Record<'rename-firm' | 'release-name', string | null>;
 
-const columnsFor = (reasons: Reasons, canOpenRedirects: boolean): Column<NameClash>[] => [
+const columnsFor = (reasons: Reasons, canOpenRedirects: boolean, canRetire: boolean, notConfigured: string | null): Column<NameClash>[] => [
   { key: 'name', header: 'Name', sort: 'name', cell: (c) => <span className="mono">{c.name}</span> },
   // Second, so the answer is on screen without scrolling the table sideways.
   {
@@ -102,7 +102,8 @@ const columnsFor = (reasons: Reasons, canOpenRedirects: boolean): Column<NameCla
     header: 'Fix',
     cell: (c) => (c.action === 'rename-firm' || c.action === 'release-name') && c.firm
       ? <RowFix rowKey={c.key} action={c.action} firmName={c.firm.name} suggestedName={c.suggestedName} disabledReason={reasons[c.action]} />
-      : <LinkFix action={c.action} linked={c.linked} canOpenRedirects={canOpenRedirects} />,
+      : <LinkFix action={c.action} linked={c.linked} canOpenRedirects={canOpenRedirects} notConfigured={notConfigured}
+          retire={c.kind === 'government-player' && c.player && c.government ? { key: c.key, name: c.player.name, accountId: c.government.id, mayRetire: canRetire } : undefined} />,
   },
   { key: 'accounts', header: 'Live accounts', numeric: true, secondary: true, optional: true, cell: (c) => c.firm?.liveAccounts ?? '—' },
   { key: 'shops', header: 'Active shops', numeric: true, secondary: true, optional: true, cell: (c) => c.firm?.activeShops ?? '—' },
@@ -129,7 +130,7 @@ export default async function AdminNamesPage({ searchParams }: { searchParams: P
     !configured ? 'The Treasury admin API is not configured here.' : !hasPermission(viewer, permission) ? `Needs the ${permission} permission.` : null;
   const reasons: Reasons = { 'rename-firm': reasonFor('firm.rename'), 'release-name': reasonFor('firm.name.release') };
   const canOpenRedirects = hasPermission(viewer, 'account_redirects.read');
-  const columns = columnsFor(reasons, canOpenRedirects);
+  const columns = columnsFor(reasons, canOpenRedirects, hasPermission(viewer, 'account_redirects.manage'), configured ? null : 'The Treasury admin API is not configured here.');
   const totalPages = Math.max(1, Math.ceil(report.total / state.limit));
   const href = (s: TableState<typeof namesTable>) => tableHref(PATH, s, namesTable);
   const query = href(state).split('?')[1] ?? '';
@@ -143,12 +144,12 @@ export default async function AdminNamesPage({ searchParams }: { searchParams: P
         <p>
           Players keep their name. A firm that shares a name with a player or a government account is renamed with a{' '}
           <span className="mono">-Firm</span> suffix, or, if the firm is disbanded, has its reserved name released.
-          Government accounts that match a same-named player are pre-Treasury leftovers: the player is linked to the government account.
+          Government accounts that match a same-named player are pre-Treasury leftovers: the player is linked to the government account, then the player&apos;s name is retired.
         </p>
         <p>
           Firms can be fixed from here: <strong>Rename</strong> on a row renames a firm and its corporate account label,
           and <strong>Release</strong> releases a disbanded firm&apos;s reserved name. Every change shows a preview first,
-          needs a typed confirmation, and is recorded in the audit log. A player is linked to a government account in{' '}
+          needs a typed confirmation, and is recorded in the audit log. <strong>Retire player name</strong> takes the name from a linked player. A player is linked to a government account in{' '}
           {canOpenRedirects ? <Link href="/admin/account-redirects" prefetch={false}>Account redirects</Link> : 'Account redirects'}.
           Settling duplicate or newly clashing government accounts cannot be done here yet; use the existing account tools.
         </p>

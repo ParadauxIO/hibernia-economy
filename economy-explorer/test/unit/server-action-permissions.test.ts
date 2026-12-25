@@ -23,7 +23,7 @@ const boundary = vi.hoisted(() => {
       'disbandFirm', 'renameFirm', 'updateFirmDetails', 'changeFirmProprietor', 'releaseFirmName', 'setFirmTaxExempt', 'syncFirmAccounts', 'editFirmRole',
       'setRateLimitOverride', 'clearRateLimitOverride', 'revokeApiKey', 'rotateApiKey',
       'createWebhook', 'setWebhookActive', 'setWebhookUrl', 'setWebhookSecret', 'deleteWebhook',
-      'setAccountRedirect', 'deleteAccountRedirect']),
+      'setAccountRedirect', 'deleteAccountRedirect', 'retirePlayerName']),
     names: functions(['loadNameClashes', 'findNameHolders']),
     redirect: functions(['findAccountRedirect', 'listAccountRedirects', 'listNameClashesWithoutRedirect', 'listRedirectTargets']),
     player: functions(['findPlayerByName', 'findPlayerByUuid', 'listOwnedAccounts']),
@@ -95,15 +95,22 @@ const roleEdit = { operation: 'SAVE', name: 'Lead', newName: 'Lead', actions: ['
 /** saveFirmRole answers with an error message, or null once the edit is saved. */
 const saveRole = (id: number) => firmAccess.saveFirmRole(id, { ...roleEdit, actions: [...roleEdit.actions] })
   .then((error): Outcome => (error === null ? { ok: true } : { ok: false, error }));
-// One clash of each kind the Names page fixes: an active firm to rename and a disbanded one to release.
-const namesPage: Pick<ActionCase, 'pageReads' | 'readsFirst'> = { pageReads: ['firm.admin.read', 'account.admin.read'], readsFirst: [boundary.names.loadNameClashes!] };
+// One clash of each kind the Names page fixes: an active firm to rename, a disbanded one to release,
+// and a government account whose player is already linked to it.
+const namesPageReads: readonly Permission[] = ['firm.admin.read', 'account.admin.read'];
+const namesPage: Pick<ActionCase, 'pageReads' | 'readsFirst'> = { pageReads: namesPageReads, readsFirst: [boundary.names.loadNameClashes!] };
 const clashedFirm = (id: number, name: string, archived: boolean) => ({
   key: `firm-player:${id}`, name, kind: 'firm-player', action: archived ? 'release-name' : 'rename-firm',
   firm: { id, name, archived, createdAt: null, proprietorUuid: null, proprietorName: null, liveAccounts: 0, activeShops: 0 },
   player: { uuid, name }, government: null, otherGovernment: null, sameOwner: false,
   linked: null, ownerIsPlayer: null, suggestedName: archived ? null : `${name}-Firm`,
 });
-const nameClashes = [clashedFirm(7, 'Acme', false), clashedFirm(8, 'Borealis', true)];
+const linkedGovernment = {
+  key: 'government-player:5', name: 'City Hall', kind: 'government-player', action: 'link-identity', firm: null,
+  player: { uuid, name: 'City Hall' }, government: { id: 5, name: 'City Hall', archived: false }, otherGovernment: null,
+  sameOwner: false, linked: true, ownerIsPlayer: false, suggestedName: null,
+};
+const nameClashes = [clashedFirm(7, 'Acme', false), clashedFirm(8, 'Borealis', true), linkedGovernment];
 const renameFix = (firmId: number) => names.applyNameFixesAction({ selection: { kind: 'row', key: 'firm-player:7' }, expected: [{ firmId, action: 'rename-firm', newName: 'Acme-Firm' }], confirmation: 'Acme' });
 const releaseFix = (firmId: number) => names.applyNameFixesAction({ selection: { kind: 'row', key: 'firm-player:8' }, expected: [{ firmId, action: 'release-name', newName: null }], confirmation: 'Borealis' });
 const cases: ActionCase[] = [
@@ -127,6 +134,8 @@ const cases: ActionCase[] = [
   { name: 'preview a name fix', permission: 'firm.rename', invoke: () => names.previewNameFixesAction({ kind: 'row', key: 'firm-player:7' }), write: boundary.names.findNameHolders!, ...namesPage },
   { name: 'rename a firm from the Names page', permission: 'firm.rename', invoke: () => renameFix(7), write: boundary.rest.renameFirm!, withId: [(id) => renameFix(id)], ...namesPage },
   { name: 'release a firm name from the Names page', permission: 'firm.name.release', invoke: () => releaseFix(8), write: boundary.rest.releaseFirmName!, withId: [(id) => releaseFix(id)], ...namesPage },
+  // Retiring a name posts no id: the player and the account come from the clash report, so all three permissions are checked before it is read.
+  { name: 'retire a linked player name', permission: 'account_redirects.manage', invoke: () => names.retirePlayerNameAction({ key: 'government-player:5', confirmation: 'City Hall' }), write: boundary.rest.retirePlayerName!, pageReads: namesPageReads },
   { name: 'create group', permission: 'groups.create', invoke: () => admin.createGroupAction({ name: 'Readers', description: null }), write: boundary.group.createGroup! },
   { name: 'delete group', permission: 'groups.delete', invoke: () => admin.deleteGroupAction(3), write: boundary.group.deleteGroup!, withId: [(id) => admin.deleteGroupAction(id)] },
   { name: 'update group metadata', permission: 'groups.update', invoke: () => admin.updateGroupMetadataAction(3, { name: 'Readers', description: null }), write: boundary.group.updateGroupMetadata!, withId: [(id) => admin.updateGroupMetadataAction(id, { name: 'Readers', description: null })] },
