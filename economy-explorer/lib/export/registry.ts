@@ -67,6 +67,8 @@ export interface ExportBatch<R, C> {
 export interface ExportContext {
   /** Most rows this call may return. */
   limit: number;
+  /** 'page' exports the one page on screen; 'all' (the default) every matching row. */
+  scope?: 'all' | 'page';
   viewer: Extract<Viewer, { anon: false }>;
 }
 

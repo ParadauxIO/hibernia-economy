@@ -238,6 +238,41 @@ export async function listAccounts(
   return result.rows.map(toExplorerAccountRow);
 }
 
+/**
+ * The ids of the first `limit` matching accounts in directory order, from the
+ * start of the result (no OFFSET). The accounts export reads this list once and
+ * fetches the display columns per batch with listAccountsByIds.
+ */
+export async function listAccountIds(args: { state: AccountsTableState; limit: number; now?: Date; includeArchived?: boolean }): Promise<number[]> {
+  const b = buildAccountsWhere(args);
+  const result = await sql<{ account_id: number }>`
+    SELECT a.account_id
+    FROM accounts a
+    ${b.needsBalance || b.sortsByBalance ? BALANCE_JOIN : sql``}
+    ${b.needsPlayers || b.sortsByName ? PLAYER_JOIN : sql``}
+    ${b.where}
+    ${b.orderBy}
+    LIMIT ${args.limit}
+  `.execute(db);
+  return result.rows.map((r) => Number(r.account_id));
+}
+
+/** Display rows for the given account ids, in the order of `ids`. Unknown ids are skipped. */
+export async function listAccountsByIds(ids: readonly number[]): Promise<ExplorerAccountRow[]> {
+  if (ids.length === 0) return [];
+  const result = await sql<RawAccountRow>`
+    SELECT a.account_id, a.account_type, a.display_name, a.owner_uuid_bin, fp.current_name AS owner_name,
+           a.is_archived AS archived, a.requires_authorization, a.allow_overdraft,
+           a.credit_limit, a.created_at, COALESCE(abm.balance, 0.00) AS balance
+    FROM accounts a
+    ${BALANCE_JOIN}
+    ${PLAYER_JOIN}
+    WHERE a.account_id IN (${sql.join(ids)})
+  `.execute(db);
+  const byId = new Map(result.rows.map((r) => [Number(r.account_id), toExplorerAccountRow(r)]));
+  return ids.flatMap((id) => byId.get(id) ?? []);
+}
+
 /** Matching accounts for the directory summary. Mirrors LedgerExplorerMapper.countAccounts (line 77-92). */
 export async function countAccounts(args: Omit<AccountsQuery, 'limit' | 'offset'> | LegacyAccountsArgs): Promise<number> {
   const query = isAccountsQuery(args) ? args : fromLegacy(args);

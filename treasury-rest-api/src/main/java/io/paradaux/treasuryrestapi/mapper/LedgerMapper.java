@@ -103,16 +103,19 @@ public interface LedgerMapper {
      */
     @Select(SELECT_WITH_COUNTERPARTY + "SELECT lp.posting_id, lp.txn_id, lp.amount, lp.memo, "
             + "       lt.message, lt.settlement_time, lt.initiator_uuid_bin, lt.plugin_system "
-            + "FROM ledger_postings lp "
-            + "JOIN ledger_txns lt ON lp.txn_id = lt.txn_id "
-            + "WHERE lp.account_id = #{accountId} "
-            +
+            + "FROM (SELECT posting_id FROM ledger_postings "
+            + "      WHERE account_id = #{accountId} "
             // posting_id (auto-increment) is monotonic with insert time, so DESC is
-            // newest-first and served by idx_postings_account (account_id, ...) ordering
-            // — no filesort/join-for-sort. Matches the Treasury plugin's canonical query;
-            // do not revert to ORDER BY lt.settlement_time.
-            "ORDER BY lp.posting_id DESC "
-            + "LIMIT #{limit} OFFSET #{offset}"
+            // newest-first. The page of ids is read from idx_postings_account alone
+            // (account_id, posting_id); ledger_postings and ledger_txns are joined
+            // for the returned ids only. Do not revert to ORDER BY lt.settlement_time.
+            + "      ORDER BY posting_id DESC "
+            + "      LIMIT #{limit} OFFSET #{offset}) pg "
+            + "JOIN ledger_postings lp ON lp.posting_id = pg.posting_id "
+            + "JOIN ledger_txns lt ON lt.txn_id = lp.txn_id "
+            // The page limit on the derived table keeps it materialised, so the
+            // counterparty joins run on the page rows only.
+            + "ORDER BY lp.posting_id DESC LIMIT #{limit}"
             + WITH_COUNTERPARTY
             + "ORDER BY h.posting_id DESC")
     List<TransactionRow> findTransactionsByAccount(

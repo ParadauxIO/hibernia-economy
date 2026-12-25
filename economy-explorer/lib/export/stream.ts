@@ -36,6 +36,8 @@ export interface StreamOptions<T extends AnyTable, R, C> {
   /** Called once with the row count and whether the cap cut the file short. */
   onDone?: (result: { rows: number; truncated: boolean }) => void;
   onError?: (err: unknown) => void;
+  /** Called once when the stream ends for any reason: done, error or cancel. */
+  onClose?: () => void;
 }
 
 /** Plain-object row in column order, for NDJSON and JSON. */
@@ -60,6 +62,14 @@ export function exportStream<T extends AnyTable, R, C>(opts: StreamOptions<T, R,
   let cancelled = false;
   // Re-read after awaits: cancel() can run while a batch query is pending.
   const isCancelled = () => cancelled;
+  let closed = false;
+  // A batch query is awaiting: a cancelled export closes when it returns.
+  let pulling = false;
+  const close = () => {
+    if (closed) return;
+    closed = true;
+    opts.onClose?.();
+  };
 
   const head = (): string => {
     if (format === 'csv') return `﻿${csvLine(def.columns.map((c) => c.header))}\n`;
@@ -83,11 +93,13 @@ export function exportStream<T extends AnyTable, R, C>(opts: StreamOptions<T, R,
     controller.enqueue(enc.encode(tail(truncated)));
     controller.close();
     opts.onDone?.({ rows: emitted, truncated });
+    close();
   };
 
   return new ReadableStream<Uint8Array>({
     async pull(controller) {
       if (finished || cancelled) return;
+      pulling = true;
       try {
         let chunk = '';
         if (!started) {
@@ -95,13 +107,13 @@ export function exportStream<T extends AnyTable, R, C>(opts: StreamOptions<T, R,
           chunk += head();
         }
         const limit = Math.min(batchSize, cap - emitted);
-        let batch = await def.rows(state, cursor, { ...ctx, limit });
+        let batch = await def.rows(state, cursor, { ...ctx, limit, scope });
         // A filtered scan can find no rows while still having older history.
         // Only an exhausted cursor ends an all-results export.
         while (scope !== 'page' && batch.rows.length === 0 && batch.next !== null) {
           if (isCancelled()) return;
           cursor = batch.next;
-          batch = await def.rows(state, cursor, { ...ctx, limit });
+          batch = await def.rows(state, cursor, { ...ctx, limit, scope });
         }
         if (isCancelled()) return;
         const rows = batch.rows.slice(0, limit);
@@ -118,10 +130,15 @@ export function exportStream<T extends AnyTable, R, C>(opts: StreamOptions<T, R,
         finished = true;
         opts.onError?.(err);
         controller.error(err);
+        close();
+      } finally {
+        pulling = false;
+        if (isCancelled()) close();
       }
     },
     cancel() {
       cancelled = true;
+      if (!pulling) close();
     },
   });
 }
