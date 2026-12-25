@@ -9,7 +9,7 @@ import org.bukkit.inventory.ItemStack;
 
 /**
  * The mutable carrier for a completed shop trade, threaded through the
- * post-transaction pipeline run by {@link io.paradaux.chestshop.services.TransactionService#process}.
+ * post-transaction pipeline run by {@link io.paradaux.chestshop.services.TransactionService#submit}.
  * Formerly a Bukkit event fired to a chain of priority-ordered listeners; those
  * reactions (goods+money execution, empty-shop cleanup, logging, messaging, market
  * sync, metrics) are now invoked directly as ordered service steps, so this is a

@@ -12,11 +12,8 @@ import java.util.UUID;
  */
 public interface TradeValidator {
 
-    /** Run the ordered pre-trade validation steps, mutating and (on failure) messaging {@code ctx}. */
-    void validate(PendingTransaction ctx);
-
     /**
-     * The world half of {@link #validate}: everything that reads the sign, containers, the client's
+     * The world half of the validation: everything that reads the sign, containers, the client's
      * inventory or permissions. <b>Main thread only.</b> Cancels {@code ctx} without messaging.
      *
      * @param firstPass {@code false} when re-checking after an asynchronous gap: the legacy
@@ -25,7 +22,7 @@ public interface TradeValidator {
     void validateWorld(PendingTransaction ctx, boolean firstPass);
 
     /**
-     * The ledger half of {@link #validate}: the owner's account and both sides' funds. Reads no
+     * The ledger half of the validation: the owner's account and both sides' funds. Reads no
      * Bukkit state, so it may run off the main thread. Cancels {@code ctx} without messaging.
      */
     void validateEconomy(PendingTransaction ctx);

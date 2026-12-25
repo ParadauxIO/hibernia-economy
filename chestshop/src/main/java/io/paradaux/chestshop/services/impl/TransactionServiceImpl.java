@@ -42,8 +42,7 @@ import org.bukkit.inventory.ItemStack;
  * (chestshop/structure/0001); the public {@link TransactionService} contract is unchanged.
  *
  * <p>{@link #submit} runs a trade as a pipeline that hands off between the main thread and a worker
- * so no database round-trip happens on the main thread (PAR-590); {@link #process} is the same
- * trade run synchronously on the calling thread.
+ * so no database round-trip happens on the main thread (PAR-590).
  */
 @Singleton
 @Slf4j
@@ -189,19 +188,8 @@ public class TransactionServiceImpl implements TransactionService {
     }
 
     @Override
-    public void validate(PendingTransaction ctx) {
-        validator.validate(ctx);
-    }
-
-    @Override
     public void clearNotificationCooldowns(UUID playerUuid) {
         validator.clearNotificationCooldowns(playerUuid);
-    }
-
-    @Override
-    public void process(Transaction event) {
-        execute(event);
-        react(event, () -> market.onTransaction(event));
     }
 
     /** The post-trade reactions, in registration order; {@code marketStep} is the market sync. */
@@ -233,11 +221,6 @@ public class TransactionServiceImpl implements TransactionService {
         postTrade.sendTransactionMessages(event); // was @MONITOR TransactionMessageSender
         io.paradaux.chestshop.integration.LegacyCompatibility.afterTrade(event);
         metrics.onTransaction(event); // updates the /csmetrics transaction counters
-    }
-
-    @Override
-    public void execute(Transaction event) {
-        settlement.execute(event);
     }
 
     // ── the staged, off-main-thread trade ──────────────────────────────────────────────────────

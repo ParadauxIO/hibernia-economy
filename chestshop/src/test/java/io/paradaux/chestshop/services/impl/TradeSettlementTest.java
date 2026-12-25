@@ -31,8 +31,10 @@ import org.junit.jupiter.api.Test;
 import org.mockito.stubbing.Answer;
 
 /**
- * Coverage for {@link TradeSettlement#execute}: atomic goods+money settlement with rollback,
- * unlimited admin-shop spawn/vanish path, and the shortfall abort. The economy is a
+ * Coverage for the stages of {@link TradeSettlement} run in the order {@code TransactionServiceImpl}
+ * runs them: take the goods, settle the money, then deliver, give back or hold; the unlimited
+ * admin-shop path; and the shortfall abort. A ledger call that throws is covered by
+ * {@code StagedTradeTest}, which owns that handling. The economy is a
  * {@link FakeEconomy} hand-double (its {@code bind} signature references Treasury types absent from
  * the test runtime); {@link GoodsTransfer} is a Mockito mock. Split out of the former
  * TransactionServiceImplTest (chestshop/structure/0001).
@@ -114,10 +116,23 @@ class TradeSettlementTest {
         return new Transaction(pending, s);
     }
 
-    // ═══════════════════════════ execute() ═══════════════════════════
+    // ═══════════════════════════ the stages in order ═══════════════════════════
+
+    /** The staged trade's goods and money legs, in the order the trade pipeline runs them. */
+    private void runStages(Transaction event) {
+        ItemStack[] held = settlement.takeGoods(event);
+        if (held == null) {
+            return;
+        }
+        switch (settlement.settleMoney(event)) {
+            case SETTLED -> settlement.deliverGoods(event, held);
+            case REFUSED -> settlement.returnGoods(event, held);
+            default -> settlement.holdForReview(event, held);
+        }
+    }
 
     @Test
-    void execute_takesTheGoodsSettlesThenDelivers_forBuy() {
+    void takesTheGoodsSettlesThenDelivers_forBuy() {
         Player client = player("Notch", UUID.randomUUID());
         Account owner = new Account("Alice", "Alice", UUID.randomUUID());
         Inventory ownerInv = mock(Inventory.class);
@@ -136,7 +151,7 @@ class TradeSettlementTest {
         when(goodsTransfer.take(event)).thenReturn(held);
         economy.settleResult = io.paradaux.chestshop.services.EconomyService.SettleResult.SETTLED;
 
-        settlement.execute(event);
+        runStages(event);
 
         assertThat(event.isCancelled()).isFalse();
         assertThat(economy.settleCalls).isEqualTo(1);
@@ -146,7 +161,7 @@ class TradeSettlementTest {
     }
 
     @Test
-    void execute_givesTheGoodsBack_whenTheLedgerRefuses() {
+    void givesTheGoodsBack_whenTheLedgerRefuses() {
         Player client = player("Notch", UUID.randomUUID());
         Account owner = new Account("Alice", "Alice", UUID.randomUUID());
         Inventory ownerInv = mock(Inventory.class);
@@ -165,7 +180,7 @@ class TradeSettlementTest {
         when(goodsTransfer.take(event)).thenReturn(held);
         economy.settleResult = io.paradaux.chestshop.services.EconomyService.SettleResult.REFUSED;
 
-        settlement.execute(event);
+        runStages(event);
 
         assertThat(event.isCancelled()).isTrue();
         verify(goodsTransfer).giveBack(event, held);
@@ -173,7 +188,7 @@ class TradeSettlementTest {
     }
 
     @Test
-    void execute_holdsTheGoodsForReview_whenTheLedgerOutcomeIsUnknown() {
+    void holdsTheGoodsForReview_whenTheLedgerOutcomeIsUnknown() {
         Player client = player("Notch", UUID.randomUUID());
         Account owner = new Account("Alice", "Alice", UUID.randomUUID());
         Transaction event = txn(
@@ -190,7 +205,7 @@ class TradeSettlementTest {
         when(goodsTransfer.take(event)).thenReturn(held);
         economy.settleResult = io.paradaux.chestshop.services.EconomyService.SettleResult.UNKNOWN;
 
-        settlement.execute(event);
+        runStages(event);
 
         assertThat(event.isCancelled()).isTrue();
         verify(goodsTransfer).retainForReview(event, held);
@@ -199,33 +214,7 @@ class TradeSettlementTest {
     }
 
     @Test
-    void execute_holdsTheGoodsForReview_whenSettlingThrows() {
-        Player client = player("Notch", UUID.randomUUID());
-        Account owner = new Account("Alice", "Alice", UUID.randomUUID());
-        Transaction event = txn(
-                BUY,
-                false,
-                sign(location(mock(World.class))),
-                client,
-                owner,
-                mock(Inventory.class),
-                mock(Inventory.class),
-                new ItemStack[] {item(Material.STONE, 1)},
-                new BigDecimal("5.00"));
-        ItemStack[] held = {item(Material.STONE, 1)};
-        when(goodsTransfer.take(event)).thenReturn(held);
-        economy.settleFailure = new IllegalStateException("thrown past the ledger call");
-
-        settlement.execute(event);
-
-        assertThat(event.isCancelled()).isTrue();
-        verify(goodsTransfer).retainForReview(event, held);
-        verify(goodsTransfer, never()).deliver(any(), any());
-        verify(goodsTransfer, never()).giveBack(any(), any());
-    }
-
-    @Test
-    void execute_cancelsOnShortfall_whenGoodsDoNotMove() {
+    void cancelsOnShortfall_whenGoodsDoNotMove() {
         Player client = player("Notch", UUID.randomUUID());
         Account owner = new Account("Alice", "Alice", UUID.randomUUID());
         Inventory ownerInv = mock(Inventory.class);
@@ -242,14 +231,14 @@ class TradeSettlementTest {
                 new BigDecimal("5.00"));
         when(goodsTransfer.take(any())).thenReturn(null);
 
-        settlement.execute(event);
+        runStages(event);
 
         assertThat(event.isCancelled()).isTrue();
         assertThat(economy.settleCalls).isZero();
     }
 
     @Test
-    void execute_cancelsOnShortfall_logsWithNullLocation() {
+    void cancelsOnShortfall_logsWithNullLocation() {
         Player client = player("Notch", UUID.randomUUID());
         Account owner = new Account("Alice", "Alice", UUID.randomUUID());
         Transaction event = txn(
@@ -264,13 +253,13 @@ class TradeSettlementTest {
                 new BigDecimal("5.00"));
         when(goodsTransfer.take(any())).thenReturn(null);
 
-        settlement.execute(event);
+        runStages(event);
 
         assertThat(event.isCancelled()).isTrue();
     }
 
     @Test
-    void execute_unlimitedAdminShop_deliversTheSpawnedStock() {
+    void unlimitedAdminShop_deliversTheSpawnedStock() {
         Player client = player("Notch", UUID.randomUUID());
         Account owner = new Account("Server", "Server", UUID.randomUUID());
         Inventory clientInv = mock(Inventory.class);
@@ -288,7 +277,7 @@ class TradeSettlementTest {
         when(goodsTransfer.take(event)).thenReturn(held);
         economy.settleResult = io.paradaux.chestshop.services.EconomyService.SettleResult.SETTLED;
 
-        settlement.execute(event);
+        runStages(event);
 
         assertThat(event.isCancelled()).isFalse();
         verify(goodsTransfer).deliver(event, held);
@@ -310,7 +299,6 @@ class TradeSettlementTest {
         io.paradaux.chestshop.services.EconomyService.SettleResult settleResult =
                 io.paradaux.chestshop.services.EconomyService.SettleResult.SETTLED;
         int settleCalls = 0;
-        RuntimeException settleFailure;
 
         @Override
         public void bind(
@@ -362,9 +350,6 @@ class TradeSettlementTest {
                 java.util.UUID partner,
                 io.paradaux.chestshop.model.Transaction txn) {
             settleCalls++;
-            if (settleFailure != null) {
-                throw settleFailure;
-            }
             return settleResult;
         }
 

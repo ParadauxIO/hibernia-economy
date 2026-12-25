@@ -216,7 +216,7 @@ class WildcardPurchaseTest extends ServerTest {
         sign.update();
         var trade = transactions.prepare(sign, buyer, Action.RIGHT_CLICK_BLOCK, can, 3);
         assertThat(trade.getExactPrice()).isEqualByComparingTo(io.paradaux.chestshop.utils.PriceUtil.NO_PRICE);
-        transactions.validate(trade);
+        assertThat(transactions.validateStaged(trade).join()).isFalse();
         assertThat(trade.isCancelled()).isTrue();
         verify(economy, never()).settle(any(), any(), any(), any());
     }

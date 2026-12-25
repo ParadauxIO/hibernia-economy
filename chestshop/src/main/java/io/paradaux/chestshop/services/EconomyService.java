@@ -127,8 +127,7 @@ public interface EconomyService {
      * + {@code TreasuryIntegration.onCurrencyTransfer} + {@code ServerAccountCorrector}.
      *
      * <p>Touches only the ledger, so a trade settles it off the main thread (see
-     * {@link TransactionService#submit}) after calling {@link #prepareSettlement} on it; the legacy
-     * synchronous {@link TransactionService#process} still runs it inline. It is fast-fail by
+     * {@link TransactionService#submit}) after calling {@link #prepareSettlement} on it. It is fast-fail by
      * contract (ADT-131): there is no backoff, and the primary transfer is attempted once, plus one
      * immediate retry with the same ledger dedup key only when the first attempt failed in a way that
      * does not say whether the ledger committed it (ADT-261): the ledger returns the committed

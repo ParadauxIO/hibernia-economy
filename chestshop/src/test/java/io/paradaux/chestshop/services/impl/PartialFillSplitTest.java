@@ -118,10 +118,8 @@ class PartialFillSplitTest extends ServerTest {
     }
 
     @Test
-    void theTwoHalvesInEitherOrderSizeABuyLikeTheSinglePass() {
+    void theTwoHalvesInEitherOrderSizeABuyTheSame() {
         balances("25", "0"); // can afford 2 of 4
-        PendingTransaction single = buy(chestWith(27, new ItemStack(Material.STONE, 1)), 4, "40");
-        calc.adjustBuy(single);
         PendingTransaction worldFirst = buy(chestWith(27, new ItemStack(Material.STONE, 1)), 4, "40");
         calc.adjustBuyWorld(worldFirst);
         calc.adjustBuyEconomy(worldFirst);
@@ -129,7 +127,7 @@ class PartialFillSplitTest extends ServerTest {
         calc.adjustBuyEconomy(ledgerFirst);
         calc.adjustBuyWorld(ledgerFirst);
 
-        for (PendingTransaction ctx : new PendingTransaction[] {single, worldFirst, ledgerFirst}) {
+        for (PendingTransaction ctx : new PendingTransaction[] {worldFirst, ledgerFirst}) {
             assertThat(ctx.isCancelled()).isFalse();
             assertThat(ctx.getStock()[0].getAmount()).isEqualTo(1);
             assertThat(ctx.getExactPrice()).isEqualByComparingTo("10");
@@ -137,9 +135,9 @@ class PartialFillSplitTest extends ServerTest {
     }
 
     @Test
-    void theTwoHalvesInEitherOrderSizeASellLikeTheSinglePass() {
+    void theTwoHalvesInEitherOrderSizeASellTheSame() {
         balances("0", "25"); // the shop can afford 2 of 4
-        for (int order = 0; order < 3; order++) {
+        for (int order = 0; order < 2; order++) {
             client.getInventory().clear();
             client.getInventory().addItem(new ItemStack(Material.STONE, 3));
             PendingTransaction ctx = new PendingTransaction(
@@ -153,8 +151,7 @@ class PartialFillSplitTest extends ServerTest {
                     SELL,
                     false);
             switch (order) {
-                case 0 -> calc.adjustSell(ctx);
-                case 1 -> {
+                case 0 -> {
                     calc.adjustSellWorld(ctx);
                     calc.adjustSellEconomy(ctx);
                 }
@@ -269,10 +266,8 @@ class PartialFillSplitTest extends ServerTest {
 
         calc.adjustBuyEconomy(aBuy);
         calc.adjustBuyWorld(aBuy);
-        calc.adjustBuy(aBuy);
         calc.adjustSellEconomy(aSell);
         calc.adjustSellWorld(aSell);
-        calc.adjustSell(aSell);
 
         assertThat(aBuy.getTransactionOutcome()).isEqualTo(TransactionOutcome.INVALID_SHOP);
         assertThat(aSell.getTransactionOutcome()).isEqualTo(TransactionOutcome.INVALID_SHOP);

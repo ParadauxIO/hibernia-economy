@@ -58,21 +58,6 @@ public class PartialFillCalculatorImpl implements PartialFillCalculator {
     }
 
     @Override
-    public void adjustBuy(PendingTransaction ctx) {
-        if (ctx.isCancelled() || ctx.getTransactionType() != BUY) {
-            return;
-        }
-        int itemCount = InventoryUtil.countItems(ctx.getStock());
-        if (itemCount <= 0) {
-            return;
-        }
-        BigDecimal pricePerItem = unitPrice(ctx, itemCount);
-        buyFunds(ctx, pricePerItem, itemCount);
-        buyStock(ctx, pricePerItem);
-        buySpace(ctx, pricePerItem);
-    }
-
-    @Override
     public void adjustBuyEconomy(PendingTransaction ctx) {
         if (ctx.isCancelled() || ctx.getTransactionType() != BUY) {
             return;
@@ -130,9 +115,7 @@ public class PartialFillCalculatorImpl implements PartialFillCalculator {
     }
 
     private void buyStock(PendingTransaction ctx, BigDecimal pricePerItem) {
-        if (ctx.isCancelled()
-                || ctx.isUnlimitedOwner()
-                || inventoryService.hasItems(ctx.getStock(), ctx.getOwnerInventory())) {
+        if (ctx.isUnlimitedOwner() || inventoryService.hasItems(ctx.getStock(), ctx.getOwnerInventory())) {
             return;
         }
         ItemStack[] itemsHad = getItems(ctx.getStock(), ctx.getOwnerInventory());
@@ -167,21 +150,6 @@ public class PartialFillCalculatorImpl implements PartialFillCalculator {
         }
         ctx.setExactPrice(scaled);
         ctx.setStock(itemsFit);
-    }
-
-    @Override
-    public void adjustSell(PendingTransaction ctx) {
-        if (ctx.isCancelled() || ctx.getTransactionType() != SELL) {
-            return;
-        }
-        int itemCount = InventoryUtil.countItems(ctx.getStock());
-        if (itemCount <= 0) {
-            return;
-        }
-        BigDecimal pricePerItem = unitPrice(ctx, itemCount);
-        sellFunds(ctx, pricePerItem, itemCount);
-        sellStock(ctx, pricePerItem);
-        sellSpace(ctx, pricePerItem);
     }
 
     @Override
@@ -232,7 +200,7 @@ public class PartialFillCalculatorImpl implements PartialFillCalculator {
     }
 
     private void sellStock(PendingTransaction ctx, BigDecimal pricePerItem) {
-        if (ctx.isCancelled() || inventoryService.hasItems(ctx.getStock(), ctx.getClientInventory())) {
+        if (inventoryService.hasItems(ctx.getStock(), ctx.getClientInventory())) {
             return;
         }
         ItemStack[] itemsHad = getItems(ctx.getStock(), ctx.getClientInventory());

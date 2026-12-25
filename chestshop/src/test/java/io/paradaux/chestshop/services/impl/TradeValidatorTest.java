@@ -205,9 +205,9 @@ class TradeValidatorTest {
                         return null;
                     })
                     .when(partialFill)
-                    .adjustBuy(any());
+                    .adjustBuyWorld(any());
 
-            validator.validate(pending(
+            validateStaged(pending(
                     BUY,
                     false,
                     sign(location(world)),
@@ -217,7 +217,7 @@ class TradeValidatorTest {
                     new ItemStack[] {item(Material.STONE, 1)},
                     new BigDecimal("5")));
             validator.clearNotificationCooldowns(ownerId); // e.g. the owner rejoined
-            validator.validate(pending(
+            validateStaged(pending(
                     BUY,
                     false,
                     sign(location(world)),
@@ -231,6 +231,18 @@ class TradeValidatorTest {
             verify(ownerPlayer, org.mockito.Mockito.times(2))
                     .sendMessage(any(net.kyori.adventure.text.Component.class));
         }
+    }
+
+    /**
+     * The validation as the staged trade runs it: the world checks, the ledger checks if the trade is
+     * still valid, then the rejection message.
+     */
+    private void validateStaged(PendingTransaction ctx) {
+        validator.validateWorld(ctx, true);
+        if (!ctx.isCancelled()) {
+            validator.validateEconomy(ctx);
+        }
+        validator.reject(ctx);
     }
 
     // ═══════════════════════════ validate — individual validators ═══════════════════════════
@@ -248,7 +260,7 @@ class TradeValidatorTest {
                 mock(Inventory.class),
                 new ItemStack[] {item(Material.STONE, 1)},
                 new BigDecimal("5"));
-        validator.validate(ctx);
+        validateStaged(ctx);
         assertThat(ctx.getTransactionOutcome()).isEqualTo(TransactionOutcome.INVALID_CLIENT_NAME);
     }
 
@@ -265,7 +277,7 @@ class TradeValidatorTest {
                 mock(Inventory.class),
                 new ItemStack[] {item(Material.STONE, 1)},
                 new BigDecimal("5"));
-        validator.validate(ctx);
+        validateStaged(ctx);
         assertThat(ctx.getTransactionOutcome()).isEqualTo(TransactionOutcome.INVALID_CLIENT_NAME);
     }
 
@@ -285,7 +297,7 @@ class TradeValidatorTest {
                     mock(Inventory.class),
                     new ItemStack[] {item(Material.STONE, 1)},
                     new BigDecimal("5"));
-            validator.validate(ctx);
+            validateStaged(ctx);
             assertThat(ctx.getTransactionOutcome()).isEqualTo(TransactionOutcome.CREATIVE_MODE_PROTECTION);
         }
     }
@@ -308,7 +320,7 @@ class TradeValidatorTest {
                     mock(Inventory.class),
                     new ItemStack[] {item(Material.STONE, 1)},
                     new BigDecimal("5"));
-            validator.validate(ctx);
+            validateStaged(ctx);
             assertThat(ctx.getTransactionOutcome()).isEqualTo(TransactionOutcome.INVALID_SHOP);
             assertThat(ctx.isRejectedAsFreeShop()).isTrue();
             verify(signBreak).sendShopDestroyed(s, client);
@@ -334,7 +346,7 @@ class TradeValidatorTest {
                     mock(Inventory.class),
                     new ItemStack[] {item(Material.STONE, 1)},
                     new BigDecimal("5"));
-            validator.validate(ctx);
+            validateStaged(ctx);
             assertThat(ctx.isCancelled()).isFalse();
         }
     }
@@ -358,7 +370,7 @@ class TradeValidatorTest {
                     mock(Inventory.class),
                     new ItemStack[] {item(Material.STONE, 1)},
                     new BigDecimal("5"));
-            validator.validate(ctx);
+            validateStaged(ctx);
             assertThat(ctx.isCancelled()).isFalse();
         }
     }
@@ -376,7 +388,7 @@ class TradeValidatorTest {
                 mock(Inventory.class),
                 new ItemStack[] {item(Material.STONE, 1)},
                 io.paradaux.chestshop.utils.PriceUtil.NO_PRICE);
-        validator.validate(ctx);
+        validateStaged(ctx);
         assertThat(ctx.getTransactionOutcome()).isEqualTo(TransactionOutcome.SHOP_DOES_NOT_SELL_THIS_ITEM);
     }
 
@@ -393,7 +405,7 @@ class TradeValidatorTest {
                 mock(Inventory.class),
                 new ItemStack[] {item(Material.STONE, 1)},
                 io.paradaux.chestshop.utils.PriceUtil.NO_PRICE);
-        validator.validate(ctx);
+        validateStaged(ctx);
         assertThat(ctx.getTransactionOutcome()).isEqualTo(TransactionOutcome.SHOP_DOES_NOT_BUY_THIS_ITEM);
     }
 
@@ -410,7 +422,7 @@ class TradeValidatorTest {
                 mock(Inventory.class),
                 new ItemStack[] {null},
                 new BigDecimal("5"));
-        validator.validate(ctx);
+        validateStaged(ctx);
         assertThat(ctx.getTransactionOutcome()).isEqualTo(TransactionOutcome.INVALID_SHOP);
     }
 
@@ -422,7 +434,7 @@ class TradeValidatorTest {
         when(signService.isAdminShop(s)).thenReturn(false);
         PendingTransaction ctx = pending(
                 BUY, false, s, client, owner(), null, new ItemStack[] {item(Material.STONE, 1)}, new BigDecimal("5"));
-        validator.validate(ctx);
+        validateStaged(ctx);
         assertThat(ctx.getTransactionOutcome()).isEqualTo(TransactionOutcome.INVALID_SHOP);
     }
 
@@ -445,7 +457,7 @@ class TradeValidatorTest {
                     mock(Inventory.class),
                     new ItemStack[] {item(Material.STONE, 1)},
                     new BigDecimal("5"));
-            validator.validate(ctx1);
+            validateStaged(ctx1);
             // change the configured regex → pattern must be recompiled on the next validate
             when(config.getValidPlayernameRegexp()).thenReturn("^[A-Za-z]{1,16}$");
             PendingTransaction ctx2 = pending(
@@ -457,7 +469,7 @@ class TradeValidatorTest {
                     mock(Inventory.class),
                     new ItemStack[] {item(Material.STONE, 1)},
                     new BigDecimal("5"));
-            validator.validate(ctx2);
+            validateStaged(ctx2);
             assertThat(ctx2.isCancelled()).isFalse();
         }
     }
@@ -469,8 +481,9 @@ class TradeValidatorTest {
         Player client = player("Notch", UUID.randomUUID());
         setupWholeTradeConfig();
         economy.hasFunds = (u, a) -> false;
+        when(inventoryService.hasItems(any(), any())).thenReturn(true); // the stock passes; the ledger check fails
         PendingTransaction ctx = wholeTradeCtx(BUY, client);
-        validator.validate(ctx);
+        validateStaged(ctx);
         assertThat(ctx.getTransactionOutcome()).isEqualTo(TransactionOutcome.CLIENT_DOES_NOT_HAVE_ENOUGH_MONEY);
     }
 
@@ -481,7 +494,7 @@ class TradeValidatorTest {
         economy.hasFunds = (u, a) -> true;
         when(inventoryService.hasItems(any(), any())).thenReturn(false);
         PendingTransaction ctx = wholeTradeCtx(BUY, client);
-        validator.validate(ctx);
+        validateStaged(ctx);
         assertThat(ctx.getTransactionOutcome()).isEqualTo(TransactionOutcome.NOT_ENOUGH_STOCK_IN_CHEST);
     }
 
@@ -490,8 +503,9 @@ class TradeValidatorTest {
         Player client = player("Notch", UUID.randomUUID());
         setupWholeTradeConfig();
         economy.hasFunds = (u, a) -> false;
+        when(inventoryService.hasItems(any(), any())).thenReturn(true); // the stock passes; the ledger check fails
         PendingTransaction ctx = wholeTradeCtx(SELL, client);
-        validator.validate(ctx);
+        validateStaged(ctx);
         assertThat(ctx.getTransactionOutcome()).isEqualTo(TransactionOutcome.SHOP_DOES_NOT_HAVE_ENOUGH_MONEY);
     }
 
@@ -502,7 +516,7 @@ class TradeValidatorTest {
         economy.hasFunds = (u, a) -> true;
         when(inventoryService.hasItems(any(), any())).thenReturn(false);
         PendingTransaction ctx = wholeTradeCtx(SELL, client);
-        validator.validate(ctx);
+        validateStaged(ctx);
         assertThat(ctx.getTransactionOutcome()).isEqualTo(TransactionOutcome.NOT_ENOUGH_STOCK_IN_INVENTORY);
     }
 
@@ -515,7 +529,7 @@ class TradeValidatorTest {
         when(inventoryService.fits(any(ItemStack[].class), any())).thenReturn(true);
         when(adminBypass.has(any(), any())).thenReturn(true);
         PendingTransaction ctx = wholeTradeCtx(BUY, client);
-        validator.validate(ctx);
+        validateStaged(ctx);
         assertThat(ctx.isCancelled()).isFalse();
     }
 
@@ -558,7 +572,7 @@ class TradeValidatorTest {
             perms.when(() -> io.paradaux.chestshop.utils.Permissions.hasPermissionSetFalse(eq(client), any()))
                     .thenReturn(true);
             PendingTransaction ctx = wholeTradeCtx(BUY, client);
-            validator.validate(ctx);
+            validateStaged(ctx);
             assertThat(ctx.getTransactionOutcome()).isEqualTo(TransactionOutcome.CLIENT_DOES_NOT_HAVE_PERMISSION);
         }
     }
@@ -573,7 +587,7 @@ class TradeValidatorTest {
         try (MockedStatic<SignService> ss = mockStatic(SignService.class)) {
             ss.when(() -> SignService.getItem(any(Sign.class))).thenReturn("STONE");
             PendingTransaction ctx = wholeTradeCtx(BUY, client);
-            validator.validate(ctx);
+            validateStaged(ctx);
             assertThat(ctx.getTransactionOutcome()).isEqualTo(TransactionOutcome.CLIENT_DOES_NOT_HAVE_PERMISSION);
         }
     }
@@ -593,7 +607,7 @@ class TradeValidatorTest {
         try (MockedStatic<SignService> ss = mockStatic(SignService.class)) {
             ss.when(() -> SignService.getItem(any(Sign.class))).thenReturn("STONE");
             PendingTransaction ctx = wholeTradeCtx(SELL, client);
-            validator.validate(ctx);
+            validateStaged(ctx);
             assertThat(ctx.isCancelled()).isFalse();
         }
     }
@@ -612,7 +626,7 @@ class TradeValidatorTest {
             when(inventoryService.fits(any(ItemStack[].class), any())).thenReturn(false); // chest full
             PendingTransaction ctx = wholeTradeCtx(SELL, client);
             when(accounts.isIgnoring(any(UUID.class))).thenReturn(true); // suppress owner notify
-            validator.validate(ctx);
+            validateStaged(ctx);
             assertThat(ctx.getTransactionOutcome()).isEqualTo(TransactionOutcome.NOT_ENOUGH_SPACE_IN_CHEST);
         }
     }
@@ -628,7 +642,7 @@ class TradeValidatorTest {
             ss.when(() -> SignService.getItem(any(Sign.class))).thenReturn("STONE");
             when(inventoryService.fits(any(ItemStack[].class), any())).thenReturn(false);
             PendingTransaction ctx = wholeTradeCtx(BUY, client);
-            validator.validate(ctx);
+            validateStaged(ctx);
             assertThat(ctx.getTransactionOutcome()).isEqualTo(TransactionOutcome.NOT_ENOUGH_SPACE_IN_INVENTORY);
         }
     }
@@ -653,7 +667,7 @@ class TradeValidatorTest {
                     null,
                     new ItemStack[] {item(Material.STONE, 1)},
                     new BigDecimal("5"));
-            validator.validate(ctx);
+            validateStaged(ctx);
             assertThat(ctx.isCancelled()).isFalse();
         }
     }
@@ -670,7 +684,7 @@ class TradeValidatorTest {
                     return null;
                 })
                 .when(partialFill)
-                .adjustBuy(any());
+                .adjustBuyWorld(any());
         Sign s = sign(location(mock(World.class)));
         return pending(
                 BUY, false, s, client, owner, ownerInv, new ItemStack[] {item(Material.STONE, 1)}, new BigDecimal("5"));
@@ -681,7 +695,7 @@ class TradeValidatorTest {
         Player client = player("Notch", UUID.randomUUID());
         PendingTransaction ctx =
                 injectOutcome(TransactionOutcome.CLIENT_DEPOSIT_FAILED, client, owner(), mock(Inventory.class));
-        validator.validate(ctx);
+        validateStaged(ctx);
         verify(message).send(client, "chestshop.CLIENT_DEPOSIT_FAILED");
     }
 
@@ -690,7 +704,7 @@ class TradeValidatorTest {
         Player client = player("Notch", UUID.randomUUID());
         PendingTransaction ctx =
                 injectOutcome(TransactionOutcome.SHOP_IS_RESTRICTED, client, owner(), mock(Inventory.class));
-        validator.validate(ctx);
+        validateStaged(ctx);
         verify(message).send(client, "chestshop.ACCESS_DENIED");
     }
 
@@ -699,7 +713,7 @@ class TradeValidatorTest {
         Player client = player("Notch", UUID.randomUUID());
         PendingTransaction ctx =
                 injectOutcome(TransactionOutcome.SPAM_CLICKING_PROTECTION, client, owner(), mock(Inventory.class));
-        validator.validate(ctx);
+        validateStaged(ctx);
         verify(message, never()).send(any(org.bukkit.command.CommandSender.class), anyString());
     }
 
@@ -713,7 +727,7 @@ class TradeValidatorTest {
             Player client = player("Notch", UUID.randomUUID());
             PendingTransaction ctx =
                     injectOutcome(TransactionOutcome.SHOP_DEPOSIT_FAILED, client, owner, mock(Inventory.class));
-            validator.validate(ctx);
+            validateStaged(ctx);
             verify(message).send(client, "chestshop.SHOP_DEPOSIT_FAILED");
             verify(ownerPlayer).sendMessage(any(net.kyori.adventure.text.Component.class));
         }
@@ -742,7 +756,7 @@ class TradeValidatorTest {
                         return null;
                     })
                     .when(partialFill)
-                    .adjustBuy(any());
+                    .adjustBuyWorld(any());
             PendingTransaction ctx = pending(
                     BUY,
                     false,
@@ -753,7 +767,7 @@ class TradeValidatorTest {
                     new ItemStack[] {item(Material.STONE, 1)},
                     new BigDecimal("5"));
 
-            validator.validate(ctx);
+            validateStaged(ctx);
 
             verify(ownerPlayer).sendMessage(any(net.kyori.adventure.text.Component.class));
             verify(message).send(client, "chestshop.NOT_ENOUGH_SPACE_IN_CHEST");
@@ -779,7 +793,7 @@ class TradeValidatorTest {
                         return null;
                     })
                     .when(partialFill)
-                    .adjustBuy(any());
+                    .adjustBuyWorld(any());
             PendingTransaction ctx = pending(
                     BUY,
                     false,
@@ -790,7 +804,7 @@ class TradeValidatorTest {
                     new ItemStack[] {item(Material.STONE, 1)},
                     new BigDecimal("5"));
 
-            validator.validate(ctx);
+            validateStaged(ctx);
 
             verify(message).send(client, "chestshop.NOT_ENOUGH_STOCK");
         }
@@ -817,7 +831,7 @@ class TradeValidatorTest {
                         return null;
                     })
                     .when(partialFill)
-                    .adjustBuy(any());
+                    .adjustBuyWorld(any());
 
             PendingTransaction ctx1 = pending(
                     BUY,
@@ -828,7 +842,7 @@ class TradeValidatorTest {
                     mock(Inventory.class),
                     new ItemStack[] {item(Material.STONE, 1)},
                     new BigDecimal("5"));
-            validator.validate(ctx1);
+            validateStaged(ctx1);
             PendingTransaction ctx2 = pending(
                     BUY,
                     false,
@@ -838,7 +852,7 @@ class TradeValidatorTest {
                     mock(Inventory.class),
                     new ItemStack[] {item(Material.STONE, 1)},
                     new BigDecimal("5"));
-            validator.validate(ctx2);
+            validateStaged(ctx2);
 
             // First notify sent; the second is swallowed by the cooldown.
             verify(ownerPlayer, org.mockito.Mockito.times(1))
@@ -854,7 +868,7 @@ class TradeValidatorTest {
         when(config.isShowMessageFullShop()).thenReturn(false);
         PendingTransaction ctx =
                 injectOutcome(TransactionOutcome.NOT_ENOUGH_SPACE_IN_CHEST, client, owner, mock(Inventory.class));
-        validator.validate(ctx);
+        validateStaged(ctx);
         verify(message).send(client, "chestshop.NOT_ENOUGH_SPACE_IN_CHEST");
     }
 
@@ -866,7 +880,7 @@ class TradeValidatorTest {
         when(config.isShowMessageOutOfStock()).thenReturn(false);
         PendingTransaction ctx =
                 injectOutcome(TransactionOutcome.NOT_ENOUGH_STOCK_IN_CHEST, client, owner, mock(Inventory.class));
-        validator.validate(ctx);
+        validateStaged(ctx);
         verify(message).send(client, "chestshop.NOT_ENOUGH_STOCK");
     }
 
@@ -885,7 +899,7 @@ class TradeValidatorTest {
                 new ItemStack[] {item(Material.STONE, 1)},
                 new BigDecimal("5"));
         ctx.setCancelled(TransactionOutcome.OTHER); // already cancelled ⇒ each validator returns early
-        validator.validate(ctx);
+        validateStaged(ctx);
         assertThat(ctx.getTransactionOutcome()).isEqualTo(TransactionOutcome.OTHER);
     }
 
@@ -908,7 +922,7 @@ class TradeValidatorTest {
                     mock(Inventory.class),
                     new ItemStack[] {item(Material.STONE, 1)},
                     new BigDecimal("5"));
-            validator.validate(ctx);
+            validateStaged(ctx);
             assertThat(ctx.isCancelled()).isFalse();
         }
     }
@@ -933,7 +947,7 @@ class TradeValidatorTest {
                     null,
                     new ItemStack[] {item(Material.STONE, 1)},
                     new BigDecimal("5"));
-            validator.validate(ctx);
+            validateStaged(ctx);
             assertThat(ctx.isCancelled()).isFalse();
         }
     }
@@ -952,7 +966,7 @@ class TradeValidatorTest {
         try (MockedStatic<SignService> ss = mockStatic(SignService.class)) {
             ss.when(() -> SignService.getItem(any(Sign.class))).thenReturn("STONE");
             PendingTransaction ctx = wholeTradeCtx(BUY, client);
-            validator.validate(ctx);
+            validateStaged(ctx);
             assertThat(ctx.isCancelled()).isFalse();
         }
     }
@@ -969,7 +983,7 @@ class TradeValidatorTest {
             ss.when(() -> SignService.getItem(any(Sign.class)))
                     .thenReturn("#7"); // '#' present but no set-false override
             PendingTransaction ctx = wholeTradeCtx(BUY, client);
-            validator.validate(ctx);
+            validateStaged(ctx);
             assertThat(ctx.isCancelled()).isFalse();
         }
     }
@@ -995,7 +1009,7 @@ class TradeValidatorTest {
                         return null;
                     })
                     .when(partialFill)
-                    .adjustBuy(any());
+                    .adjustBuyWorld(any());
             PendingTransaction ctx = pending(
                     BUY,
                     false,
@@ -1005,7 +1019,7 @@ class TradeValidatorTest {
                     mock(Inventory.class),
                     new ItemStack[] {item(Material.STONE, 1)},
                     new BigDecimal("5"));
-            validator.validate(ctx);
+            validateStaged(ctx);
             verify(ownerPlayer).sendMessage(any(net.kyori.adventure.text.Component.class));
         }
     }
@@ -1032,7 +1046,7 @@ class TradeValidatorTest {
                         return null;
                     })
                     .when(partialFill)
-                    .adjustBuy(any());
+                    .adjustBuyWorld(any());
             PendingTransaction ctx = pending(
                     BUY,
                     false,
@@ -1042,7 +1056,7 @@ class TradeValidatorTest {
                     mock(Inventory.class),
                     new ItemStack[] {item(Material.STONE, 1)},
                     new BigDecimal("5"));
-            validator.validate(ctx);
+            validateStaged(ctx);
             verify(ownerPlayer, org.mockito.Mockito.never()).sendMessage(any(net.kyori.adventure.text.Component.class));
             verify(message).send(client, "chestshop.NOT_ENOUGH_SPACE_IN_CHEST");
         }
@@ -1069,7 +1083,7 @@ class TradeValidatorTest {
                         return null;
                     })
                     .when(partialFill)
-                    .adjustBuy(any());
+                    .adjustBuyWorld(any());
             PendingTransaction ctx = pending(
                     BUY,
                     false,
@@ -1079,7 +1093,7 @@ class TradeValidatorTest {
                     mock(Inventory.class),
                     new ItemStack[] {item(Material.STONE, 1)},
                     new BigDecimal("5"));
-            validator.validate(ctx);
+            validateStaged(ctx);
             verify(ownerPlayer).sendMessage(any(net.kyori.adventure.text.Component.class));
         }
     }
@@ -1097,7 +1111,7 @@ class TradeValidatorTest {
         try (MockedStatic<SignService> ss = mockStatic(SignService.class)) {
             ss.when(() -> SignService.getItem(any(Sign.class))).thenReturn("STONE");
             PendingTransaction ctx = wholeTradeCtx(BUY, client);
-            validator.validate(ctx);
+            validateStaged(ctx);
             assertThat(ctx.isCancelled()).isFalse();
         }
     }
@@ -1119,7 +1133,7 @@ class TradeValidatorTest {
                     mock(Inventory.class),
                     new ItemStack[] {item(Material.STONE, 1)},
                     new BigDecimal("5"));
-            validator.validate(ctx);
+            validateStaged(ctx);
             assertThat(ctx.isRejectedAsFreeShop()).isTrue();
         }
     }
@@ -1144,7 +1158,7 @@ class TradeValidatorTest {
                             eq(client), eq(io.paradaux.chestshop.utils.Permissions.BUY_ID + "stone")))
                     .thenReturn(true);
             PendingTransaction ctx = wholeTradeCtx(BUY, client);
-            validator.validate(ctx);
+            validateStaged(ctx);
             assertThat(ctx.getTransactionOutcome()).isEqualTo(TransactionOutcome.CLIENT_DOES_NOT_HAVE_PERMISSION);
         }
     }
@@ -1162,7 +1176,7 @@ class TradeValidatorTest {
             perms.when(() -> io.paradaux.chestshop.utils.Permissions.hasPermissionSetFalse(eq(client), any()))
                     .thenReturn(true); // SELL_ID + "#9" set-false → denied
             PendingTransaction ctx = wholeTradeCtx(SELL, client);
-            validator.validate(ctx);
+            validateStaged(ctx);
             assertThat(ctx.getTransactionOutcome()).isEqualTo(TransactionOutcome.CLIENT_DOES_NOT_HAVE_PERMISSION);
         }
     }
@@ -1186,7 +1200,7 @@ class TradeValidatorTest {
                             eq(client), eq(io.paradaux.chestshop.utils.Permissions.SELL_ID + "stone")))
                     .thenReturn(true);
             PendingTransaction ctx = wholeTradeCtx(SELL, client);
-            validator.validate(ctx);
+            validateStaged(ctx);
             assertThat(ctx.getTransactionOutcome()).isEqualTo(TransactionOutcome.CLIENT_DOES_NOT_HAVE_PERMISSION);
         }
     }
@@ -1212,9 +1226,9 @@ class TradeValidatorTest {
                         return null;
                     })
                     .when(partialFill)
-                    .adjustBuy(any());
+                    .adjustBuyWorld(any());
 
-            validator.validate(pending(
+            validateStaged(pending(
                     BUY,
                     false,
                     sign(location(world)),
@@ -1224,7 +1238,7 @@ class TradeValidatorTest {
                     new ItemStack[] {item(Material.STONE, 1)},
                     new BigDecimal("5")));
             clockNow[0] += 1100L; // advance past the 1-second cooldown window (deterministic; no sleep)
-            validator.validate(pending(
+            validateStaged(pending(
                     BUY,
                     false,
                     sign(location(world)),
@@ -1249,7 +1263,7 @@ class TradeValidatorTest {
         when(config.isCstoggleTogglesFullShop()).thenReturn(true); // cstoggle on → the config term is false
         PendingTransaction ctx =
                 injectOutcome(TransactionOutcome.NOT_ENOUGH_SPACE_IN_CHEST, client, owner, mock(Inventory.class));
-        validator.validate(ctx);
+        validateStaged(ctx);
         verify(message).send(client, "chestshop.NOT_ENOUGH_SPACE_IN_CHEST");
     }
 
@@ -1262,7 +1276,7 @@ class TradeValidatorTest {
         when(config.isCstoggleTogglesOutOfStock()).thenReturn(true);
         PendingTransaction ctx =
                 injectOutcome(TransactionOutcome.NOT_ENOUGH_STOCK_IN_CHEST, client, owner, mock(Inventory.class));
-        validator.validate(ctx);
+        validateStaged(ctx);
         verify(message).send(client, "chestshop.NOT_ENOUGH_STOCK");
     }
 
@@ -1284,7 +1298,7 @@ class TradeValidatorTest {
                 new BigDecimal("5"));
         ctx.setRejectedAsFreeShop(true);
 
-        validator.validate(ctx);
+        validateStaged(ctx);
 
         verify(signBreak, never()).sendShopDestroyed(any(), any());
     }
@@ -1375,8 +1389,6 @@ class TradeValidatorTest {
         verify(partialFill).adjustSellEconomy(ctx);
         verify(partialFill, never()).adjustBuyWorld(ctx);
         verify(partialFill, never()).adjustSellWorld(ctx);
-        verify(partialFill, never()).adjustBuy(ctx);
-        verify(partialFill, never()).adjustSell(ctx);
     }
 
     @Test
@@ -1621,18 +1633,20 @@ class TradeValidatorTest {
     }
 
     @Test
-    void validate_refusesAnArchivedFirmWalletAndRunsBothPartialFillDirections() {
+    void validate_refusesAnArchivedFirmWalletAndRunsBothPartialFillHalves() {
         PendingTransaction closed = worldTrade(BUY, player("Notch", UUID.randomUUID()));
         economy.closedBusinessAccount = true;
-        validator.validate(closed);
+        validateStaged(closed);
         assertThat(closed.getTransactionOutcome()).isEqualTo(TransactionOutcome.SHOP_ACCOUNT_CLOSED);
 
         economy.closedBusinessAccount = false;
         PendingTransaction partial = worldTrade(BUY, player("Notch", UUID.randomUUID()));
         when(config.isAllowPartialTransactions()).thenReturn(true);
-        validator.validate(partial);
-        verify(partialFill).adjustBuy(partial);
-        verify(partialFill).adjustSell(partial);
+        validateStaged(partial);
+        verify(partialFill).adjustBuyWorld(partial);
+        verify(partialFill).adjustSellWorld(partial);
+        verify(partialFill).adjustBuyEconomy(partial);
+        verify(partialFill).adjustSellEconomy(partial);
         verify(restrictedSign).onPreTransaction(partial);
     }
 

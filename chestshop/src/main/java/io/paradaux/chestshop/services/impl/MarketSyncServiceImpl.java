@@ -18,7 +18,6 @@ import io.paradaux.chestshop.services.ShopStockPublisher;
 import io.paradaux.chestshop.services.SignService;
 import io.paradaux.chestshop.services.WildcardItems;
 import io.paradaux.chestshop.utils.PriceUtil;
-import io.paradaux.treasury.api.MarketApi;
 import io.paradaux.treasury.api.market.ChestShopSaleRecord;
 import io.paradaux.treasury.api.market.ChestShopShopRecord;
 import java.util.List;
@@ -30,14 +29,13 @@ import org.bukkit.World;
 import org.bukkit.block.Container;
 import org.bukkit.block.Sign;
 import org.bukkit.inventory.Inventory;
-import org.bukkit.inventory.InventoryHolder;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.plugin.java.JavaPlugin;
 
 /**
  * Keeps the market sales tracker + live shop registry in sync with ChestShop activity, extracted
  * from {@code MarketListener} (chestshop/structure/0002). The Bukkit {@code onInventoryClose}
- * handler stays in the listener and delegates to {@link #onInventoryClose}; the other three hooks
+ * handler stays in the listener and delegates to {@link #syncClosedInventory}; the other three hooks
  * are invoked directly by {@code TransactionService}/{@code ShopService}. All are fully guarded —
  * analytics must never disrupt a trade.
  *
@@ -76,46 +74,6 @@ public class MarketSyncServiceImpl implements MarketSyncService {
         this.accounts = accounts;
         this.previews = previews;
         this.stockPublisher = stockPublisher;
-    }
-
-    // Invoked directly by TransactionService#process (was a @MONITOR Transaction listener).
-    @Override
-    public void onTransaction(Transaction event) {
-        if (!marketService.enabled()) return;
-        try {
-            ItemStack[] stock = event.getStock();
-            if (stock == null || stock.length == 0 || stock[0] == null) return;
-            ItemStack item = stock[0];
-            int quantity = marketService.totalAmount(stock);
-            Sign sign = event.getSign();
-            boolean admin = signService.isAdminShop(sign);
-            UUID ownerUuid =
-                    event.getOwnerAccount() != null ? event.getOwnerAccount().getUuid() : null;
-            MarketService.Owner owner = marketService.ownerFromUuid(ownerUuid, admin);
-            String direction = event.getTransactionType() == Transaction.TransactionType.BUY ? "BUY" : "SELL";
-            Integer shopStock = admin ? null : marketService.stockOf(item, event.getOwnerInventory());
-            Integer capacity = admin ? null : marketService.capacityOf(item, event.getOwnerInventory());
-
-            MarketApi market = marketService.market();
-            market.recordSale(marketService.sale(
-                    sign,
-                    item,
-                    quantity,
-                    event.getClient().getUniqueId(),
-                    owner,
-                    event.getExactPrice(),
-                    event.getSalesTax(),
-                    direction,
-                    shopStock,
-                    event.getSettlementTxnId()));
-            if (!hideWildcard(sign, SignService.getItem(sign))) {
-                market.upsertShop(marketService.shop(sign, item, owner, shopStock, capacity));
-                stockPublisher.recorded(sign.getLocation(), shopStock, capacity);
-            }
-        } catch (Throwable t) {
-            log.debug("market analytics hook failed (non-fatal)", t);
-            // analytics only
-        }
     }
 
     @Override
@@ -301,17 +259,6 @@ public class MarketSyncServiceImpl implements MarketSyncService {
             stockPublisher.forget(l);
         } catch (Throwable t) {
             log.debug("market analytics hook failed (non-fatal)", t);
-        }
-    }
-
-    @Override
-    public void onInventoryClose(InventoryHolder holder, Inventory inv) {
-        if (!marketService.enabled()) return;
-        try {
-            if (holder == null) return;
-            syncClosedInventory(shopBlockService.findConnectedShopSigns(holder), inv);
-        } catch (Throwable t) {
-            log.debug("market close lookup failed", t);
         }
     }
 
