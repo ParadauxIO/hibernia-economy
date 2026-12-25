@@ -31,6 +31,7 @@ import io.paradaux.treasury.internal.api.SalesQueryApiImpl;
 import io.paradaux.treasury.internal.api.ShopQueryApiImpl;
 import io.paradaux.treasury.internal.api.TaxApiImpl;
 import io.paradaux.treasury.internal.api.TreasuryApiImpl;
+import io.paradaux.treasury.internal.model.config.CoreConfigValidation;
 import io.paradaux.treasury.internal.model.config.DatabaseConfiguration;
 import io.paradaux.treasury.internal.model.config.GovernmentConfiguration;
 import io.paradaux.treasury.internal.model.config.LoggingConfiguration;
@@ -99,6 +100,11 @@ public class Treasury extends JavaPlugin {
             var member = getServer().getPluginManager().getPlugin(name);
             return member == null ? null : member.getDescription().getVersion();
         });
+        // The same range and format checks /treasury reload applies. A bad value is logged by key
+        // and the server starts as it always has; reload refuses it outright.
+        for (String problem : CoreConfigValidation.problems(getConfig())) {
+            getLogger().severe("Invalid config.yml: " + problem);
+        }
         // 1) Build the framework module. HiberniaModule scans the config package and
         //    binds the plugin, ConfigurationLoader, every @ConfigurationComponent,
         //    Message, the command/resolver/listener multibinders, PapiSupport and the

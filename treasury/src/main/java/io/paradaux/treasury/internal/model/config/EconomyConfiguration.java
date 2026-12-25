@@ -11,7 +11,7 @@ public class EconomyConfiguration {
 
     // Framework reload writes these fields in place; publish each value to async readers.
 
-    @ConfigurationValue(path = "economy.format", defaultValue = "$ ")
+    @ConfigurationValue(path = "economy.format", defaultValue = "$#,##0.00")
     private volatile String economyFormat;
 
     @ConfigurationValue(path = "economy.currency-name.singular", defaultValue = "dollar")

@@ -7,14 +7,17 @@ import io.paradaux.hibernia.framework.configurator.ConfigurationProcessor;
 import io.paradaux.hibernia.framework.i18n.Message;
 import io.paradaux.treasury.Treasury;
 import io.paradaux.treasury.internal.model.config.BalanceTaxConfiguration;
+import io.paradaux.treasury.internal.model.config.CoreConfigValidation;
 import io.paradaux.treasury.internal.model.config.LoggingConfiguration;
 import io.paradaux.treasury.internal.model.config.SalaryConfiguration;
 import io.paradaux.treasury.internal.model.config.SourceIncomeTaxConfiguration;
+import io.paradaux.treasury.internal.model.config.TaxCycleConfiguration;
 import io.paradaux.treasury.internal.utils.LoggingConfigurer;
 import io.paradaux.treasury.services.ConfigPublishService;
 import io.paradaux.treasury.services.ConfigReloadService;
 import java.io.File;
 import java.io.IOException;
+import java.util.List;
 import lombok.extern.slf4j.Slf4j;
 import org.bukkit.configuration.InvalidConfigurationException;
 import org.bukkit.configuration.file.YamlConfiguration;
@@ -36,6 +39,7 @@ public class ConfigReloadServiceImpl implements ConfigReloadService {
     private final SourceIncomeTaxConfiguration sourceIncomeTaxConfiguration;
     private final LoggingConfiguration loggingConfiguration;
     private final ConfigPublishService configPublishService;
+    private final TaxCycleConfiguration taxCycleConfiguration;
 
     @Inject
     public ConfigReloadServiceImpl(
@@ -46,7 +50,8 @@ public class ConfigReloadServiceImpl implements ConfigReloadService {
             BalanceTaxConfiguration balanceTaxConfiguration,
             SourceIncomeTaxConfiguration sourceIncomeTaxConfiguration,
             LoggingConfiguration loggingConfiguration,
-            ConfigPublishService configPublishService) {
+            ConfigPublishService configPublishService,
+            TaxCycleConfiguration taxCycleConfiguration) {
         this.plugin = plugin;
         this.message = message;
         this.configurationLoader = configurationLoader;
@@ -55,6 +60,21 @@ public class ConfigReloadServiceImpl implements ConfigReloadService {
         this.sourceIncomeTaxConfiguration = sourceIncomeTaxConfiguration;
         this.loggingConfiguration = loggingConfiguration;
         this.configPublishService = configPublishService;
+        this.taxCycleConfiguration = taxCycleConfiguration;
+    }
+
+    private String taxCycleSettings() {
+        var c = taxCycleConfiguration;
+        return List.of(
+                        c.isDailyEnabled(),
+                        c.getDailyHour(),
+                        c.isWeeklyEnabled(),
+                        c.getWeeklyHour(),
+                        c.getWeeklyDayOfWeek(),
+                        c.isMonthlyEnabled(),
+                        c.getMonthlyHour(),
+                        c.getMonthlyDayOfMonth())
+                .toString();
     }
 
     @Override
@@ -69,6 +89,9 @@ public class ConfigReloadServiceImpl implements ConfigReloadService {
         }
         var defaults = plugin.getConfig().getDefaults();
         if (defaults != null) candidate.setDefaults(defaults);
+        // Range and format checks for the settings applied in place below; a bad value
+        // refuses the whole reload and leaves the running configuration untouched.
+        CoreConfigValidation.validate(candidate);
         // Parse every manual config before publishing any of them. A parse failure
         // leaves all three live snapshots intact.
         var salary = salaryConfiguration.prepareReload(candidate);
@@ -88,8 +111,15 @@ public class ConfigReloadServiceImpl implements ConfigReloadService {
         //    re-running ConfigurationProcessor over the live component instances we
         //    mutate the exact objects the injector handed out, so the reload is
         //    visible everywhere without rebuilding the injector.
+        String taxCyclesBefore = taxCycleSettings();
         ConfigurationProcessor processor = new ConfigurationProcessor(plugin);
         configurationLoader.getComponents().values().forEach(processor::process);
+        if (!taxCyclesBefore.equals(taxCycleSettings())) {
+            // The cycle tasks are scheduled once at startup, so a changed setting is stored
+            // (and shown by /tax status) but only takes effect after a restart.
+            log.warn("A tax.cycles setting changed on reload; the running cycle schedule keeps its old "
+                    + "values until the server restarts.");
+        }
 
         // 3) Refresh the manually-parsed config POJOs.
         salaryConfiguration.publish(salary);

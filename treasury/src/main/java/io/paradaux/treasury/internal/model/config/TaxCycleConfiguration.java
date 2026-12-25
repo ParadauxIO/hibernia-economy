@@ -54,7 +54,7 @@ public class TaxCycleConfiguration {
     @ConfigurationValue(path = "tax.cycles.monthly.hour", defaultValue = "3")
     private volatile int monthlyHour;
 
-    /** Day of the month (1–28) on which the monthly cycle fires. */
+    /** Day of the month (1–31) on which the monthly cycle fires; clamped to the month's length. */
     @ConfigurationValue(path = "tax.cycles.monthly.day-of-month", defaultValue = "1")
     private volatile int monthlyDayOfMonth;
 }
