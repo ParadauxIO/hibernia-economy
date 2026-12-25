@@ -9,6 +9,7 @@ import io.paradaux.treasuryrestapi.mapper.WebhookSubscriptionMapper;
 import io.paradaux.treasuryrestapi.model.DueDelivery;
 import io.paradaux.treasuryrestapi.model.SubscriptionMatch;
 import io.paradaux.treasuryrestapi.model.TransactionRow;
+import io.paradaux.treasuryrestapi.security.KeyType;
 import io.paradaux.treasuryrestapi.util.DiscordWebhook;
 import io.paradaux.treasuryrestapi.util.HmacSha256;
 import jakarta.annotation.PostConstruct;
@@ -508,7 +509,7 @@ public class WebhookDispatcherService {
      * before the flag and keep delivering (PAR-561).
      */
     static boolean heldByGovernmentFlag(DueDelivery d) {
-        return "GOVERNMENT".equals(d.getKeyType()) && d.getApiKeyId() != null;
+        return KeyType.GOVERNMENT.matches(d.getKeyType()) && d.getApiKeyId() != null;
     }
 
     private void onFailure(DueDelivery d, Integer httpStatus, String error) {

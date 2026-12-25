@@ -4,6 +4,7 @@ import static io.paradaux.treasuryrestapi.service.DirectDebitApi.*;
 
 import io.paradaux.treasuryrestapi.dto.TransferRequest;
 import io.paradaux.treasuryrestapi.mapper.AccountMapper;
+import io.paradaux.treasuryrestapi.security.KeyType;
 import io.paradaux.treasuryrestapi.security.VerifiedToken;
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -36,7 +37,7 @@ public class DepartmentService {
 
     private long department(VerifiedToken token) {
         flags.requireEnabled("treasury.government_api_keys");
-        if (!"GOVERNMENT".equals(token.keyType()) || token.accountId() == null) throw forbidden();
+        if (token.keyType() != KeyType.GOVERNMENT || token.accountId() == null) throw forbidden();
         validateAccount(token.accountId());
         return token.accountId();
     }

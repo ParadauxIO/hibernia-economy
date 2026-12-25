@@ -5,6 +5,7 @@ import io.paradaux.treasuryrestapi.dto.WebhookResponse;
 import io.paradaux.treasuryrestapi.exception.ApiException;
 import io.paradaux.treasuryrestapi.mapper.WebhookSubscriptionMapper;
 import io.paradaux.treasuryrestapi.model.WebhookSubscription;
+import io.paradaux.treasuryrestapi.security.KeyType;
 import io.paradaux.treasuryrestapi.security.VerifiedToken;
 import io.paradaux.treasuryrestapi.util.Hex;
 import java.security.SecureRandom;
@@ -55,8 +56,8 @@ public class WebhookService {
         WebhookSubscription sub = new WebhookSubscription();
         sub.setApiKeyId(verified.keyId());
         sub.setOwnerUuid(verified.ownerUuid());
-        sub.setKeyType(verified.keyType());
-        if ("BUSINESS".equals(verified.keyType()) && verified.accountId() == null) {
+        sub.setKeyType(verified.keyType().name());
+        if (verified.keyType() == KeyType.BUSINESS && verified.accountId() == null) {
             if (verified.firmId() == null) {
                 throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_KEY", "BUSINESS key has no firm scope.");
             }

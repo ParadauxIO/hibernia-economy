@@ -10,7 +10,7 @@ public final class AdminScope {
 
     /** Throws 403 unless the verified token is a SERVICE (admin) key. */
     public static void require(VerifiedToken verified) {
-        if (verified == null || !"SERVICE".equals(verified.keyType())) {
+        if (verified == null || verified.keyType() != KeyType.SERVICE) {
             throw new ApiException(HttpStatus.FORBIDDEN, "FORBIDDEN", "This endpoint requires a SERVICE API key.");
         }
     }

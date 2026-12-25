@@ -15,6 +15,8 @@ import io.paradaux.treasuryrestapi.model.FirmAccountSummary;
 import io.paradaux.treasuryrestapi.model.FirmEmployee;
 import io.paradaux.treasuryrestapi.model.FirmRole;
 import io.paradaux.treasuryrestapi.model.FirmRolePermissionRow;
+import io.paradaux.treasuryrestapi.security.BusinessScope;
+import io.paradaux.treasuryrestapi.security.KeyType;
 import io.paradaux.treasuryrestapi.security.VerifiedToken;
 import java.time.ZoneOffset;
 import java.util.List;
@@ -182,13 +184,7 @@ public class FirmService {
                     "Field 'displayName' must be at most " + MAX_DISPLAY_NAME_LENGTH + " characters.");
         }
 
-        if ((verified.accountId() != null && verified.accountId().longValue() != accountId)
-                || firmMapper.isFirmAccount(verified.firmId(), accountId) == 0) {
-            throw new ApiException(
-                    HttpStatus.FORBIDDEN,
-                    "FORBIDDEN",
-                    "Account does not belong to the firm associated with this API key.");
-        }
+        BusinessScope.requireAccount(firmMapper, verified, accountId);
 
         String normalized = displayName.strip();
         boolean duplicate = firmMapper.listFirmAccounts(verified.firmId()).stream()
@@ -227,7 +223,7 @@ public class FirmService {
     }
 
     private void requireBusinessKey(VerifiedToken verified) {
-        if (!"BUSINESS".equals(verified.keyType())) {
+        if (verified.keyType() != KeyType.BUSINESS) {
             throw new ApiException(HttpStatus.FORBIDDEN, "FORBIDDEN", "This endpoint requires a BUSINESS API key.");
         }
     }

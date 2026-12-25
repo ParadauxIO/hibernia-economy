@@ -1,13 +1,16 @@
 package io.paradaux.treasuryrestapi.ratelimit;
 
-import tools.jackson.databind.ObjectMapper;
 import io.github.bucket4j.Bucket;
 import io.github.bucket4j.ConsumptionProbe;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.paradaux.treasuryrestapi.dto.ErrorResponse;
+import io.paradaux.treasuryrestapi.security.KeyType;
 import io.paradaux.treasuryrestapi.security.VerifiedToken;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
@@ -16,10 +19,7 @@ import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.method.HandlerMethod;
 import org.springframework.web.servlet.HandlerInterceptor;
-
-import java.math.BigDecimal;
-import java.math.RoundingMode;
-import java.util.UUID;
+import tools.jackson.databind.ObjectMapper;
 
 /**
  * Per-ISSUER rate limiting. Reads {@link RateLimit} off the matched controller
@@ -60,8 +60,11 @@ public class RateLimitInterceptor implements HandlerInterceptor {
     private final RateLimitOverrideService overrides;
     private final MeterRegistry metrics;
 
-    public RateLimitInterceptor(BucketProvider bucketProvider, ObjectMapper objectMapper,
-                                RateLimitOverrideService overrides, MeterRegistry metrics) {
+    public RateLimitInterceptor(
+            BucketProvider bucketProvider,
+            ObjectMapper objectMapper,
+            RateLimitOverrideService overrides,
+            MeterRegistry metrics) {
         this.bucketProvider = bucketProvider;
         this.objectMapper = objectMapper;
         this.overrides = overrides;
@@ -69,12 +72,14 @@ public class RateLimitInterceptor implements HandlerInterceptor {
     }
 
     @Override
-    public boolean preHandle(HttpServletRequest request, HttpServletResponse response, Object handler) throws Exception {
+    public boolean preHandle(HttpServletRequest request, HttpServletResponse response, Object handler)
+            throws Exception {
         if (!(handler instanceof HandlerMethod hm)) return true;
         RateLimit ann = hm.getMethodAnnotation(RateLimit.class);
         if (ann == null) return true;
 
-        String routeKey = hm.getBeanType().getSimpleName() + "#" + hm.getMethod().getName();
+        String routeKey =
+                hm.getBeanType().getSimpleName() + "#" + hm.getMethod().getName();
 
         Authentication auth = SecurityContextHolder.getContext().getAuthentication();
         VerifiedToken token = (auth != null && auth.getPrincipal() instanceof VerifiedToken vt) ? vt : null;
@@ -86,26 +91,28 @@ public class RateLimitInterceptor implements HandlerInterceptor {
         return throttleAuthenticated(response, ann, routeKey, token);
     }
 
-    private boolean throttleAuthenticated(HttpServletResponse response, RateLimit ann,
-                                          String routeKey, VerifiedToken token) throws Exception {
+    private boolean throttleAuthenticated(
+            HttpServletResponse response, RateLimit ann, String routeKey, VerifiedToken token) throws Exception {
         boolean failClosed = ann.failClosed();
         UUID issuer = token.ownerUuid();
         String issuerKey = issuer != null ? issuer.toString() : ("key:" + token.keyId());
 
-        int base = "BUSINESS".equalsIgnoreCase(token.keyType())
-                ? ann.businessPerMinute()
-                : ann.personalPerMinute();
+        int base = token.keyType() == KeyType.BUSINESS ? ann.businessPerMinute() : ann.personalPerMinute();
         BigDecimal multiplier = overrides.getMultiplier(issuer);
-        int limit = Math.max(1, BigDecimal.valueOf(base).multiply(multiplier)
-                .setScale(0, RoundingMode.HALF_UP).intValue());
+        int limit = Math.max(
+                1,
+                BigDecimal.valueOf(base)
+                        .multiply(multiplier)
+                        .setScale(0, RoundingMode.HALF_UP)
+                        .intValue());
 
         // Limit is part of the key so a multiplier change re-buckets immediately.
         String bucketKey = issuerKey + ":" + routeKey + ":" + limit;
         return consume(response, routeKey, bucketKey, limit, token, issuerKey, failClosed);
     }
 
-    private boolean throttleAnonymous(HttpServletRequest request, HttpServletResponse response,
-                                      RateLimit ann, String routeKey) throws Exception {
+    private boolean throttleAnonymous(
+            HttpServletRequest request, HttpServletResponse response, RateLimit ann, String routeKey) throws Exception {
         String ip = clientIp(request);
         int limit = Math.max(1, ann.anonymousPerMinute());
         String issuerKey = "anon:" + ip;
@@ -119,9 +126,15 @@ public class RateLimitInterceptor implements HandlerInterceptor {
      * (headers on success, 429 + ErrorResponse on throttle). {@code token} is null
      * when throttling an anonymous request; the metric label set differs accordingly.
      */
-    private boolean consume(HttpServletResponse response, String routeKey,
-                            String bucketKey, int limit,
-                            VerifiedToken token, String issuerKey, boolean failClosed) throws Exception {
+    private boolean consume(
+            HttpServletResponse response,
+            String routeKey,
+            String bucketKey,
+            int limit,
+            VerifiedToken token,
+            String issuerKey,
+            boolean failClosed)
+            throws Exception {
         ConsumptionProbe probe;
         try {
             Bucket bucket = bucketProvider.bucketFor(bucketKey, limit);
@@ -131,15 +144,16 @@ public class RateLimitInterceptor implements HandlerInterceptor {
                 // A money-mutating endpoint whose limit can't be checked is
                 // rejected, not waved through — stressing Redis must not strip
                 // the throttle off the transfer path.
-                log.warn("Rate-limit backend error on {} — failing CLOSED (request rejected): {}",
-                        routeKey, e.toString());
+                log.warn(
+                        "Rate-limit backend error on {} — failing CLOSED (request rejected): {}",
+                        routeKey,
+                        e.toString());
                 count(token, "backend_error");
                 writeBackendUnavailable(response);
                 return false;
             }
             // Fail open: a Redis/backend error must not take down public reads.
-            log.warn("Rate-limit backend error on {} — failing open (request allowed): {}",
-                    routeKey, e.toString());
+            log.warn("Rate-limit backend error on {} — failing open (request allowed): {}", routeKey, e.toString());
             count(token, "allowed");
             return true;
         }
@@ -152,10 +166,13 @@ public class RateLimitInterceptor implements HandlerInterceptor {
         }
 
         long retryAfterSeconds = Math.max(1L, probe.getNanosToWaitForRefill() / 1_000_000_000L);
-        log.warn("Rate limit exceeded: issuer={} route={} keyType={} limit={}/min retryAfter={}s",
-                issuerKey, routeKey,
-                token != null ? token.keyType() : "ANONYMOUS",
-                limit, retryAfterSeconds);
+        log.warn(
+                "Rate limit exceeded: issuer={} route={} keyType={} limit={}/min retryAfter={}s",
+                issuerKey,
+                routeKey,
+                token != null ? token.keyType().name() : "ANONYMOUS",
+                limit,
+                retryAfterSeconds);
         count(token, "throttled");
 
         response.setStatus(HttpStatus.TOO_MANY_REQUESTS.value());
@@ -164,10 +181,12 @@ public class RateLimitInterceptor implements HandlerInterceptor {
         response.setHeader("Retry-After", Long.toString(retryAfterSeconds));
         response.setHeader("X-RateLimit-Limit", Integer.toString(limit));
         response.setHeader("X-RateLimit-Remaining", "0");
-        objectMapper.writeValue(response.getWriter(), new ErrorResponse(
-                "RATE_LIMIT_EXCEEDED",
-                "Rate limit of " + limit + " requests/minute exceeded for this endpoint. "
-                        + "Retry after " + retryAfterSeconds + " second(s)."));
+        objectMapper.writeValue(
+                response.getWriter(),
+                new ErrorResponse(
+                        "RATE_LIMIT_EXCEEDED",
+                        "Rate limit of " + limit + " requests/minute exceeded for this endpoint. " + "Retry after "
+                                + retryAfterSeconds + " second(s)."));
         return false;
     }
 
@@ -177,10 +196,12 @@ public class RateLimitInterceptor implements HandlerInterceptor {
         response.setContentType(MediaType.APPLICATION_JSON_VALUE);
         response.setCharacterEncoding("UTF-8");
         response.setHeader("Retry-After", "5");
-        objectMapper.writeValue(response.getWriter(), new ErrorResponse(
-                "RATE_LIMIT_BACKEND_UNAVAILABLE",
-                "Rate limiting is temporarily unavailable; this request was rejected as a "
-                        + "safety measure. Retry shortly."));
+        objectMapper.writeValue(
+                response.getWriter(),
+                new ErrorResponse(
+                        "RATE_LIMIT_BACKEND_UNAVAILABLE",
+                        "Rate limiting is temporarily unavailable; this request was rejected as a "
+                                + "safety measure. Retry shortly."));
     }
 
     private void count(VerifiedToken token, String outcome) {
@@ -195,11 +216,13 @@ public class RateLimitInterceptor implements HandlerInterceptor {
         //     unbounded); anonymous traffic collapses to key_type=ANONYMOUS.
         // The per-key/per-IP bucket KEY used for actual throttling is unaffected.
         try {
-            metrics.counter(METRIC,
-                    "key_type", token != null
-                            ? (token.keyType() != null ? token.keyType() : "unknown")
-                            : "ANONYMOUS",
-                    "outcome", outcome).increment();
+            metrics.counter(
+                            METRIC,
+                            "key_type",
+                            token != null ? token.keyType().name() : "ANONYMOUS",
+                            "outcome",
+                            outcome)
+                    .increment();
         } catch (RuntimeException e) {
             log.debug("metric emit failed: {}", e.toString());
         }

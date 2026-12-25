@@ -14,6 +14,8 @@ import io.paradaux.treasuryrestapi.model.AccountBalance;
 import io.paradaux.treasuryrestapi.model.Firm;
 import io.paradaux.treasuryrestapi.model.LedgerPosting;
 import io.paradaux.treasuryrestapi.model.LedgerTxn;
+import io.paradaux.treasuryrestapi.security.BusinessScope;
+import io.paradaux.treasuryrestapi.security.KeyType;
 import io.paradaux.treasuryrestapi.security.VerifiedToken;
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
@@ -75,8 +77,7 @@ public class TransferService {
 
         // Only keys that are tied to a spendable account may move money through the
         // token path; a SERVICE key uses the admin transfer endpoint instead.
-        String keyType = verified.keyType();
-        if (!"PERSONAL".equals(keyType) && !"GOVERNMENT".equals(keyType) && !"BUSINESS".equals(keyType)) {
+        if (verified.keyType() == KeyType.SERVICE) {
             throw new ApiException(
                     HttpStatus.FORBIDDEN, "FORBIDDEN", "This key type cannot transfer through this endpoint.");
         }
@@ -96,7 +97,7 @@ public class TransferService {
         BigDecimal amount = validatedAmount(request.amount());
 
         long fromAccountId;
-        if ("BUSINESS".equals(verified.keyType())) {
+        if (verified.keyType() == KeyType.BUSINESS) {
             // BUSINESS keys must specify the firm account to debit in the request body
             if (request.fromAccountId() == null || request.fromAccountId() <= 0) {
                 throw new ApiException(
@@ -104,17 +105,7 @@ public class TransferService {
                         "INVALID_BODY",
                         "Field 'fromAccountId' is required for BUSINESS API keys.");
             }
-            if ((verified.accountId() != null && verified.accountId().longValue() != request.fromAccountId())
-                    || firmMapper.isFirmAccount(verified.firmId(), request.fromAccountId()) == 0) {
-                log.warn(
-                        "Transfer rejected: accountId={} does not belong to firmId={}",
-                        request.fromAccountId(),
-                        verified.firmId());
-                throw new ApiException(
-                        HttpStatus.FORBIDDEN,
-                        "FORBIDDEN",
-                        "Account does not belong to the firm associated with this API key.");
-            }
+            BusinessScope.requireAccount(firmMapper, verified, request.fromAccountId());
             fromAccountId = request.fromAccountId();
         } else {
             // PERSONAL / GOVERNMENT: source account is always the acc claim from the JWT
@@ -135,7 +126,7 @@ public class TransferService {
                 verified.ownerUuid(),
                 idempotencyKey,
                 false,
-                "GOVERNMENT".equals(verified.keyType()) ? verified.keyId() : null);
+                verified.keyType() == KeyType.GOVERNMENT ? verified.keyId() : null);
     }
 
     /**

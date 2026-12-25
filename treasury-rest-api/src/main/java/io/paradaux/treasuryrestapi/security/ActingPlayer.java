@@ -43,7 +43,7 @@ public final class ActingPlayer {
      * @throws ApiException 400 {@code INVALID_ACTING_PLAYER} for a SERVICE call whose header is not a canonical, non-nil UUID
      */
     public static Optional<UUID> resolve(VerifiedToken verified, String header) {
-        if (verified == null || !"SERVICE".equals(verified.keyType())) return Optional.empty();
+        if (verified == null || verified.keyType() != KeyType.SERVICE) return Optional.empty();
         if (header == null || header.isBlank()) return Optional.empty();
         String value = header.trim();
         if (!CANONICAL.matcher(value).matches()) {

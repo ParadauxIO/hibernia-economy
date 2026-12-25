@@ -56,7 +56,7 @@ class JwtTokenVerifierTest {
         String token = baseBuilder("GOVERNMENT", b -> b.claim("acc", ACC))
                 .signWith(KEY)
                 .compact();
-        assertThat(verifier.verify(token).keyType()).isEqualTo("GOVERNMENT");
+        assertThat(verifier.verify(token).keyType()).isEqualTo(KeyType.GOVERNMENT);
         org.mockito.Mockito.when(flags.isEnabled("treasury.government_api_keys"))
                 .thenReturn(false);
         TokenException disabled = catchThrowableOfType(TokenException.class, () -> verifier.verify(token));
@@ -121,7 +121,7 @@ class JwtTokenVerifierTest {
 
         assertThat(vt.keyId()).isEqualTo(KID);
         assertThat(vt.ownerUuid()).isEqualTo(OWNER);
-        assertThat(vt.keyType()).isEqualTo("PERSONAL");
+        assertThat(vt.keyType()).isEqualTo(KeyType.PERSONAL);
         assertThat(vt.accountId()).isEqualTo(ACC);
         assertThat(vt.firmId()).isNull();
     }
@@ -133,7 +133,7 @@ class JwtTokenVerifierTest {
 
         VerifiedToken vt = verifier.verify(token);
 
-        assertThat(vt.keyType()).isEqualTo("BUSINESS");
+        assertThat(vt.keyType()).isEqualTo(KeyType.BUSINESS);
         assertThat(vt.firmId()).isEqualTo(FIRM);
         assertThat(vt.accountId()).isNull();
     }
@@ -158,7 +158,7 @@ class JwtTokenVerifierTest {
                 .compact();
 
         VerifiedToken vt = verifier.verify(token);
-        assertThat(vt.keyType()).isEqualTo("PERSONAL");
+        assertThat(vt.keyType()).isEqualTo(KeyType.PERSONAL);
         assertThat(vt.accountId()).isEqualTo(ACC);
     }
 
@@ -490,7 +490,7 @@ class JwtTokenVerifierTest {
                                     .signWith(KEY)
                                     .compact())
                             .keyType())
-                    .isEqualTo("SERVICE");
+                    .isEqualTo(KeyType.SERVICE);
         });
         assertThat(warnings).singleElement().satisfies(w -> assertThat(w).contains("check=service-scope"));
     }

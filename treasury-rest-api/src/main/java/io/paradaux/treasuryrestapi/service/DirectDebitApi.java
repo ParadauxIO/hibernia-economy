@@ -4,6 +4,7 @@ import io.paradaux.treasuryrestapi.exception.ApiException;
 import io.paradaux.treasuryrestapi.mapper.AccountMapper;
 import io.paradaux.treasuryrestapi.mapper.FirmMapper;
 import io.paradaux.treasuryrestapi.security.AdminScope;
+import io.paradaux.treasuryrestapi.security.KeyType;
 import io.paradaux.treasuryrestapi.security.VerifiedToken;
 import java.math.BigDecimal;
 import java.util.List;
@@ -65,9 +66,9 @@ public class DirectDebitApi {
 
     private void check(VerifiedToken token) {
         flags.requireEnabled("business.direct_debits");
-        if ("GOVERNMENT".equals(token.keyType()) && token.accountId() != null && token.firmId() == null) {
+        if (token.keyType() == KeyType.GOVERNMENT && token.accountId() != null && token.firmId() == null) {
             flags.requireEnabled("treasury.government_api_keys");
-        } else if ("BUSINESS".equals(token.keyType()) && token.firmId() != null) {
+        } else if (token.keyType() == KeyType.BUSINESS && token.firmId() != null) {
             var firm = firms.findFirmById(token.firmId());
             if (firm == null || firm.isArchived()) throw forbidden();
         } else throw forbidden();
@@ -81,7 +82,7 @@ public class DirectDebitApi {
         if (account == null
                 || account.isArchived()
                 || account.isRequiresAuthorization()
-                || !token.keyType().equals(account.getAccountType())) throw forbidden();
+                || !token.keyType().matches(account.getAccountType())) throw forbidden();
         return id;
     }
 

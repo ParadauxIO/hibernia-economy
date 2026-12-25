@@ -1,6 +1,7 @@
 package io.paradaux.treasuryrestapi.config;
 
 import io.paradaux.treasuryrestapi.security.JwtAuthFilter;
+import io.paradaux.treasuryrestapi.security.KeyType;
 import jakarta.servlet.DispatcherType;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -80,7 +81,7 @@ public class SecurityConfig {
                         // endpoint that forgets the service-level check is still closed, and
                         // a non-SERVICE key is refused before its request body is parsed.
                         .requestMatchers("/api/v1/admin/**")
-                        .hasAuthority(JwtAuthFilter.authorityFor("SERVICE"))
+                        .hasAuthority(JwtAuthFilter.authorityFor(KeyType.SERVICE))
                         .anyRequest()
                         .authenticated())
                 .exceptionHandling(e -> e

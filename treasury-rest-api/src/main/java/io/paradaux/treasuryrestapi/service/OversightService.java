@@ -5,6 +5,7 @@ import io.paradaux.treasuryrestapi.mapper.ApiKeyMapper;
 import io.paradaux.treasuryrestapi.mapper.LedgerMapper;
 import io.paradaux.treasuryrestapi.mapper.OversightMapper;
 import io.paradaux.treasuryrestapi.security.AdminScope;
+import io.paradaux.treasuryrestapi.security.KeyType;
 import io.paradaux.treasuryrestapi.security.VerifiedToken;
 import java.math.BigDecimal;
 import java.util.Set;
@@ -60,7 +61,7 @@ public class OversightService {
         BigDecimal payment = amount(change.payment());
         BigDecimal daily = amount(change.daily());
         var key = keys.findByKeyIdForUpdate(id);
-        if (key == null || !"GOVERNMENT".equals(key.getKeyType()) || key.isRevoked()) throw conflict();
+        if (key == null || !KeyType.GOVERNMENT.matches(key.getKeyType()) || key.isRevoked()) throw conflict();
         ledger.ensurePolicy(id);
         if (mapper.limits(id, change.revision(), payment, daily) != 1) throw conflict();
         mapper.logLimits(id, actor.toString(), reason);
