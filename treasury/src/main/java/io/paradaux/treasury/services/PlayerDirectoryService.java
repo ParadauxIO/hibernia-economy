@@ -17,12 +17,17 @@ public interface PlayerDirectoryService {
      * and returns the player's <em>previous</em> last-login epoch (the value
      * before this call), or {@code null} if this is their first ever login.
      *
-     * <p>This is the single owner of the {@code economy_players} row write and
-     * the single atomic read-old/write-new of {@code last_login_epoch}, so
-     * callers that prorate over the elapsed period (balance tax) consume the
-     * returned value rather than reading the column themselves — which would
-     * race this write. Serialised per player so concurrent logins can't both
-     * observe the same previous value.
+     * <p>This is the only place a player is given a name, and the single
+     * atomic read-old/write-new of {@code last_login_epoch}, so callers that
+     * prorate over the elapsed period (balance tax) consume the returned value
+     * rather than reading the column themselves — which would race this write.
+     * Serialised per player so concurrent logins can't both observe the same
+     * previous value.
+     *
+     * <p>The name is not always recorded. While the name namespace is enforced,
+     * a Minecraft account that an account redirect links to the government
+     * account of the same name is not given that name here; the login epoch is
+     * written either way (PAR-501).
      */
     Long recordLogin(UUID playerUuid, String currentName, long epochSeconds);
 

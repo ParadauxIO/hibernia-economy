@@ -29,8 +29,8 @@ import org.junit.jupiter.api.Test;
 
 /**
  * PAR-501: the Treasury paths that give a GOVERNMENT account a name, the narrow rename, the
- * business label lookup and the login that must never be refused, each with the flags off,
- * recording only and enforcing.
+ * business label lookup, the login that must never be refused and the login of a legacy account
+ * linked to its government account, each with the flags off, recording only and enforcing.
  */
 class NameEnforcementIT extends IntegrationTestBase {
 
@@ -341,7 +341,130 @@ class NameEnforcementIT extends IntegrationTestBase {
         }
     }
 
+    // ---- the legacy Minecraft account behind a government account ----
+
+    @Nested
+    class LinkedLegacyAccount {
+        private PlayerDirectoryService directory;
+        private final UUID legacy = UUID.randomUUID();
+
+        @BeforeEach
+        void link() throws Exception {
+            directory = injector.getInstance(PlayerDirectoryService.class);
+            Account customs = accounts.createAccount(AccountType.GOVERNMENT, OWNER, "Customs");
+            redirect(legacy, customs.getAccountId());
+        }
+
+        @Test
+        void neverTakesItsGovernmentAccountsNameWhenEnforcing() throws Exception {
+            flags.enforce(dataSource);
+
+            assertThat(directory.recordLogin(legacy, "Customs", 1_000L)).isNull();
+            // The login is still recorded: the next one gets this one's time for the balance tax.
+            assertThat(directory.recordLogin(legacy, "Customs", 2_000L)).isEqualTo(1_000L);
+
+            assertThat(directory.resolveUuidByName("Customs")).isEmpty();
+            assertThat(directory.resolveNameByUuid(legacy)).isEmpty();
+            // The name was never asked for, so the database has nothing to log.
+            assertThat(number("SELECT COUNT(*) FROM name_claim_events")).isZero();
+        }
+
+        @Test
+        void aRetiredNameStaysRetiredWhenEnforcing() throws Exception {
+            directory.recordLogin(legacy, "Customs", 1_000L); // flags off: the account takes the name, as today
+            assertThat(directory.resolveUuidByName("Customs")).contains(legacy);
+            retire(legacy);
+            flags.enforce(dataSource);
+
+            assertThat(directory.recordLogin(legacy, "customs", 2_000L)).isEqualTo(1_000L);
+
+            assertThat(directory.resolveUuidByName("Customs")).isEmpty();
+        }
+
+        @Test
+        void aRetiredNameComesBackAtTheNextLoginWithTheFlagsOffOrOnlyRecording() throws Exception {
+            for (int mode = 0; mode <= 1; mode++) {
+                setMode(mode);
+                directory.recordLogin(legacy, "Customs", 1_000L);
+                retire(legacy);
+
+                directory.recordLogin(legacy, "Customs", 2_000L);
+
+                assertThat(directory.resolveUuidByName("Customs")).contains(legacy);
+            }
+        }
+
+        @Test
+        void keepsANameItAlreadyHasUntilStaffRetireIt() throws Exception {
+            directory.recordLogin(legacy, "Customs", 1_000L);
+            flags.enforce(dataSource);
+
+            assertThat(directory.recordLogin(legacy, "Customs", 2_000L)).isEqualTo(1_000L);
+
+            assertThat(directory.resolveUuidByName("Customs")).contains(legacy);
+            assertThat(number("SELECT last_login_epoch FROM economy_players WHERE player_uuid_bin = UNHEX('"
+                            + hex(legacy) + "')"))
+                    .isEqualTo(2_000L);
+        }
+
+        @Test
+        void givesUpANameItNoLongerHasRatherThanTakingTheGovernmentName() throws Exception {
+            directory.recordLogin(legacy, "OldName", 1_000L);
+            flags.enforce(dataSource);
+
+            directory.recordLogin(legacy, "Customs", 2_000L);
+
+            assertThat(directory.resolveNameByUuid(legacy)).isEmpty();
+            // The old name is free for the player who has it in Minecraft now.
+            UUID newcomer = UUID.randomUUID();
+            directory.recordLogin(newcomer, "OldName", 3_000L);
+            assertThat(directory.resolveUuidByName("OldName")).contains(newcomer);
+        }
+
+        @Test
+        void takesAnyOtherNameAsUsual() throws Exception {
+            flags.enforce(dataSource);
+
+            directory.recordLogin(legacy, "Harbourmaster", 1_000L);
+
+            assertThat(directory.resolveUuidByName("Harbourmaster")).contains(legacy);
+        }
+
+        @Test
+        void onlyARedirectToTheGovernmentAccountOfThatNameCounts() throws Exception {
+            // A player with no redirect, and one whose redirect goes to a business account of the same name.
+            UUID stranger = UUID.randomUUID();
+            UUID trader = UUID.randomUUID();
+            Account depot = accounts.createAccount(AccountType.BUSINESS, OWNER, "Depot");
+            redirect(trader, depot.getAccountId());
+            flags.enforce(dataSource);
+
+            directory.recordLogin(stranger, "Customs", 1_000L);
+            directory.recordLogin(trader, "Depot", 1_000L);
+
+            // The stranger gets the name as before this rule. The account keeps the claim, and staff decide.
+            assertThat(directory.resolveUuidByName("Customs")).contains(stranger);
+            assertThat(strings("SELECT outcome FROM name_claim_events")).containsExactly("KEPT");
+            assertThat(directory.resolveUuidByName("Depot")).contains(trader);
+        }
+    }
+
     // ---- helpers ----
+
+    private void redirect(UUID player, int accountId) throws SQLException {
+        sql("INSERT INTO account_redirects (redirect_uuid_bin, account_id) VALUES (UNHEX('" + hex(player) + "'), "
+                + accountId + ")");
+    }
+
+    /** What the admin tool does when staff retire a linked player's name. */
+    private void retire(UUID player) throws SQLException {
+        sql("UPDATE economy_players SET current_name = HEX(player_uuid_bin) WHERE player_uuid_bin = UNHEX('"
+                + hex(player) + "')");
+    }
+
+    private static String hex(UUID uuid) {
+        return uuid.toString().replace("-", "").toUpperCase(java.util.Locale.ROOT);
+    }
 
     /** 0 off, 1 recording only, 2 enforcing. */
     private void setMode(int mode) throws SQLException {

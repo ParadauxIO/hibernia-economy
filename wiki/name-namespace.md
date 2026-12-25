@@ -155,6 +155,18 @@ What changes when enforcing:
 - **Label lookups stop guessing.** A bare name, or `<name> Corporate Account`,
   used to point at a business account now resolves only if exactly one active
   business account has that label. With two, the lookup finds nothing.
+- **A linked legacy account leaves its government account's name alone.** Some
+  government accounts began as a Minecraft account of the same name. Staff link
+  that Minecraft account to the government account with an account redirect.
+  From then on, a login under the account's name does not give the player
+  record that name. A record that already has the name keeps it until staff
+  retire it, which leaves the record with no name. A retired record stays
+  retired. A record with an older name loses that name and gains none. Nothing
+  is written to `name_claim_events`. A redirect to an account with a different
+  name or of another type changes nothing, and neither does a login under any
+  other name. `/pay` and `/gov payout` also ask the server's own player cache,
+  which this rule does not touch. While that cache knows a player by the name,
+  both commands still answer that the name is ambiguous.
 - **Government accounts Treasury creates itself.** Treasury creates a few
   government accounts when they are missing: starting balances, tax income and
   fines at start-up, and others on first use. An account that already exists
@@ -170,7 +182,10 @@ What changes when enforcing:
   only displacements logged after the switch-on and within the last 30 days.
   Staff fix the rest with the admin Names page.
 - A government account and a player that share a name. The account keeps the
-  claim (`KEPT`). The bare name stays ambiguous until staff decide.
+  claim (`KEPT`). The bare name stays ambiguous until staff decide. Where the
+  player is the legacy Minecraft account behind the government account, staff
+  link the two and retire the player's name. The login rule above then keeps
+  it retired.
 - A firm whose disband is incomplete, and a firm for which both replacement
   names are held.
 
@@ -191,7 +206,8 @@ stays ambiguous, which is the thing this work exists to end.
 Set either flag off. The database stops refusing on the next write. The plugins
 return to today's behaviour within the flags' five-second refresh: no sweep, no
 relabel, no notice, and label lookups pick as they did before. Firms that were
-already renamed keep their new names.
+already renamed keep their new names. A linked legacy account whose name was
+retired takes the name again the next time it joins.
 
 ## Operating notes
 

@@ -37,6 +37,32 @@ public interface EconomyPlayerMapper {
             @Param("currentName") String currentName,
             @Param("epochSeconds") long epochSeconds);
 
+    /**
+     * {@link #updateLogin} for a server that enforces the name namespace (PAR-501). A UUID that
+     * redirects to a GOVERNMENT account called {@code currentName} is the legacy Minecraft account
+     * behind that account, and the account holds the name. Such a login never takes it: a row that
+     * already has the name keeps it for staff to retire, and any other row has no name afterwards.
+     * Every other login is written exactly as {@link #updateLogin} writes it.
+     */
+    @Update("""
+            UPDATE economy_players p
+               SET p.current_name = CASE
+                       WHEN NOT EXISTS (
+                           SELECT 1 FROM account_redirects r JOIN accounts a ON a.account_id = r.account_id
+                            WHERE r.redirect_uuid_bin = p.player_uuid_bin
+                              AND a.account_type = 'GOVERNMENT' AND a.display_name = #{currentName})
+                           THEN #{currentName}
+                       WHEN p.current_name = #{currentName} THEN p.current_name
+                       ELSE HEX(p.player_uuid_bin) END,
+                   p.last_login_epoch = #{epochSeconds},
+                   p.last_seen = CURRENT_TIMESTAMP
+             WHERE p.player_uuid_bin = #{playerUuid}
+            """)
+    void updateLoginLeavingALinkedGovernmentName(
+            @Param("playerUuid") UUID playerUuid,
+            @Param("currentName") String currentName,
+            @Param("epochSeconds") long epochSeconds);
+
     /** The player's last-login epoch (seconds), or {@code null} if never recorded. */
     @Select("SELECT last_login_epoch FROM economy_players WHERE player_uuid_bin = #{playerUuid}")
     Long findLastLogin(@Param("playerUuid") UUID playerUuid);
