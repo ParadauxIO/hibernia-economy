@@ -34,7 +34,7 @@ merges:
   constraint over existing rows that some of them break. Prefer migrations that
   only add empty tables, columns with defaults, flag rows and triggers, and
   leave existing rows alone. V40 checked for name clashes before installing,
-  found them, and had to be [withdrawn](name-namespace.md).
+  found them, and had to be [withdrawn](name-namespace.md#v40-and-v41-withdrawn).
 - **It changes no behaviour by itself.** New behaviour, enforcement included,
   waits behind a [release flag](feature-flags.md) that the migration inserts
   switched off. A trigger reads its flag first and does nothing while it is off.
@@ -78,12 +78,23 @@ disband. Release changes no account links, balances or ownership.
 Deploy V33 together with the Business plugin, REST API and Explorer changes:
 older application versions assume names identify a single row even across archives.
 
-## Global name namespace deferred (PAR-501)
+## Name namespace (V69, PAR-501)
 
-V40 and V41 have been withdrawn; versions 40 and 41 are retired. Existing
-per-table uniqueness rules remain, but there is no global cross-kind reservation.
-Staging must be rebuilt from a pre-V40 backup; see [the withdrawal notes](name-namespace.md).
-This is a narrowly pinned exception to migration immutability, not a general
+V69 adds `name_claims`, `name_claim_events`, two procedures and nine triggers
+on `economy_players`, `firm` and `accounts`, behind two flags that start off:
+`economy.name_claims` records who holds each name and logs what a shared
+namespace would refuse, and `economy.name_namespace` also refuses a firm or
+government account that takes a held name. With both off, every write behaves
+as it did before V69. The rules, the rollout and the operating notes are in
+[Name namespace](name-namespace.md).
+
+Existing per-table uniqueness rules are unchanged. V69 has no backfill and no
+check of existing names: `name_claims` fills as names are written.
+
+V40 and V41, the earlier attempt, have been withdrawn; versions 40 and 41 are
+retired. A staging database that applied them must be rebuilt from a pre-V40
+backup; see [the withdrawal notes](name-namespace.md#v40-and-v41-withdrawn).
+That is a narrowly pinned exception to migration immutability, not a general
 permission to delete deployed migrations.
 
 ## Cross-kind name collision inventory (PAR-501)
@@ -98,7 +109,8 @@ projection decisions rather than hide them behind implicit exemptions.
 Each pair includes IDs, original spelling, owner UUIDs and lifecycle flags. The
 `comparison_basis` column distinguishes existing `utf8mb4_unicode_ci` equality
 from additional candidates that match only after trimming surrounding ASCII
-spaces. This is an informational comparison; global enforcement is deferred. Punctuation
+spaces. This is an informational comparison; enforcement waits behind the
+[V69 flags](name-namespace.md). Punctuation
 is significant; blocked-term filtering is not used as a uniqueness rule. Null
 account display names are omitted because they do not identify a name claim.
 

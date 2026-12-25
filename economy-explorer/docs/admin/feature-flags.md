@@ -71,3 +71,18 @@ While the flag is off, the command replies that Wrapped isn't available, no
 reminder is sent and the recap table is left alone. Turning the flag on shows
 whatever the newest edition in the table holds, so check a few seeded players
 first.
+
+## Name features
+
+Both flags arrive with migration V69 and start off. With both off, names behave
+as they did before V69.
+
+| Flag | What it does | Before enabling |
+|---|---|---|
+| `economy.name_claims` | Records which player, firm or government account holds each name as names are written, and logs every write that one shared set of names would refuse. Refuses nothing. | Confirm that Treasury applied V69. You can turn it off again at any time. |
+| `economy.name_namespace` | Also refuses a firm or government account that takes a name already held by a player, firm or government account. Does nothing unless `economy.name_claims` is on. | Leave it off until a release note says the plugins and the API are ready for it. |
+
+The database reads these two flags itself, so a change applies to the next
+write instead of after five seconds. Neither flag changes firms and accounts
+that already share a name. The rules and the checks to run while recording are
+in the repository's `wiki/name-namespace.md`.
