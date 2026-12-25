@@ -1,22 +1,21 @@
 package io.paradaux.treasuryrestapi.service;
 
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.catchThrowableOfType;
+
 import io.paradaux.treasuryrestapi.dto.WebhookCreateRequest;
 import io.paradaux.treasuryrestapi.exception.ApiException;
 import io.paradaux.treasuryrestapi.model.RateLimitOverride;
 import io.paradaux.treasuryrestapi.ratelimit.RateLimitOverrideService;
 import io.paradaux.treasuryrestapi.security.VerifiedToken;
 import io.paradaux.treasuryrestapi.testsupport.EmbeddedDbIT;
-import org.junit.jupiter.api.Test;
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.http.HttpStatus;
-
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.UUID;
-
-import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.catchThrowableOfType;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpStatus;
 
 /**
  * Integration tests for the SERVICE-scoped admin single-writers (finding
@@ -26,18 +25,31 @@ import static org.assertj.core.api.Assertions.catchThrowableOfType;
  */
 class AdminServicesIT extends EmbeddedDbIT {
 
-    @Autowired private AdminWebhookService adminWebhook;
-    @Autowired private AdminApiKeyService adminApiKey;
-    @Autowired private AdminRateLimitService adminRateLimit;
-    @Autowired private RateLimitOverrideService overrides;
+    @Autowired
+    private AdminWebhookService adminWebhook;
+
+    @Autowired
+    private AdminApiKeyService adminApiKey;
+
+    @Autowired
+    private AdminRateLimitService adminRateLimit;
+
+    @Autowired
+    private RateLimitOverrideService overrides;
 
     private static final UUID ADMIN = UUID.fromString("99999999-9999-9999-9999-999999999999");
+    private static final WebhookOwnerScope ANY = new WebhookOwnerScope.AnyOwner();
     private static final UUID OWNER = UUID.fromString("11111111-1111-1111-1111-111111111111");
     private static final String PUBLIC_URL = "https://93.184.216.34/hook"; // literal public IP → SSRF-clean offline
     private static final LocalDateTime FUTURE = LocalDateTime.now().plusDays(30);
 
-    private VerifiedToken service() { return new VerifiedToken(1L, ADMIN, "SERVICE", null, null); }
-    private VerifiedToken personal() { return new VerifiedToken(2L, ADMIN, "PERSONAL", 1L, null); }
+    private VerifiedToken service() {
+        return new VerifiedToken(1L, ADMIN, "SERVICE", null, null);
+    }
+
+    private VerifiedToken personal() {
+        return new VerifiedToken(2L, ADMIN, "PERSONAL", 1L, null);
+    }
 
     private WebhookCreateRequest req(String url, String secret) {
         return new WebhookCreateRequest(OWNER, "PERSONAL", 42, null, url, secret);
@@ -54,24 +66,24 @@ class AdminServicesIT extends EmbeddedDbIT {
 
     @Test
     void createWebhook_requiresServiceKey() {
-        ApiException ex = catchThrowableOfType(ApiException.class,
-                () -> adminWebhook.create(personal(), req(PUBLIC_URL, "s")));
+        ApiException ex =
+                catchThrowableOfType(ApiException.class, () -> adminWebhook.create(personal(), req(PUBLIC_URL, "s")));
         assertThat(ex.getStatus()).isEqualTo(HttpStatus.FORBIDDEN);
         assertThat(rowCount("webhook_subscription")).isZero();
     }
 
     @Test
     void createWebhook_rejectsPrivateUrl() {
-        ApiException ex = catchThrowableOfType(ApiException.class,
-                () -> adminWebhook.create(service(), req("https://127.0.0.1/x", "s")));
+        ApiException ex = catchThrowableOfType(
+                ApiException.class, () -> adminWebhook.create(service(), req("https://127.0.0.1/x", "s")));
         assertThat(ex.getStatus()).isEqualTo(HttpStatus.BAD_REQUEST);
         assertThat(rowCount("webhook_subscription")).isZero();
     }
 
     @Test
     void createWebhook_rejectsOverlongSecret() {
-        ApiException ex = catchThrowableOfType(ApiException.class,
-                () -> adminWebhook.create(service(), req(PUBLIC_URL, "x".repeat(65))));
+        ApiException ex = catchThrowableOfType(
+                ApiException.class, () -> adminWebhook.create(service(), req(PUBLIC_URL, "x".repeat(65))));
         assertThat(ex.getStatus()).isEqualTo(HttpStatus.BAD_REQUEST);
         assertThat(ex.getErrorCode()).isEqualTo("INVALID_BODY");
     }
@@ -81,8 +93,7 @@ class AdminServicesIT extends EmbeddedDbIT {
         // key_type is ENUM('PERSONAL','BUSINESS','GOVERNMENT'); anything else (here SYSTEM)
         // must be a clean 400, not a driver data-truncation 500. No row persisted.
         WebhookCreateRequest bad = new WebhookCreateRequest(OWNER, "SYSTEM", 42, null, PUBLIC_URL, "s");
-        ApiException ex = catchThrowableOfType(ApiException.class,
-                () -> adminWebhook.create(service(), bad));
+        ApiException ex = catchThrowableOfType(ApiException.class, () -> adminWebhook.create(service(), bad));
         assertThat(ex.getStatus()).isEqualTo(HttpStatus.BAD_REQUEST);
         assertThat(ex.getErrorCode()).isEqualTo("INVALID_BODY");
         assertThat(rowCount("webhook_subscription")).isZero();
@@ -92,18 +103,21 @@ class AdminServicesIT extends EmbeddedDbIT {
     void setUrl_ownerScoped_onlyAffectsOwnedRow() {
         long id = adminWebhook.create(service(), req(PUBLIC_URL, "s"));
         // Wrong owner → 0 rows affected (self-service scope not matched).
-        int wrong = adminWebhook.setUrl(service(), id,
-                UUID.fromString("00000000-0000-0000-0000-000000000000"), "https://93.184.216.34/new");
+        int wrong = adminWebhook.setUrl(
+                service(),
+                id,
+                new WebhookOwnerScope.Owner(UUID.fromString("00000000-0000-0000-0000-000000000000")),
+                "https://93.184.216.34/new");
         assertThat(wrong).isZero();
         // Correct owner → 1 row, URL persisted.
-        int right = adminWebhook.setUrl(service(), id, OWNER, "https://93.184.216.34/new");
+        int right = adminWebhook.setUrl(service(), id, new WebhookOwnerScope.Owner(OWNER), "https://93.184.216.34/new");
         assertThat(right).isEqualTo(1);
     }
 
     @Test
     void setActive_fleetOp_nullOwner_affectsRow() {
         long id = adminWebhook.create(service(), req(PUBLIC_URL, "s"));
-        int n = adminWebhook.setActive(service(), id, null, false);
+        int n = adminWebhook.setActive(service(), id, ANY, false);
         assertThat(n).isEqualTo(1);
         assertThat(subscriptionActive(id)).isFalse();
     }
@@ -111,15 +125,15 @@ class AdminServicesIT extends EmbeddedDbIT {
     @Test
     void deleteWebhook_removesRow() {
         long id = adminWebhook.create(service(), req(PUBLIC_URL, "s"));
-        int n = adminWebhook.delete(service(), id, null);
+        int n = adminWebhook.delete(service(), id, ANY);
         assertThat(n).isEqualTo(1);
         assertThat(rowCount("webhook_subscription")).isZero();
     }
 
     @Test
     void setSecret_requiresServiceKey() {
-        ApiException ex = catchThrowableOfType(ApiException.class,
-                () -> adminWebhook.setSecret(personal(), 1L, null, "s"));
+        ApiException ex =
+                catchThrowableOfType(ApiException.class, () -> adminWebhook.setSecret(personal(), 1L, ANY, "s"));
         assertThat(ex.getStatus()).isEqualTo(HttpStatus.FORBIDDEN);
     }
 
@@ -173,8 +187,8 @@ class AdminServicesIT extends EmbeddedDbIT {
 
     @Test
     void setOverride_nonPositiveMultiplier_400() {
-        ApiException ex = catchThrowableOfType(ApiException.class,
-                () -> adminRateLimit.setOverride(service(), OWNER, new BigDecimal("0"), null));
+        ApiException ex = catchThrowableOfType(
+                ApiException.class, () -> adminRateLimit.setOverride(service(), OWNER, new BigDecimal("0"), null));
         assertThat(ex.getStatus()).isEqualTo(HttpStatus.BAD_REQUEST);
         assertThat(rowCount("api_rate_limit_override")).isZero();
     }
@@ -184,7 +198,8 @@ class AdminServicesIT extends EmbeddedDbIT {
         // api_rate_limit_override.multiplier is DECIMAL(6,2): 10000 does not fit and
         // would otherwise surface as an out-of-range SQL error (500).
         for (String tooLarge : List.of("10000", "9999.995", "1E+12")) {
-            ApiException ex = catchThrowableOfType(ApiException.class,
+            ApiException ex = catchThrowableOfType(
+                    ApiException.class,
                     () -> adminRateLimit.setOverride(service(), OWNER, new BigDecimal(tooLarge), null));
             assertThat(ex).as("multiplier %s", tooLarge).isNotNull();
             assertThat(ex.getStatus()).isEqualTo(HttpStatus.BAD_REQUEST);
@@ -204,23 +219,24 @@ class AdminServicesIT extends EmbeddedDbIT {
     @Test
     void setOverride_multiplierThatWouldStoreAsZero_400() {
         // 0.004 is > 0 but rounds to 0.00 in DECIMAL(6,2) — a zero multiplier in the table.
-        ApiException ex = catchThrowableOfType(ApiException.class,
-                () -> adminRateLimit.setOverride(service(), OWNER, new BigDecimal("0.004"), null));
+        ApiException ex = catchThrowableOfType(
+                ApiException.class, () -> adminRateLimit.setOverride(service(), OWNER, new BigDecimal("0.004"), null));
         assertThat(ex.getStatus()).isEqualTo(HttpStatus.BAD_REQUEST);
         assertThat(rowCount("api_rate_limit_override")).isZero();
     }
 
     @Test
     void setOverride_overlongNote_400() {
-        ApiException ex = catchThrowableOfType(ApiException.class,
+        ApiException ex = catchThrowableOfType(
+                ApiException.class,
                 () -> adminRateLimit.setOverride(service(), OWNER, new BigDecimal("2"), "n".repeat(256)));
         assertThat(ex.getStatus()).isEqualTo(HttpStatus.BAD_REQUEST);
     }
 
     @Test
     void setOverride_requiresServiceKey() {
-        ApiException ex = catchThrowableOfType(ApiException.class,
-                () -> adminRateLimit.setOverride(personal(), OWNER, new BigDecimal("2"), null));
+        ApiException ex = catchThrowableOfType(
+                ApiException.class, () -> adminRateLimit.setOverride(personal(), OWNER, new BigDecimal("2"), null));
         assertThat(ex.getStatus()).isEqualTo(HttpStatus.FORBIDDEN);
     }
 
@@ -234,8 +250,8 @@ class AdminServicesIT extends EmbeddedDbIT {
     @Test
     void clearOverride_requiresServiceKey() {
         adminRateLimit.setOverride(service(), OWNER, new BigDecimal("3.00"), null);
-        ApiException ex = catchThrowableOfType(ApiException.class,
-                () -> adminRateLimit.clearOverride(personal(), OWNER));
+        ApiException ex =
+                catchThrowableOfType(ApiException.class, () -> adminRateLimit.clearOverride(personal(), OWNER));
         assertThat(ex.getStatus()).isEqualTo(HttpStatus.FORBIDDEN);
         assertThat(rowCount("api_rate_limit_override")).isEqualTo(1);
     }

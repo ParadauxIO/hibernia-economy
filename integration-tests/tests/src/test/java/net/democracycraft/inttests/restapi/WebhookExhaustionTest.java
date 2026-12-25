@@ -53,7 +53,7 @@ class WebhookExhaustionTest {
                     });
                 }
             }
-            var enabled = RestApi.call("PATCH", "/admin/webhooks/" + id + "/active", service, "{\"active\":true}");
+            var enabled = RestApi.call("PATCH", "/admin/webhooks/" + id + "/active?anyOwner=true", service, "{\"active\":true}");
             assertThat(enabled.status()).isEqualTo(200);
             assertThat(enabled.json().path("affected").asInt()).isEqualTo(1);
             long recovered = pay(key.token(), destination);

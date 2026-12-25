@@ -265,6 +265,14 @@ A REST/HTTP surface over the ledger for tooling and integrations.
   (`security/`, `ratelimit/`, `config/`).
 - Writes to the **same** ledger tables as the Treasury plugin — concurrency safety
   comes from the database owning balance maintenance.
+- **Admin webhook mutators (ADT-230).** `PATCH /api/v1/admin/webhooks/{id}/active`,
+  `/url`, `/secret` and `DELETE /api/v1/admin/webhooks/{id}` need a SERVICE token and
+  exactly one query parameter: `ownerUuid=<uuid>` changes the subscription only if that
+  owner has it, `anyOwner=true` changes it whoever owns it. Neither, both,
+  `anyOwner=false` alone or a malformed UUID is `400 INVALID_PARAM`. A subscription of
+  another owner answers `{affected: 0}`, the same as a missing one. The mapper has an
+  owner statement and a fleet statement for each mutator; the service picks one from a
+  `WebhookOwnerScope`. The Explorer sends one of the two on every call.
 
 ---
 

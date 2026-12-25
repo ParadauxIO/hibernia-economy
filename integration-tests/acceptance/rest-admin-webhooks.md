@@ -13,8 +13,10 @@ crypto over the received raw bytes and the configured secret.
 | Behavior | Observable assertion |
 | --- | --- |
 | Admin-created PERSONAL subscription | Real debit event with exact account, counterparty, amount, memo, path and HMAC |
+| Missing, repeated or malformed owner scope on URL/secret/active/delete | 400 with the usual error body; the row is unchanged |
 | Wrong owner scope on URL/secret/active/delete | Zero affected rows; following event still arrives at original path with original signature |
 | Admin URL and secret update | Next transaction arrives at new path and verifies with new secret |
+| Matching `ownerUuid` or `anyOwner=true` | The mutation applies (affected 1) |
 | Pause | Control subscription receives the transaction; paused subscription has no matching event |
 | Resume | A later transaction arrives at the changed path with changed signature |
 | Delete and repeat delete | Affected counts 1 then 0; control receives next transaction while deleted subscription has no matching event |

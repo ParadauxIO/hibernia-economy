@@ -86,10 +86,10 @@ class AdminApiTest {
                 Arguments.of("POST", "/admin/transfers",
                         "{\"fromAccountId\":1,\"toAccountId\":2,\"amount\":\"1.00\"}"),
                 Arguments.of("POST", "/admin/webhooks", webhookBody(SOME_OWNER, 1, hook)),
-                Arguments.of("PATCH", "/admin/webhooks/1/active", "{\"active\":false}"),
-                Arguments.of("PATCH", "/admin/webhooks/1/url", "{\"targetUrl\":\"" + hook + "\"}"),
-                Arguments.of("PATCH", "/admin/webhooks/1/secret", "{\"secret\":\"" + SECRET_HEX + "\"}"),
-                Arguments.of("DELETE", "/admin/webhooks/1", null));
+                Arguments.of("PATCH", "/admin/webhooks/1/active?anyOwner=true", "{\"active\":false}"),
+                Arguments.of("PATCH", "/admin/webhooks/1/url?anyOwner=true", "{\"targetUrl\":\"" + hook + "\"}"),
+                Arguments.of("PATCH", "/admin/webhooks/1/secret?anyOwner=true", "{\"secret\":\"" + SECRET_HEX + "\"}"),
+                Arguments.of("DELETE", "/admin/webhooks/1?anyOwner=true", null));
     }
 
     @ParameterizedTest(name = "{0} {1} without a token → 401")
@@ -305,16 +305,39 @@ class AdminApiTest {
                     "{\"active\":false}"));
             assertThat(webhookColumn(id, "active")).contains("0");
 
-            assertAffected(RestApi.call("PATCH", scoped + "/url", service,
+            assertAffected(RestApi.call("PATCH", scoped + "/url?ownerUuid=" + owner, service,
                     "{\"targetUrl\":\"" + receiver.url("admin-b") + "\"}"));
             assertThat(webhookColumn(id, "target_url")).contains(receiver.url("admin-b"));
 
-            assertAffected(RestApi.call("PATCH", scoped + "/secret", service,
+            assertAffected(RestApi.call("PATCH", scoped + "/secret?ownerUuid=" + owner, service,
                     "{\"secret\":\"" + "b".repeat(64) + "\"}"));
             assertThat(webhookColumn(id, "secret")).contains("b".repeat(64));
 
-            assertAffected(RestApi.call("DELETE", scoped, service, null));
+            assertAffected(RestApi.call("DELETE", scoped + "?ownerUuid=" + owner, service, null));
             assertThat(webhookColumn(id, "subscription_id")).isEmpty();
+        }
+    }
+
+    @Test
+    void webhookMutatorsRequireExactlyOneOwnerScope() {
+        String holder = Usernames.fresh("AdS");
+        try (MockPlayer p = MockPlayer.connectLocal(holder)) {
+            Ledger.waitForPersonalBalance(p.getUuid(), TIMEOUT);
+            UUID owner = p.getUuid();
+            int account = Ledger.personalAccountId(owner).orElseThrow();
+            Response created = RestApi.call("POST", "/admin/webhooks", service,
+                    webhookBody(owner, account, WebhookReceiver.get().url("admin-d")));
+            assertThat(created.status()).as(created.body()).isEqualTo(200);
+            long id = created.json().path("subscriptionId").asLong();
+            String scoped = "/admin/webhooks/" + id;
+
+            for (String query : new String[] {"", "?anyOwner=false", "?ownerUuid=" + owner + "&anyOwner=true",
+                    "?ownerUuid=not-a-uuid"}) {
+                Response r = RestApi.call("DELETE", scoped + query, service, null);
+                assertThat(r.status()).as("DELETE %s: %s", query, r.body()).isEqualTo(400);
+            }
+            assertThat(webhookColumn(id, "subscription_id")).isNotEmpty();
+            assertAffected(RestApi.call("DELETE", scoped + "?anyOwner=true", service, null));
         }
     }
 
