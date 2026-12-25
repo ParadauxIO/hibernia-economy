@@ -9,6 +9,17 @@ describe('keyset cursor', () => {
     expect(decodeCursor(token)).toEqual({ at, id: 9_300_123 });
   });
 
+  it('round-trips a cursor that names an account, and an old one has none', () => {
+    expect(decodeCursor(encodeCursor({ at, id: 7, account: 103 }))).toEqual({ at, id: 7, account: 103 });
+    expect(decodeCursor(encodeCursor({ at, id: 7, account: 0 }))).toEqual({ at, id: 7, account: 0 });
+    expect(decodeCursor(encodeCursor({ at, id: 7 }))).not.toHaveProperty('account');
+  });
+
+  it('rejects an invalid account', () => {
+    expect(() => encodeCursor({ at, id: 7, account: -1 })).toThrow(InvalidCursorError);
+    expect(decodeCursor(btoa(`v2.${at.getTime()}.7.-1`))).toBeNull();
+  });
+
   it('is opaque, URL-safe base64url', () => {
     const token = encodeCursor({ at, id: 42 });
     expect(token).toMatch(/^[A-Za-z0-9_-]+$/);

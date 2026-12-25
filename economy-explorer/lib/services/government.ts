@@ -505,7 +505,7 @@ export function reportCsv(report: MonthlyReport, unitLabel: string): string[][] 
 
 export interface LedgerAudit {
   rows: MovementRow[];
-  next: { at: Date; id: number } | null;
+  next: { at: Date; id: number; account?: number } | null;
   movers: { out: OfficialRow[]; in: OfficialRow[] };
   labels: Record<string, string>;
   range: DayRange & { capped: boolean };
@@ -526,7 +526,7 @@ export async function getLedgerAudit(scope: GovScope, accountIds: readonly numbe
   const last = shown[shown.length - 1];
   return {
     rows: shown,
-    next: rows.length > state.limit && last ? { at: last.settled_at, id: last.txn_id } : null,
+    next: rows.length > state.limit && last ? { at: last.settled_at, id: last.txn_id, account: last.account_id } : null,
     movers: { out, in: inn },
     labels: entityLabels(scope, state, names),
     range: raw,
@@ -563,12 +563,12 @@ export function ledgerExportRange(state: TableState, now = new Date()): DayRange
   return rawRange(range);
 }
 
-/** One batch of the `gov-transactions` export: postings on in-scope accounts, newest first, keyset on txn_id. */
+/** One batch of the `gov-transactions` export: postings on in-scope accounts, newest first, keyset on (txn_id, account_id). */
 export async function exportLedgerBatch(scope: GovScope, state: GovLedgerExportState, cursor: KeysetCursor | null, limit: number): Promise<{ rows: MovementRow[]; next: KeysetCursor | null }> {
   const window = await txnWindow(ledgerExportRange(state));
   if (!window) return { rows: [], next: null };
   const rows = await selectGovLedger(exportAccountIds(scope, state), window, state as unknown as GovLedgerState, cursor, limit);
   const last = rows[rows.length - 1];
-  return { rows, next: rows.length === limit && last ? { at: last.settled_at, id: last.txn_id } : null };
+  return { rows, next: rows.length === limit && last ? { at: last.settled_at, id: last.txn_id, account: last.account_id } : null };
 }
 

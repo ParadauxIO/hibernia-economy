@@ -503,7 +503,9 @@ export const govLedgerColumnMap = defineColumnMap({
 
 /**
  * One page of postings on a set of accounts, newest first, after a keyset
- * cursor (`id` = txn_id). One UNION ALL branch per account, each walking
+ * cursor on `(txn_id DESC, account_id ASC)`: a cursor with an `account` resumes
+ * between the legs of one transaction (accounts after it still owe their row
+ * at `txn_id`); one without it resumes after every leg. One UNION ALL branch per account, each walking
  * (account_id, txn_id) backwards and stopping at `limit` rows, so a busy
  * treasury never sorts its whole window. Filters on the txn are applied inside
  * each branch.
@@ -520,7 +522,7 @@ export async function selectGovLedger(accountIds: readonly number[], window: Txn
     FROM ledger_postings p
     ${needsTxn ? sql`STRAIGHT_JOIN ledger_txns t ON t.txn_id = p.txn_id` : sql``}
     WHERE p.account_id = ${id} AND ${inWindow(sql`p.txn_id`, window)}
-      ${cursor ? sql`AND p.txn_id < ${cursor.id}` : sql``}
+      ${cursor ? sql`AND p.txn_id ${cursor.account !== undefined && id > cursor.account ? sql`<=` : sql`<`} ${cursor.id}` : sql``}
       ${extra.length ? sql`AND ${sql.join(extra, sql` AND `)}` : sql``}
     ORDER BY p.txn_id DESC
     LIMIT ${limit})`);

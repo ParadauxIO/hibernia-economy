@@ -17,9 +17,16 @@
 export interface KeysetCursor {
   at: Date;
   id: number;
+  /**
+   * Set by feeds ordered `(id DESC, account ASC)`, where one id has several rows
+   * and a page can end between them. Absent means "after every row of `id`".
+   */
+  account?: number;
 }
 
 const VERSION = 'v1';
+// Carries the account as a fourth part, for the composite feeds above.
+const VERSION_WITH_ACCOUNT = 'v2';
 // Generous: "v1.<13 digit ms>.<16 digit id>" is ~32 chars, ~44 as base64url.
 const MAX_TOKEN_LENGTH = 96;
 const BASE64URL_RE = /^[A-Za-z0-9_-]+$/;
@@ -50,11 +57,13 @@ function assertValid(cursor: KeysetCursor): void {
   const ms = cursor.at instanceof Date ? cursor.at.getTime() : NaN;
   if (!Number.isSafeInteger(ms) || ms < 0 || ms > MAX_DATE_MS) throw new InvalidCursorError('cursor timestamp is not a valid date');
   if (!Number.isSafeInteger(cursor.id) || cursor.id < 0) throw new InvalidCursorError('cursor id must be a non-negative safe integer');
+  if (cursor.account !== undefined && (!Number.isSafeInteger(cursor.account) || cursor.account < 0)) throw new InvalidCursorError('cursor account must be a non-negative safe integer');
 }
 
 /** Encode a cursor. Throws {@link InvalidCursorError} for an invalid date or id. */
 export function encodeCursor(cursor: KeysetCursor): string {
   assertValid(cursor);
+  if (cursor.account !== undefined) return toBase64Url(`${VERSION_WITH_ACCOUNT}.${cursor.at.getTime()}.${cursor.id}.${cursor.account}`);
   return toBase64Url(`${VERSION}.${cursor.at.getTime()}.${cursor.id}`);
 }
 
@@ -66,10 +75,12 @@ export function decodeCursor(token: string | null | undefined): KeysetCursor | n
   // Re-encoding must reproduce the token exactly; rejects non-canonical padding bits.
   if (text === null || toBase64Url(text) !== token) return null;
   const parts = text.split('.');
-  if (parts.length !== 3 || parts[0] !== VERSION) return null;
-  const [, msText = '', idText = ''] = parts;
-  if (!INT_RE.test(msText) || !INT_RE.test(idText)) return null;
-  const cursor = { at: new Date(Number(msText)), id: Number(idText) };
+  const withAccount = parts[0] === VERSION_WITH_ACCOUNT;
+  if (parts.length !== (withAccount ? 4 : 3) || (!withAccount && parts[0] !== VERSION)) return null;
+  const [, msText = '', idText = '', accountText = '0'] = parts;
+  if (!INT_RE.test(msText) || !INT_RE.test(idText) || !INT_RE.test(accountText)) return null;
+  const cursor: KeysetCursor = { at: new Date(Number(msText)), id: Number(idText) };
+  if (withAccount) cursor.account = Number(accountText);
   try {
     assertValid(cursor);
   } catch {
