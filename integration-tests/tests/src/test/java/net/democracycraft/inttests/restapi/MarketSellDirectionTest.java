@@ -73,7 +73,8 @@ class MarketSellDirectionTest extends MarketApiTestSupport {
             assertThat(detail.path("activeShopCount").asInt()).isEqualTo(1);
             assertThat(detail.path("cheapestShops").size()).isZero();
             assertThat(new BigDecimal(detail.path("avgUnitPrice").asText())).isEqualByComparingTo("3.25");
-            var items = get("/chestshop/items?search=" + material);
+            var items = awaitMarket("/chestshop/items?search=" + material,
+                    d -> d.path("totalItems").asInt() == 1 && d.path("items").path(0).path("tradeCount").asInt() == 1);
             assertThat(items.path("totalItems").asInt()).isEqualTo(1);
             assertThat(items.path("items").size()).isEqualTo(1);
             totals(items.path("items").get(0));

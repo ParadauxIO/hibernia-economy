@@ -65,7 +65,8 @@ class MarketWindowTest extends MarketApiTestSupport {
             priceDay(longWindow.path("priceByDay").get(1), newDay, 3, "11", "3.666667");
             // Separate cache keys must not let the 90-day view replace the 30-day view.
             assertThat(get(itemPath + "?days=30")).isEqualTo(shortWindow);
-            var directory = get("/chestshop/items?search=" + material);
+            var directory = awaitMarket("/chestshop/items?search=" + material,
+                    d -> d.path("items").size() == 1 && d.path("items").path(0).path("tradeCount").asInt() == 2);
             assertThat(directory.path("items").size()).isEqualTo(1);
             totals(directory.path("items").get(0), 2, 5, "18");
             // Both trades now precede a quiet window; existing history must still yield 200.

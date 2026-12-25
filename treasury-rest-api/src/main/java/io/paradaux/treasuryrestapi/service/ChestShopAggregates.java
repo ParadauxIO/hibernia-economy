@@ -36,7 +36,7 @@ public class ChestShopAggregates {
     private static final Logger log = LoggerFactory.getLogger(ChestShopAggregates.class);
 
     /** A held directory is served this long before a reload starts. */
-    static final Duration DIRECTORY_REFRESH_AFTER = Duration.ofMinutes(10);
+    static final Duration DIRECTORY_REFRESH_AFTER = Duration.ofSeconds(30);
     /** A failed load is tried again this long after it. */
     static final Duration DIRECTORY_RETRY_AFTER = Duration.ofMinutes(2);
     /**

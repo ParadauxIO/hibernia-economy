@@ -61,7 +61,8 @@ class MarketAggregateTest extends MarketApiTestSupport {
             assertThat(days.get(0).path("totalQuantity").asInt()).isEqualTo(5);
             assertThat(new BigDecimal(days.get(0).path("totalVolume").asText())).isEqualByComparingTo("18");
             assertThat(new BigDecimal(days.get(0).path("avgUnitPrice").asText())).isEqualByComparingTo("3.6");
-            var items = get("/chestshop/items?search=RAW_GOLD_BLOCK");
+            var items = awaitMarket("/chestshop/items?search=RAW_GOLD_BLOCK",
+                    d -> d.path("totalItems").asInt() == 1 && d.path("items").path(0).path("tradeCount").asInt() == 2);
             assertThat(items.path("totalItems").asInt()).isEqualTo(1);
             assertThat(items.path("items").size()).isEqualTo(1);
             var item = items.path("items").get(0);
@@ -72,13 +73,10 @@ class MarketAggregateTest extends MarketApiTestSupport {
             BigDecimal volume = new BigDecimal(sql("SELECT COALESCE(SUM(total_price),0) FROM chestshop_sale"));
             long distinct = Long.parseLong(sql("SELECT COUNT(DISTINCT item_key) FROM chestshop_sale"));
             long active = Long.parseLong(sql("SELECT COUNT(*) FROM chestshop_shop WHERE active = 1"));
-            // Public aggregates may retain a prior test's cache for up to 60 seconds.
-            JsonNode stats = get("/chestshop/stats");
-            long deadline = System.nanoTime() + Duration.ofSeconds(75).toNanos();
-            while (stats.path("totalSales").asLong() != sales && System.nanoTime() < deadline) {
-                Thread.sleep(1000); // Respect the 120/min authenticated route budget while awaiting cache expiry.
-                stats = get("/chestshop/stats");
-            }
+            // The sale totals are reloaded in the background and the shop count is cached for up to
+            // 60 seconds, so either can still show a prior test's figures.
+            JsonNode stats = awaitMarket("/chestshop/stats", s -> s.path("totalSales").asLong() == sales
+                    && s.path("distinctItems").asLong() == distinct && s.path("activeShops").asLong() == active);
             assertThat(stats.path("totalSales").asLong()).isEqualTo(sales);
             assertThat(new BigDecimal(stats.path("totalVolume").asText())).isEqualByComparingTo(volume);
             assertThat(stats.path("distinctItems").asLong()).isEqualTo(distinct);
