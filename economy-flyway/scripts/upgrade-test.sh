@@ -10,15 +10,19 @@
 #      with <base-ref>'s migrations (extracted with `git archive`, passed via
 #      -PflywayLocations); the pinned pre-cutover release base stops at V15,
 #      matching the deployed schema documented in wiki/release-runbook.md;
-#   2. load <base-ref>'s dirty-data seed (fixtures/dirty-data/seed.sql): name
-#      clashes, blank and padded names, and money in the ledger. A base without
-#      the file is upgraded empty;
-#   3. migrate it again with this checkout's migrations. A migration that only
-#      installs on clean data fails here;
-#   4. flywayValidate — applied history vs the files on disk;
-#   5. run ops/money-invariants.sql and require status OK, so a migration that
-#      breaks the ledger invariants (or the queries behind them) fails here;
-#   6. in a second database (${DB_NAME}_seed, also DROPPED): migrate with this
+#   2. migrate it again with this checkout's migrations;
+#   3. flywayValidate — applied history vs the files on disk;
+#   4. run ops/money-invariants.sql and require status OK, so a migration that
+#      breaks the ledger invariants (or the queries behind them) fails here.
+#      $DB_NAME is left in place holding only the rows migrations insert: the
+#      CI steps after this one read the schema from it, and one of them
+#      refuses a database with players in it;
+#   5. upgrade a second database the same way (${DB_NAME}_dirty, also DROPPED),
+#      loading <base-ref>'s dirty-data seed (fixtures/dirty-data/seed.sql)
+#      between the two migrations: name clashes, blank and padded names, and
+#      money in the ledger. A migration that only installs on clean data fails
+#      here. A base without the file skips this step;
+#   6. in a third database (${DB_NAME}_seed, also DROPPED): migrate with this
 #      checkout's migrations, load this checkout's seed and require the money
 #      invariants again, so the seed the next change is tested against is known
 #      to load;
@@ -28,7 +32,7 @@
 #      the seed has lost the rows that matter.
 #
 # Runs check-migrations.mjs first: it rejects edits to already-merged scripts,
-# which this test would otherwise report as a checksum mismatch in step 3.
+# which this test would otherwise report as a checksum mismatch in step 2.
 #
 # Connection: DB_HOST (127.0.0.1), DB_PORT (3306), DB_USER (root), DB_PASSWORD,
 # DB_NAME (economy_upgrade). Needs Node 22, JDK 25 and a mariadb/mysql client on
@@ -57,6 +61,7 @@ DB_PORT="${DB_PORT:-3306}"
 DB_USER="${DB_USER:-root}"
 DB_PASSWORD="${DB_PASSWORD:?set DB_PASSWORD}"
 DB_NAME="${DB_NAME:-economy_upgrade}"
+DIRTY_DB="${DB_NAME}_dirty"
 SEED_DB="${DB_NAME}_seed"
 
 SQL_CLIENT="$(command -v mariadb || command -v mysql)"
@@ -68,7 +73,6 @@ flyway_on() {
   (cd "$ROOT" && FLYWAY_URL="jdbc:mysql://$DB_HOST:$DB_PORT/$1" FLYWAY_SCHEMA="$1" \
      sh ./gradlew --console=plain ":economy-flyway:$2" "${@:3}")
 }
-flyway() { flyway_on "$DB_NAME" "$@"; }
 
 recreate() {
   echo "==> Recreating $1"
@@ -94,8 +98,7 @@ invariants() {
 BASE_DIR="$(mktemp -d)"
 trap 'rm -rf "$BASE_DIR"' EXIT
 
-recreate "$DB_NAME"
-
+BASE_MIGRATIONS=""
 if git -C "$ROOT" cat-file -e "$BASE_REF:$MIGRATIONS" 2>/dev/null; then
   git -C "$ROOT" archive "$BASE_REF" "$MIGRATIONS" | tar -x -C "$BASE_DIR"
   # The guard emits filenames for pinned historical corrections, including
@@ -105,29 +108,51 @@ if git -C "$ROOT" cat-file -e "$BASE_REF:$MIGRATIONS" 2>/dev/null; then
   while IFS= read -r migration; do
     if [ -n "$migration" ]; then rm -- "$BASE_DIR/$MIGRATIONS/$migration"; fi
   done <<<"$BASE_EXCLUDES"
-  echo "==> Migrating with $BASE_REF's migrations ($(find "$BASE_DIR/$MIGRATIONS" -name "*.sql" | wc -l) files)"
-  flyway flywayMigrate -PflywayLocations="filesystem:$BASE_DIR/$MIGRATIONS" "${BASE_TARGET_ARGS[@]}"
-else
-  echo "==> $BASE_REF has no $MIGRATIONS; upgrading from an empty database"
+  BASE_MIGRATIONS="$BASE_DIR/$MIGRATIONS"
 fi
 
 # The base's own copy of the seed: it was written for the base's schema, and
 # this checkout's copy may name columns the base does not have yet. The pinned
 # pre-cutover base stops at V15, long before the seed's tables existed.
+BASE_SEED=""
 if [ -z "$BASE_TARGET" ] && git -C "$ROOT" cat-file -e "$BASE_REF:$SEED" 2>/dev/null; then
-  echo "==> Loading $BASE_REF's dirty-data seed"
   git -C "$ROOT" show "$BASE_REF:$SEED" >"$BASE_DIR/base-seed.sql"
-  load_seed "$DB_NAME" "$BASE_DIR/base-seed.sql"
-else
-  echo "==> $BASE_REF has no dirty-data seed for this upgrade; the upgraded database holds no rows"
+  BASE_SEED="$BASE_DIR/base-seed.sql"
 fi
 
-echo "==> Migrating with this checkout's migrations"
-flyway flywayMigrate
-echo "==> flywayValidate"
-flyway flywayValidate
-flyway flywayInfo
-invariants "$DB_NAME"
+# upgrade <database> [seed file]
+# The base's migrations, the seed if one is given, this checkout's migrations,
+# then flywayValidate and the money invariants.
+upgrade() {
+  recreate "$1"
+  if [ -n "$BASE_MIGRATIONS" ]; then
+    echo "==> Migrating $1 with $BASE_REF's migrations ($(find "$BASE_MIGRATIONS" -name "*.sql" | wc -l) files)"
+    flyway_on "$1" flywayMigrate -PflywayLocations="filesystem:$BASE_MIGRATIONS" "${BASE_TARGET_ARGS[@]}"
+  else
+    echo "==> $BASE_REF has no $MIGRATIONS; upgrading $1 from an empty database"
+  fi
+  if [ -n "${2:-}" ]; then
+    echo "==> Loading $BASE_REF's dirty-data seed into $1"
+    load_seed "$1" "$2"
+  fi
+  echo "==> Migrating $1 with this checkout's migrations"
+  flyway_on "$1" flywayMigrate
+  echo "==> flywayValidate on $1"
+  flyway_on "$1" flywayValidate
+  invariants "$1"
+}
+
+# Without the seed first. $DB_NAME outlives this script: the CI steps after it
+# read the schema from it, and one of them refuses a database with players in it.
+upgrade "$DB_NAME"
+flyway_on "$DB_NAME" flywayInfo
+
+if [ -n "$BASE_SEED" ]; then
+  upgrade "$DIRTY_DB" "$BASE_SEED"
+  sql -e "DROP DATABASE IF EXISTS \`$DIRTY_DB\`;"
+else
+  echo "==> $BASE_REF has no dirty-data seed for this upgrade; no seeded database is upgraded"
+fi
 
 # This checkout's seed must load on this checkout's schema: it is the data the
 # next change will be upgraded over.
