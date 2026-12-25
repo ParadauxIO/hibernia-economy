@@ -241,6 +241,10 @@ out. The ledger is shown as it is: a payment routed through a system bridge
 account appears as money into and out of System. Money flow covers up to 92 days
 at a time. Comparison with a previous period is not currently available.
 
+In the spending and income breakdowns, `/pay` payments between players and
+firms count as **Transfers** (a `/pay` to a government account counts as
+**Other**), and firm direct-debit collections count as **Business**.
+
 [Taxation](/economy/taxation) is public and shows collections, fine refunds,
 net revenue by type, revenue by day and the receiving government accounts for
 the range. It counts recognised personal/corporate balance tax, source income
