@@ -178,7 +178,7 @@ public class WebhookDispatcherService {
             ingest();
             deliverDue();
         } catch (Exception e) {
-            log.warn("Webhook dispatcher tick failed: {}", e.toString());
+            log.warn("Webhook dispatcher tick failed", e);
         }
     }
 

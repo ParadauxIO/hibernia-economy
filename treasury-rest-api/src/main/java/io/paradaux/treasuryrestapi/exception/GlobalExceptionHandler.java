@@ -11,11 +11,18 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.validation.FieldError;
+import org.springframework.web.ErrorResponseException;
+import org.springframework.web.HttpMediaTypeNotAcceptableException;
+import org.springframework.web.HttpMediaTypeNotSupportedException;
 import org.springframework.web.HttpRequestMethodNotSupportedException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
+import org.springframework.web.bind.MissingRequestHeaderException;
+import org.springframework.web.bind.MissingServletRequestParameterException;
+import org.springframework.web.bind.ServletRequestBindingException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
+import org.springframework.web.multipart.support.MissingServletRequestPartException;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
 
 @RestControllerAdvice
@@ -125,6 +132,50 @@ public class GlobalExceptionHandler {
         return builder.body(new ErrorResponse(
                 "METHOD_NOT_ALLOWED",
                 "Method " + ex.getMethod() + " is not supported on this endpoint. Allowed: " + allowed + "."));
+    }
+
+    /**
+     * Framework-level client errors that carry their own status (415 wrong content
+     * type, 406 unacceptable media type, a missing header or query parameter). They are
+     * the caller's mistake, so they answer in the standard envelope with a stable code
+     * and log at WARN rather than falling into the catch-all as a 500.
+     */
+    @ExceptionHandler({
+        HttpMediaTypeNotSupportedException.class,
+        HttpMediaTypeNotAcceptableException.class,
+        ServletRequestBindingException.class,
+        MissingServletRequestPartException.class,
+        ErrorResponseException.class
+    })
+    public ResponseEntity<ErrorResponse> handleFrameworkClientError(Exception ex, HttpServletRequest request) {
+        org.springframework.web.ErrorResponse framework = (org.springframework.web.ErrorResponse) ex;
+        if (!framework.getStatusCode().is4xxClientError()) {
+            // A server-side fault (for example an unresolvable path variable) is not the caller's mistake.
+            return handleUnexpected(ex, request);
+        }
+        HttpStatus status = HttpStatus.valueOf(framework.getStatusCode().value());
+        String code;
+        String message;
+        if (ex instanceof HttpMediaTypeNotSupportedException) {
+            code = "UNSUPPORTED_MEDIA_TYPE";
+            message = "Content type is not supported. Send application/json.";
+        } else if (ex instanceof HttpMediaTypeNotAcceptableException) {
+            code = "NOT_ACCEPTABLE";
+            message = "The requested response type is not available. This API returns application/json.";
+        } else if (ex instanceof MissingRequestHeaderException missing) {
+            code = "MISSING_HEADER";
+            message = "Required header '" + missing.getHeaderName() + "' is missing.";
+        } else if (ex instanceof MissingServletRequestParameterException missing) {
+            code = "MISSING_PARAM";
+            message = "Required parameter '" + missing.getParameterName() + "' is missing.";
+        } else {
+            code = "INVALID_REQUEST";
+            message = "The request is invalid.";
+        }
+        log.warn("{} {} {} — [{}]", status.value(), request.getMethod(), request.getRequestURI(), code);
+        return ResponseEntity.status(status)
+                .contentType(org.springframework.http.MediaType.APPLICATION_JSON)
+                .body(new ErrorResponse(code, message));
     }
 
     @ExceptionHandler(Exception.class)

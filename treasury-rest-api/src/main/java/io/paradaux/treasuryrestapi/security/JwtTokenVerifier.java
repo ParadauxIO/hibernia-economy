@@ -39,10 +39,56 @@ public class JwtTokenVerifier {
     private final FeatureFlagService flags;
     private final ApiKeyMapper apiKeyMapper;
 
+    /**
+     * Whether the consistency checks reject a token (true) or only log a warning (false).
+     * Enable once the logs show no mismatches for the keys in use.
+     */
+    private static final boolean ENFORCE = false;
+
+    private static final int MAX_TRACKED_WARNINGS = 1024;
+    private static final long WARN_INTERVAL_NANOS =
+            java.time.Duration.ofHours(1).toNanos();
+
+    private final boolean enforce;
+    private final java.util.function.LongSupplier nanoClock;
+    private final java.util.concurrent.ConcurrentHashMap<String, Long> lastWarned =
+            new java.util.concurrent.ConcurrentHashMap<>();
+
+    @org.springframework.beans.factory.annotation.Autowired
     public JwtTokenVerifier(SecretKey signingKey, ApiKeyMapper apiKeyMapper, FeatureFlagService flags) {
+        this(signingKey, apiKeyMapper, flags, ENFORCE, System::nanoTime);
+    }
+
+    JwtTokenVerifier(
+            SecretKey signingKey,
+            ApiKeyMapper apiKeyMapper,
+            FeatureFlagService flags,
+            boolean enforce,
+            java.util.function.LongSupplier nanoClock) {
         this.signingKey = signingKey;
         this.flags = flags;
         this.apiKeyMapper = apiKeyMapper;
+        this.enforce = enforce;
+        this.nanoClock = nanoClock;
+    }
+
+    /**
+     * A consistency check failed for {@code keyId}. Rejects the token when enforcing;
+     * otherwise logs at most one WARN per key and check per hour (key id and check name
+     * only, never token or claim values) and lets the request proceed.
+     */
+    private void mismatch(long keyId, String check, String message) {
+        if (enforce) {
+            throw new TokenException(HttpStatus.UNAUTHORIZED, "INVALID_TOKEN", message);
+        }
+        long now = nanoClock.getAsLong();
+        if (lastWarned.size() >= MAX_TRACKED_WARNINGS) lastWarned.clear();
+        String id = keyId + ":" + check;
+        Long previous = lastWarned.get(id);
+        if (previous == null || now - previous >= WARN_INTERVAL_NANOS) {
+            lastWarned.put(id, now);
+            log.warn("Token consistency check failed (not enforced): keyId={} check={}", keyId, check);
+        }
     }
 
     public VerifiedToken verify(String token) {
@@ -70,6 +116,15 @@ public class JwtTokenVerifier {
             if (keyId <= 0) throw new NumberFormatException("non-positive");
         } catch (NumberFormatException e) {
             throw new TokenException(HttpStatus.UNAUTHORIZED, "INVALID_TOKEN", "Token key ID is invalid.");
+        }
+
+        // Consistency checks on what this service mints: HS256, an expiry claim. Report-only
+        // until ENFORCE is switched on (see below).
+        if (!"HS256".equals(jws.getHeader().getAlgorithm())) {
+            mismatch(keyId, "alg", "Token signature or format is invalid.");
+        }
+        if (claims.getExpiration() == null) {
+            mismatch(keyId, "exp", "Token has no expiry.");
         }
 
         // Steps 5–7: single indexed DB read
@@ -111,6 +166,11 @@ public class JwtTokenVerifier {
             ownerUuid = UUID.fromString(subjectStr);
         } catch (IllegalArgumentException e) {
             throw new TokenException(HttpStatus.UNAUTHORIZED, "INVALID_TOKEN", "Token subject is not a valid UUID.");
+        }
+        // The signed subject should be the key row's owner: ledger initiators, webhook
+        // ownership and acting-player attribution all derive from it.
+        if (!ownerUuid.equals(apiKey.getOwnerUuid())) {
+            mismatch(keyId, "sub", "Token subject does not match the issued key.");
         }
         Long accountId = null;
         Long firmId = null;
@@ -199,6 +259,9 @@ public class JwtTokenVerifier {
                 }
             }
             case "SERVICE" -> {
+                if (claims.get("acc") != null || claims.get("firm") != null) {
+                    mismatch(keyId, "service-scope", "Service tokens carry no account or firm scope.");
+                }
                 // SERVICE/admin keys are not scoped to a single account or firm — they
                 // carry neither an 'acc' nor a 'firm' claim. Authorisation for the admin
                 // endpoints is enforced per-endpoint (requireServiceKey), not via a

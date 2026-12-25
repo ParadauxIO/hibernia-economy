@@ -65,6 +65,26 @@ class FeatureFlagRuntimeTest {
     }
 
     @Test
+    void refreshSurvivesAnErrorFromTheReader() throws Exception {
+        DataSource source = mock(DataSource.class);
+        ScheduledExecutorService worker = mock(ScheduledExecutorService.class);
+        doReturn(mock(ScheduledFuture.class))
+                .when(worker)
+                .scheduleWithFixedDelay(any(Runnable.class), eq(0L), eq(5L), eq(TimeUnit.SECONDS));
+        when(source.getConnection()).thenThrow(new LinkageError("broken class"));
+        List<String> logs = new ArrayList<>();
+        var runtime = new FeatureFlagRuntime(source, logs::add, worker, new FeatureFlagSnapshot());
+        runtime.start();
+        var callback = ArgumentCaptor.forClass(Runnable.class);
+        verify(worker).scheduleWithFixedDelay(callback.capture(), eq(0L), eq(5L), eq(TimeUnit.SECONDS));
+
+        assertDoesNotThrow(() -> callback.getValue().run());
+
+        assertEquals(1, logs.size());
+        assertTrue(logs.get(0).contains("broken class"));
+    }
+
+    @Test
     void closingBeforeStartDoesNotScheduleWork() {
         var worker = mock(ScheduledExecutorService.class);
         var runtime = new FeatureFlagRuntime(mock(DataSource.class), message -> {}, worker, new FeatureFlagSnapshot());

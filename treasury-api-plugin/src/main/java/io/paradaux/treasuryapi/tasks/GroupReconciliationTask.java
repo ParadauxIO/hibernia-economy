@@ -44,7 +44,10 @@ public class GroupReconciliationTask implements Runnable, PlayerGroupSync {
         try {
             var groups = mapper.listSyncedGroups();
             var accountGroups = mapper.listAccountGroups();
-            if (groups.isEmpty() && accountGroups.isEmpty()) return;
+            if (groups.isEmpty() && accountGroups.isEmpty()) {
+                mapper.removeUnusedAccountGroups();
+                return;
+            }
             luckPerms.getGroupManager().loadAllGroups().get(15, TimeUnit.SECONDS);
             luckPerms.getGroupManager().getLoadedGroups().forEach(g -> g.auditTemporaryNodes());
             QueryOptions options = webOptions();

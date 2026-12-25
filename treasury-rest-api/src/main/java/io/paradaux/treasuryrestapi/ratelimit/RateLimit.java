@@ -28,7 +28,7 @@ import java.lang.annotation.Target;
 @Target(ElementType.METHOD)
 @Retention(RetentionPolicy.RUNTIME)
 public @interface RateLimit {
-    /** Sustained requests per minute for PERSONAL / GOVERNMENT / SYSTEM keys. */
+    /** Sustained requests per minute for PERSONAL / GOVERNMENT / SERVICE keys. */
     int personalPerMinute();
 
     /** Sustained requests per minute for BUSINESS keys. */

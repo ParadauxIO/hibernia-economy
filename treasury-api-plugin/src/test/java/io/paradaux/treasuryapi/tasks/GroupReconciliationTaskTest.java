@@ -109,6 +109,14 @@ class GroupReconciliationTaskTest {
     }
 
     @Test
+    void withNoSyncedOrAccountGroupsStaleAccountGroupMembersAreStillRemoved() {
+        when(mapper.listSyncedGroups()).thenReturn(List.of());
+        when(mapper.listAccountGroups()).thenReturn(List.of());
+        task.run();
+        verify(mapper).removeUnusedAccountGroups();
+    }
+
+    @Test
     void failureDoesNotPublishOrPruneSnapshot() {
         when(lp.getUserManager().loadUser(id))
                 .thenReturn(CompletableFuture.failedFuture(new IllegalStateException("offline")));

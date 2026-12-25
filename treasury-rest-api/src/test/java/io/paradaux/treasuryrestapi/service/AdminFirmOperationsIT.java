@@ -60,6 +60,15 @@ class AdminFirmOperationsIT extends EmbeddedDbIT {
     }
 
     @Test
+    void changeProprietorRejectsAnUnknownPlayerUuid() {
+        seed();
+        assertThatThrownBy(() ->
+                        service.changeProprietor(token(), 10, UUID.randomUUID().toString(), FINANCE))
+                .isInstanceOf(ApiException.class)
+                .hasFieldOrPropertyWithValue("errorCode", "PLAYER_NOT_FOUND");
+    }
+
+    @Test
     void handoverDeactivatesTheFormerProprietorsWebhookSubscriptions() {
         seed();
         long viaKey = insertSubscription(OLD, "BUSINESS", null, 10, "https://example.com/a", "s".repeat(64), true, 0);

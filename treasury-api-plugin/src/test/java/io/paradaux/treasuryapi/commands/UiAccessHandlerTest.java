@@ -176,14 +176,14 @@ class UiAccessHandlerTest {
     void doUserRemove_removedRow_reportsRemoved() {
         UUID targetUuid = UUID.randomUUID();
         when(treasury.resolveKnownPlayerUuid("Bob")).thenReturn(targetUuid);
-        when(service.revokeRole(targetUuid, "ADMIN")).thenReturn(true);
+        when(service.revokeRole(targetUuid, "ADMIN", playerId)).thenReturn(true);
 
         try (MockedStatic<Bukkit> bukkit = mockStatic(Bukkit.class)) {
             handler.doUserRemove(sender, "ADMIN", "Bob");
             bukkit.verifyNoInteractions();
         }
 
-        verify(service).revokeRole(targetUuid, "ADMIN");
+        verify(service).revokeRole(targetUuid, "ADMIN", playerId);
         verify(message).send(sender, "treasuryapi.ui.user.removed", "role", "admin", "player", "Bob");
     }
 
@@ -191,7 +191,7 @@ class UiAccessHandlerTest {
     void doUserRemove_noRow_reportsNotGranted() {
         UUID targetUuid = UUID.randomUUID();
         when(treasury.resolveKnownPlayerUuid("Bob")).thenReturn(targetUuid);
-        when(service.revokeRole(targetUuid, "admin")).thenReturn(false);
+        when(service.revokeRole(targetUuid, "admin", playerId)).thenReturn(false);
 
         try (MockedStatic<Bukkit> bukkit = mockStatic(Bukkit.class)) {
             handler.doUserRemove(sender, "admin", "Bob");
@@ -210,7 +210,7 @@ class UiAccessHandlerTest {
             bukkit.verifyNoInteractions();
         }
 
-        verify(service, never()).revokeRole(any(), anyString());
+        verify(service, never()).revokeRole(any(), anyString(), any());
     }
 
     @Test

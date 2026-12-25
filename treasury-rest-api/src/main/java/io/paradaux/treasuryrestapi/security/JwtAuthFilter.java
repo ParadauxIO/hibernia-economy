@@ -7,6 +7,9 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.util.List;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.dao.DataAccessException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
@@ -23,6 +26,8 @@ import tools.jackson.databind.ObjectMapper;
  */
 @Component
 public class JwtAuthFilter extends OncePerRequestFilter {
+
+    private static final Logger log = LoggerFactory.getLogger(JwtAuthFilter.class);
 
     private final JwtTokenVerifier tokenVerifier;
     private final ObjectMapper objectMapper;
@@ -81,8 +86,24 @@ public class JwtAuthFilter extends OncePerRequestFilter {
             return;
         }
 
+        VerifiedToken verified;
         try {
-            VerifiedToken verified = tokenVerifier.verify(token);
+            verified = tokenVerifier.verify(token);
+        } catch (TokenException e) {
+            writeError(response, e.getStatus(), e.getErrorCode(), e.getMessage());
+            return;
+        } catch (DataAccessException e) {
+            // The key lookup could not reach the database: a transient server-side
+            // condition, answered in the standard envelope rather than a container 500.
+            log.error("API key lookup failed: {}", e.toString());
+            writeError(
+                    response,
+                    HttpStatus.SERVICE_UNAVAILABLE,
+                    "SERVICE_UNAVAILABLE",
+                    "The service is temporarily unavailable. Retry shortly.");
+            return;
+        }
+        try {
             // The key type is the only authority: SecurityConfig gates the whole
             // /api/v1/admin/** surface on SERVICE at the URL level, on top of each
             // admin service's own AdminScope.require.

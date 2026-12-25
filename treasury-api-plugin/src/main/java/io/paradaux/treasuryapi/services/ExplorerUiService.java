@@ -23,9 +23,10 @@ public interface ExplorerUiService {
 
     /**
      * Revokes {@code role} from {@code targetUuid}. Returns {@code true} if a row was
-     * removed, {@code false} if the player did not hold the role.
+     * removed, {@code false} if the player did not hold the role. {@code revokedBy} is
+     * the acting player, or null for console.
      */
-    boolean revokeRole(UUID targetUuid, String role);
+    boolean revokeRole(UUID targetUuid, String role, UUID revokedBy);
 
     /** Lists a player's explorer roles, ordered. */
     List<String> listRoles(UUID targetUuid);

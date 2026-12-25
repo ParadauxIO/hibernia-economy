@@ -38,6 +38,7 @@ public class AdminFirmOperationsService {
         UUID next;
         try {
             next = UUID.fromString(owner.strip());
+            if (firms.findPlayerNameByUuid(next) == null) next = null;
         } catch (IllegalArgumentException e) {
             next = firms.findPlayerUuidByName(owner.strip());
         }
