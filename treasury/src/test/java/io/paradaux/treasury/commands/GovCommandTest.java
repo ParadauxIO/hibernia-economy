@@ -461,7 +461,6 @@ class GovCommandTest {
         try (var bukkit = org.mockito.Mockito.mockStatic(org.bukkit.Bukkit.class)) {
             bukkit.when(() -> org.bukkit.Bukkit.getPlayer(recipientId)).thenReturn(recipient);
             if (succeeds) {
-                when(recipient.getPlayer()).thenReturn(recipient);
                 when(accounts.formatAmount(AMOUNT)).thenReturn("$5.00");
             } else {
                 when(ledger.adminTransfer(any())).thenThrow(new IllegalStateException("Insufficient funds"));

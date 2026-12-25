@@ -22,4 +22,18 @@ class ReleaseCohortTest {
                     .hasMessageContaining(member);
         }
     }
+
+    @Test
+    void namesEveryBadMemberWithItsReason() {
+        assertThatThrownBy(() -> ReleaseCohort.verify("new", name -> switch (name) {
+                    case "Business" -> null;
+                    case "ChestShop" -> "old";
+                    default -> "new";
+                }))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("Business is not installed or failed to load")
+                .hasMessageContaining("ChestShop is old, expected new")
+                .hasMessageNotContaining("Treasury is")
+                .hasMessageNotContaining("TreasuryAPI is");
+    }
 }

@@ -11,6 +11,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import io.paradaux.hibernia.framework.i18n.Message;
+import io.paradaux.treasury.commands.resolvers.PlayerName;
 import io.paradaux.treasury.model.economy.Account;
 import io.paradaux.treasury.model.economy.GovernmentFine;
 import io.paradaux.treasury.services.AccountService;
@@ -114,6 +115,9 @@ class FineCommandAuthorizationTest {
         }
 
         try (MockedStatic<Bukkit> bukkit = mockStatic(Bukkit.class)) {
+            if (allowed && route.equals("issue")) {
+                bukkit.when(() -> Bukkit.getOfflinePlayerIfCached("Offender")).thenReturn(target);
+            }
             invoke(route);
             if (!allowed) bukkit.verifyNoInteractions();
         }
@@ -174,7 +178,7 @@ class FineCommandAuthorizationTest {
 
     private void invoke(String route) {
         switch (route) {
-            case "issue" -> command.issue(sender, "Police", target, AMOUNT, "speeding");
+            case "issue" -> command.issue(sender, "Police", new PlayerName("Offender"), AMOUNT, "speeding");
             case "firm" -> command.fineFirm(sender, "Police", "Acme", AMOUNT, "speeding");
             case "revoke" -> command.revoke(sender, 9);
             default -> throw new IllegalArgumentException(route);

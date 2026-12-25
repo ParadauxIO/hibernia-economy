@@ -286,6 +286,12 @@ public class TransferService {
         AccountBalance secondLock = accountMapper.findBalanceForUpdate(secondLockId);
         AccountBalance sourceBalance = (fromAccountId == firstLockId) ? firstLock : secondLock;
         AccountBalance destBalance = (fromAccountId == firstLockId) ? secondLock : firstLock;
+
+        // The archive checks above ran before the balance locks, on a snapshot read. An
+        // archive (firm disband) that committed while this transfer waited for the locks is
+        // only visible to a current read, so confirm both accounts are still live.
+        requireNotArchivedAfterLock(fromAccountId, "Source");
+        requireNotArchivedAfterLock(toAccountId, "Destination");
         log.debug(
                 "Locked balances in id-asc order: source(accountId={} balance={} version={}), "
                         + "dest(accountId={} balance={} version={})",
@@ -386,6 +392,14 @@ public class TransferService {
                 fromAccountId,
                 toAccountId);
         return postTransfer(fromAccountId, toAccountId, amount, safeMemo, initiator, /* dedupKey */ null);
+    }
+
+    private void requireNotArchivedAfterLock(long accountId, String role) {
+        Boolean archived = accountMapper.findArchivedForShare(accountId);
+        if (archived == null || archived) {
+            log.warn("Transfer rejected: {} accountId={} archived or removed before locks were taken", role, accountId);
+            throw new ApiException(HttpStatus.NOT_FOUND, "ACCOUNT_NOT_FOUND", role + " account not found.");
+        }
     }
 
     /**

@@ -1,15 +1,15 @@
 package io.paradaux.treasury.services.cache;
 
 import com.google.inject.Singleton;
-
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
 
 /**
- * Caches {@code UUID -> PERSONAL account_id}. A player's personal account id is
- * immutable once created (accounts are archived, never deleted), so an entry never
- * goes stale. Only positive resolutions are cached — a missing key means
+ * Caches {@code UUID -> PERSONAL account_id}. Accounts are archived, never deleted,
+ * but an administrator can change an account's owner outside this plugin, so a hit is
+ * only a hint: callers confirm the current owner before using it and call
+ * {@link #invalidate} on a mismatch. Only positive resolutions are cached — a missing key means
  * "not resolved yet", never "no account", so we never cache a negative.
  *
  * <p>Eliminates the {@code findPersonalAccountId} + {@code findById} round-trips on

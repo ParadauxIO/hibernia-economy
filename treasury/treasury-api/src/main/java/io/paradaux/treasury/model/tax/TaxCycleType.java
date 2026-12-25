@@ -18,6 +18,6 @@ public enum TaxCycleType {
     /** Fires once per week. */
     WEEKLY,
 
-    /** Fires on the first day of each month. */
+    /** Fires once per month, on the configured day (clamped to the length of the month). */
     MONTHLY
 }

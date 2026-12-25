@@ -34,12 +34,10 @@ class FineCommandRejectionsTest {
         try (MockPlayer i = MockPlayer.connectLocal(issuer)) {
             Ops.run(issuer, () -> {
                 i.drainMessages();
-                // A name that never joined isn't in the server's player cache, so
-                // the framework's OfflinePlayer resolver rejects the <player>
-                // argument before FineCommand runs ("Invalid player: <name>").
+                // A name that never joined is in neither the server's player cache
+                // nor Treasury's player directory, so the fine is refused.
                 i.chatCommand("/fine issue " + FINES_ACCOUNT + " NotARealName 100 some reason");
-                String r = i.awaitMessageContaining("Invalid player", TIMEOUT);
-                assertThat(r).contains("NotARealName");
+                i.awaitMessageContaining("never joined", TIMEOUT);
             });
         }
     }

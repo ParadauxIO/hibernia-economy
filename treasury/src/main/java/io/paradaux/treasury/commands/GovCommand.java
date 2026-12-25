@@ -8,6 +8,9 @@ import io.paradaux.hibernia.framework.commander.HelpGenerator;
 import io.paradaux.hibernia.framework.commander.annotations.*;
 import io.paradaux.hibernia.framework.commander.spi.CommandHandler;
 import io.paradaux.hibernia.framework.i18n.Message;
+import io.paradaux.treasury.commands.resolvers.KnownPlayer;
+import io.paradaux.treasury.commands.resolvers.KnownPlayerLookup;
+import io.paradaux.treasury.commands.resolvers.PlayerName;
 import io.paradaux.treasury.internal.utils.TreasuryConstants;
 import io.paradaux.treasury.model.Page;
 import io.paradaux.treasury.model.economy.*;
@@ -22,7 +25,6 @@ import java.math.BigDecimal;
 import java.util.List;
 import java.util.UUID;
 import org.bukkit.Bukkit;
-import org.bukkit.OfflinePlayer;
 import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
 
@@ -38,7 +40,7 @@ public class GovCommand implements CommandHandler {
     private final LedgerService ledgerService;
     private final MembershipService membershipService;
     private final GovService govService;
-    private final PlayerDirectoryService playerDirectory;
+    private final KnownPlayerLookup knownPlayers;
     private final Message message;
     // Provider breaks the construction cycle: CommandManager injects Set<CommandHandler>
     // (which includes this handler), so resolve it lazily when help is rendered.
@@ -57,7 +59,7 @@ public class GovCommand implements CommandHandler {
         this.ledgerService = ledgerService;
         this.membershipService = membershipService;
         this.govService = govService;
-        this.playerDirectory = playerDirectory;
+        this.knownPlayers = new KnownPlayerLookup(playerDirectory);
         this.message = message;
         this.commandManager = commandManager;
     }
@@ -289,7 +291,7 @@ public class GovCommand implements CommandHandler {
     @Async
     @Description("Add a player as a member of a government account")
     public void memberAdd(
-            @Sender CommandSender sender, @Arg("account") String accountName, @Arg("player") OfflinePlayer target) {
+            @Sender CommandSender sender, @Arg("account") String accountName, @Arg("player") PlayerName targetName) {
         if (!isAllowed(sender, "treasury.gov.account.manage")) {
             message.send(sender, "treasury.gov.no-access");
             return;
@@ -300,7 +302,8 @@ public class GovCommand implements CommandHandler {
             message.send(sender, "treasury.gov.no-access");
             return;
         }
-        if (target == null || (!target.hasPlayedBefore() && !target.isOnline())) {
+        KnownPlayer target = knownPlayers.find(targetName);
+        if (target == null) {
             message.send(sender, "treasury.general.unknown-player");
             return;
         }
@@ -313,7 +316,7 @@ public class GovCommand implements CommandHandler {
     @Async
     @Description("Remove a player's membership from a government account")
     public void memberRemove(
-            @Sender CommandSender sender, @Arg("account") String accountName, @Arg("player") OfflinePlayer target) {
+            @Sender CommandSender sender, @Arg("account") String accountName, @Arg("player") PlayerName targetName) {
         if (!isAllowed(sender, "treasury.gov.account.manage")) {
             message.send(sender, "treasury.gov.no-access");
             return;
@@ -324,7 +327,8 @@ public class GovCommand implements CommandHandler {
             message.send(sender, "treasury.gov.no-access");
             return;
         }
-        if (target == null || (!target.hasPlayedBefore() && !target.isOnline())) {
+        KnownPlayer target = knownPlayers.find(targetName);
+        if (target == null) {
             message.send(sender, "treasury.general.unknown-player");
             return;
         }
@@ -413,7 +417,7 @@ public class GovCommand implements CommandHandler {
     @Async
     @Description("Grant a player read-only view (balance + history) of a government account")
     public void viewerAdd(
-            @Sender CommandSender sender, @Arg("account") String accountName, @Arg("player") OfflinePlayer target) {
+            @Sender CommandSender sender, @Arg("account") String accountName, @Arg("player") PlayerName targetName) {
         if (!isAllowed(sender, "treasury.gov.account.manage")) {
             message.send(sender, "treasury.gov.no-access");
             return;
@@ -424,7 +428,8 @@ public class GovCommand implements CommandHandler {
             message.send(sender, "treasury.gov.no-access");
             return;
         }
-        if (target == null || (!target.hasPlayedBefore() && !target.isOnline())) {
+        KnownPlayer target = knownPlayers.find(targetName);
+        if (target == null) {
             message.send(sender, "treasury.general.unknown-player");
             return;
         }
@@ -437,7 +442,7 @@ public class GovCommand implements CommandHandler {
     @Async
     @Description("Revoke a player's read-only view of a government account")
     public void viewerRemove(
-            @Sender CommandSender sender, @Arg("account") String accountName, @Arg("player") OfflinePlayer target) {
+            @Sender CommandSender sender, @Arg("account") String accountName, @Arg("player") PlayerName targetName) {
         if (!isAllowed(sender, "treasury.gov.account.manage")) {
             message.send(sender, "treasury.gov.no-access");
             return;
@@ -448,7 +453,8 @@ public class GovCommand implements CommandHandler {
             message.send(sender, "treasury.gov.no-access");
             return;
         }
-        if (target == null || (!target.hasPlayedBefore() && !target.isOnline())) {
+        KnownPlayer target = knownPlayers.find(targetName);
+        if (target == null) {
             message.send(sender, "treasury.general.unknown-player");
             return;
         }
@@ -537,14 +543,15 @@ public class GovCommand implements CommandHandler {
     @Async
     @Description("Add a player as an authorizer of a government account")
     public void authAdd(
-            @Sender CommandSender sender, @Arg("account") String accountName, @Arg("player") OfflinePlayer target) {
+            @Sender CommandSender sender, @Arg("account") String accountName, @Arg("player") PlayerName targetName) {
         if (!isAllowed(sender, "treasury.gov.admin")) {
             message.send(sender, "treasury.gov.no-access");
             return;
         }
         Account account = resolveGovAccount(accountName, sender);
         if (account == null) return;
-        if (target == null || (!target.hasPlayedBefore() && !target.isOnline())) {
+        KnownPlayer target = knownPlayers.find(targetName);
+        if (target == null) {
             message.send(sender, "treasury.general.unknown-player");
             return;
         }
@@ -573,14 +580,15 @@ public class GovCommand implements CommandHandler {
     @Async
     @Description("Remove a player's authorizer status from a government account")
     public void authRemove(
-            @Sender CommandSender sender, @Arg("account") String accountName, @Arg("player") OfflinePlayer target) {
+            @Sender CommandSender sender, @Arg("account") String accountName, @Arg("player") PlayerName targetName) {
         if (!isAllowed(sender, "treasury.gov.admin")) {
             message.send(sender, "treasury.gov.no-access");
             return;
         }
         Account account = resolveGovAccount(accountName, sender);
         if (account == null) return;
-        if (target == null || (!target.hasPlayedBefore() && !target.isOnline())) {
+        KnownPlayer target = knownPlayers.find(targetName);
+        if (target == null) {
             message.send(sender, "treasury.general.unknown-player");
             return;
         }
@@ -784,7 +792,7 @@ public class GovCommand implements CommandHandler {
 
         int toAccountId;
         String toDisplayName;
-        OfflinePlayer onlineTarget = null;
+        Player onlineTarget = null;
 
         if (explicitAccountId != null) {
             Account target = accountService.getAccountById(explicitAccountId);
@@ -798,33 +806,23 @@ public class GovCommand implements CommandHandler {
                 onlineTarget = Bukkit.getPlayer(target.getOwnerUuid());
             }
         } else {
-            OfflinePlayer targetPlayer = Bukkit.getOfflinePlayerIfCached(toName);
-            boolean knownPlayer = targetPlayer != null && (targetPlayer.hasPlayedBefore() || targetPlayer.isOnline());
-
-            java.util.Optional<java.util.UUID> directoryUuid =
-                    knownPlayer ? java.util.Optional.empty() : playerDirectory.resolveUuidByName(toName);
+            // Cache-then-directory, so a player outside the usercache can be paid by name
+            // (PAR-150, ADT-252).
+            KnownPlayer knownTarget = knownPlayers.find(toName);
 
             // PAR-144: a name that is both a known player and a non-archived GOVERNMENT
             // account is ambiguous. Don't silently pay the personal account (which is
-            // what the player branches below would do) — refuse so the operator types
+            // what the player branch below would do) — refuse so the operator types
             // the recipient explicitly rather than relying on cache/lookup order.
-            if ((knownPlayer || directoryUuid.isPresent()) && accountService.governmentAccountExists(toName)) {
+            if (knownTarget != null && accountService.governmentAccountExists(toName)) {
                 message.send(sender, "treasury.gov.payout.ambiguous", "name", toName);
                 return;
             }
 
-            if (knownPlayer) {
-                toAccountId = accountService.getOrCreatePersonalAccountId(targetPlayer.getUniqueId());
-                toDisplayName = targetPlayer.getName();
-                onlineTarget = targetPlayer;
-            } else if (directoryUuid.isPresent()) {
-                // Player not in the usercache but known to the directory — pay them by
-                // name regardless of cache state (PAR-150). The directory only holds
-                // real players who have logged in, so creating their account is safe.
-                java.util.UUID uuid = directoryUuid.get();
-                toAccountId = accountService.getOrCreatePersonalAccountId(uuid);
-                toDisplayName = playerDirectory.resolveNameByUuid(uuid).orElse(toName);
-                onlineTarget = Bukkit.getPlayer(uuid);
+            if (knownTarget != null) {
+                toAccountId = accountService.getOrCreatePersonalAccountId(knownTarget.getUniqueId());
+                toDisplayName = knownTarget.getName();
+                onlineTarget = knownTarget.getPlayer();
             } else {
                 // BUSINESS account display names follow the convention
                 // "<FirmName> Corporate Account" (FirmServiceImpl line 109). The
@@ -858,16 +856,13 @@ public class GovCommand implements CommandHandler {
         }
 
         if (onlineTarget != null) {
-            Player onlinePlayer = onlineTarget.getPlayer();
-            if (onlinePlayer != null) {
-                message.send(
-                        onlinePlayer,
-                        "treasury.gov.payout.received",
-                        "amount",
-                        accountService.formatAmount(normalized),
-                        "from",
-                        from.getDisplayName());
-            }
+            message.send(
+                    onlineTarget,
+                    "treasury.gov.payout.received",
+                    "amount",
+                    accountService.formatAmount(normalized),
+                    "from",
+                    from.getDisplayName());
         }
     }
 

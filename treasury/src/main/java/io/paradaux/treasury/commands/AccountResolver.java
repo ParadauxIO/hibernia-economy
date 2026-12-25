@@ -2,13 +2,12 @@ package io.paradaux.treasury.commands;
 
 import com.google.inject.Inject;
 import com.google.inject.Singleton;
+import io.paradaux.treasury.commands.resolvers.KnownPlayer;
+import io.paradaux.treasury.commands.resolvers.KnownPlayerLookup;
 import io.paradaux.treasury.model.economy.Account;
 import io.paradaux.treasury.services.AccountService;
-import org.bukkit.Bukkit;
-import org.bukkit.OfflinePlayer;
-import org.bukkit.command.CommandSender;
-
 import java.util.Locale;
+import org.bukkit.command.CommandSender;
 
 /**
  * Resolves an explicitly-typed account reference — {@code <type> <token>} where
@@ -26,10 +25,12 @@ public final class AccountResolver {
     public record Resolved(int accountId, String label) {}
 
     private final AccountService accountService;
+    private final KnownPlayerLookup knownPlayers;
 
     @Inject
-    public AccountResolver(AccountService accountService) {
+    public AccountResolver(AccountService accountService, KnownPlayerLookup knownPlayers) {
         this.accountService = accountService;
+        this.knownPlayers = knownPlayers;
     }
 
     /**
@@ -42,8 +43,9 @@ public final class AccountResolver {
     public Resolved resolve(CommandSender sender, String side, String type, String token, boolean create) {
         switch (type.toLowerCase(Locale.ROOT)) {
             case "player" -> {
-                OfflinePlayer op = Bukkit.getOfflinePlayerIfCached(token);
-                if (op == null || !(op.hasPlayedBefore() || op.isOnline())) {
+                // Usercache first, then the player directory (ADT-252). Callers are @Async.
+                KnownPlayer op = knownPlayers.find(token);
+                if (op == null) {
                     sender.sendMessage("§cUnknown player for <" + side + ">: " + token);
                     return null;
                 }
