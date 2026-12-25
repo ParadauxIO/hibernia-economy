@@ -495,6 +495,11 @@ jobs:
         with:
           path: ~/.cache/hibernia-it
           key: hibernia-it-${{ hashFiles('ops/integration/run.sh') }}
+          # A change to the script changes the key. Start from the newest earlier
+          # cache and fetch only what is missing, so the shards do not all download
+          # every pinned file at the same moment.
+          restore-keys: |
+            hibernia-it-
 
       - name: Run the live integration tests
         env:
