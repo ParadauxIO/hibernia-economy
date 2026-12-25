@@ -46,6 +46,15 @@ public class ChestShopConfiguration {
     @ConfigurationValue(path = "FIND_QUEUE_WAIT_MILLIS", defaultValue = "2000")
     private long findQueueWaitMillis = 2000;
 
+    // Most new item codes one player can store per minute across /iteminfo, sign creation and the ? fill; 0 or less is
+    // no limit.
+    @ConfigurationValue(path = "ITEM_REGISTRATION_MAX_NEW_PER_MINUTE", defaultValue = "20")
+    private int itemRegistrationMaxNewPerMinute = 20;
+
+    // Longest stored item code (characters of stored text) that may be added; 0 or less is no cap.
+    @ConfigurationValue(path = "ITEM_REGISTRATION_MAX_CODE_LENGTH", defaultValue = "0")
+    private int itemRegistrationMaxCodeLength = 0;
+
     @ConfigurationValue(path = "PREVIEW_NAME_FORMAT", defaultValue = "")
     private String previewNameFormat = "";
 

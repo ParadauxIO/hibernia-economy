@@ -32,6 +32,20 @@ public interface ItemCodeService {
      */
     String getOrCreateItemCode(ItemStack item);
 
+    /** Whether an item has a store row, would be a new row, or is over the configured size cap. */
+    enum Storage {
+        STORED,
+        NEW,
+        TOO_LARGE
+    }
+
+    /**
+     * Whether {@code item} already has a store row, could be given one, or is above
+     * {@code ITEM_REGISTRATION_MAX_CODE_LENGTH}. Read-only. An item that has a row is {@code STORED}
+     * whatever its size.
+     */
+    Storage storageOf(ItemStack item);
+
     /** The {@link ItemStack} a code refers to, or {@code null} if unknown/corrupt. */
     ItemStack getFromCode(String code);
 
