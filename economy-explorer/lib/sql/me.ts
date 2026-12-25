@@ -599,24 +599,33 @@ export interface MyApiKeyRow {
   revoked: number;
   /** api_rate_limit_override multiplier for the issuer, or null for the default. */
   rate_multiplier: string | null;
+  /** 1 when the player issued the key; 0 for a key of a firm they own that someone else issued. */
+  issued_by_you: number;
 }
 
-/** The player's API keys (idx_api_key_owner) with their issuer rate-limit override. Never the token. */
+/**
+ * The keys the player issued (idx_api_key_owner), plus every active key of each firm they
+ * currently own (idx_firm_proprietor, idx_api_key_firm), so an owner can see a key a previous
+ * proprietor issued (ADT-234). Carries the issuer's rate-limit override. Never the token.
+ */
 export async function selectApiKeysForOwner(playerUuid: string): Promise<MyApiKeyRow[]> {
   const bin = uuidToBin(playerUuid);
   const r = await sql<MyApiKeyRow>`
     SELECT k.key_id, k.key_type, k.account_id, a.display_name AS account_name, aop.current_name AS account_owner_name, k.firm_id, f.display_name AS firm_name,
-           k.issued_at, k.expires_at, k.revoked, o.multiplier AS rate_multiplier
+           k.issued_at, k.expires_at, k.revoked, o.multiplier AS rate_multiplier,
+           (k.owner_uuid_bin = ${bin}) AS issued_by_you
     FROM api_keys k
     LEFT JOIN accounts a ON a.account_id = k.account_id
     LEFT JOIN economy_players aop ON aop.player_uuid_bin = a.owner_uuid_bin
     LEFT JOIN firm f ON f.firm_id = k.firm_id
     LEFT JOIN api_rate_limit_override o ON o.owner_uuid_bin = k.owner_uuid_bin
     WHERE k.owner_uuid_bin = ${bin}
+       OR (k.key_type = 'BUSINESS' AND k.revoked = 0
+           AND k.firm_id IN (SELECT pf.firm_id FROM firm pf WHERE pf.proprietor_uuid_bin = ${bin}))
     ORDER BY k.revoked, k.issued_at DESC, k.key_id DESC
     LIMIT 100
   `.execute(db);
-  return r.rows.map((row) => ({ ...row, revoked: Number(row.revoked) }));
+  return r.rows.map((row) => ({ ...row, revoked: Number(row.revoked), issued_by_you: Number(row.issued_by_you) }));
 }
 
 // ── Market (chestshop_sale) ───────────────────────────────────────────────

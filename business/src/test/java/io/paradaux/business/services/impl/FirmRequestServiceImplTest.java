@@ -508,7 +508,11 @@ class FirmRequestServiceImplTest {
         when(requests.acceptTransfer(1, target.toString())).thenReturn(1);
         when(staff.isEmployedBy(1, target)).thenReturn(true);
 
-        UUID old = svc.completeTransferProprietorship("Acme", target);
+        when(requests.revokeBusinessKeysIssuedBy(1, f.getProprietorUuid())).thenReturn(2);
+
+        var completion = svc.completeTransferProprietorship("Acme", target);
+        UUID old = completion.previousProprietor();
+        assertThat(completion.revokedKeys()).isEqualTo(2);
         assertThat(old).isEqualTo(UUID.fromString(f.getProprietorUuid()));
 
         verify(staff).resignFromFirm("Acme", target);

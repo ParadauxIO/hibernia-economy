@@ -330,7 +330,7 @@ public class FirmRequestServiceImpl implements FirmRequestService {
 
     /**
      * @return the <em>previous</em> proprietor (captured before the handover) so
-     *         callers can notify the outgoing owner. Read up front rather than
+     *         callers can notify the outgoing owner, with the number of API keys revoked. Read up front rather than
      *         from the now-stale local firm after the update (ADT-56).
      */
     // Atomic: the proprietor handover and the treasury-account reassignment must
@@ -346,7 +346,7 @@ public class FirmRequestServiceImpl implements FirmRequestService {
     // occurs before any Treasury write, so rollback is clean.)
     @Transactional
     @Override
-    public UUID completeTransferProprietorship(String firmName, UUID newProprietorId) {
+    public TransferCompletion completeTransferProprietorship(String firmName, UUID newProprietorId) {
         Firm firm = firms.getFirmByNameOrId(firmName);
         if (firm == null) {
             throw new NotFoundException("Firm not found.");
@@ -384,7 +384,11 @@ public class FirmRequestServiceImpl implements FirmRequestService {
         // keeps owner-level access (PAR-141).
         accounts.reassignAccountsToNewProprietor(firm.getFirmId(), newProprietorId);
 
-        return previousProprietor;
+        // The previous proprietor's firm API keys end with their ownership, in the same
+        // transaction as the handover (ADT-234).
+        int revokedKeys = requests.revokeBusinessKeysIssuedBy(firm.getFirmId(), previousProprietor.toString());
+
+        return new TransferCompletion(previousProprietor, revokedKeys);
     }
 
     /**

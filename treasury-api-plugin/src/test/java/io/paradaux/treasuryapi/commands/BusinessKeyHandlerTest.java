@@ -182,4 +182,20 @@ class BusinessKeyHandlerTest {
         verify(message).send(proprietor, "treasuryapi.business.reissue.revoked");
         verify(apiKeyService, never()).reissueKey(anyInt(), any());
     }
+
+    @Test
+    void doList_showsKeysOfOwnedFirms_includingOnesIssuedByAPreviousProprietor() {
+        ApiKey inherited = businessKey(7, false);
+        when(apiKeyService.listBusinessKeysForProprietor(proprietorId)).thenReturn(java.util.List.of(inherited));
+
+        handler.doList(proprietor);
+
+        verify(apiKeyService).listBusinessKeysForProprietor(proprietorId);
+        verify(message)
+                .send(
+                        org.mockito.ArgumentMatchers.eq(proprietor),
+                        org.mockito.ArgumentMatchers.eq("treasuryapi.business.list.header"),
+                        org.mockito.ArgumentMatchers.<String>any(),
+                        org.mockito.ArgumentMatchers.<String>any());
+    }
 }

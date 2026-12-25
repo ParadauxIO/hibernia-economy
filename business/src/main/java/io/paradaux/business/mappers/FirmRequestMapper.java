@@ -1,7 +1,7 @@
 package io.paradaux.business.mappers;
 
-import org.apache.ibatis.annotations.*;
 import java.time.LocalDateTime;
+import org.apache.ibatis.annotations.*;
 
 public interface FirmRequestMapper {
 
@@ -11,10 +11,11 @@ public interface FirmRequestMapper {
             INSERT INTO firm_invites (firm_id, player_uuid_bin, invited_by_uuid_bin, status, created_at, expires_at)
             VALUES (#{firmId}, uuid_to_bin(#{playerUuid}), uuid_to_bin(#{invitedBy}), 'PENDING', CURRENT_TIMESTAMP, #{expiresAt})
             """)
-    int createInvite(@Param("firmId") int firmId,
-                     @Param("playerUuid") String playerUuid,
-                     @Param("invitedBy") String invitedBy,
-                     @Param("expiresAt") LocalDateTime expiresAt);
+    int createInvite(
+            @Param("firmId") int firmId,
+            @Param("playerUuid") String playerUuid,
+            @Param("invitedBy") String invitedBy,
+            @Param("expiresAt") LocalDateTime expiresAt);
 
     @Select("""
         SELECT CASE WHEN EXISTS (
@@ -26,8 +27,7 @@ public interface FirmRequestMapper {
              LIMIT 1
         ) THEN TRUE ELSE FALSE END
         """)
-    Boolean hasPendingJobOffer(@Param("firmId") int firmId,
-                               @Param("playerUuid") String playerUuid);
+    Boolean hasPendingJobOffer(@Param("firmId") int firmId, @Param("playerUuid") String playerUuid);
 
     /**
      * Accept an invite iff it is PENDING and not expired.
@@ -41,8 +41,7 @@ public interface FirmRequestMapper {
                AND status = 'PENDING'
                AND expires_at > NOW()
             """)
-    int acceptInvite(@Param("firmId") int firmId,
-                     @Param("playerUuid") String playerUuid);
+    int acceptInvite(@Param("firmId") int firmId, @Param("playerUuid") String playerUuid);
 
     /**
      * Reject (now "DENY") an invite iff it is PENDING and not expired.
@@ -56,8 +55,7 @@ public interface FirmRequestMapper {
                AND status = 'PENDING'
                AND expires_at > NOW()
             """)
-    int rejectInvite(@Param("firmId") int firmId,
-                     @Param("playerUuid") String playerUuid);
+    int rejectInvite(@Param("firmId") int firmId, @Param("playerUuid") String playerUuid);
 
     @Update("""
                 UPDATE firm_invites
@@ -67,8 +65,7 @@ public interface FirmRequestMapper {
                    AND status = 'PENDING'
                    AND expires_at > NOW()
             """)
-    int rescindInvite(@Param("firmId") int firmId,
-                      @Param("playerUuid") String playerUuid);
+    int rescindInvite(@Param("firmId") int firmId, @Param("playerUuid") String playerUuid);
 
     /**
      * Expire this firm+player's invite if it is PENDING but past its expiry. Such a
@@ -84,8 +81,7 @@ public interface FirmRequestMapper {
                AND status = 'PENDING'
                AND expires_at <= NOW()
             """)
-    int expireStaleInvite(@Param("firmId") int firmId,
-                          @Param("playerUuid") String playerUuid);
+    int expireStaleInvite(@Param("firmId") int firmId, @Param("playerUuid") String playerUuid);
 
     /**
      * Expire any invites that are not yet ACCEPTED or DENIED
@@ -108,8 +104,7 @@ public interface FirmRequestMapper {
              ORDER BY created_at DESC
              LIMIT 1
             """)
-    String getInviter(@Param("firmId") int firmId,
-                      @Param("playerUuid") String playerUuid);
+    String getInviter(@Param("firmId") int firmId, @Param("playerUuid") String playerUuid);
 
     @Select("""
                 SELECT bin_to_uuid(invited_by_uuid_bin) AS invitedBy
@@ -122,8 +117,7 @@ public interface FirmRequestMapper {
                  LIMIT 1
                  FOR UPDATE
             """)
-    String lockPendingInviter(@Param("firmId") int firmId,
-                              @Param("playerUuid") String playerUuid);
+    String lockPendingInviter(@Param("firmId") int firmId, @Param("playerUuid") String playerUuid);
 
     // ==================== TRANSFER REQUESTS ====================
 
@@ -143,10 +137,11 @@ public interface FirmRequestMapper {
               FROM firm f
              WHERE f.firm_id = #{firmId}
             """)
-    int createTransferRequest(@Param("firmId") int firmId,
-                              @Param("toUuid") String toUuid,
-                              @Param("token") String token,
-                              @Param("expiresAt") LocalDateTime expiresAt);
+    int createTransferRequest(
+            @Param("firmId") int firmId,
+            @Param("toUuid") String toUuid,
+            @Param("token") String token,
+            @Param("expiresAt") LocalDateTime expiresAt);
 
     /**
      * Record a forced proprietor override ({@code /firm admin set proprietor}) as
@@ -168,11 +163,12 @@ public interface FirmRequestMapper {
                     CURRENT_TIMESTAMP,
                     CURRENT_TIMESTAMP)
             """)
-    int recordAdminOverride(@Param("firmId") int firmId,
-                            @Param("fromUuid") String fromUuid,
-                            @Param("toUuid") String toUuid,
-                            @Param("actorUuid") String actorUuid,
-                            @Param("token") String token);
+    int recordAdminOverride(
+            @Param("firmId") int firmId,
+            @Param("fromUuid") String fromUuid,
+            @Param("toUuid") String toUuid,
+            @Param("actorUuid") String actorUuid,
+            @Param("token") String token);
 
     /**
      * Expire this firm's in-flight transfer if it is past its expiry. Such a row can
@@ -217,9 +213,7 @@ public interface FirmRequestMapper {
                AND status = 'PENDING'
                AND expires_at > NOW()
             """)
-    int confirmTransfer(@Param("firmId") int firmId,
-                        @Param("toUuid") String toUuid,
-                        @Param("token") String token);
+    int confirmTransfer(@Param("firmId") int firmId, @Param("toUuid") String toUuid, @Param("token") String token);
 
     /**
      * Reject a transfer (now modelled as CANCELLED) iff token matches, it is PENDING, and not expired.
@@ -233,8 +227,7 @@ public interface FirmRequestMapper {
                AND status = 'PENDING'
                AND expires_at > NOW()
             """)
-    int rejectTransfer(@Param("firmId") int firmId,
-                       @Param("toUuid") String toUuid);
+    int rejectTransfer(@Param("firmId") int firmId, @Param("toUuid") String toUuid);
 
     /**
      * Accept a transfer iff it is CONFIRMED and not expired.
@@ -248,8 +241,7 @@ public interface FirmRequestMapper {
                AND status = 'CONFIRMED'
                AND expires_at > NOW()
             """)
-    int acceptTransfer(@Param("firmId") int firmId,
-                       @Param("toUuid") String toUuid);
+    int acceptTransfer(@Param("firmId") int firmId, @Param("toUuid") String toUuid);
 
     // House-keeping methods
 
@@ -267,4 +259,19 @@ public interface FirmRequestMapper {
             """)
     int expireStaleTransfers();
 
+    /**
+     * Revokes the firm's BUSINESS API keys that were issued by `previousOwner` (ADT-234).
+     * Same rule and column as the REST admin proprietor change: only `revoked` is
+     * set, and keys that are already revoked are left alone. Returns the number of
+     * keys newly revoked. Call it inside the transaction that changes the proprietor.
+     */
+    @Update("""
+            UPDATE api_keys
+               SET revoked = 1
+             WHERE key_type = 'BUSINESS'
+               AND firm_id = #{firmId}
+               AND owner_uuid_bin = uuid_to_bin(#{previousOwner})
+               AND revoked = 0
+            """)
+    int revokeBusinessKeysIssuedBy(@Param("firmId") int firmId, @Param("previousOwner") String previousOwner);
 }

@@ -351,7 +351,7 @@ public class FirmServiceImpl implements FirmService {
         // flag was flipped by the run it is finishing. The owner comparison rejects
         // stale snapshots; archived ownership stays fixed for every resumed sweep.
         if (!resumed) {
-            if (firms.archiveFirm(firm.getFirmId(), firm.getProprietorUuid()) == 0) {
+            if (!ownership.disband(firm.getFirmId(), firm.getProprietorUuid())) {
                 Firm current = firms.getFirmById(firm.getFirmId());
                 if (current == null
                         || !Boolean.TRUE.equals(current.getArchived())

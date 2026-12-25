@@ -112,7 +112,7 @@ public class TreasuryAPICommand implements CommandHandler {
     @Route("business list")
     @Permission("treasuryapi.business.list")
     @Async
-    @Description("List business API keys you have issued")
+    @Description("List business API keys you issued and those of firms you own")
     public void businessList(@Sender Player sender) {
         businessHandler.doList(sender);
     }

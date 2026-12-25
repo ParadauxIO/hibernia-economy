@@ -21,7 +21,7 @@ library used by plugins. The base command is `/treasuryapi`; use
 | `/treasuryapi personal revoke <keyId>` | Permanently revoke your key. |
 | `/treasuryapi business issue <firmName>` | Proprietor: issue a token scoped to the whole firm, including its live linked accounts. |
 | `/treasuryapi business issue <firmName> <accountId>` | Proprietor: issue a token restricted to one linked Treasury account, including subaccounts. |
-| `/treasuryapi business list` | List business keys you issued. |
+| `/treasuryapi business list` | List business keys you issued, plus the active business keys of firms you currently own, including keys a previous proprietor issued. |
 | `/treasuryapi business list access` | List keys for firms you are employed at; listing does not reveal tokens or grant management rights. |
 | `/treasuryapi business reissue <keyId>` | Reissue a business token after ownership/management checks. |
 | `/treasuryapi business revoke <keyId>` | Revoke a business key after ownership/management checks. |

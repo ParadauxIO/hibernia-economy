@@ -45,6 +45,12 @@ public interface ApiKeyService {
     /** Lists the keys of the given type owned by the player, ordered by key id. */
     List<ApiKey> listKeys(UUID ownerUuid, KeyType keyType);
 
+    /**
+     * Lists the BUSINESS keys the player issued, plus every active BUSINESS key of each
+     * firm they are currently the proprietor of, whoever issued it (ADT-234).
+     */
+    List<ApiKey> listBusinessKeysForProprietor(UUID proprietorUuid);
+
     /** Lists BUSINESS keys for every firm the player is currently employed at. */
     List<ApiKey> listBusinessKeysAccessibleByEmployee(UUID employeeUuid);
 }

@@ -97,6 +97,12 @@ async function seedFixtures() {
   // An API key and an issuer rate-limit override.
   await sql`INSERT INTO api_keys (key_type, account_id, owner_uuid_bin, jwt_id, issued_at, expires_at)
     VALUES ('PERSONAL', 1, ${uuidToBin(ALICE)}, 'jti-alice-1', ${NOW_TS}, ${`${addDays(TODAY, 180)} 00:00:00`})`.execute(db);
+  // Firm keys: Bob issued three, and Alice (proprietor of firm 1) did not. She must see the active one on
+  // her firm, not the revoked one, and not the one on firm 2 (ADT-234).
+  await sql`INSERT INTO api_keys (key_type, firm_id, owner_uuid_bin, jwt_id, issued_at, expires_at, revoked)
+    VALUES ('BUSINESS', 1, ${uuidToBin(BOB)}, 'jti-bob-firm1', ${NOW_TS}, ${`${addDays(TODAY, 90)} 00:00:00`}, 0),
+           ('BUSINESS', 1, ${uuidToBin(BOB)}, 'jti-bob-firm1-revoked', ${NOW_TS}, ${`${addDays(TODAY, 90)} 00:00:00`}, 1),
+           ('BUSINESS', 2, ${uuidToBin(BOB)}, 'jti-bob-firm2', ${NOW_TS}, ${`${addDays(TODAY, 90)} 00:00:00`}, 0)`.execute(db);
   await sql`INSERT INTO api_rate_limit_override (owner_uuid_bin, multiplier, note) VALUES (${uuidToBin(ALICE)}, 2.00, 'bot')`.execute(db);
   // ChestShop rows: Alice buys at Acme's shop; Bob buys at Alice's personal shop.
   await sql`INSERT INTO chestshop_sale (occurred_at, direction, customer_uuid_bin, shop_account_id, shop_account_type, shop_firm_id, shop_owner_uuid_bin, is_admin_shop, material, item_key, item_name, item_custom, quantity, unit_price, total_price) VALUES
@@ -408,9 +414,14 @@ d('statements, taxes, firms, developer, market', () => {
 
   it('reads API keys without tokens, with the issuer limit', async () => {
     const keys = await selectApiKeysForOwner(ALICE);
-    expect(keys).toHaveLength(1);
-    expect(keys[0]).toMatchObject({ key_type: 'PERSONAL', account_id: 1, revoked: 0, rate_multiplier: '2.00' });
-    expect(Object.keys(keys[0]!)).not.toContain('token');
+    expect(keys).toHaveLength(2);
+    const own = keys.find((k) => k.key_type === 'PERSONAL')!;
+    expect(own).toMatchObject({ account_id: 1, revoked: 0, rate_multiplier: '2.00', issued_by_you: 1 });
+    expect(Object.keys(own)).not.toContain('token');
+    // The active key a previous proprietor issued on Alice's firm is listed; the revoked one and the other firm's are not.
+    expect(keys.filter((k) => k.key_type === 'BUSINESS')).toMatchObject([{ firm_id: 1, revoked: 0, issued_by_you: 0 }]);
+    // A player who owns no firm and issued nothing sees none of them.
+    expect(await selectApiKeysForOwner('ffffffff-ffff-ffff-ffff-ffffffffffff')).toEqual([]);
   });
 
   it('sums market activity in SQL, both sides of the book, bounded by time', async () => {
