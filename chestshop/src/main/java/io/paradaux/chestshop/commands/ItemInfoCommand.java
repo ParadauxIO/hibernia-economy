@@ -60,6 +60,12 @@ public class ItemInfoCommand implements CommandHandler {
         message.send(sender, "chestshop.iteminfo", "prefix", "");
         // This command is where the name for a sign, an alias or a permission node comes from,
         // so it stores the item's code if it has none. Everything else that names an item reads.
+        var refusal = items.claimRegistration(
+                sender instanceof org.bukkit.entity.Entity entity ? entity.getUniqueId() : null, item);
+        if (refusal.isPresent()) {
+            message.send(sender, refusal.get().messageKey());
+            return;
+        }
         try {
             items.registerName(item, 0);
         } catch (IllegalArgumentException e) {

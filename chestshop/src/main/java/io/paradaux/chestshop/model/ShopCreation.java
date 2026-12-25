@@ -28,6 +28,10 @@ public class ShopCreation {
     private CreationOutcome outcome = CreationOutcome.SHOP_CREATED_SUCCESSFULLY;
     private String[] signLines;
 
+    // An item with custom data whose code is stored once every check has passed.
+    @Nullable
+    private org.bukkit.inventory.ItemStack pendingItem = null;
+
     public ShopCreation(Player creator, Sign sign, String[] signLines) {
         this.creator = creator;
         this.sign = sign;
@@ -152,11 +156,23 @@ public class ShopCreation {
         this.ownerAccount = ownerAccount;
     }
 
+    /** The item whose code is stored after the other checks pass, or null. */
+    @Nullable
+    public org.bukkit.inventory.ItemStack getPendingItem() {
+        return pendingItem;
+    }
+
+    public void setPendingItem(@Nullable org.bukkit.inventory.ItemStack pendingItem) {
+        this.pendingItem = pendingItem;
+    }
+
     /**
      * Possible outcomes
      */
     public enum CreationOutcome {
         INVALID_ITEM,
+        ITEM_TOO_LARGE,
+        ITEM_REGISTRATION_LIMIT,
         NO_MATCHING_WILDCARD_STOCK,
         INVALID_PRICE,
         INVALID_QUANTITY,

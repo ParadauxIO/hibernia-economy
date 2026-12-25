@@ -82,8 +82,51 @@ public interface ItemService {
      */
     String registerName(ItemStack itemStack, int maxWidth);
 
+    /** Why a new item code may not be stored. */
+    enum RegistrationRefusal {
+        /** The item's code is above the configured size cap. */
+        TOO_LARGE("chestshop.ITEM_TOO_LARGE"),
+        /** The player has stored their share of new codes for the minute. */
+        LIMIT_REACHED("chestshop.ITEM_REGISTRATION_LIMIT");
+
+        private final String messageKey;
+
+        RegistrationRefusal(String messageKey) {
+            this.messageKey = messageKey;
+        }
+
+        public String messageKey() {
+            return messageKey;
+        }
+    }
+
+    /**
+     * Whether {@code player} could store a code for {@code item} now: empty when it can, or when the item
+     * needs no new row. Stores and uses nothing. A {@code null} player (the console) has no budget.
+     */
+    default java.util.Optional<RegistrationRefusal> checkRegistration(java.util.UUID player, ItemStack itemStack) {
+        return java.util.Optional.empty();
+    }
+
+    /**
+     * As {@link #checkRegistration}, but uses one unit of the player's budget when the item needs a new
+     * row. Call it immediately before {@link #registerName} or {@link #registerSignName}, which stay
+     * unbudgeted for sales and integrations.
+     */
+    default java.util.Optional<RegistrationRefusal> claimRegistration(java.util.UUID player, ItemStack itemStack) {
+        return java.util.Optional.empty();
+    }
+
     /** Appended to the key of an item with no stored code; no stored code is ever empty. */
     String UNREGISTERED_KEY_MARKER = "#";
+
+    /**
+     * Whether {@link #registerName} would store a new row for this item. Read-only; false for an item whose
+     * name is already exact.
+     */
+    default boolean needsCodeStored(ItemStack itemStack) {
+        return false;
+    }
 
     /**
      * Whether {@link #getName} can only offer a fallback for this item (no stored code), a name that

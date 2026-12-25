@@ -94,7 +94,8 @@ public class StockCounterServiceImpl implements StockCounterService {
                                 PRICE_LINE_WITH_COUNT, quantity, wildcardCount(pattern, container.getInventory())));
             return;
         }
-        ItemStack itemTradedByShop = determineItemTradedByShop(pattern);
+        ItemStack itemTradedByShop =
+                event.getPendingItem() != null ? event.getPendingItem() : determineItemTradedByShop(pattern);
         if (itemTradedByShop != null) {
             Container container = shopBlockService.findConnectedContainer(event.getSign());
             if (container != null) {

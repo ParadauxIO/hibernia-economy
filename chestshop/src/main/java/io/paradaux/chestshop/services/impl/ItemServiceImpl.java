@@ -78,13 +78,27 @@ public class ItemServiceImpl implements ItemService {
     // ItemAliasModule (PAR-316) — it was ItemService's own config with no other consumer.
     private BiMap<String, String> aliases;
 
+    private final ItemRegistrationBudget budget;
+
+    /** Without a per-player budget for new codes. */
+    public ItemServiceImpl(
+            ItemCodeService itemCodes,
+            MaterialService materialService,
+            InventoryService inventoryService,
+            ShorthandItemCodec shorthands,
+            java.io.File dataFolder) {
+        this(itemCodes, materialService, inventoryService, shorthands, dataFolder, ItemRegistrationBudget.unlimited());
+    }
+
     @Inject
     public ItemServiceImpl(
             ItemCodeService itemCodes,
             MaterialService materialService,
             InventoryService inventoryService,
             ShorthandItemCodec shorthands,
-            @com.google.inject.name.Named("dataFolder") java.io.File dataFolder) {
+            @com.google.inject.name.Named("dataFolder") java.io.File dataFolder,
+            ItemRegistrationBudget budget) {
+        this.budget = budget;
         this.itemCodes = itemCodes;
         this.materialService = materialService;
         this.inventoryService = inventoryService;
@@ -248,6 +262,43 @@ public class ItemServiceImpl implements ItemService {
             names.put(nameKey(single, maxWidth), name.value());
         }
         return name.value();
+    }
+
+    @Override
+    public java.util.Optional<RegistrationRefusal> checkRegistration(java.util.UUID player, ItemStack itemStack) {
+        return admit(player, itemStack, false);
+    }
+
+    @Override
+    public java.util.Optional<RegistrationRefusal> claimRegistration(java.util.UUID player, ItemStack itemStack) {
+        return admit(player, itemStack, true);
+    }
+
+    private java.util.Optional<RegistrationRefusal> admit(java.util.UUID player, ItemStack itemStack, boolean claim) {
+        // Only a code that would be new uses the budget or meets the cap; an exact name costs nothing.
+        if (!needsCodeStored(itemStack)) {
+            return java.util.Optional.empty();
+        }
+        if (itemCodes.storageOf(itemStack) == ItemCodeService.Storage.TOO_LARGE) {
+            return java.util.Optional.of(RegistrationRefusal.TOO_LARGE);
+        }
+        if (player == null) {
+            return java.util.Optional.empty();
+        }
+        boolean allowed = claim ? budget.tryAcquire(player) : budget.hasRoom(player);
+        return allowed ? java.util.Optional.empty() : java.util.Optional.of(RegistrationRefusal.LIMIT_REACHED);
+    }
+
+    @Override
+    public boolean needsCodeStored(ItemStack itemStack) {
+        if (!MaterialUtil.hasCustomData(itemStack)) {
+            return false;
+        }
+        // A custom item a resolver names by id has a row only for a variant of it that has no code yet.
+        if (customItemId(itemStack) != null) {
+            return hasFallbackName(itemStack);
+        }
+        return itemCodes.storageOf(itemStack) != ItemCodeService.Storage.STORED;
     }
 
     @Override

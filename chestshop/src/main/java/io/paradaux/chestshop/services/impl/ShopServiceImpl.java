@@ -35,6 +35,7 @@ import io.paradaux.chestshop.utils.StringUtil;
 import io.paradaux.hibernia.framework.i18n.Message;
 import java.math.BigDecimal;
 import java.util.Locale;
+import java.util.Optional;
 import lombok.extern.slf4j.Slf4j;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
@@ -134,6 +135,10 @@ public class ShopServiceImpl implements ShopService {
         if (!ctx.isCancelled()) {
             resolveName(ctx);
         }
+        // Every check has passed: only now is the item's code stored.
+        if (!ctx.isCancelled()) {
+            storePendingItem(ctx);
+        }
         // Charge only after every validator, including stock/name normalization, accepts.
         if (!ctx.isCancelled()) {
             chargeCreationFeeStep(ctx);
@@ -184,7 +189,52 @@ public class ShopServiceImpl implements ShopService {
             }
         }
 
+        if (items.needsCodeStored(item)) {
+            // No code is stored yet. The line carries the read-only name while the other checks run, and
+            // storePendingItem stores the code, and checks the width of the real name, once they have all passed.
+            Optional<ItemService.RegistrationRefusal> refusal =
+                    items.checkRegistration(ctx.getPlayer().getUniqueId(), item);
+            if (refusal.isPresent()) {
+                ctx.setOutcome(outcomeOf(refusal.get()));
+                return;
+            }
+            ctx.setPendingItem(item);
+            ctx.setSignLine(SignService.ITEM_LINE, items.getSignName(item));
+            return;
+        }
         itemCode = items.registerSignName(item);
+        if (StringUtil.getMinecraftStringWidth(itemCode) > MaterialUtil.MAXIMUM_SIGN_WIDTH) {
+            ctx.setOutcome(CreationOutcome.INVALID_ITEM);
+            return;
+        }
+        ctx.setSignLine(SignService.ITEM_LINE, itemCode);
+    }
+
+    private static CreationOutcome outcomeOf(ItemService.RegistrationRefusal refusal) {
+        return refusal == ItemService.RegistrationRefusal.TOO_LARGE
+                ? CreationOutcome.ITEM_TOO_LARGE
+                : CreationOutcome.ITEM_REGISTRATION_LIMIT;
+    }
+
+    /** Store the code of the item the sign names, after every other creation check has passed. */
+    private void storePendingItem(ShopCreation ctx) {
+        ItemStack item = ctx.getPendingItem();
+        if (item == null) {
+            return;
+        }
+        Optional<ItemService.RegistrationRefusal> refusal =
+                items.claimRegistration(ctx.getPlayer().getUniqueId(), item);
+        if (refusal.isPresent()) {
+            ctx.setOutcome(outcomeOf(refusal.get()));
+            return;
+        }
+        String itemCode;
+        try {
+            itemCode = items.registerSignName(item);
+        } catch (IllegalArgumentException e) {
+            ctx.setOutcome(CreationOutcome.INVALID_ITEM);
+            return;
+        }
         if (StringUtil.getMinecraftStringWidth(itemCode) > MaterialUtil.MAXIMUM_SIGN_WIDTH) {
             ctx.setOutcome(CreationOutcome.INVALID_ITEM);
             return;
@@ -523,6 +573,8 @@ public class ShopServiceImpl implements ShopService {
         String messageKey = switch (ctx.getOutcome()) {
             case UNKNOWN_PLAYER -> "chestshop.PLAYER_NOT_FOUND";
             case INVALID_ITEM -> "chestshop.INCORRECT_ITEM_ID";
+            case ITEM_TOO_LARGE -> "chestshop.ITEM_TOO_LARGE";
+            case ITEM_REGISTRATION_LIMIT -> "chestshop.ITEM_REGISTRATION_LIMIT";
             case NO_MATCHING_WILDCARD_STOCK -> "chestshop.NO_MATCHING_WILDCARD_STOCK";
             case INVALID_PRICE -> "chestshop.INVALID_SHOP_PRICE";
             case INVALID_QUANTITY -> "chestshop.INVALID_SHOP_QUANTITY";

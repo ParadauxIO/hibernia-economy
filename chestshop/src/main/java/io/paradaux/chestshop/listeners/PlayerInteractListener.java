@@ -106,6 +106,11 @@ public class PlayerInteractListener implements Listener {
         if (accounts.hasPermission(player, OTHER_NAME_CREATE, sign)) {
             ItemStack item = player.getInventory().getItemInMainHand();
             if (!MaterialUtil.isEmpty(item)) {
+                var refusal = items.claimRegistration(player.getUniqueId(), item);
+                if (refusal.isPresent()) {
+                    message.send(player, refusal.get().messageKey());
+                    return true;
+                }
                 String itemCode;
                 try {
                     itemCode = items.registerSignName(item);

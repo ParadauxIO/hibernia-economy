@@ -327,6 +327,12 @@ Treasury and Business so a sale can pay a player or a firm.
   then named by its custom id or plain material (`ItemService.hasFallbackName` is true):
   that name is shared with other items, so it is never cached and is never used as a key
   (`/find` and market records append `ItemService.UNREGISTERED_KEY_MARKER`).
+  Two limits apply to storing a new code (`ITEM_REGISTRATION_MAX_NEW_PER_MINUTE`, a per-player
+  budget in `ItemRegistrationBudget`, and `ITEM_REGISTRATION_MAX_CODE_LENGTH`, a size cap in
+  `ItemCodeService.storageOf`). `ItemService.claimRegistration` applies both and `/iteminfo`, shop
+  creation and the click-to-fill sign call it; a recorded sale, `CustomItemResolver.registerString`
+  and the legacy `ItemDatabase` call are not budgeted. Shop creation stores the code only after every
+  other check has passed (`ShopCreation.getPendingItem`).
 - **Sign shorthands:** `ShorthandItemCodec` gives plain potions and single-enchant books
   a readable sign name (`Bk Sharpness V`, `Spl Healing II`) in place of a `#code`.
   `ItemServiceImpl` consults it after custom resolvers and configured aliases in `parse`,

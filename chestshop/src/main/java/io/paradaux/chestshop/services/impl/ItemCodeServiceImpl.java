@@ -69,14 +69,31 @@ public class ItemCodeServiceImpl implements ItemCodeService {
     private final ThreadLocal<Yaml> yamls = ThreadLocal.withInitial(
             () -> new Yaml(new YamlBukkitConstructor(), new YamlRepresenter(), new DumperOptions()));
 
+    private final java.util.function.IntSupplier maxCodeLength;
+
     @Inject
     public ItemCodeServiceImpl(
             ItemCodeMapper items,
             MaterialService materialService,
-            @com.google.inject.name.Named("dataFolder") java.io.File dataFolder) {
+            @com.google.inject.name.Named("dataFolder") java.io.File dataFolder,
+            io.paradaux.chestshop.model.config.ChestShopConfiguration config) {
+        this(items, materialService, dataFolder, config::getItemRegistrationMaxCodeLength);
+    }
+
+    /** No size cap. */
+    public ItemCodeServiceImpl(ItemCodeMapper items, MaterialService materialService, java.io.File dataFolder) {
+        this(items, materialService, dataFolder, () -> 0);
+    }
+
+    ItemCodeServiceImpl(
+            ItemCodeMapper items,
+            MaterialService materialService,
+            java.io.File dataFolder,
+            java.util.function.IntSupplier maxCodeLength) {
         this.items = items;
         this.materialService = materialService;
         this.dataFolder = dataFolder;
+        this.maxCodeLength = maxCodeLength;
     }
 
     /** Runs the one-time metadata re-serialisation if the server's data version advanced. */
@@ -163,6 +180,11 @@ public class ItemCodeServiceImpl implements ItemCodeService {
             if (existing != null) {
                 id = existing;
             } else {
+                if (overCap(blob)) {
+                    log.warn("Not storing the code of item " + item + ": " + blob.length()
+                            + " characters is over ITEM_REGISTRATION_MAX_CODE_LENGTH");
+                    return null;
+                }
                 Item row = new Item(blob);
                 items.insert(row); // generated id set back onto the row
                 id = row.getId();
@@ -174,6 +196,25 @@ public class ItemCodeServiceImpl implements ItemCodeService {
             log.error("Unable to get code of item " + item, e);
             return null;
         }
+    }
+
+    @Override
+    public Storage storageOf(ItemStack item) {
+        try {
+            String blob = blobOf(item);
+            if (findId(blob) != null) {
+                return Storage.STORED;
+            }
+            return overCap(blob) ? Storage.TOO_LARGE : Storage.NEW;
+        } catch (RuntimeException e) {
+            log.error("Unable to check the stored code of item " + item, e);
+            return Storage.NEW;
+        }
+    }
+
+    private boolean overCap(String blob) {
+        int cap = maxCodeLength.getAsInt();
+        return cap > 0 && blob.length() > cap;
     }
 
     /** Drops every remembered "no row" answer and keeps lookups already running from storing theirs. */
