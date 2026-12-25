@@ -251,4 +251,61 @@ class WebhookDispatcherIT extends EmbeddedDbIT {
         assertThat(deliveryStatus(delivery)).isEqualTo("PENDING");
         assertThat(deliveryAttempts(delivery)).isZero();
     }
+
+    /** Links {@code subscriptionId} to a freshly created API key row. */
+    private void createdByKey(long subscriptionId, String keyType, boolean revoked) {
+        int keyId = (int) (7000 + subscriptionId);
+        insertApiKey(
+                keyId,
+                keyType,
+                OWNER,
+                UUID.randomUUID().toString(),
+                revoked,
+                java.time.LocalDateTime.now().plusDays(30));
+        exec("UPDATE webhook_subscription SET api_key_id = ? WHERE subscription_id = ?", ps -> {
+            ps.setInt(1, keyId);
+            ps.setLong(2, subscriptionId);
+        });
+    }
+
+    @Test
+    void ingest_afterKeyRevoked_doesNotEnqueue() {
+        insertAccount(1, "PERSONAL", OWNER, "Payee");
+        long sub = insertSubscription(OWNER, "PERSONAL", 1, null, BLOCKED_URL, "s".repeat(64), true, 0);
+        createdByKey(sub, "PERSONAL", true);
+        insertSettledTxn(1, "10.00", "x", INITIATOR);
+
+        dispatcher.tick();
+
+        assertThat(deliveryCount(sub)).isZero();
+    }
+
+    @Test
+    void deliver_afterKeyRevoked_doesNotSend() {
+        insertAccount(1, "PERSONAL", OWNER, "Payee");
+        long sub = insertSubscription(OWNER, "PERSONAL", 1, null, BLOCKED_URL, "s".repeat(64), true, 0);
+        createdByKey(sub, "PERSONAL", true);
+        long txn = insertSettledTxn(1, "10.00", "x", INITIATOR);
+        long delivery = insertDueDelivery(sub, txn, 1, 0);
+
+        dispatcher.tick();
+
+        assertThat(deliveryStatus(delivery)).isEqualTo("PENDING");
+        assertThat(deliveryAttempts(delivery)).isZero();
+    }
+
+    @Test
+    void ingest_afterSubscriberStopsBeingProprietor_doesNotEnqueueForAKeyCreatedFirmWebhook() {
+        UUID newProprietor = UUID.fromString("22222222-2222-2222-2222-222222222222");
+        insertFirm(10, "Acme", newProprietor, null);
+        insertAccount(1, "BUSINESS", null, "Acme Main");
+        linkFirmAccount(10, 1);
+        long sub = insertSubscription(OWNER, "BUSINESS", null, 10, BLOCKED_URL, "s".repeat(64), true, 0);
+        createdByKey(sub, "BUSINESS", false);
+        insertSettledTxn(1, "50.00", "firm income", INITIATOR);
+
+        dispatcher.tick();
+
+        assertThat(deliveryCount(sub)).isZero();
+    }
 }

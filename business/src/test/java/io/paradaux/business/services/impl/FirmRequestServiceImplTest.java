@@ -95,6 +95,19 @@ class FirmRequestServiceImplTest {
     }
 
     @Test
+    void offerEmployment_toTheProprietor_throwsAndCreatesNoInvite() {
+        UUID proprietor = UUID.randomUUID();
+        when(firms.getFirmByNameOrId("Acme")).thenReturn(firmOwnedBy(proprietor));
+        when(staff.hasPermission(1, actor, RolePermission.STAFF_INVITE)).thenReturn(true);
+        when(firms.isProprietor(1, proprietor)).thenReturn(true);
+
+        assertThatThrownBy(() -> svc.offerEmployment("Acme", proprietor, actor))
+                .isInstanceOf(BadCommandException.class)
+                .hasMessageContaining("proprietor");
+        verify(requests, never()).createInvite(anyInt(), anyString(), anyString(), any());
+    }
+
+    @Test
     void offerEmployment_requiresAdminPermission() {
         when(firms.getFirmByNameOrId("Acme")).thenReturn(firm());
         when(staff.hasPermission(1, actor, RolePermission.STAFF_INVITE)).thenReturn(false);
