@@ -1,23 +1,22 @@
 package io.paradaux.treasuryrestapi.controller;
 
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
 import io.jsonwebtoken.Jwts;
 import io.paradaux.treasuryrestapi.testsupport.EmbeddedDbIT;
-import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Test;
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.http.MediaType;
-import org.springframework.test.web.servlet.ResultActions;
-
-import javax.crypto.SecretKey;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
 import java.util.Date;
 import java.util.UUID;
-
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+import javax.crypto.SecretKey;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.MediaType;
+import org.springframework.test.web.servlet.ResultActions;
 
 /**
  * Pins the error codes a client sees for a malformed write request, over real HTTP
@@ -33,22 +32,27 @@ class RequestValidationErrorCodeIT extends EmbeddedDbIT {
     private static final UUID OWNER = UUID.fromString("11111111-1111-1111-1111-111111111111");
     private static final String JTI = "validation-it-jti";
 
-    @Autowired private SecretKey signingKey;
+    @Autowired
+    private SecretKey signingKey;
 
     private String bearer;
 
     @BeforeEach
     void seedKey() {
         insertApiKey(1, "PERSONAL", OWNER, JTI, false, LocalDateTime.now().plusDays(30));
-        bearer = "Bearer " + Jwts.builder()
-                .header().add("kid", "1").and()
-                .subject(OWNER.toString())
-                .claim("type", "PERSONAL")
-                .claim("acc", 1)
-                .id(JTI)
-                .issuedAt(new Date())
-                .expiration(Date.from(Instant.now().plus(1, ChronoUnit.DAYS)))
-                .signWith(signingKey, Jwts.SIG.HS256).compact();
+        bearer = "Bearer "
+                + Jwts.builder()
+                        .header()
+                        .add("kid", "1")
+                        .and()
+                        .subject(OWNER.toString())
+                        .claim("type", "PERSONAL")
+                        .claim("acc", 1)
+                        .id(JTI)
+                        .issuedAt(new Date())
+                        .expiration(Date.from(Instant.now().plus(1, ChronoUnit.DAYS)))
+                        .signWith(signingKey, Jwts.SIG.HS256)
+                        .compact();
     }
 
     private ResultActions postJson(String path, String body) throws Exception {
@@ -62,6 +66,37 @@ class RequestValidationErrorCodeIT extends EmbeddedDbIT {
         postJson(path, body)
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.error").value(code));
+    }
+
+    // ── framework-level client errors ───────────────────────────────────────────
+
+    @Test
+    void wrongContentType_is415Envelope() throws Exception {
+        mvc.perform(post("/api/v1/transfers")
+                        .header("Authorization", bearer)
+                        .contentType(MediaType.TEXT_PLAIN)
+                        .content("x"))
+                .andExpect(status().isUnsupportedMediaType())
+                .andExpect(jsonPath("$.error").value("UNSUPPORTED_MEDIA_TYPE"));
+    }
+
+    @Test
+    void missingRequiredHeader_is400Envelope() throws Exception {
+        mvc.perform(post("/api/v1/direct-debits")
+                        .header("Authorization", bearer)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value("MISSING_HEADER"));
+    }
+
+    @Test
+    void missingRequiredQueryParameter_is400Envelope() throws Exception {
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put(
+                                "/api/v1/webhooks/1/direct-debits")
+                        .header("Authorization", bearer))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value("MISSING_PARAM"));
     }
 
     // ── POST /transfers ─────────────────────────────────────────────────────────
@@ -90,8 +125,10 @@ class RequestValidationErrorCodeIT extends EmbeddedDbIT {
 
     @Test
     void transfer_overlongMemo_isInvalidBody() throws Exception {
-        expectBadRequest("/api/v1/transfers",
-                "{\"toAccountId\":2,\"amount\":\"1.00\",\"memo\":\"" + "m".repeat(256) + "\"}", "INVALID_BODY");
+        expectBadRequest(
+                "/api/v1/transfers",
+                "{\"toAccountId\":2,\"amount\":\"1.00\",\"memo\":\"" + "m".repeat(256) + "\"}",
+                "INVALID_BODY");
     }
 
     @Test
@@ -119,8 +156,10 @@ class RequestValidationErrorCodeIT extends EmbeddedDbIT {
 
     @Test
     void transferToPlayer_missingAmount_isInvalidAmount() throws Exception {
-        expectBadRequest("/api/v1/transfers/to-player",
-                "{\"toPlayerUuid\":\"22222222-2222-2222-2222-222222222222\"}", "INVALID_AMOUNT");
+        expectBadRequest(
+                "/api/v1/transfers/to-player",
+                "{\"toPlayerUuid\":\"22222222-2222-2222-2222-222222222222\"}",
+                "INVALID_AMOUNT");
     }
 
     // ── POST /webhooks ──────────────────────────────────────────────────────────

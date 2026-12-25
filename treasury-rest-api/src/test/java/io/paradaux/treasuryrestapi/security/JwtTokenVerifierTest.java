@@ -410,6 +410,92 @@ class JwtTokenVerifierTest {
 
     // ── helpers ─────────────────────────────────────────────────────────────────
 
+    // ── consistency checks: report-only by default, rejecting when enforced ─────
+
+    private static String noExpiryToken() {
+        return Jwts.builder()
+                .header()
+                .add("kid", String.valueOf(KID))
+                .and()
+                .subject(OWNER.toString())
+                .claim("type", "PERSONAL")
+                .claim("acc", ACC)
+                .id(JTI)
+                .issuedAt(new Date())
+                .signWith(KEY, Jwts.SIG.HS256)
+                .compact();
+    }
+
+    private static ApiKey serviceKey() {
+        ApiKey key = personalKey();
+        key.setKeyType("SERVICE");
+        key.setAccountId(null);
+        return key;
+    }
+
+    private JwtTokenVerifier verifierFor(ApiKey key, boolean enforce, java.util.function.LongSupplier clock) {
+        return new JwtTokenVerifier(KEY, stub(keyId -> keyId == KID ? key : null), enabledFlags(), enforce, clock);
+    }
+
+    private static java.util.List<String> captureWarnings(Runnable action) {
+        var logger = (ch.qos.logback.classic.Logger) org.slf4j.LoggerFactory.getLogger(JwtTokenVerifier.class);
+        var appender = new ch.qos.logback.core.read.ListAppender<ch.qos.logback.classic.spi.ILoggingEvent>();
+        appender.start();
+        logger.addAppender(appender);
+        try {
+            action.run();
+        } finally {
+            logger.detachAppender(appender);
+        }
+        return appender.list.stream()
+                .filter(e -> e.getLevel() == ch.qos.logback.classic.Level.WARN)
+                .map(ch.qos.logback.classic.spi.ILoggingEvent::getFormattedMessage)
+                .toList();
+    }
+
+    @Test
+    void missingExpiry_isAcceptedAndWarnsWithKeyIdAndCheckOnly() {
+        JwtTokenVerifier verifier = verifierFor(personalKey());
+        String token = noExpiryToken();
+        var warnings =
+                captureWarnings(() -> assertThat(verifier.verify(token).keyId()).isEqualTo(KID));
+        assertThat(warnings).singleElement().satisfies(w -> {
+            assertThat(w).contains("keyId=" + KID).contains("check=exp");
+            assertThat(w).doesNotContain(token).doesNotContain(OWNER.toString());
+        });
+    }
+
+    @Test
+    void cleanTokens_doNotWarn() {
+        assertThat(captureWarnings(() -> {
+                    verifierFor(personalKey()).verify(personalToken(b -> {}));
+                    verifierFor(serviceKey())
+                            .verify(baseBuilder("SERVICE", b -> {})
+                                    .signWith(KEY)
+                                    .compact());
+                }))
+                .isEmpty();
+    }
+
+    @Test
+    void repeatedMismatchesWarnOncePerKeyAndCheckPerHour() {
+        var now = new java.util.concurrent.atomic.AtomicLong(1_000L);
+        JwtTokenVerifier verifier = verifierFor(personalKey(), false, now::get);
+        String token = noExpiryToken();
+        var warnings = captureWarnings(() -> {
+            verifier.verify(token);
+            verifier.verify(token);
+            now.addAndGet(java.time.Duration.ofMinutes(61).toNanos());
+            verifier.verify(token);
+        });
+        assertThat(warnings).hasSize(2);
+    }
+
+    @Test
+    void enforced_rejectsEachMismatch() {
+        assertInvalid(verifierFor(personalKey(), true, System::nanoTime), noExpiryToken(), "INVALID_TOKEN");
+    }
+
     private static void assertInvalid(JwtTokenVerifier verifier, String token, String expectedCode) {
         TokenException ex = catchThrowableOfType(TokenException.class, () -> verifier.verify(token));
         assertThat(ex).as("expected a TokenException").isNotNull();

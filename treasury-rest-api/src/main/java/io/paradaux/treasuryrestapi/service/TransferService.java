@@ -73,6 +73,14 @@ public class TransferService {
                 request.amount(),
                 idempotencyKey != null ? "present" : "absent");
 
+        // Only keys that are tied to a spendable account may move money through the
+        // token path; a SERVICE key uses the admin transfer endpoint instead.
+        String keyType = verified.keyType();
+        if (!"PERSONAL".equals(keyType) && !"GOVERNMENT".equals(keyType) && !"BUSINESS".equals(keyType)) {
+            throw new ApiException(
+                    HttpStatus.FORBIDDEN, "FORBIDDEN", "This key type cannot transfer through this endpoint.");
+        }
+
         // Step 2: toAccountId present and positive
         if (request.toAccountId() == null || request.toAccountId() <= 0) {
             log.warn("Transfer rejected: invalid toAccountId={}", request.toAccountId());
@@ -286,6 +294,11 @@ public class TransferService {
         AccountBalance secondLock = accountMapper.findBalanceForUpdate(secondLockId);
         AccountBalance sourceBalance = (fromAccountId == firstLockId) ? firstLock : secondLock;
         AccountBalance destBalance = (fromAccountId == firstLockId) ? secondLock : firstLock;
+        if (sourceBalance == null || destBalance == null) {
+            // An account with no balance row cannot take part in a transfer.
+            log.warn("Transfer rejected: missing balance row for from={} to={}", fromAccountId, toAccountId);
+            throw new ApiException(HttpStatus.NOT_FOUND, "ACCOUNT_NOT_FOUND", "Account not found.");
+        }
 
         // The archive checks above ran before the balance locks, on a snapshot read. An
         // archive (firm disband) that committed while this transfer waited for the locks is

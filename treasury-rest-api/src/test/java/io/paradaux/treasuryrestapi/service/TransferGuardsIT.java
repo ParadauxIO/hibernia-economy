@@ -40,6 +40,35 @@ class TransferGuardsIT extends EmbeddedDbIT {
                 () -> transferService.transfer(token(from), new TransferRequest(null, to, amount, "memo"), null));
     }
 
+    @Test
+    void serviceKeyOnTokenTransferPath_403_noLedgerWritten() {
+        insertAccount(1, "PERSONAL", OWNER, "Src");
+        insertAccount(2, "PERSONAL", null, "Dst");
+        seedBalance(1, "100.00");
+        seedBalance(2, "0.00");
+        var service = new VerifiedToken(9, OWNER, "SERVICE", null, null);
+
+        ApiException e = catchThrowableOfType(
+                ApiException.class,
+                () -> transferService.transfer(service, new TransferRequest(null, 2L, "1.00", "memo"), null));
+
+        assertThat(e.getStatus()).isEqualTo(HttpStatus.FORBIDDEN);
+        assertThat(rowCount("ledger_txns")).isZero();
+    }
+
+    @Test
+    void accountWithoutBalanceRow_404_noLedgerWritten() {
+        insertAccount(1, "PERSONAL", OWNER, "Src");
+        insertAccount(2, "PERSONAL", null, "Dst");
+        seedBalance(2, "0.00");
+
+        ApiException e = expect(1, 2, "1.00");
+
+        assertThat(e.getStatus()).isEqualTo(HttpStatus.NOT_FOUND);
+        assertThat(e.getErrorCode()).isEqualTo("ACCOUNT_NOT_FOUND");
+        assertThat(rowCount("ledger_txns")).isZero();
+    }
+
     // ── happy path: conservation ──────────────────────────────────────────────────
 
     @Test

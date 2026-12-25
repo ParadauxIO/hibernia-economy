@@ -57,7 +57,7 @@ public final class DiscordWebhook {
         if (d.getCounterpartyAccountId() != null) {
             String counterparty = "#" + d.getCounterpartyAccountId();
             if (notBlank(d.getCounterpartyDisplayName())) {
-                counterparty += " " + d.getCounterpartyDisplayName();
+                counterparty += " " + escapeMarkdown(d.getCounterpartyDisplayName());
             }
             if (d.getCounterpartyAccountType() != null) {
                 counterparty += " (" + d.getCounterpartyAccountType() + ")";
@@ -65,10 +65,10 @@ public final class DiscordWebhook {
             fields.add(new Field("Counterparty", trim(counterparty, 1024), false));
         }
         if (notBlank(d.getPluginSystem())) {
-            fields.add(new Field("System", trim(d.getPluginSystem(), 1024), true));
+            fields.add(new Field("System", trim(escapeMarkdown(d.getPluginSystem()), 1024), true));
         }
         if (notBlank(d.getMemo()) && !d.getMemo().equals(d.getMessage())) {
-            fields.add(new Field("Memo", trim(d.getMemo(), 1024), false));
+            fields.add(new Field("Memo", trim(escapeMarkdown(d.getMemo()), 1024), false));
         }
         if (d.getInitiatorUuidBin() != null) {
             fields.add(new Field("Initiator", d.getInitiatorUuidBin().toString(), false));
@@ -77,7 +77,7 @@ public final class DiscordWebhook {
         String timestamp = d.getSettlementTime() != null
                 ? d.getSettlementTime().toInstant(ZoneOffset.UTC).toString()
                 : null;
-        String description = notBlank(d.getMessage()) ? trim(d.getMessage(), 4096) : null;
+        String description = notBlank(d.getMessage()) ? trim(escapeMarkdown(d.getMessage()), 4096) : null;
 
         Embed embed = new Embed(
                 credit ? "💰 Credit" : "💸 Debit",
@@ -86,7 +86,7 @@ public final class DiscordWebhook {
                 fields,
                 timestamp,
                 new Footer("Treasury • delivery " + d.getDeliveryId()));
-        return new Payload("Treasury", List.of(embed));
+        return new Payload("Treasury", List.of(embed), new AllowedMentions(List.of()));
     }
 
     /** Signed, grouped money string: {@code +$1,234.56} / {@code -$500.00}. */
@@ -95,6 +95,20 @@ public final class DiscordWebhook {
         // than sharing a static one across webhook-delivery threads.
         String sign = amount.signum() < 0 ? "-" : "+";
         return sign + "$" + new DecimalFormat("#,##0.00").format(amount.abs());
+    }
+
+    /**
+     * Backslash-escapes Discord Markdown and mention syntax so player-supplied text
+     * renders literally inside the embed.
+     */
+    static String escapeMarkdown(String s) {
+        StringBuilder out = new StringBuilder(s.length() + 8);
+        for (int i = 0; i < s.length(); i++) {
+            char c = s.charAt(i);
+            if ("\\*_~`|>[]()<#@:-".indexOf(c) >= 0) out.append('\\');
+            out.append(c);
+        }
+        return out.toString();
     }
 
     private static boolean notBlank(String s) {
@@ -109,7 +123,15 @@ public final class DiscordWebhook {
     // Jackson serialises them directly. Null components are omitted upstream by
     // the ObjectMapper's default (non-null) inclusion where configured; Discord
     // tolerates explicit nulls regardless.
-    public record Payload(String username, List<Embed> embeds) {}
+    public record Payload(
+            String username,
+            List<Embed> embeds,
+
+            @com.fasterxml.jackson.annotation.JsonProperty("allowed_mentions")
+            AllowedMentions allowedMentions) {}
+
+    /** Discord {@code allowed_mentions}: an empty {@code parse} list suppresses every ping. */
+    public record AllowedMentions(List<String> parse) {}
 
     public record Embed(
             String title, String description, int color, List<Field> fields, String timestamp, Footer footer) {}
