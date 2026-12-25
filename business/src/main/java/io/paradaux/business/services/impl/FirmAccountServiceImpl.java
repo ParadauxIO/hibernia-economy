@@ -199,15 +199,38 @@ public class FirmAccountServiceImpl implements FirmAccountService {
                 throw e;
             }
 
-            // Register it with the firm
-            firmAccounts.insertFirmAccount(firmId, account.getAccountId());
+            try {
+                // Register it with the firm
+                firmAccounts.insertFirmAccount(firmId, account.getAccountId());
 
-            // Sync all current staff
-            syncAccountMembers(firmId, account.getAccountId());
+                // Sync all current staff
+                syncAccountMembers(firmId, account.getAccountId());
+            } catch (RuntimeException ex) {
+                compensateOrphanedAccount(account.getAccountId(), ex);
+                throw ex;
+            }
 
             return account;
         } finally {
             lock.unlock();
+        }
+    }
+
+    /**
+     * Best-effort archive of a Treasury account left unlinked when the steps after its
+     * creation fail. A failure to compensate is logged and attached to the original
+     * cause rather than masking it.
+     */
+    private void compensateOrphanedAccount(int accountId, RuntimeException cause) {
+        try {
+            treasury.archiveAccount(accountId);
+        } catch (RuntimeException cleanupFailure) {
+            cause.addSuppressed(cleanupFailure);
+            LOG.log(
+                    Level.SEVERE,
+                    "Failed to archive unlinked Treasury account " + accountId
+                            + " after firm account creation failed; manual cleanup required.",
+                    cleanupFailure);
         }
     }
 
@@ -232,7 +255,7 @@ public class FirmAccountServiceImpl implements FirmAccountService {
     @Override
     public void setDefaultAccount(Integer firmId, Integer accountId, UUID actorId) {
         Firm firm = firms.getFirmById(firmId);
-        if (firm == null) {
+        if (firm == null || Boolean.TRUE.equals(firm.getArchived())) {
             throw new BadCommandException("Firm not found");
         }
 
@@ -255,7 +278,7 @@ public class FirmAccountServiceImpl implements FirmAccountService {
     @Override
     public void archiveAccount(Integer firmId, Integer accountId, UUID actorId) {
         Firm firm = firms.getFirmById(firmId);
-        if (firm == null) {
+        if (firm == null || Boolean.TRUE.equals(firm.getArchived())) {
             throw new BadCommandException("Firm not found");
         }
 

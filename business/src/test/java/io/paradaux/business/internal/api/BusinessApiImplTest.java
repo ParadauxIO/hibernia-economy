@@ -194,8 +194,8 @@ class BusinessApiImplTest {
     }
 
     @Test
-    void firms_isProprietor_delegates() {
-        when(firmService.isProprietor(7, actor)).thenReturn(true);
+    void firms_isProprietor_delegatesToTheActiveCheck() {
+        when(firmService.isActiveProprietor(7, actor)).thenReturn(true);
         assertThat(api.firms().isProprietor(7, actor)).isTrue();
     }
 
@@ -336,6 +336,22 @@ class BusinessApiImplTest {
         when(staffService.hasPermission(7, target, RolePermission.PROFILE_HQ)).thenReturn(true);
         assertThat(api.staff().hasPermissionForAccount(99, target, RolePermission.PROFILE_HQ))
                 .isTrue();
+    }
+
+    @Test
+    void staff_hasPermissionForAccount_archivedFirm_proprietorKeepsAccessAndStaffDoNot() {
+        UUID staffMember = UUID.randomUUID();
+        when(accountService.getFirmIdByAccountId(99)).thenReturn(7);
+        when(staffService.hasPermission(7, target, RolePermission.PROFILE_HQ)).thenReturn(false);
+        when(staffService.hasPermission(7, staffMember, RolePermission.PROFILE_HQ))
+                .thenReturn(false);
+        when(firmService.isProprietor(7, target)).thenReturn(true);
+        when(firmService.isProprietor(7, staffMember)).thenReturn(false);
+
+        assertThat(api.staff().hasPermissionForAccount(99, target, RolePermission.PROFILE_HQ))
+                .isTrue();
+        assertThat(api.staff().hasPermissionForAccount(99, staffMember, RolePermission.PROFILE_HQ))
+                .isFalse();
     }
 
     // ---- RoleApi delegate ----

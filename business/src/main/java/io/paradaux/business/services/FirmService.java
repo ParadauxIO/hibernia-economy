@@ -102,6 +102,9 @@ public interface FirmService {
 
     boolean isProprietor(Integer firmId, UUID playerId);
 
+    /** Like {@link #isProprietor(Integer, UUID)}, but false once the firm is archived (disbanded). */
+    boolean isActiveProprietor(Integer firmId, UUID playerId);
+
     /**
      * Resolves an <em>active</em> firm by name or id; returns {@code null} for an
      * unknown <em>or disbanded</em> firm. This is the lookup command/action paths
@@ -133,4 +136,11 @@ public interface FirmService {
     Firm getAnyFirmById(int firmId);
 
     List<Firm> listAllActiveFirms();
+
+    /**
+     * Fails with an {@code ExceedsLimitException} when {@code playerId} already owns as
+     * many active firms as {@code firm.owned-limit} allows; no-op when the limit is off.
+     * Used for every way a player can come to own a firm.
+     */
+    void requireOwnedFirmCapacity(UUID playerId);
 }

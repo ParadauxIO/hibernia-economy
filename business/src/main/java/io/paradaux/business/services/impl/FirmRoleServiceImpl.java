@@ -206,13 +206,14 @@ public class FirmRoleServiceImpl implements FirmRoleService {
                     "You don’t have permission to manage roles for " + firm.getDisplayName() + ".");
         }
 
+        String normalizedRole = normalizeRoleName(roleName);
         boolean roleExists = roles.listRolesByFirm(firm.getFirmId()).stream()
-                .anyMatch(r -> r.getRoleName().equalsIgnoreCase(roleName));
+                .anyMatch(r -> r.getRoleName().equalsIgnoreCase(normalizedRole));
         if (!roleExists) {
-            throw new NotFoundException("Role not found: " + roleName);
+            throw new NotFoundException("Role not found: " + normalizedRole);
         }
 
-        change(firm, actorId, "ADD", normalizeRoleName(roleName), null, null, actions(permission));
+        change(firm, actorId, "ADD", normalizedRole, null, null, actions(permission));
     }
 
     @Override

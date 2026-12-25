@@ -38,7 +38,12 @@ public final class NameValidator {
     }
 
     public static boolean isValidFirmName(String s) {
-        return s != null && FIRM_NAME.matcher(s).matches();
+        return s != null && FIRM_NAME.matcher(s).matches() && !isDotsOnly(s);
+    }
+
+    /** A name made only of dots is a relative path segment in the links built from firm names. */
+    private static boolean isDotsOnly(String s) {
+        return s.chars().allMatch(c -> c == '.');
     }
 
     /**
@@ -59,6 +64,6 @@ public final class NameValidator {
     }
 
     public static boolean isValidAccountName(String s) {
-        return s != null && ACCOUNT_NAME.matcher(s).matches();
+        return s != null && ACCOUNT_NAME.matcher(s).matches() && !isDotsOnly(s);
     }
 }

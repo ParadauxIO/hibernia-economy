@@ -85,7 +85,7 @@ notifications (`/business sales toggle`).
 
 | Key | Default | What it does |
 |---|---|---|
-| `sales.explorer-url` | `""` | Base URL of the Economy Explorer used to build sales-report links. Blank disables `/business sales export` (it reports the feature as unavailable). |
+| `sales.explorer-url` | `""` | Base URL of the Economy Explorer used to build sales-report links. Must start with `https://`; any other value is ignored with a warning. Blank disables `/business sales export` (it reports the feature as unavailable). |
 | `sales.max-export-days` | `30` | Maximum number of days a sales export may cover. `0` or less = no cap. |
 | `sales.notify-default` | `false` | Whether firms have real-time sale notifications on by default. |
 | `sales.notify-flush-seconds` | `15` | How often (seconds) batched sale notifications are flushed to firm staff. |

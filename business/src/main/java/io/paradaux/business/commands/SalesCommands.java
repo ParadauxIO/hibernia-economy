@@ -37,6 +37,11 @@ public class SalesCommands implements CommandHandler {
 
     private static final int SALES_PAGE_SIZE = 10;
     private static final int DEFAULT_SUMMARY_DAYS = 30;
+    /** Upper bound on the summary window; anything larger is already "all time". */
+    private static final int MAX_SUMMARY_DAYS = 3650;
+    /** Upper bound on a typed page, so {@code (page - 1) * SALES_PAGE_SIZE} can't overflow int. */
+    private static final int MAX_PAGE = 100_000;
+
     private static final int TOP_N = 5;
     private static final DateTimeFormatter TIME_FMT = DateTimeFormatter.ofPattern("MMM d HH:mm");
 
@@ -166,7 +171,7 @@ public class SalesCommands implements CommandHandler {
         if (resolved.isEmpty()) return;
         Firm firm = resolved.get();
 
-        if (page < 1) page = 1;
+        page = Math.max(1, Math.min(page, MAX_PAGE));
         int offset = (page - 1) * SALES_PAGE_SIZE;
         SalesQuery query = SalesQuery.builder()
                 .firmId(firm.getFirmId())
@@ -215,6 +220,7 @@ public class SalesCommands implements CommandHandler {
         if (resolved.isEmpty()) return;
         Firm firm = resolved.get();
         if (days < 1) days = DEFAULT_SUMMARY_DAYS;
+        days = Math.min(days, MAX_SUMMARY_DAYS);
 
         SalesQuery query =
                 SalesQuery.builder().firmId(firm.getFirmId()).windowDays(days).build();

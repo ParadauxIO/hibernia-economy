@@ -178,8 +178,9 @@ class FirmChatServiceTest {
         when(firms.listOwnedOrMemberFirms(employee)).thenReturn(List.of(acme));
         when(firms.getFirmByNameOrId("Acme")).thenReturn(acme);
         when(firms.getFirmById(7)).thenReturn(acme);
-        when(firms.isProprietor(7, boss)).thenReturn(true);
-        when(firms.isProprietor(7, employee)).thenReturn(false);
+        org.mockito.Mockito.lenient().when(firms.isProprietor(7, boss)).thenReturn(true);
+        when(firms.isActiveProprietor(7, boss)).thenReturn(true);
+        org.mockito.Mockito.lenient().when(firms.isProprietor(7, employee)).thenReturn(false);
 
         // Join firm chat: selected onto the firm channel and allowed to speak.
         assertThat(chat[0].enterChat(player(employee), 7)).containsSame(acme);

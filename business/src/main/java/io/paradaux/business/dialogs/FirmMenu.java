@@ -214,7 +214,7 @@ public final class FirmMenu implements DialogHandler {
     }
 
     public enum Operation {
-        DEPOSIT("deposit", "business.finance", "business.menu.deposit", true, Target.NONE),
+        DEPOSIT("deposit", "business.pay", "business.menu.deposit", true, Target.NONE),
         WITHDRAW("withdraw", "business.finance", "business.menu.withdraw", true, Target.NONE),
         PAY_PLAYER("pay player", "business.finance", "business.menu.pay-player", true, Target.PLAYER),
         PAY_FIRM("pay business", "business.finance", "business.menu.pay-firm", true, Target.FIRM),

@@ -17,7 +17,6 @@ import io.paradaux.business.services.FirmBalanceTaxService.BalanceTaxCycleResult
 import io.paradaux.business.services.FirmBalanceTaxService.WeeklyTaxEstimate;
 import io.paradaux.business.services.FirmPropertyService;
 import io.paradaux.business.services.FirmService;
-import io.paradaux.business.services.FirmTransactionService;
 import io.paradaux.treasury.api.TaxApi;
 import io.paradaux.treasury.api.TreasuryApi;
 import io.paradaux.treasury.event.TaxCycleEvent;
@@ -53,9 +52,6 @@ class FirmBalanceTaxServiceImplTest {
     FirmAccountService firmAccountService;
 
     @Mock
-    FirmTransactionService firmTransactionService;
-
-    @Mock
     TreasuryApi treasury;
 
     @Mock
@@ -73,7 +69,7 @@ class FirmBalanceTaxServiceImplTest {
     void setUp() {
         when(plugin.getLogger()).thenReturn(Logger.getLogger("test"));
         svc = new FirmBalanceTaxServiceImpl(
-                config, firmService, firmPropertyService, firmAccountService, firmTransactionService, treasury, plugin);
+                config, firmService, firmPropertyService, firmAccountService, treasury, plugin);
 
         // By default the configured destination account resolves and the event
         // exposes the tax API + a stable period start. Individual tests override.
@@ -285,7 +281,8 @@ class FirmBalanceTaxServiceImplTest {
 
     @Test
     void estimateWeeklyTax_returnsBalanceRateAndRoundedTax() {
-        when(firmTransactionService.getAggregateBalance(1)).thenReturn(new BigDecimal("1000.00"));
+        when(firmAccountService.listAccountIds(1)).thenReturn(List.of(10));
+        when(treasury.getBalancesByIds(List.of(10))).thenReturn(Map.of(10, new BigDecimal("1000.00")));
         when(config.getWeeklyRate(new BigDecimal("1000.00"))).thenReturn(new BigDecimal("0.025"));
 
         WeeklyTaxEstimate estimate = svc.estimateWeeklyTax(1);
@@ -298,13 +295,27 @@ class FirmBalanceTaxServiceImplTest {
 
     @Test
     void estimateWeeklyTax_roundsHalfUpToCurrencyPrecision() {
-        when(firmTransactionService.getAggregateBalance(1)).thenReturn(new BigDecimal("333.33"));
+        when(firmAccountService.listAccountIds(1)).thenReturn(List.of(10));
+        when(treasury.getBalancesByIds(List.of(10))).thenReturn(Map.of(10, new BigDecimal("333.33")));
         when(config.getWeeklyRate(new BigDecimal("333.33"))).thenReturn(new BigDecimal("0.015"));
 
         WeeklyTaxEstimate estimate = svc.estimateWeeklyTax(1);
 
         // 333.33 × 0.015 = 4.99995 → 5.00 at HALF_UP 2dp.
         assertThat(estimate.estimatedTax()).isEqualByComparingTo("5.00");
+    }
+
+    @Test
+    void estimateWeeklyTax_usesPositiveBalancesOnly() {
+        when(firmAccountService.listAccountIds(1)).thenReturn(List.of(10, 11));
+        when(treasury.getBalancesByIds(List.of(10, 11)))
+                .thenReturn(Map.of(10, new BigDecimal("1000.00"), 11, new BigDecimal("-400.00")));
+        when(config.getWeeklyRate(new BigDecimal("1000.00"))).thenReturn(new BigDecimal("0.025"));
+
+        WeeklyTaxEstimate estimate = svc.estimateWeeklyTax(1);
+
+        assertThat(estimate.totalBalance()).isEqualByComparingTo("1000.00");
+        assertThat(estimate.estimatedTax()).isEqualByComparingTo("25.00");
     }
 
     // ---------- buildFirmCollections allocation edges (mutation-hardening) ----------
@@ -673,7 +684,7 @@ class FirmBalanceTaxServiceImplTest {
         });
         when(plugin.getLogger()).thenReturn(captured);
         FirmBalanceTaxServiceImpl logging = new FirmBalanceTaxServiceImpl(
-                config, firmService, firmPropertyService, firmAccountService, firmTransactionService, treasury, plugin);
+                config, firmService, firmPropertyService, firmAccountService, treasury, plugin);
 
         when(firmService.listAllActiveFirms()).thenReturn(List.of(firm(1)));
         when(firmAccountService.listAccountIds(1)).thenReturn(List.of(10, 11));

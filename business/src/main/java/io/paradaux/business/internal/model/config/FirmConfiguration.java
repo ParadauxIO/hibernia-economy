@@ -68,7 +68,12 @@ public class FirmConfiguration {
         // economy-explorer base URL that /firm sales export deep-links into (per
         // tenant). Empty disables the export command. The day cap mirrors the
         // legacy max-sales-export-days.
-        this.salesExplorerUrl = plugin.getConfig().getString("sales.explorer-url", "");
+        String explorerUrl = plugin.getConfig().getString("sales.explorer-url", "");
+        if (explorerUrl != null && !explorerUrl.isBlank() && !explorerUrl.startsWith("https://")) {
+            plugin.getLogger().warning("Ignoring sales.explorer-url: it must start with https://");
+            explorerUrl = "";
+        }
+        this.salesExplorerUrl = explorerUrl;
         this.maxSalesExportDays = plugin.getConfig().getInt("sales.max-export-days", DEFAULT_MAX_SALES_EXPORT_DAYS);
 
         // Real-time firm sale notifications: per-firm default state (opt-in) and the

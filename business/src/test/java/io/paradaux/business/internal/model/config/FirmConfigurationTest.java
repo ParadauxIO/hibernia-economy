@@ -42,6 +42,21 @@ class FirmConfigurationTest {
     }
 
     @Test
+    void explorerUrlMustBeHttps() {
+        when(cfg.getString("sales.explorer-url", "")).thenReturn("http://explorer.example");
+        FirmConfiguration config = new FirmConfiguration(plugin);
+        assertThat(config.hasSalesExplorerUrl()).isFalse();
+
+        when(cfg.getString("sales.explorer-url", "")).thenReturn("javascript:alert(1)");
+        config.reload();
+        assertThat(config.hasSalesExplorerUrl()).isFalse();
+
+        when(cfg.getString("sales.explorer-url", "")).thenReturn("https://explorer.example");
+        config.reload();
+        assertThat(config.getSalesExplorerUrl()).isEqualTo("https://explorer.example");
+    }
+
+    @Test
     void defaultsToThreeWhenUnset() {
         when(cfg.getInt("firm.owned-limit", 3)).thenReturn(3);
         FirmConfiguration config = new FirmConfiguration(plugin);

@@ -25,6 +25,19 @@ class NameValidatorTest {
         assertThat(NameValidator.containsBlockedTerm("Acme", List.of("banned"))).isFalse();
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"..", "...", "........"})
+    void dotOnlyNamesAreRejected(String name) {
+        assertThat(NameValidator.isValidFirmName(name)).isFalse();
+        assertThat(NameValidator.isValidAccountName(name)).isFalse();
+    }
+
+    @Test
+    void namesContainingDotsAmongOtherCharactersStayValid() {
+        assertThat(NameValidator.isValidFirmName("a..")).isTrue();
+        assertThat(NameValidator.isValidAccountName("Acme.Co")).isTrue();
+    }
+
     @Test
     void firmName_acceptsCommonCases() {
         assertThat(NameValidator.isValidFirmName("Acme")).isTrue();

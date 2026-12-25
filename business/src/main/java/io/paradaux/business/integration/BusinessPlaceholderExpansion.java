@@ -97,7 +97,7 @@ public final class BusinessPlaceholderExpansion extends PlaceholderExpansion imp
         }
         // Keep the entire name, including underscores and spaces, intact.
         String name = params.substring(BALANCE_PREFIX.length());
-        Entry entry = cache.get(name);
+        Entry entry = cache.get(key(name));
         if (entry != null) {
             if (clockMillis.getAsLong() - entry.fetchedAtMillis() >= TTL_MILLIS) {
                 refreshAsync(name);
@@ -111,21 +111,26 @@ public final class BusinessPlaceholderExpansion extends PlaceholderExpansion imp
         return load(name, null).value();
     }
 
+    /** Firm names compare case-insensitively, so every spelling shares one cache entry. */
+    private static String key(String name) {
+        return name.toLowerCase(java.util.Locale.ROOT);
+    }
+
     private void refreshAsync(String name) {
-        if (!inFlight.add(name)) {
+        if (!inFlight.add(key(name))) {
             return;
         }
         try {
             executor.execute(() -> {
                 try {
-                    load(name, cache.get(name));
+                    load(name, cache.get(key(name)));
                 } finally {
-                    inFlight.remove(name);
+                    inFlight.remove(key(name));
                 }
             });
         } catch (RuntimeException e) {
             // e.g. the plugin is disabling and the scheduler refuses new tasks.
-            inFlight.remove(name);
+            inFlight.remove(key(name));
         }
     }
 
@@ -137,7 +142,7 @@ public final class BusinessPlaceholderExpansion extends PlaceholderExpansion imp
             logger.log(Level.WARNING, "Could not refresh Business placeholder for firm '" + name + "'", e);
             result = new Entry(previous == null ? "" : previous.value(), clockMillis.getAsLong());
         }
-        cache.put(name, result);
+        cache.put(key(name), result);
         if (cache.size() > MAX_ENTRIES) {
             evictOldest();
         }

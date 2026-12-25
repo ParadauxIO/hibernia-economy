@@ -6,6 +6,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -18,6 +19,7 @@ import io.paradaux.business.services.FirmRequestService;
 import io.paradaux.business.services.FirmService;
 import io.paradaux.business.services.FirmStaffService;
 import io.paradaux.hibernia.framework.exceptions.BadCommandException;
+import io.paradaux.hibernia.framework.exceptions.ExceedsLimitException;
 import io.paradaux.hibernia.framework.exceptions.InternalException;
 import io.paradaux.hibernia.framework.exceptions.NoPermissionException;
 import io.paradaux.hibernia.framework.exceptions.NotFoundException;
@@ -508,6 +510,21 @@ class FirmRequestServiceImplTest {
         when(firms.getFirmByNameOrId("Ghost")).thenReturn(null);
         assertThatThrownBy(() -> svc.completeTransferProprietorship("Ghost", target))
                 .isInstanceOf(NotFoundException.class);
+    }
+
+    @Test
+    void completeTransferProprietorship_newProprietorAtOwnershipLimit_throwsAndChangesNothing() {
+        Firm f = firm();
+        when(firms.getFirmByNameOrId("Acme")).thenReturn(f);
+        doThrow(new ExceedsLimitException("User exceeds firm ownership limit of 3"))
+                .when(firms)
+                .requireOwnedFirmCapacity(target);
+
+        assertThatThrownBy(() -> svc.completeTransferProprietorship("Acme", target))
+                .isInstanceOf(ExceedsLimitException.class);
+
+        verify(requests, never()).acceptTransfer(anyInt(), anyString());
+        verify(firms, never()).updateProprietor(anyInt(), any());
     }
 
     @Test

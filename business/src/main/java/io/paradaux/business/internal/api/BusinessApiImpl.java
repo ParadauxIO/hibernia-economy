@@ -29,7 +29,7 @@ public class BusinessApiImpl implements BusinessApi {
             FirmAccountService firmAccountService,
             FirmTransactionService firmTransactionService) {
         this.firmApi = new FirmApiDelegate(firmService, firmStaffService, firmAccountService, firmTransactionService);
-        this.staffApi = new StaffApiDelegate(firmStaffService, firmAccountService);
+        this.staffApi = new StaffApiDelegate(firmStaffService, firmAccountService, firmService);
         this.roleApi = new RoleApiDelegate(firmRoleService);
         this.requestApi = new RequestApiDelegate(firmRequestService);
         this.playerApi = new PlayerApiDelegate(firmPlayerService);
@@ -145,7 +145,7 @@ public class BusinessApiImpl implements BusinessApi {
 
         @Override
         public boolean isProprietor(int firmId, UUID playerId) {
-            return service.isProprietor(firmId, playerId);
+            return service.isActiveProprietor(firmId, playerId);
         }
 
         @Override
@@ -171,7 +171,8 @@ public class BusinessApiImpl implements BusinessApi {
         }
     }
 
-    private record StaffApiDelegate(FirmStaffService service, FirmAccountService accounts) implements StaffApi {
+    private record StaffApiDelegate(FirmStaffService service, FirmAccountService accounts, FirmService firms)
+            implements StaffApi {
 
         @Override
         public List<FirmEmployee> getEmployees(int firmId) {
@@ -229,7 +230,9 @@ public class BusinessApiImpl implements BusinessApi {
         public boolean hasPermissionForAccount(int accountId, UUID playerId, RolePermission permission) {
             Integer firmId = accounts.getFirmIdByAccountId(accountId);
             if (firmId == null) return false;
-            return service.hasPermission(firmId, playerId, permission);
+            // The last proprietor keeps account-scoped access on an archived firm's
+            // linked accounts, so stock and funds can still be recovered from them.
+            return service.hasPermission(firmId, playerId, permission) || firms.isProprietor(firmId, playerId);
         }
     }
 

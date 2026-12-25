@@ -157,6 +157,15 @@ public interface FirmMapper {
     boolean isProprietorByFirmId(@Param("firmId") int firmId, @Param("playerUuid") String playerUuid);
 
     @Select("""
+            SELECT COUNT(*) > 0
+            FROM firm
+            WHERE firm_id = #{firmId}
+              AND is_archived = 0
+              AND proprietor_uuid_bin = uuid_to_bin(#{playerUuid})
+            """)
+    boolean isActiveProprietorByFirmId(@Param("firmId") int firmId, @Param("playerUuid") String playerUuid);
+
+    @Select("""
             SELECT COUNT(*)
             FROM firm
             WHERE proprietor_uuid_bin = uuid_to_bin(#{playerUuid})
