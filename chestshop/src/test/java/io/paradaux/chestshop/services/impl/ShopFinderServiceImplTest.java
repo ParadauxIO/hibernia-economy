@@ -44,6 +44,7 @@ class ShopFinderServiceImplTest extends ServerTest {
     private ShopFinderServiceImpl finder;
     private EconomyService economy;
     private AccountService accounts;
+    private io.paradaux.chestshop.model.config.ChestShopConfiguration config;
 
     @BeforeEach
     void wire() {
@@ -51,7 +52,8 @@ class ShopFinderServiceImplTest extends ServerTest {
         market = mock(MarketService.class);
         economy = mock(EconomyService.class);
         accounts = mock(AccountService.class);
-        finder = new ShopFinderServiceImpl(plugin, market, economy, accounts);
+        config = io.paradaux.chestshop.support.TestConfigs.defaults();
+        finder = new ShopFinderServiceImpl(plugin, market, economy, accounts, config);
     }
 
     private FindState state(String world) {
@@ -120,6 +122,36 @@ class ShopFinderServiceImplTest extends ServerTest {
         ShopQueryApi api = mock(ShopQueryApi.class);
         when(market.shopQuery()).thenReturn(api);
         when(api.searchShops(any(ShopSearchQuery.class))).thenReturn(List.of(rows));
+    }
+
+    @Test
+    void searchWaitsTwoSecondsForQueuedRegistryWritesByDefault() {
+        shops(offer(1, null, false, BigDecimal.TEN, null));
+        when(market.awaitWrites(2_000L)).thenReturn(false); // stalled queue
+        assertThat(finder.query(state("world"))).hasSize(1);
+        verify(market).awaitWrites(2_000L);
+        verify(market, org.mockito.Mockito.never()).awaitWrites();
+    }
+
+    @Test
+    void searchWaitUsesTheConfiguredValueOnEachSearch() {
+        shops(offer(1, null, false, BigDecimal.TEN, null));
+        io.paradaux.chestshop.support.TestConfigs.with(config, "findQueueWaitMillis", 30_000L);
+        finder.query(state("world"));
+        verify(market).awaitWrites(30_000L);
+        io.paradaux.chestshop.support.TestConfigs.with(config, "findQueueWaitMillis", 500L);
+        finder.query(state("world"));
+        verify(market).awaitWrites(500L);
+    }
+
+    @Test
+    void searchDoesNotWaitWhenTheQueueWaitIsZeroOrLess() {
+        shops(offer(1, null, false, BigDecimal.TEN, null));
+        io.paradaux.chestshop.support.TestConfigs.with(config, "findQueueWaitMillis", 0L);
+        finder.query(state("world"));
+        io.paradaux.chestshop.support.TestConfigs.with(config, "findQueueWaitMillis", -1L);
+        finder.query(state("world"));
+        verify(market, org.mockito.Mockito.never()).awaitWrites(org.mockito.ArgumentMatchers.anyLong());
     }
 
     @Test

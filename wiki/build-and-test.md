@@ -290,7 +290,10 @@ runs the tests and tears everything down. Work files and logs go to
 - **Treasury limits:** the server runs with `limits.leaderboard-cache-seconds` and
   `limits.export-cooldown-seconds` set to `0`, because the suite reads `/baltop` and
   `/economy` straight after each change and exports several times in a row. Treasury's
-  unit tests cover the cache and the cooldown.
+  unit tests cover the cache and the cooldown. ChestShop's `FIND_SEARCH_COOLDOWN_MILLIS` is `0`
+  there as well, because the suite runs `/find` several times in a row for one player, and
+  `FIND_QUEUE_WAIT_MILLIS` is `30000`, so a search that follows a burst of shop changes waits for
+  every queued registry write. Their unit tests cover the defaults, custom values and `0`.
 - **Download cache in CI:** the live shards cache `~/.cache/hibernia-it` under a key that is
   the hash of `ops/integration/run.sh`. A change to the script changes the key, and the cache
   step then starts from the newest earlier cache (`restore-keys`), so only a file the cache

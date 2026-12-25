@@ -39,9 +39,16 @@ public class ShopFinderServiceImpl implements ShopFinderService {
     private final EconomyService economy;
     private final AccountService accounts;
 
+    private final io.paradaux.chestshop.model.config.ChestShopConfiguration config;
+
     @Inject
     public ShopFinderServiceImpl(
-            JavaPlugin plugin, MarketService marketService, EconomyService economy, AccountService accounts) {
+            JavaPlugin plugin,
+            MarketService marketService,
+            EconomyService economy,
+            AccountService accounts,
+            io.paradaux.chestshop.model.config.ChestShopConfiguration config) {
+        this.config = config;
         this.economy = economy;
         this.accounts = accounts;
         this.marketService = marketService;
@@ -72,7 +79,8 @@ public class ShopFinderServiceImpl implements ShopFinderService {
         if (api == null) {
             return List.of();
         }
-        marketService.awaitWrites();
+        long wait = config.getFindQueueWaitMillis(); // read on each search, so a reload applies it
+        if (wait > 0) marketService.awaitWrites(wait);
         List<ShopResult> rows = api.searchShops(ShopSearchQuery.builder()
                 .itemKey(state.itemKey())
                 .equivalentItemKeys(state.equivalentKeys())

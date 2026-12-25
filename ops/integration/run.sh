@@ -491,6 +491,11 @@ render_config treasury Treasury
 # The suite reads /baltop and /economy straight after each change and exports repeatedly.
 sed -i -e 's/leaderboard-cache-seconds: 30/leaderboard-cache-seconds: 0/' \
   -e 's/export-cooldown-seconds: 60/export-cooldown-seconds: 0/' "$SERVER/plugins/Treasury/config.yml"
+# The suite searches with /find several times in a row, so the per-player pause between searches is
+# off, and a search waits up to 30 s for queued registry writes so it sees every shop a test just
+# changed. The profiles below append to this file.
+mkdir -p "$SERVER/plugins/ChestShop"
+printf 'FIND_SEARCH_COOLDOWN_MILLIS: 0\nFIND_QUEUE_WAIT_MILLIS: 30000\n' >"$SERVER/plugins/ChestShop/config.yml"
 render_config business Business
 render_config treasury-api-plugin TreasuryAPI
 if [ "$PROFILE" = groups ] || [ "$PROFILE" = explorer ] || [ "$PROFILE" = explorer-keycloak ] || [ "$PROFILE" = realty ]; then
@@ -508,11 +513,11 @@ wait_for_port "$BYTEBIN_PORT" 15 Bytebin "${PIDS[-1]}"
 if [ "$PROFILE" = protection ]; then
   mkdir -p "$SERVER/plugins/ChestShop"
   printf 'WORLDGUARD_INTEGRATION: true\nGRIEFPREVENTION_INTEGRATION: true\n' \
-    >"$SERVER/plugins/ChestShop/config.yml"
+    >>"$SERVER/plugins/ChestShop/config.yml"
 fi
 if [ "$PROFILE" = hopper ] || [ "$PROFILE" = hopper-bench ]; then
   mkdir -p "$SERVER/plugins/ChestShop"
-  printf 'USE_STOCK_COUNTER: true\n' >"$SERVER/plugins/ChestShop/config.yml"
+  printf 'USE_STOCK_COUNTER: true\n' >>"$SERVER/plugins/ChestShop/config.yml"
 fi
 if [ "$PROFILE" = hopper-bench ]; then
   if [ "$IT_BENCH_VARIANT" = legacy ]; then

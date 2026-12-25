@@ -23,7 +23,12 @@ class FindDialogTest extends io.paradaux.chestshop.support.ServerTest {
         item.setItemMeta(meta);
         var state = new FindState(item, "sword", "Sword", "world", 0, 0, 0, true);
         var dialog = new FindDialog(
-                mock(ShopFinderService.class), mock(Message.class), mock(MenuManager.class), player -> false, null);
+                mock(ShopFinderService.class),
+                mock(Message.class),
+                mock(MenuManager.class),
+                player -> false,
+                null,
+                new io.paradaux.chestshop.services.FindSearchLimiter(() -> 0L, () -> 2_500L));
         var view = dialog.main(state);
         var body = (io.paradaux.hibernia.framework.usher.DialogView.Body.Item)
                 view.bodies().getFirst();
@@ -53,7 +58,14 @@ class FindDialogTest extends io.paradaux.chestshop.support.ServerTest {
                 })
                 .when(flow)
                 .await(any(), any(Text.class), any());
-        new FindDialog(finder, mock(Message.class), menus, p -> false, null).submit(false, state, flow);
+        new FindDialog(
+                        finder,
+                        mock(Message.class),
+                        menus,
+                        p -> false,
+                        null,
+                        new io.paradaux.chestshop.services.FindSearchLimiter(() -> 0L, () -> 2_500L))
+                .submit(false, state, flow);
         var order = inOrder(flow, menus);
         order.verify(flow).close();
         order.verify(menus).open(eq(player), eq(FindResultsMenu.class), any(FindResultsMenu.State.class));
@@ -80,7 +92,14 @@ class FindDialogTest extends io.paradaux.chestshop.support.ServerTest {
         when(finder.available()).thenReturn(true);
         when(finder.find(state)).thenReturn(pending);
 
-        new FindDialog(finder, message, menus, p -> p == player, plugin).submit(false, state, flow);
+        new FindDialog(
+                        finder,
+                        message,
+                        menus,
+                        p -> p == player,
+                        plugin,
+                        new io.paradaux.chestshop.services.FindSearchLimiter(() -> 0L, () -> 2_500L))
+                .submit(false, state, flow);
 
         verify(flow, never()).await(any(), any(Text.class), any());
         var order = inOrder(flow, message);
@@ -102,13 +121,24 @@ class FindDialogTest extends io.paradaux.chestshop.support.ServerTest {
         when(flow.player()).thenReturn(player);
         var state = new FindState(null, "STONE", "Stone", "world", 0, 0, 0, true);
         when(finder.available()).thenReturn(true);
-        when(finder.find(state)).thenReturn(new CompletableFuture<>());
+        var first = new CompletableFuture<List<FoundShop>>();
+        when(finder.find(state)).thenReturn(first);
         var bedrock = new java.util.concurrent.atomic.AtomicBoolean(false);
-        var dialog = new FindDialog(finder, mock(Message.class), mock(MenuManager.class), p -> bedrock.get(), plugin);
+        var now = new java.util.concurrent.atomic.AtomicLong();
+        var dialog = new FindDialog(
+                finder,
+                mock(Message.class),
+                mock(MenuManager.class),
+                p -> bedrock.get(),
+                plugin,
+                new io.paradaux.chestshop.services.FindSearchLimiter(now::get, () -> 2_500L));
 
         dialog.submit(false, state, flow);
         verify(flow).await(any(), any(Text.class), any());
 
+        first.complete(List.of());
+        now.addAndGet(2_500);
+        when(finder.find(state)).thenReturn(new CompletableFuture<>());
         bedrock.set(true);
         dialog.submit(false, state, flow);
         verify(flow, times(1)).await(any(), any(Text.class), any());
@@ -128,10 +158,80 @@ class FindDialogTest extends io.paradaux.chestshop.support.ServerTest {
         when(finder.available()).thenReturn(true);
         when(finder.find(state)).thenReturn(CompletableFuture.failedFuture(new IllegalStateException("db down")));
 
-        new FindDialog(finder, message, menus, p -> true, plugin).submit(false, state, flow);
+        new FindDialog(
+                        finder,
+                        message,
+                        menus,
+                        p -> true,
+                        plugin,
+                        new io.paradaux.chestshop.services.FindSearchLimiter(() -> 0L, () -> 2_500L))
+                .submit(false, state, flow);
         server.getScheduler().performOneTick();
 
         verify(message).send(player, "find.no-search");
         verifyNoInteractions(menus);
+    }
+
+    @Test
+    void secondSearchInsideTheCooldownOrWhileOneIsRunningIsRefused() {
+        var plugin = org.mockbukkit.mockbukkit.MockBukkit.createMockPlugin();
+        var player = server.addPlayer();
+        var finder = mock(ShopFinderService.class);
+        var message = mock(Message.class);
+        var flow = mock(DialogFlow.class);
+        when(flow.player()).thenReturn(player);
+        var state = new FindState(null, "STONE", "Stone", "world", 0, 0, 0, true);
+        var running = new CompletableFuture<List<FoundShop>>();
+        when(finder.available()).thenReturn(true);
+        when(finder.find(state)).thenReturn(running);
+        var now = new java.util.concurrent.atomic.AtomicLong();
+        var dialog = new FindDialog(
+                finder,
+                message,
+                mock(MenuManager.class),
+                p -> false,
+                plugin,
+                new io.paradaux.chestshop.services.FindSearchLimiter(now::get, () -> 2_500L));
+
+        dialog.submit(false, state, flow);
+        dialog.submit(false, state, flow); // still running
+        running.complete(List.of());
+        now.addAndGet(1_000);
+        dialog.submit(false, state, flow); // finished, but inside the cooldown
+        verify(finder, times(1)).find(state);
+        verify(message, times(2)).send(player, "find.too-fast");
+
+        now.addAndGet(2_500);
+        dialog.submit(false, state, flow);
+        verify(finder, times(2)).find(state);
+    }
+
+    @Test
+    void failureBeforeTheSearchRunsReleasesThePlayersSlot() {
+        var plugin = org.mockbukkit.mockbukkit.MockBukkit.createMockPlugin();
+        var player = server.addPlayer();
+        var finder = mock(ShopFinderService.class);
+        var flow = mock(DialogFlow.class);
+        when(flow.player()).thenReturn(player);
+        var state = new FindState(null, "STONE", "Stone", "world", 0, 0, 0, true);
+        when(finder.available()).thenReturn(true);
+        when(finder.find(state)).thenReturn(new CompletableFuture<>());
+        var failing = new java.util.concurrent.atomic.AtomicBoolean(true);
+        var dialog = new FindDialog(
+                finder,
+                mock(Message.class),
+                mock(MenuManager.class),
+                p -> {
+                    if (failing.get()) throw new IllegalStateException("detection failed");
+                    return false;
+                },
+                plugin,
+                new io.paradaux.chestshop.services.FindSearchLimiter(() -> 0L, () -> 0L));
+
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> dialog.submit(false, state, flow))
+                .isInstanceOf(IllegalStateException.class);
+        failing.set(false);
+        dialog.submit(false, state, flow); // the same player's next search is accepted
+        verify(flow).await(any(), any(Text.class), any());
     }
 }

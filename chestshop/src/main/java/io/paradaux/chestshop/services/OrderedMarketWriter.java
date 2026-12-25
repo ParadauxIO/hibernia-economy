@@ -38,10 +38,12 @@ public final class OrderedMarketWriter implements MarketApi, AutoCloseable {
     private final AtomicLong failedWrites = new AtomicLong();
     private final AtomicLong failedSales = new AtomicLong();
     private volatile boolean closing;
+    private final java.util.Map<Position, Slot> pending = new java.util.HashMap<>();
+    private final AtomicLong coalesced = new AtomicLong();
 
     public String summary() {
         return worker.summary() + ", peak write barrier " + peakWait.get() / 1000 + " µs, failed writes "
-                + failedWrites.get() + ", failed sales " + failedSales.get();
+                + failedWrites.get() + ", failed sales " + failedSales.get() + ", coalesced " + coalesced.get();
     }
 
     public OrderedMarketWriter(MarketApi delegate) {
@@ -104,20 +106,99 @@ public final class OrderedMarketWriter implements MarketApi, AutoCloseable {
         return failure == null ? "unknown" : failure.getClass().getName() + ": " + failure.getMessage();
     }
 
+    /**
+     * Queue a job that is not an upsert, stock update or deactivation. It ends slot sharing for all
+     * positions in the same step as it takes its place in the queue, so a later write for any
+     * position cannot share a slot that is ahead of it.
+     */
+    private void executeExclusive(Runnable job) {
+        synchronized (pending) {
+            pending.clear();
+            worker.execute(job);
+        }
+    }
+
+    /** As {@link #executeExclusive(Runnable)}, for a caller that waits for the job. */
+    private CompletableFuture<Void> runExclusive(Runnable job) {
+        synchronized (pending) {
+            pending.clear();
+            return CompletableFuture.runAsync(job, worker);
+        }
+    }
+
     private void enqueue(Runnable write) {
         enqueue(write, null);
     }
 
     private void enqueue(Runnable write, Runnable onFailure) {
-        worker.execute(() -> {
-            if (!attempt(write) && onFailure != null) {
-                try {
-                    onFailure.run();
-                } catch (RuntimeException e) {
-                    log.debug("ChestShop registry failure callback failed", e);
-                }
+        executeExclusive(() -> run(write, onFailure));
+    }
+
+    private void run(Runnable write, Runnable onFailure) {
+        if (!attempt(write) && onFailure != null) {
+            try {
+                onFailure.run();
+            } catch (RuntimeException e) {
+                log.debug("ChestShop registry failure callback failed", e);
             }
-        });
+        }
+    }
+
+    private enum Kind {
+        UPSERT,
+        STOCK,
+        DEACTIVATE
+    }
+
+    private record Position(String world, int x, int y, int z) {}
+
+    /** A queued write that a newer write of the same kind for the same position may replace. */
+    private static final class Slot {
+        final Kind kind;
+        Runnable write;
+        Runnable onFailure;
+
+        Slot(Kind kind, Runnable write, Runnable onFailure) {
+            this.kind = kind;
+            this.write = write;
+            this.onFailure = onFailure;
+        }
+    }
+
+    /**
+     * Queue a write for one position. While the newest queued write for that position has the same
+     * kind and has not started, the new write replaces it in its queue slot (last write wins). Any
+     * write that is not an upsert, stock update or deactivation ends this sharing for all positions.
+     */
+    private void enqueueCoalescing(Position at, Kind kind, Runnable write, Runnable onFailure) {
+        synchronized (pending) {
+            Slot tail = pending.get(at);
+            if (tail != null && tail.kind == kind) {
+                tail.write = write;
+                tail.onFailure = onFailure;
+                coalesced.incrementAndGet();
+                return;
+            }
+            Slot slot = new Slot(kind, write, onFailure);
+            pending.put(at, slot);
+            try {
+                // Queued under the same lock as the map update, so the slot's place in the queue
+                // matches the order in which the writes were accepted.
+                worker.execute(() -> {
+                    Runnable body;
+                    Runnable failure;
+                    synchronized (pending) {
+                        if (pending.get(at) == slot) pending.remove(at);
+                        body = slot.write;
+                        failure = slot.onFailure;
+                    }
+                    run(body, failure);
+                });
+            } catch (RejectedExecutionException e) {
+                if (pending.get(at) == slot) pending.remove(at); // shutting down: nothing will run this slot
+                throw e;
+            }
+        }
     }
 
     /** Off-thread read barrier: wait only for mutations submitted before this call. */
@@ -125,6 +206,24 @@ public final class OrderedMarketWriter implements MarketApi, AutoCloseable {
         long start = System.nanoTime();
         CompletableFuture.runAsync(() -> {}, worker).join();
         peakWait.accumulate(System.nanoTime() - start);
+    }
+
+    /** As {@link #awaitWrites()}, giving up after {@code timeoutMillis}; returns whether the writes finished. */
+    public boolean awaitWrites(long timeoutMillis) {
+        long start = System.nanoTime();
+        try {
+            CompletableFuture.runAsync(() -> {}, worker).get(timeoutMillis, TimeUnit.MILLISECONDS);
+            return true;
+        } catch (java.util.concurrent.TimeoutException e) {
+            return false;
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            return false;
+        } catch (java.util.concurrent.ExecutionException | RejectedExecutionException e) {
+            return true; // nothing left to wait for
+        } finally {
+            peakWait.accumulate(System.nanoTime() - start);
+        }
     }
 
     @Override
@@ -138,7 +237,11 @@ public final class OrderedMarketWriter implements MarketApi, AutoCloseable {
 
     @Override
     public void upsertShop(ChestShopShopRecord shop) {
-        enqueue(() -> delegate.upsertShop(shop));
+        enqueueCoalescing(
+                new Position(shop.world(), shop.signX(), shop.signY(), shop.signZ()),
+                Kind.UPSERT,
+                () -> delegate.upsertShop(shop),
+                null);
     }
 
     /**
@@ -149,7 +252,8 @@ public final class OrderedMarketWriter implements MarketApi, AutoCloseable {
     public CompletableFuture<Boolean> upsertResolved(Supplier<ChestShopShopRecord> resolve) {
         CompletableFuture<Boolean> written = new CompletableFuture<>();
         try {
-            worker.execute(() -> {
+            // The row's position is unknown until it is resolved, so this ends slot sharing.
+            executeExclusive(() -> {
                 try {
                     ChestShopShopRecord shop = resolve.get();
                     boolean stored = shop != null && attempt(() -> delegate.upsertShop(shop));
@@ -172,7 +276,7 @@ public final class OrderedMarketWriter implements MarketApi, AutoCloseable {
     /** Reserve the FIFO slot before another sign can be placed at the same position. */
     public void deactivateIf(String world, int x, int y, int z, java.util.function.BooleanSupplier valid) {
         // The check runs once; only the database call is retried.
-        worker.execute(() -> {
+        executeExclusive(() -> {
             try {
                 if (!valid.getAsBoolean()) return;
             } catch (RuntimeException e) {
@@ -186,7 +290,8 @@ public final class OrderedMarketWriter implements MarketApi, AutoCloseable {
 
     @Override
     public void deactivateShop(String world, int x, int y, int z) {
-        enqueue(() -> delegate.deactivateShop(world, x, y, z));
+        enqueueCoalescing(
+                new Position(world, x, y, z), Kind.DEACTIVATE, () -> delegate.deactivateShop(world, x, y, z), null);
     }
 
     @Override
@@ -197,7 +302,11 @@ public final class OrderedMarketWriter implements MarketApi, AutoCloseable {
     /** As above; {@code onFailure} runs on the worker thread when the write still fails after its retries. */
     public void updateShopStock(
             String world, int x, int y, int z, Integer stock, Integer capacity, Runnable onFailure) {
-        enqueue(() -> delegate.updateShopStock(world, x, y, z, stock, capacity), onFailure);
+        enqueueCoalescing(
+                new Position(world, x, y, z),
+                Kind.STOCK,
+                () -> delegate.updateShopStock(world, x, y, z, stock, capacity),
+                onFailure);
     }
 
     @Override
@@ -218,14 +327,13 @@ public final class OrderedMarketWriter implements MarketApi, AutoCloseable {
     // Import callers already run off-thread and require persistence failures to propagate.
     @Override
     public void importShop(ChestShopShopRecord shop, boolean visible, boolean hologram, Instant observedAt) {
-        CompletableFuture.runAsync(() -> delegate.importShop(shop, visible, hologram, observedAt), worker)
+        runExclusive(() -> delegate.importShop(shop, visible, hologram, observedAt))
                 .join();
     }
 
     @Override
     public void importPreviewPreference(UUID player, boolean visible) {
-        CompletableFuture.runAsync(() -> delegate.importPreviewPreference(player, visible), worker)
-                .join();
+        runExclusive(() -> delegate.importPreviewPreference(player, visible)).join();
     }
 
     @Override

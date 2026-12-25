@@ -200,6 +200,12 @@ GOVERNMENT_SHOP_BLOCKED_ACCOUNTS:
 # Native result locations and optional preview names (plain text).
 FIND_LOCATION_FORMAT: '%x%, %y%, %z%'
 PREVIEW_NAME_FORMAT: ''
+# Minimum time in milliseconds between two /find searches started by one player. 0 turns the pause off;
+# a player still has only one search running at a time.
+FIND_SEARCH_COOLDOWN_MILLIS: 2500
+# Longest time in milliseconds a /find search waits for queued shop registry writes before it reads.
+# After that it reads the rows as they are. 0 or less means it does not wait.
+FIND_QUEUE_WAIT_MILLIS: 2000
 # Historical names retained for BoltChestShop's lock lifecycle integration.
 PROTECT_CHEST_WITH_LWC: false
 PROTECT_SIGN_WITH_LWC: false

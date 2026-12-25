@@ -51,6 +51,12 @@ public interface MarketService {
     /** Wait for preceding registry mutations, from an asynchronous reader only. */
     void awaitWrites();
 
+    /**
+     * As {@link #awaitWrites()} but gives up after {@code timeoutMillis}; returns whether the
+     * preceding writes had finished. A reader that times out proceeds on slightly old data.
+     */
+    boolean awaitWrites(long timeoutMillis);
+
     /** Drain registry mutations at plugin shutdown. */
     void close();
 

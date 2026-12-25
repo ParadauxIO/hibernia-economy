@@ -38,6 +38,14 @@ public class ChestShopConfiguration {
     @ConfigurationValue(path = "FIND_LOCATION_FORMAT", defaultValue = "%x%, %y%, %z%")
     private String findLocationFormat = "%x%, %y%, %z%";
 
+    // Minimum time between two /find searches started by one player; 0 turns the pause off.
+    @ConfigurationValue(path = "FIND_SEARCH_COOLDOWN_MILLIS", defaultValue = "2500")
+    private long findSearchCooldownMillis = 2500;
+
+    // Longest time in milliseconds a /find search waits for queued shop registry writes; 0 or less means no wait.
+    @ConfigurationValue(path = "FIND_QUEUE_WAIT_MILLIS", defaultValue = "2000")
+    private long findQueueWaitMillis = 2000;
+
     @ConfigurationValue(path = "PREVIEW_NAME_FORMAT", defaultValue = "")
     private String previewNameFormat = "";
 
