@@ -244,6 +244,21 @@ externally initialised (MyBatis/Jackson fill them), but a nullable column still
 needs `@Nullable` on its field. To widen the scope, add the project to
 `nullAwayScope` in the convention plugin and fix what it reports.
 
+### Command permission and gate tests
+
+The command classes of Treasury and Business stay outside the coverage and
+mutation scopes, so two reflective test families stand in for them:
+
+- `TreasuryPermissionDefaultsTest` and `BusinessPermissionDefaultsTest` read the
+  processed `plugin.yml` and check that every `@Permission` node on a route is
+  declared, that privileged nodes (`treasury.eco*`, `treasury.admin.*`,
+  `business.admin.*`) are `op`, and that the set of nodes with `default: true`
+  is an explicit list in the test. Opening a node means editing that list.
+- `TreasuryCommandGateTableTest` and `BusinessCommandGateTableTest` require every
+  `@Route` method to be classified as node-only, relationship checked in the
+  command, or relationship checked in the service. A new route fails the test
+  until it is classified.
+
 ### Layering (ArchUnit)
 
 Each plugin module and `treasury-rest-api` has an `ArchitectureTest` (plain
