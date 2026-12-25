@@ -128,7 +128,7 @@ section list on the left (a menu at the top on a phone):
 - **Transactions**: your full history, newest first. Filter by category,
   direction, counterparty, amount, account, memo text and date. Add an
   **Account** filter to include accounts shared with you. Category,
-  counterparty and memo filters search 31 days at a time, and **Older** keeps
+  counterparty, memo, direction and amount filters search 31 days at a time, and **Older** keeps
   searching further back. **Export** downloads every matching row as CSV or JSON.
 - **Direct debits**: your payment agreements and the requests still waiting for
   your answer (see [Direct debits](/docs/guides/direct-debits)). This section is

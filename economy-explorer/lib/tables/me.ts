@@ -7,11 +7,12 @@ export const CATEGORY_OPTIONS = CATEGORIES.map((c) => ({ value: c, label: CATEGO
 /**
  * The player's own transaction history (`/me/transactions`, spec §8.2).
  *
- * Every filter is backed by the (account_id, txn_id, amount) postings index:
- * account, date (turned into a txn_id range), direction and amount are index
- * conditions. Category, counterparty and memo text are checked row by row, so
- * the service searches them one 31-day window at a time (spec §11: no request
- * scans more than 31 days of raw ledger) and "Older" continues the search.
+ * Account and date (turned into a txn_id range) bound the index scan on
+ * (account_id, txn_id, amount). Direction and amount are conditions on the postings
+ * the scan walks, and category, counterparty and memo text are checked row by row,
+ * so a rare match would read the whole history. The service therefore searches
+ * those one 31-day window at a time (spec §11: no request scans more than 31 days
+ * of raw ledger) and "Older" continues the search.
  */
 export const meTransactionsTable = defineTable({
   id: 'me-transactions',
