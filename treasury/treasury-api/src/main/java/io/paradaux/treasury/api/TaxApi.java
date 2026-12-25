@@ -3,9 +3,6 @@ package io.paradaux.treasury.api;
 import io.paradaux.treasury.model.tax.TaxCollection;
 import io.paradaux.treasury.model.tax.TaxCycleType;
 import io.paradaux.treasury.model.tax.TaxResult;
-import org.jetbrains.annotations.NotNull;
-import org.jetbrains.annotations.Nullable;
-
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.Instant;
@@ -13,6 +10,8 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import org.jetbrains.annotations.NotNull;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * API for collecting taxes via the Treasury double-entry ledger.
@@ -26,7 +25,10 @@ import java.util.UUID;
  *       immediately to the ledger.</li>
  *   <li><b>Scheduled (recurring):</b> Listen for {@link io.paradaux.treasury.event.TaxCycleEvent}
  *       and call {@link #collectBatch} inside the handler. Treasury fires that event on its
- *       Bukkit scheduler (daily / weekly / monthly) so your plugin doesn't need its own timer.</li>
+ *       Bukkit scheduler (daily / weekly / monthly) so your plugin doesn't need its own timer.
+ *       A period that falls while the server is down is not backfilled: the next cycle is
+ *       computed from the clock at startup and carries its own {@code periodStart}, so
+ *       consumers that key on {@code periodStart} should expect gaps.</li>
  * </ol>
  *
  * <p><b>Destination accounts:</b> Unless you have a specific reason to route taxes elsewhere,
@@ -121,8 +123,8 @@ public interface TaxApi {
             String description,
             UUID initiator,
             @Nullable String pluginSystem) {
-        return collectRateTax(sourceAccountId, transactionAmount, rate, taxType, description,
-                initiator, pluginSystem, null);
+        return collectRateTax(
+                sourceAccountId, transactionAmount, rate, taxType, description, initiator, pluginSystem, null);
     }
 
     // ---- Default tax account ----
@@ -210,8 +212,8 @@ public interface TaxApi {
      * @return {@link TaxResult.Collected} if tax was charged, {@link TaxResult.Skipped} if no tax
      *         applies, or {@link TaxResult.Failed} if the debit could not be completed.
      */
-    TaxResult applySourceIncomeTax(@NotNull UUID playerUuid, @NotNull BigDecimal depositAmount,
-                                   @NotNull String pluginName);
+    TaxResult applySourceIncomeTax(
+            @NotNull UUID playerUuid, @NotNull BigDecimal depositAmount, @NotNull String pluginName);
 
     // ---- Internal utility (available to both Treasury and consuming plugins) ----
 
