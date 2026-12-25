@@ -202,6 +202,11 @@ public final class ShopAccessListener implements Listener {
         // Creation also asks who owns the other shop signs on the same block.
         for (Sign neighbour : attachedShopSigns(BlockUtil.getAttachedBlock(sign)))
             names.add(SignService.getOwner(neighbour));
+        // A sign that is already [restricted] is edited only by someone who may destroy the shop below it.
+        if (RestrictedSignServiceImpl.isRestricted(sign)) {
+            Sign shop = RestrictedSignServiceImpl.getAssociatedSign(sign);
+            if (shop != null && signs.isValid(shop)) names.add(SignService.getOwner(shop));
+        }
         // Every answer the replay may need is read together, so none falls back to a live read.
         names.removeIf(name -> !SignService.isAccountToken(name));
         if (names.stream().noneMatch(name -> needsLookup(player, name))) return;

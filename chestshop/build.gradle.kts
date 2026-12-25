@@ -119,13 +119,13 @@ dependencies {
     // Direct project dependencies on the in-repo API modules (ADT stale-chestshop-substitution-comment):
     // this is a single Gradle build (settings.gradle.kts include(...)), NOT a composite with
     // includeBuild substitution, so there is no version pin to manage. compileOnly because
-    // Treasury/Business provide the API classes at runtime (see softdepend in plugin.yml);
+    // Treasury/Business provide the API classes at runtime (Treasury is a hard depend in plugin.yml; Business a softdepend);
     // non-transitive so the APIs' own deps don't leak onto ChestShop's compile classpath.
     compileOnly(project(":treasury:treasury-api")) { isTransitive = false }
     compileOnly(project(":business:business-api")) { isTransitive = false }
 
     // --- HiberniaFramework: Guice DI, the annotation-driven Configurator,
-    //     Commander, and i18n. Bundled (and relocated below) like treasury/business.
+    //     Commander, and i18n. Bundled like treasury/business.
     implementation(libs.hibernia.framework)
     // Shared pure-JVM utilities (RefreshingCache for off-main-thread Business lookups, PAR-592).
     implementation(project(":common"))

@@ -184,7 +184,7 @@ public class InventoryServiceImpl implements InventoryService {
         }
 
         int amount = item.getAmount();
-        for (ItemStack currentItem : sourceInventory) {
+        for (ItemStack currentItem : InventoryUtil.getStorageContents(sourceInventory)) {
             if (materialService.equals(currentItem, item)) {
                 ItemStack clone = currentItem.clone();
                 if (currentItem.getAmount() >= amount) {
@@ -273,7 +273,7 @@ public class InventoryServiceImpl implements InventoryService {
 
     @Override
     public int remove(ItemStack item, Inventory inventory) {
-        Map<Integer, ItemStack> leftovers = inventory.removeItem(item);
+        Map<Integer, ItemStack> leftovers = inventory.removeItem(item.clone());
 
         if (!leftovers.isEmpty()) {
             leftovers.values().removeIf(left -> removeManually(left, inventory) == 0);

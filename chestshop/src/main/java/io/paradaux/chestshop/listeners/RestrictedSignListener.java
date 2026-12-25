@@ -1,12 +1,15 @@
 package io.paradaux.chestshop.listeners;
 
+import static io.paradaux.chestshop.utils.BlockUtil.getState;
+import static io.paradaux.chestshop.utils.Permissions.ADMIN;
+
+import com.google.inject.Inject;
+import io.paradaux.chestshop.services.AccountService;
+import io.paradaux.chestshop.services.AdminBypassService;
 import io.paradaux.chestshop.services.RestrictedSignService;
 import io.paradaux.chestshop.services.SignService;
 import io.paradaux.chestshop.services.impl.RestrictedSignServiceImpl;
-import com.google.inject.Inject;
 import io.paradaux.chestshop.utils.Permissions;
-import io.paradaux.chestshop.services.AccountService;
-import io.paradaux.chestshop.services.AdminBypassService;
 import io.paradaux.hibernia.framework.i18n.Message;
 import org.bukkit.block.Block;
 import org.bukkit.block.BlockFace;
@@ -17,9 +20,6 @@ import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.block.BlockBreakEvent;
 import org.bukkit.event.block.SignChangeEvent;
-
-import static io.paradaux.chestshop.utils.BlockUtil.getState;
-import static io.paradaux.chestshop.utils.Permissions.ADMIN;
 
 /**
  * Bukkit entrypoint for {@code [restricted]} access signs: protects a restricted sign from being
@@ -37,8 +37,12 @@ public class RestrictedSignListener implements Listener {
     private final RestrictedSignService restrictedSigns;
 
     @Inject
-    public RestrictedSignListener(Message message, AccountService accounts, SignService signService,
-                                  AdminBypassService adminBypass, RestrictedSignService restrictedSigns) {
+    public RestrictedSignListener(
+            Message message,
+            AccountService accounts,
+            SignService signService,
+            AdminBypassService adminBypass,
+            RestrictedSignService restrictedSigns) {
         this.adminBypass = adminBypass;
         this.message = message;
         this.accounts = accounts;
@@ -64,6 +68,15 @@ public class RestrictedSignListener implements Listener {
     public void onSignChange(SignChangeEvent event) {
         String[] lines = event.getLines();
         Player player = event.getPlayer();
+
+        // Editing a [restricted] sign that is already there needs the right to destroy it.
+        if (getState(event.getBlock(), false) instanceof Sign existing
+                && RestrictedSignServiceImpl.isRestricted(existing)
+                && !restrictedSigns.canDestroy(player, existing)) {
+            message.send(player, "chestshop.ACCESS_DENIED");
+            event.setCancelled(true);
+            return;
+        }
 
         if (RestrictedSignServiceImpl.isRestricted(lines)) {
             if (!restrictedSigns.hasPermission(player, lines)) {

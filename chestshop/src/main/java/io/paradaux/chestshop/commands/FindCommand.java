@@ -134,7 +134,7 @@ public final class FindCommand implements CommandHandler {
 
     /**
      * The canonical (custom-aware) sign code stored on {@code chestshop_shop.item_key} —
-     * mirrors {@code MarketService.itemKey} so a search matches what the tracker wrote.
+     * matches the key the shop tracker writes, so a search finds what it stored.
      */
     private String canonicalKey(ItemStack item) {
         try {

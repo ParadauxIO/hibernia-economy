@@ -223,6 +223,33 @@ class InventoryServiceImplTest extends ServerTest {
     // ---- transfer ---------------------------------------------------------------
 
     @Test
+    void transfer_leavesWornArmourAndTheOffHandAlone() {
+        var player = player("Seller");
+        player.getInventory().setHelmet(item(Material.DIAMOND, 1));
+        player.getInventory().setItemInOffHand(item(Material.DIAMOND, 1));
+        Inventory tgt = chest(9);
+
+        int left = inv.transfer(item(Material.DIAMOND, 2), player.getInventory(), tgt);
+
+        assertThat(left).isEqualTo(2);
+        assertThat(tgt.isEmpty()).isTrue();
+        assertThat(player.getInventory().getHelmet()).isNotNull();
+        assertThat(player.getInventory().getItemInOffHand().getAmount()).isEqualTo(1);
+    }
+
+    @Test
+    void remove_doesNotChangeTheStackItWasGiven() {
+        Inventory c = chest(9);
+        c.setItem(0, item(Material.DIAMOND, 3));
+        ItemStack wanted = item(Material.DIAMOND, 5);
+
+        int left = inv.remove(wanted, c);
+
+        assertThat(left).isEqualTo(2);
+        assertThat(wanted.getAmount()).isEqualTo(5);
+    }
+
+    @Test
     void transfer_zeroWhenNothingRequested() {
         ItemStack empty = mock(ItemStack.class);
         when(empty.getAmount()).thenReturn(0);

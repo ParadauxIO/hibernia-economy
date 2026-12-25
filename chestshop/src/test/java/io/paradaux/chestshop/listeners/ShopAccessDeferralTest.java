@@ -267,6 +267,22 @@ class ShopAccessDeferralTest extends ServerTest {
         verify(checks).request(eq(player), eq(Set.of("B:Mine", "B:Acme")), any(), any());
     }
 
+    @Test
+    void editingAnExistingRestrictedSign_requestsTheOwnerOfTheShopBelow() {
+        wallSign(0, 64, 0, "B:Acme", "STONE");
+        Block above = world.getBlockAt(0, 65, 0);
+        above.setType(Material.OAK_SIGN);
+        Sign existing = (Sign) above.getState();
+        existing.setLine(0, "[restricted]");
+        existing.update();
+        var event = signEdit(above, "[restricted]");
+
+        access.onEdit(event);
+
+        assertThat(event.isCancelled()).isTrue();
+        verify(checks).request(eq(player), eq(Set.of("B:Acme")), any(), any());
+    }
+
     private SignChangeEvent signEdit(Block block, String first) {
         return new SignChangeEvent(
                 block,

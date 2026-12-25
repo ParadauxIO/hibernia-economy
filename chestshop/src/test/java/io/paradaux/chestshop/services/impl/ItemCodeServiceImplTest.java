@@ -212,6 +212,18 @@ class ItemCodeServiceImplTest extends ServerTest {
         verify(spy, org.mockito.Mockito.atLeast(2)).findBlobById(Base62.decode(code));
     }
 
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"12!45", "zzzzzz", ""})
+    void getFromCode_nullForTextThatIsNotACode(String code) {
+        assertThat(service.getFromCode(code)).isNull();
+    }
+
+    @Test
+    void getFromCode_andDecode_nullForNullInput() {
+        assertThat(service.getFromCode(null)).isNull();
+        assertThat(service.decode(null)).isNull();
+    }
+
     @Test
     void getFromCode_nullForUnknownId() {
         assertThat(service.getFromCode(Base62.encode(999))).isNull();
