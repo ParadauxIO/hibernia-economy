@@ -181,6 +181,7 @@ class MoneyProperties {
                 mock(AccountRedirectCache.class),
                 mock(PersonalAccountCache.class),
                 TestConfigs.economy(),
+                TestConfigs.commandLimits(),
                 io.paradaux.treasury.api.FeatureFlagApi.DISABLED);
     }
 }

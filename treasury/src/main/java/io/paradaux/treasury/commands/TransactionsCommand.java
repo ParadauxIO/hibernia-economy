@@ -4,6 +4,7 @@ import com.google.inject.Inject;
 import io.paradaux.hibernia.framework.commander.annotations.*;
 import io.paradaux.hibernia.framework.commander.spi.CommandHandler;
 import io.paradaux.hibernia.framework.i18n.Message;
+import io.paradaux.treasury.internal.model.config.CommandLimitsConfiguration;
 import io.paradaux.treasury.model.Page;
 import io.paradaux.treasury.model.economy.Account;
 import io.paradaux.treasury.model.economy.TransactionEntry;
@@ -31,10 +32,8 @@ public class TransactionsCommand implements CommandHandler {
     private final DataExportService dataExportService;
     private final AuditService auditService;
     private final Message message;
+    private final CommandLimitsConfiguration limits;
     private final LongSupplier clock;
-
-    /** Minimum time between two exports by the same player. */
-    static final long EXPORT_COOLDOWN_MS = 60_000L;
 
     /** When each player last started an export, and which players have one running. */
     private final Map<UUID, Long> lastExportStart = new ConcurrentHashMap<>();
@@ -47,8 +46,16 @@ public class TransactionsCommand implements CommandHandler {
             LedgerService ledgerService,
             DataExportService dataExportService,
             AuditService auditService,
-            Message message) {
-        this(accountService, ledgerService, dataExportService, auditService, message, System::currentTimeMillis);
+            Message message,
+            CommandLimitsConfiguration limits) {
+        this(
+                accountService,
+                ledgerService,
+                dataExportService,
+                auditService,
+                message,
+                limits,
+                System::currentTimeMillis);
     }
 
     TransactionsCommand(
@@ -57,7 +64,9 @@ public class TransactionsCommand implements CommandHandler {
             DataExportService dataExportService,
             AuditService auditService,
             Message message,
+            CommandLimitsConfiguration limits,
             LongSupplier clock) {
+        this.limits = limits;
         this.clock = clock;
         this.accountService = accountService;
         this.ledgerService = ledgerService;
@@ -156,8 +165,9 @@ public class TransactionsCommand implements CommandHandler {
     }
 
     /**
-     * Admits one export per player at a time and at most one per {@link #EXPORT_COOLDOWN_MS}.
-     * Tells the player why when refused. Call {@code exportRunning.remove} when the export ends.
+     * Admits one export per player at a time and at most one per
+     * {@code limits.export-cooldown-seconds}. Tells the player why when refused. Call
+     * {@code exportRunning.remove} when the export ends.
      */
     private boolean beginExport(Player sender) {
         UUID id = sender.getUniqueId();
@@ -165,16 +175,17 @@ public class TransactionsCommand implements CommandHandler {
             message.send(sender, "treasury.transactions.export.busy");
             return false;
         }
+        long cooldownMs = Math.max(0, limits.getExportCooldownSeconds()) * 1000L;
         long now = clock.getAsLong();
         Long last = lastExportStart.get(id);
-        if (last != null && now - last < EXPORT_COOLDOWN_MS) {
+        if (last != null && now - last < cooldownMs) {
             exportRunning.remove(id);
-            long seconds = (EXPORT_COOLDOWN_MS - (now - last) + 999) / 1000;
+            long seconds = (cooldownMs - (now - last) + 999) / 1000;
             message.send(sender, "treasury.transactions.export.cooldown", "seconds", String.valueOf(seconds));
             return false;
         }
         if (lastExportStart.size() > 1024) {
-            lastExportStart.values().removeIf(t -> now - t >= EXPORT_COOLDOWN_MS);
+            lastExportStart.values().removeIf(t -> now - t >= cooldownMs);
         }
         lastExportStart.put(id, now);
         return true;

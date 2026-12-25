@@ -485,6 +485,9 @@ render_config() { # render_config <module dir> <plugin data folder>
   ' "$ROOT/$1/src/main/resources/config.yml" >"$SERVER/plugins/$2/config.yml"
 }
 render_config treasury Treasury
+# The suite reads /baltop and /economy straight after each change and exports repeatedly.
+sed -i -e 's/leaderboard-cache-seconds: 30/leaderboard-cache-seconds: 0/' \
+  -e 's/export-cooldown-seconds: 60/export-cooldown-seconds: 0/' "$SERVER/plugins/Treasury/config.yml"
 render_config business Business
 render_config treasury-api-plugin TreasuryAPI
 if [ "$PROFILE" = groups ] || [ "$PROFILE" = explorer ] || [ "$PROFILE" = explorer-keycloak ] || [ "$PROFILE" = realty ]; then

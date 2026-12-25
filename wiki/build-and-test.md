@@ -287,6 +287,10 @@ runs the tests and tears everything down. Work files and logs go to
   it deliver to the receiver the tests run on that port. Only that exact `host:port`
   skips the SSRF guard, and the API refuses to start with the setting under the
   `prod` or `uat` profile.
+- **Treasury limits:** the server runs with `limits.leaderboard-cache-seconds` and
+  `limits.export-cooldown-seconds` set to `0`, because the suite reads `/baltop` and
+  `/economy` straight after each change and exports several times in a row. Treasury's
+  unit tests cover the cache and the cooldown.
 - **PacketEvents:** `packetevents-spigot` 2.14.0 (the version prod runs) is installed by
   default, so ChestShop previews are client-side packet entities as in prod. The
   `no-packetevents` profile (`ops/integration/run.sh --profile no-packetevents`) leaves it out

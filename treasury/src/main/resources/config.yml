@@ -48,6 +48,13 @@ economy:
     plural: "Redmont Dollars"
   starting-balance: 10000
 
+# Limits on the commands that read a lot of the ledger at once. 0 turns a limit off.
+limits:
+  # /baltop pages and the /economy totals are recomputed at most this often (seconds).
+  leaderboard-cache-seconds: 30
+  # A player can start one /transactions export in this many seconds.
+  export-cooldown-seconds: 60
+
 bytebin:
   post-url: "https://pastes.paradaux.io/post"
   base-url: "https://pastes.paradaux.io/"

@@ -1,6 +1,7 @@
 package io.paradaux.treasury.testsupport;
 
 import io.paradaux.treasury.internal.model.config.BytebinConfiguration;
+import io.paradaux.treasury.internal.model.config.CommandLimitsConfiguration;
 import io.paradaux.treasury.internal.model.config.DiscordWebhookConfiguration;
 import io.paradaux.treasury.internal.model.config.EconomyConfiguration;
 import io.paradaux.treasury.internal.model.config.FineWebhookConfiguration;
@@ -40,6 +41,18 @@ public final class TestConfigs {
         setField(cfg, "startingBalancesAccount", startingBalances);
         setField(cfg, "taxIncomeAccount", taxIncome);
         setField(cfg, "finesAccount", fines);
+        return cfg;
+    }
+
+    /** The shipped limits: a 30 second leaderboard cache and a 60 second export cooldown. */
+    public static CommandLimitsConfiguration commandLimits() {
+        return commandLimits(30, 60);
+    }
+
+    public static CommandLimitsConfiguration commandLimits(int leaderboardCacheSeconds, int exportCooldownSeconds) {
+        CommandLimitsConfiguration cfg = newInstance(CommandLimitsConfiguration.class);
+        setField(cfg, "leaderboardCacheSeconds", leaderboardCacheSeconds);
+        setField(cfg, "exportCooldownSeconds", exportCooldownSeconds);
         return cfg;
     }
 

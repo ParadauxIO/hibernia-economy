@@ -6,6 +6,7 @@ import io.paradaux.common.cache.RefreshingCache;
 import io.paradaux.common.flags.NameNamespaceFlags;
 import io.paradaux.hibernia.framework.exceptions.ConflictException;
 import io.paradaux.treasury.api.FeatureFlagApi;
+import io.paradaux.treasury.internal.model.config.CommandLimitsConfiguration;
 import io.paradaux.treasury.internal.model.config.EconomyConfiguration;
 import io.paradaux.treasury.mappers.AccountMapper;
 import io.paradaux.treasury.mappers.MembershipMapper;
@@ -42,6 +43,7 @@ public class AccountServiceImpl implements AccountService {
     private final AccountRedirectCache redirectCache;
     private final PersonalAccountCache personalAccountCache;
     private final EconomyConfiguration economyConfig;
+    private final CommandLimitsConfiguration limits;
     private final FeatureFlagApi flags;
     // DecimalFormat is not thread-safe; use a ThreadLocal so each thread gets its own instance.
     // Rebuilt when the configured pattern changes so `economy.format` reloads live via
@@ -56,15 +58,15 @@ public class AccountServiceImpl implements AccountService {
             AccountRedirectCache redirectCache,
             PersonalAccountCache personalAccountCache,
             EconomyConfiguration economyConfig,
+            CommandLimitsConfiguration limits,
             FeatureFlagApi flags) {
         this.accountMapper = accountMapper;
         this.membershipMapper = membershipMapper;
         this.redirectCache = redirectCache;
         this.personalAccountCache = personalAccountCache;
         this.economyConfig = economyConfig;
+        this.limits = limits;
         this.flags = flags;
-        this.topBalancesCache = newTopBalancesCache();
-        this.economySummaryCache = newEconomySummaryCache();
         this.formatterPattern = economyConfig.getEconomyFormat();
         this.formatter = newFormatter(this.formatterPattern);
     }
@@ -500,50 +502,78 @@ public class AccountServiceImpl implements AccountService {
 
     // ---- Balance top ----
 
-    /** How long a /baltop page and the /economy summary are served before being recomputed. */
-    static final long LEADERBOARD_TTL_MS = 30_000L;
-
     private record TopKey(int offset, int limit) {}
 
-    private final RefreshingCache<TopKey, Page<BalanceEntry>> topBalancesCache;
-    private final RefreshingCache<Boolean, EconomySummary> economySummaryCache;
+    /**
+     * The /baltop and /economy caches for one configured lifetime. A value is served for
+     * {@code seconds}, then refreshed by the next reader, and dropped after four times that.
+     */
+    private record LeaderboardCaches(
+            int seconds,
+            RefreshingCache<TopKey, Page<BalanceEntry>> topBalances,
+            RefreshingCache<Boolean, EconomySummary> economySummary) {}
 
-    private RefreshingCache<TopKey, Page<BalanceEntry>> newTopBalancesCache() {
-        return new RefreshingCache<>(
-                key -> new Page<>(
-                        accountMapper.getTopBalances(key.limit(), key.offset()),
-                        accountMapper.countPersonalAccounts(),
-                        key.offset(),
-                        key.limit()),
-                Runnable::run,
-                System::currentTimeMillis,
-                LEADERBOARD_TTL_MS,
-                LEADERBOARD_TTL_MS * 4,
-                LEADERBOARD_TTL_MS,
-                256,
-                e -> log.warn("Refreshing the balance leaderboard failed", e));
+    private final Object leaderboardLock = new Object();
+    private volatile LeaderboardCaches leaderboardCaches;
+
+    /**
+     * The caches for {@code limits.leaderboard-cache-seconds}, rebuilt when a reload changes
+     * the value. Empty when the value is 0, which turns the cache off.
+     */
+    private java.util.Optional<LeaderboardCaches> leaderboardCaches() {
+        int seconds = limits.getLeaderboardCacheSeconds();
+        if (seconds <= 0) return java.util.Optional.empty();
+        LeaderboardCaches current = leaderboardCaches;
+        if (current == null || current.seconds() != seconds) {
+            synchronized (leaderboardLock) {
+                current = leaderboardCaches;
+                if (current == null || current.seconds() != seconds) {
+                    long ttlMs = seconds * 1000L;
+                    current = new LeaderboardCaches(
+                            seconds,
+                            newLeaderboardCache(this::loadTopBalances, ttlMs, 256, "balance leaderboard"),
+                            newLeaderboardCache(ignored -> computeEconomySummary(), ttlMs, 1, "economy summary"));
+                    leaderboardCaches = current;
+                }
+            }
+        }
+        return java.util.Optional.of(current);
     }
 
-    private RefreshingCache<Boolean, EconomySummary> newEconomySummaryCache() {
+    private <K, V> RefreshingCache<K, V> newLeaderboardCache(
+            java.util.function.Function<K, V> loader, long ttlMs, int maxEntries, String what) {
         return new RefreshingCache<>(
-                ignored -> computeEconomySummary(),
+                loader,
                 Runnable::run,
                 System::currentTimeMillis,
-                LEADERBOARD_TTL_MS,
-                LEADERBOARD_TTL_MS * 4,
-                LEADERBOARD_TTL_MS,
-                1,
-                e -> log.warn("Refreshing the economy summary failed", e));
+                ttlMs,
+                ttlMs * 4,
+                ttlMs,
+                maxEntries,
+                e -> log.warn("Refreshing the {} failed", what, e));
+    }
+
+    private Page<BalanceEntry> loadTopBalances(TopKey key) {
+        return new Page<>(
+                accountMapper.getTopBalances(key.limit(), key.offset()),
+                accountMapper.countPersonalAccounts(),
+                key.offset(),
+                key.limit());
     }
 
     @Override
     public Page<BalanceEntry> getTopBalances(int offset, int limit) {
-        return topBalancesCache.getBlocking(new TopKey(offset, limit));
+        TopKey key = new TopKey(offset, limit);
+        return leaderboardCaches()
+                .map(caches -> caches.topBalances().getBlocking(key))
+                .orElseGet(() -> loadTopBalances(key));
     }
 
     @Override
     public EconomySummary getEconomySummary() {
-        return economySummaryCache.getBlocking(Boolean.TRUE);
+        return leaderboardCaches()
+                .map(caches -> caches.economySummary().getBlocking(Boolean.TRUE))
+                .orElseGet(this::computeEconomySummary);
     }
 
     private EconomySummary computeEconomySummary() {

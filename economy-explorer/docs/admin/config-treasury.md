@@ -184,6 +184,15 @@ context is set are **skipped** for that cycle; set `skip-afk: false` to pay AFK 
 > whole payroll silently does nothing** every cycle (just a log warning). This is the
 > easiest salary mistake to make.
 
+## Command limits — `limits`
+
+| Key | Default | What it does |
+|---|---|---|
+| `limits.leaderboard-cache-seconds` | `30` | `/baltop` pages and the `/economy` totals are recomputed at most this often. A figure can be up to four times this old before it is dropped. `0` turns the cache off. |
+| `limits.export-cooldown-seconds` | `60` | Seconds a player waits between two `/transactions export` runs. `0` turns the wait off; a player can still run only one export at a time. |
+
+Both follow `/treasury reload`.
+
 ## Notifications & misc
 
 | Key | Default | What it does |

@@ -281,6 +281,8 @@ class NameEnforcementIT extends IntegrationTestBase {
                             injector.getInstance(io.paradaux.treasury.services.cache.AccountRedirectCache.class),
                             injector.getInstance(io.paradaux.treasury.services.cache.PersonalAccountCache.class),
                             injector.getInstance(io.paradaux.treasury.internal.model.config.EconomyConfiguration.class),
+                            injector.getInstance(
+                                    io.paradaux.treasury.internal.model.config.CommandLimitsConfiguration.class),
                             flags) {
                         @Override
                         public java.util.OptionalInt findFirmDefaultAccountId(String token) {
