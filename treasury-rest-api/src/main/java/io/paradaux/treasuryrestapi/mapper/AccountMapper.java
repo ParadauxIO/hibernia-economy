@@ -74,6 +74,14 @@ public interface AccountMapper {
     AccountBalance findBalanceForUpdate(@Param("accountId") long accountId);
 
     /**
+     * Current (not snapshot) archived flag of an account, read with a shared lock. Used
+     * after the balance locks are held to detect an archive that committed while the
+     * caller waited for them. {@code null} when the account does not exist.
+     */
+    @Select("SELECT is_archived FROM accounts WHERE account_id = #{accountId} LOCK IN SHARE MODE")
+    Boolean findArchivedForShare(@Param("accountId") long accountId);
+
+    /**
      * Marks an account archived (read-only). Used by the admin firm-disband flow
      * after sweeping the balance, mirroring the in-game plugin's account archival.
      * Idempotent: re-archiving an archived account is a no-op.
