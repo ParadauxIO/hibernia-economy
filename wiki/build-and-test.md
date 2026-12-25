@@ -270,7 +270,7 @@ ops/integration/run.sh --keep                          # leave the stack up
 
 It builds the plugin jars and the REST API, downloads Paper, LuckPerms, WorldEdit,
 WorldGuard, GriefPrevention and PacketEvents (cached in `~/.cache/hibernia-it`; every pinned
-download is verified by SHA-256), migrates an empty
+download is verified by SHA-256, and a failed download is retried five times), migrates an empty
 database with `economy-flyway`, starts Paper (offline mode, RCON) and the REST API,
 runs the tests and tears everything down. Work files and logs go to
 `build/integration/`.

@@ -248,7 +248,10 @@ log() { printf '\n==> %s\n' "$*"; }
 fetch() { # fetch <url> <file> [sha256]
   local url="$1" file="$CACHE/$2" sha="${3:-}"
   if [ ! -s "$file" ]; then
-    curl -fsSL -H "User-Agent: hibernia-economy-integration-tests" -o "$file.part" "$url"
+    # Every shard downloads at once when the cache is cold, so a refused download is tried again
+    # (five times, about half a minute in all) before the run gives up.
+    curl -fsSL --retry 5 --retry-all-errors -H "User-Agent: hibernia-economy-integration-tests" \
+      -o "$file.part" "$url" || { echo "download failed: $url" >&2; return 1; }
     mv "$file.part" "$file"
   fi
   if [ -n "$sha" ]; then
