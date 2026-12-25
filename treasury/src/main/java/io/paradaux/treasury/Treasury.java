@@ -18,6 +18,7 @@ import io.paradaux.treasury.api.TaxApi;
 import io.paradaux.treasury.api.TreasuryApi;
 import io.paradaux.treasury.commands.*;
 import io.paradaux.treasury.commands.resolvers.PayTargetResolver;
+import io.paradaux.treasury.commands.resolvers.PlayerNameResolver;
 import io.paradaux.treasury.dialogs.WrappedDialog;
 import io.paradaux.treasury.events.FirstPlayerJoinEvent;
 import io.paradaux.treasury.events.OnlinePlayerRosterListener;
@@ -119,7 +120,7 @@ public class Treasury extends JavaPlugin {
                         FineCommand.class,
                         TaxCommand.class,
                         WrappedCommand.class)
-                .resolvers(PayTargetResolver.class)
+                .resolvers(PayTargetResolver.class, PlayerNameResolver.class)
                 .dialogs(WrappedDialog.class)
                 .listeners(
                         FirstPlayerJoinEvent.class,

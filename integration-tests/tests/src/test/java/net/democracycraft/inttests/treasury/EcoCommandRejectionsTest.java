@@ -15,7 +15,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 /**
  * Negative-path coverage for /eco give|take|set|reset. Verifies the four
- * rejection branches: unknown-player (rejected at argument resolution), amount
+ * rejection branches: unknown-player (a name that never joined), amount
  * &lt;= 0, insufficient funds (take only). Each rejection asserts both the chat reply AND that the target's
  * balance is unchanged.
  */
@@ -24,10 +24,9 @@ class EcoCommandRejectionsTest {
     private static final Duration TIMEOUT = Duration.ofSeconds(5);
     private static final String NEVER_JOINED = "NeverJoined123";
 
-    /** The reply names the unknown target, and no account was minted for it. */
+    /** The reply says the target never joined, and no account was minted for it. */
     private static void assertRejectedAsUnknownTarget(MockPlayer admin) {
-        String r = admin.awaitMessageContaining("Invalid target", TIMEOUT);
-        assertThat(r).contains(NEVER_JOINED);
+        admin.awaitMessageContaining("never joined", TIMEOUT);
         // On this offline-mode server a fabricated OfflinePlayer for the name
         // would carry exactly this UUID — the account a faucet bug would mint.
         UUID phantom = UUID.nameUUIDFromBytes(
@@ -39,10 +38,10 @@ class EcoCommandRejectionsTest {
 
     @Test
     void ecoGiveRejectsUnknownPlayer() {
-        // Hibernia's OfflinePlayerResolver resolves from the server's player
-        // cache only (no Bukkit.getOfflinePlayer(name) fallback, which would
-        // fabricate a UUID). A name that never joined is rejected by the
-        // framework before the handler runs: "Invalid target: <name>".
+        // The command looks the name up among players the server has seen: its
+        // player cache, then Treasury's player directory. There is no
+        // Bukkit.getOfflinePlayer(name) fallback, which would fabricate a UUID.
+        // A name that never joined gets the "never joined" reply.
         String admin = Usernames.fresh("EgU");
         try (MockPlayer a = MockPlayer.connectLocal(admin)) {
             Ops.run(admin, () -> {

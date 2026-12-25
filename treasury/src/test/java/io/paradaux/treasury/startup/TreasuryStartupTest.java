@@ -20,6 +20,7 @@ import io.paradaux.treasury.commands.TransactionsCommand;
 import io.paradaux.treasury.commands.TreasuryCommand;
 import io.paradaux.treasury.commands.WrappedCommand;
 import io.paradaux.treasury.commands.resolvers.PayTargetResolver;
+import io.paradaux.treasury.commands.resolvers.PlayerNameResolver;
 import io.paradaux.treasury.dialogs.WrappedDialog;
 import io.paradaux.treasury.events.FirstPlayerJoinEvent;
 import io.paradaux.treasury.events.PlayerLoginListener;
@@ -85,7 +86,7 @@ class TreasuryStartupTest {
                         FineCommand.class,
                         TaxCommand.class,
                         WrappedCommand.class)
-                .resolvers(PayTargetResolver.class)
+                .resolvers(PayTargetResolver.class, PlayerNameResolver.class)
                 .dialogs(WrappedDialog.class)
                 .listeners(FirstPlayerJoinEvent.class, PlayerLoginListener.class, WrappedReminderListener.class)
                 .build();

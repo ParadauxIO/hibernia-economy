@@ -5,13 +5,15 @@ import io.paradaux.common.AmountInput;
 import io.paradaux.hibernia.framework.commander.annotations.*;
 import io.paradaux.hibernia.framework.commander.spi.CommandHandler;
 import io.paradaux.hibernia.framework.i18n.Message;
+import io.paradaux.treasury.commands.resolvers.KnownPlayer;
+import io.paradaux.treasury.commands.resolvers.KnownPlayerLookup;
+import io.paradaux.treasury.commands.resolvers.PlayerName;
 import io.paradaux.treasury.internal.model.config.EconomyConfiguration;
 import io.paradaux.treasury.internal.utils.Money;
 import io.paradaux.treasury.services.AccountService;
 import io.paradaux.treasury.services.LedgerService;
 import java.math.BigDecimal;
 import java.util.UUID;
-import org.bukkit.OfflinePlayer;
 import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
 
@@ -23,17 +25,20 @@ public class EcoCommand implements CommandHandler {
     private final LedgerService ledgerService;
     private final Message message;
     private final EconomyConfiguration economyConfig;
+    private final KnownPlayerLookup knownPlayers;
 
     @Inject
     public EcoCommand(
             AccountService accountService,
             LedgerService ledgerService,
             Message message,
-            EconomyConfiguration economyConfig) {
+            EconomyConfiguration economyConfig,
+            KnownPlayerLookup knownPlayers) {
         this.accountService = accountService;
         this.ledgerService = ledgerService;
         this.message = message;
         this.economyConfig = economyConfig;
+        this.knownPlayers = knownPlayers;
     }
 
     @Route("")
@@ -53,8 +58,9 @@ public class EcoCommand implements CommandHandler {
     @Async
     @Description("Give money to a player")
     public void give(
-            @Sender CommandSender sender, @Arg("target") OfflinePlayer target, @Arg("amount") BigDecimal amount) {
-        if (target == null || (!target.hasPlayedBefore() && !target.isOnline())) {
+            @Sender CommandSender sender, @Arg("target") PlayerName targetName, @Arg("amount") BigDecimal amount) {
+        KnownPlayer target = knownPlayers.find(targetName);
+        if (target == null) {
             message.send(sender, "treasury.general.unknown-player");
             return;
         }
@@ -90,8 +96,9 @@ public class EcoCommand implements CommandHandler {
     @Async
     @Description("Take money from a player")
     public void take(
-            @Sender CommandSender sender, @Arg("target") OfflinePlayer target, @Arg("amount") BigDecimal amount) {
-        if (target == null || (!target.hasPlayedBefore() && !target.isOnline())) {
+            @Sender CommandSender sender, @Arg("target") PlayerName targetName, @Arg("amount") BigDecimal amount) {
+        KnownPlayer target = knownPlayers.find(targetName);
+        if (target == null) {
             message.send(sender, "treasury.general.unknown-player");
             return;
         }
@@ -145,8 +152,9 @@ public class EcoCommand implements CommandHandler {
     @Async
     @Description("Set a player's balance")
     public void set(
-            @Sender CommandSender sender, @Arg("target") OfflinePlayer target, @Arg("amount") BigDecimal amount) {
-        if (target == null || (!target.hasPlayedBefore() && !target.isOnline())) {
+            @Sender CommandSender sender, @Arg("target") PlayerName targetName, @Arg("amount") BigDecimal amount) {
+        KnownPlayer target = knownPlayers.find(targetName);
+        if (target == null) {
             message.send(sender, "treasury.general.unknown-player");
             return;
         }
@@ -177,8 +185,9 @@ public class EcoCommand implements CommandHandler {
     @Permission("treasury.eco.reset")
     @Async
     @Description("Reset a player's balance to the starting amount")
-    public void reset(@Sender CommandSender sender, @Arg("target") OfflinePlayer target) {
-        if (target == null || (!target.hasPlayedBefore() && !target.isOnline())) {
+    public void reset(@Sender CommandSender sender, @Arg("target") PlayerName targetName) {
+        KnownPlayer target = knownPlayers.find(targetName);
+        if (target == null) {
             message.send(sender, "treasury.general.unknown-player");
             return;
         }

@@ -12,6 +12,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import io.paradaux.hibernia.framework.i18n.Message;
+import io.paradaux.treasury.commands.resolvers.PlayerName;
 import io.paradaux.treasury.model.economy.Account;
 import io.paradaux.treasury.model.economy.AccountType;
 import io.paradaux.treasury.model.economy.GovernmentFine;
@@ -334,6 +335,7 @@ class FineCommandTest {
     @Test
     void issue_notifiesTheFinedPlayerBeforePostingTheWebhook(@Mock OfflinePlayer target, @Mock Player online) {
         UUID targetUuid = UUID.randomUUID();
+        bukkit.when(() -> Bukkit.getOfflinePlayerIfCached("Offender")).thenReturn(target);
         when(target.hasPlayedBefore()).thenReturn(true);
         when(target.getUniqueId()).thenReturn(targetUuid);
         when(target.getName()).thenReturn("Offender");
@@ -346,7 +348,7 @@ class FineCommandTest {
                 .thenReturn(fine);
         bukkit.when(() -> Bukkit.getPlayer(targetUuid)).thenReturn(online);
 
-        command.issue(sender, "Police", target, AMOUNT, "speeding");
+        command.issue(sender, "Police", new PlayerName("Offender"), AMOUNT, "speeding");
 
         // The webhook is a blocking network call: the in-game notice must not wait on it.
         InOrder order = inOrder(message, fineWebhook);
@@ -355,15 +357,47 @@ class FineCommandTest {
     }
 
     @Test
+    void issue_findsAPlayerOutsideTheUsercacheThroughTheDirectory() {
+        UUID targetUuid = UUID.randomUUID();
+        bukkit.when(() -> Bukkit.getOfflinePlayerIfCached("Offender")).thenReturn(null);
+        when(playerDirectory.resolveUuidByName("Offender")).thenReturn(java.util.Optional.of(targetUuid));
+        when(playerDirectory.resolveNameByUuid(targetUuid)).thenReturn(java.util.Optional.of("Offender"));
+        GovernmentFine fine = GovernmentFine.builder()
+                .fineId(4)
+                .playerUuid(targetUuid)
+                .amount(AMOUNT)
+                .build();
+        when(govService.issueFine(targetUuid, GOV_ID, AMOUNT, "speeding", senderUuid))
+                .thenReturn(fine);
+
+        command.issue(sender, "Police", new PlayerName("Offender"), AMOUNT, "speeding");
+
+        verify(govService).issueFine(targetUuid, GOV_ID, AMOUNT, "speeding", senderUuid);
+        verify(message, never()).send(sender, "treasury.general.unknown-player");
+    }
+
+    @Test
+    void issue_rejectsAPlayerNeitherTheUsercacheNorTheDirectoryKnows() {
+        bukkit.when(() -> Bukkit.getOfflinePlayerIfCached("Ghost")).thenReturn(null);
+        when(playerDirectory.resolveUuidByName("Ghost")).thenReturn(java.util.Optional.empty());
+
+        command.issue(sender, "Police", new PlayerName("Ghost"), AMOUNT, "speeding");
+
+        verify(message).send(sender, "treasury.general.unknown-player");
+        verify(govService, never()).issueFine(anyInt(), anyInt(), any(), any(), any());
+    }
+
+    @Test
     void issue_reportsTheServiceRefusingTheDebtor(@Mock OfflinePlayer target) {
         UUID targetUuid = UUID.randomUUID();
+        bukkit.when(() -> Bukkit.getOfflinePlayerIfCached("Offender")).thenReturn(target);
         when(target.hasPlayedBefore()).thenReturn(true);
         when(target.getUniqueId()).thenReturn(targetUuid);
         when(target.getName()).thenReturn("Offender");
         when(govService.issueFine(targetUuid, GOV_ID, AMOUNT, "speeding", senderUuid))
                 .thenThrow(new FineDebtorNotAllowedException(FIRM_ACCOUNT_ID));
 
-        command.issue(sender, "Police", target, AMOUNT, "speeding");
+        command.issue(sender, "Police", new PlayerName("Offender"), AMOUNT, "speeding");
 
         verify(message).send(sender, "treasury.gov.no-access");
         verifyNoInteractions(fineWebhook);

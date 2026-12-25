@@ -5,6 +5,8 @@ import io.paradaux.common.AmountInput;
 import io.paradaux.hibernia.framework.commander.annotations.*;
 import io.paradaux.hibernia.framework.commander.spi.CommandHandler;
 import io.paradaux.hibernia.framework.i18n.Message;
+import io.paradaux.treasury.commands.resolvers.KnownPlayer;
+import io.paradaux.treasury.commands.resolvers.KnownPlayerLookup;
 import io.paradaux.treasury.commands.resolvers.PayTarget;
 import io.paradaux.treasury.internal.utils.TreasuryConstants;
 import io.paradaux.treasury.model.economy.Account;
@@ -12,10 +14,8 @@ import io.paradaux.treasury.services.AccountService;
 import io.paradaux.treasury.services.LedgerService;
 import io.paradaux.treasury.services.PlayerDirectoryService;
 import java.math.BigDecimal;
-import java.util.Optional;
 import java.util.UUID;
 import org.bukkit.Bukkit;
-import org.bukkit.OfflinePlayer;
 import org.bukkit.entity.Player;
 
 @Command({"pay"})
@@ -24,7 +24,7 @@ public class PayCommand implements CommandHandler {
 
     private final AccountService accountService;
     private final LedgerService ledgerService;
-    private final PlayerDirectoryService playerDirectory;
+    private final KnownPlayerLookup knownPlayers;
     private final Message message;
 
     @Inject
@@ -35,7 +35,7 @@ public class PayCommand implements CommandHandler {
             Message message) {
         this.accountService = accountService;
         this.ledgerService = ledgerService;
-        this.playerDirectory = playerDirectory;
+        this.knownPlayers = new KnownPlayerLookup(playerDirectory);
         this.message = message;
     }
 
@@ -78,24 +78,13 @@ public class PayCommand implements CommandHandler {
             return;
         }
 
-        // Resolve the target to a real player UUID independently of usercache
-        // state: the live cache first, then the DB-backed player directory so an
-        // uncached or Bedrock player who types a valid name can still be paid
-        // (PAR-150) — matching how /eco, /fine and /gov payout resolve targets —
-        // instead of being rejected as "unknown player".
-        UUID targetUuid = null;
-        String resolvedName = targetName;
-        OfflinePlayer cached = Bukkit.getOfflinePlayerIfCached(targetName);
-        if (cached != null && (cached.hasPlayedBefore() || cached.isOnline())) {
-            targetUuid = cached.getUniqueId();
-            if (cached.getName() != null) resolvedName = cached.getName();
-        } else {
-            Optional<UUID> resolved = playerDirectory.resolveUuidByName(targetName);
-            if (resolved.isPresent()) {
-                targetUuid = resolved.get();
-                resolvedName = playerDirectory.resolveNameByUuid(targetUuid).orElse(targetName);
-            }
-        }
+        // Resolve the target to a real player UUID independently of usercache state: the
+        // live cache first, then the DB-backed player directory (the same lookup /eco, /fine,
+        // /bal and /gov use), so an uncached or Bedrock player who types a valid name can
+        // still be paid (PAR-150, ADT-252) instead of being rejected as "unknown player".
+        KnownPlayer found = knownPlayers.find(targetName);
+        UUID targetUuid = found == null ? null : found.getUniqueId();
+        String resolvedName = found == null ? targetName : found.getName();
         boolean knownPlayer = targetUuid != null;
 
         // A name that is BOTH a known player and a non-archived GOVERNMENT account

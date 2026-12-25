@@ -65,10 +65,9 @@ class BalanceCommandTest {
 
     @Test
     void otherBalanceRejectsNeverJoinedPlayer() {
-        // `/balance <target>` resolves <target> through Hibernia's
-        // OfflinePlayerResolver, which reads the server's player cache only. A
-        // name that never connected is rejected by the framework before
-        // BalanceCommand runs ("Invalid target: <name>").
+        // `/balance <target>` looks <target> up among players the server has
+        // seen: its player cache, then Treasury's player directory. A name that
+        // never connected gets the "never joined" reply.
         // Asserts the balance path is never reached for phantom UUIDs (which
         // would otherwise mint a starting-balance row via the faucet — a real
         // exploit class the BalanceCommand comment calls out).
@@ -80,8 +79,7 @@ class BalanceCommandTest {
                 // ≤16 chars so it is a well-formed player name, not rejected for length.
                 String neverJoined = "NvrJ" + Long.toHexString(System.nanoTime() & 0xFFFFFFFFFFL);
                 p.chatCommand("/balance " + neverJoined);
-                String r = p.awaitMessageContaining("Invalid target", TIMEOUT);
-                assertThat(r).contains(neverJoined);
+                p.awaitMessageContaining("never joined", TIMEOUT);
                 UUID phantom = UUID.nameUUIDFromBytes(
                         ("OfflinePlayer:" + neverJoined).getBytes(StandardCharsets.UTF_8));
                 assertThat(Ledger.personalAccountExists(phantom))

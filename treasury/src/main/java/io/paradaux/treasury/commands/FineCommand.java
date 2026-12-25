@@ -5,6 +5,9 @@ import io.paradaux.common.OverdraftPolicy;
 import io.paradaux.hibernia.framework.commander.annotations.*;
 import io.paradaux.hibernia.framework.commander.spi.CommandHandler;
 import io.paradaux.hibernia.framework.i18n.Message;
+import io.paradaux.treasury.commands.resolvers.KnownPlayer;
+import io.paradaux.treasury.commands.resolvers.KnownPlayerLookup;
+import io.paradaux.treasury.commands.resolvers.PlayerName;
 import io.paradaux.treasury.internal.utils.MiniMessageText;
 import io.paradaux.treasury.internal.utils.Money;
 import io.paradaux.treasury.model.economy.Account;
@@ -26,7 +29,6 @@ import java.time.format.DateTimeFormatter;
 import java.util.List;
 import java.util.UUID;
 import org.bukkit.Bukkit;
-import org.bukkit.OfflinePlayer;
 import org.bukkit.entity.Player;
 
 @Command({"fine"})
@@ -39,7 +41,7 @@ public class FineCommand implements CommandHandler {
     private final AccountService accountService;
     private final GovService govService;
     private final MembershipService membershipService;
-    private final PlayerDirectoryService playerDirectory;
+    private final KnownPlayerLookup knownPlayers;
     private final FineWebhookService fineWebhook;
     private final Message message;
 
@@ -54,7 +56,7 @@ public class FineCommand implements CommandHandler {
         this.accountService = accountService;
         this.govService = govService;
         this.membershipService = membershipService;
-        this.playerDirectory = playerDirectory;
+        this.knownPlayers = new KnownPlayerLookup(playerDirectory);
         this.fineWebhook = fineWebhook;
         this.message = message;
     }
@@ -77,7 +79,7 @@ public class FineCommand implements CommandHandler {
     public void issue(
             @Sender Player sender,
             @Arg("account") String accountName,
-            @Arg("player") OfflinePlayer target,
+            @Arg("player") PlayerName targetArg,
             @Arg("amount") BigDecimal amount,
             @GreedyArg("reason") String reason) {
         // Access is decided per-account: a member or authorizer of the account
@@ -89,25 +91,13 @@ public class FineCommand implements CommandHandler {
             return;
         }
 
-        UUID targetUuid;
-        String targetName;
-        if (target != null && (target.hasPlayedBefore() || target.isOnline())) {
-            targetUuid = target.getUniqueId();
-            targetName = target.getName();
-        } else if (target != null && target.getName() != null) {
-            // Usercache miss — resolve the typed name through the player directory
-            // so an uncached / Bedrock target can still be fined (PAR-150).
-            java.util.Optional<UUID> resolved = playerDirectory.resolveUuidByName(target.getName());
-            if (resolved.isEmpty()) {
-                message.send(sender, "treasury.general.unknown-player");
-                return;
-            }
-            targetUuid = resolved.get();
-            targetName = playerDirectory.resolveNameByUuid(targetUuid).orElse(target.getName());
-        } else {
+        KnownPlayer known = knownPlayers.find(targetArg);
+        if (known == null) {
             message.send(sender, "treasury.general.unknown-player");
             return;
         }
+        UUID targetUuid = known.getUniqueId();
+        String targetName = known.getName();
         // Pre-validate against the service's full amount rules (positive, ≤ 2
         // decimal places, ≥ $0.01) so a malformed amount surfaces as
         // "invalid-amount" instead of leaking through the service's IAE path
@@ -351,15 +341,16 @@ public class FineCommand implements CommandHandler {
     @Async
     @Description("List your own fines")
     public void listSelf(@Sender Player sender) {
-        listFines(sender, sender);
+        listFines(sender, new KnownPlayer(sender.getUniqueId(), sender.getName()));
     }
 
     @Route("list <player>")
     @Permission("treasury.gov.fine.view")
     @Async
     @Description("List fines for a player")
-    public void listPlayer(@Sender Player sender, @Arg("player") OfflinePlayer target) {
-        if (target == null || (!target.hasPlayedBefore() && !target.isOnline())) {
+    public void listPlayer(@Sender Player sender, @Arg("player") PlayerName targetName) {
+        KnownPlayer target = knownPlayers.find(targetName);
+        if (target == null) {
             message.send(sender, "treasury.general.unknown-player");
             return;
         }
@@ -433,7 +424,7 @@ public class FineCommand implements CommandHandler {
                 || membershipService.canSpend(account.getAccountId(), player.getUniqueId());
     }
 
-    private void listFines(Player sender, OfflinePlayer target) {
+    private void listFines(Player sender, KnownPlayer target) {
         List<GovernmentFine> fines = govService.getPlayerFines(target.getUniqueId());
         if (fines.isEmpty()) {
             message.send(sender, "treasury.fine.list.empty");
