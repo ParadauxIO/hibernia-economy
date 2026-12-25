@@ -3,12 +3,14 @@ package io.paradaux.treasury.guice;
 import com.google.inject.AbstractModule;
 import com.google.inject.Singleton;
 import io.paradaux.treasury.Treasury;
+import io.paradaux.treasury.api.FeatureFlagApi;
 import io.paradaux.treasury.api.MarketApi;
 import io.paradaux.treasury.api.SalesQueryApi;
 import io.paradaux.treasury.api.ShopQueryApi;
 import io.paradaux.treasury.api.TaxApi;
 import io.paradaux.treasury.events.FirstPlayerJoinEvent;
 import io.paradaux.treasury.events.PlayerLoginListener;
+import io.paradaux.treasury.events.WrappedReminderListener;
 import io.paradaux.treasury.internal.api.MarketApiImpl;
 import io.paradaux.treasury.internal.api.SalesQueryApiImpl;
 import io.paradaux.treasury.internal.api.ShopQueryApiImpl;
@@ -44,9 +46,6 @@ public class TreasuryModule extends AbstractModule {
         // Treasury injectees depend on the concrete Treasury type).
         bind(Treasury.class).toInstance(treasury);
 
-        // Release flags: backed by the runtime Treasury starts after the injector exists.
-        bind(io.paradaux.treasury.api.FeatureFlagApi.class).toInstance(treasury::isFlagEnabled);
-
         // Utilities
         bind(PluginSystemAccountCache.class).in(Singleton.class);
         bind(AccountRedirectCache.class).in(Singleton.class);
@@ -64,6 +63,14 @@ public class TreasuryModule extends AbstractModule {
         bind(AuditService.class).to(AuditServiceImpl.class).in(Singleton.class);
         bind(ConfigReloadService.class).to(ConfigReloadServiceImpl.class).in(Singleton.class);
         bind(ConfigPublishService.class).to(ConfigPublishServiceImpl.class).in(Singleton.class);
+        bind(WrappedService.class).to(WrappedServiceImpl.class).in(Singleton.class);
+
+        // Release flags: resolved from the ServicesManager on each check, because Treasury registers
+        // the provider after the injector is built. A missing provider fails closed.
+        bind(FeatureFlagApi.class).toInstance(key -> {
+            var flags = treasury.getServer().getServicesManager().load(FeatureFlagApi.class);
+            return flags != null && flags.isEnabled(key);
+        });
 
         // Player-facing notifications for automated money movement (tax, salaries).
         bind(EconomyNotifier.class).to(EconomyNotifierImpl.class).in(Singleton.class);
@@ -95,6 +102,7 @@ public class TreasuryModule extends AbstractModule {
         // a single instance is created and registered at enable.
         bind(FirstPlayerJoinEvent.class).in(Singleton.class);
         bind(PlayerLoginListener.class).in(Singleton.class);
+        bind(WrappedReminderListener.class).in(Singleton.class);
 
         // LuckPerms (optional softdepend). Guard the class reference behind a
         // Class.forName check — like the Vault adapter — so the JVM never has to

@@ -9,6 +9,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import io.paradaux.treasury.internal.model.config.GovernmentConfiguration;
+import io.paradaux.treasury.mappers.AccountMapper;
 import io.paradaux.treasury.mappers.GovernmentFineMapper;
 import io.paradaux.treasury.model.economy.Account;
 import io.paradaux.treasury.model.economy.AccountType;
@@ -45,13 +46,16 @@ class GovServiceImplTest {
     @Mock
     PlayerDirectoryService playerDirectory;
 
+    @Mock
+    AccountMapper accountMapper;
+
     private GovServiceImpl svc;
 
     private final UUID actor = UUID.randomUUID();
 
     @BeforeEach
     void setUp() {
-        svc = new GovServiceImpl(accountService, ledgerService, fineMapper, govConfig, playerDirectory);
+        svc = new GovServiceImpl(accountService, ledgerService, fineMapper, govConfig, playerDirectory, accountMapper);
     }
 
     @Test
@@ -104,6 +108,8 @@ class GovServiceImplTest {
                 .build();
         when(accountService.getAccountById(GOV)).thenReturn(gov);
         when(accountService.getAccountById(DEBTOR)).thenReturn(Account.builder().build());
+        when(accountMapper.lockAccountFlagsForShare(DEBTOR))
+                .thenReturn(Account.builder().accountId(DEBTOR).build());
     }
 
     @Test

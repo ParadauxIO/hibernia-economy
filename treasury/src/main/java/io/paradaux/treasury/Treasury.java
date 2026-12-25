@@ -18,9 +18,11 @@ import io.paradaux.treasury.api.TaxApi;
 import io.paradaux.treasury.api.TreasuryApi;
 import io.paradaux.treasury.commands.*;
 import io.paradaux.treasury.commands.resolvers.PayTargetResolver;
+import io.paradaux.treasury.dialogs.WrappedDialog;
 import io.paradaux.treasury.events.FirstPlayerJoinEvent;
 import io.paradaux.treasury.events.OnlinePlayerRosterListener;
 import io.paradaux.treasury.events.PlayerLoginListener;
+import io.paradaux.treasury.events.WrappedReminderListener;
 import io.paradaux.treasury.guice.*;
 import io.paradaux.treasury.integration.TreasuryPlaceholderHook;
 import io.paradaux.treasury.internal.api.MarketApiImpl;
@@ -72,12 +74,6 @@ public class Treasury extends JavaPlugin {
     private BukkitTask displayBalanceTask;
     private Runnable unregisterPlaceholders = () -> {};
 
-    /** Release flag lookup for services; false until the flag runtime has started. */
-    public boolean isFlagEnabled(String key) {
-        FeatureFlagRuntime flags = featureFlags;
-        return flags != null && flags.isEnabled(key);
-    }
-
     @Override
     public void onEnable() {
         try {
@@ -121,9 +117,15 @@ public class Treasury extends JavaPlugin {
                         EcoCommand.class,
                         GovCommand.class,
                         FineCommand.class,
-                        TaxCommand.class)
+                        TaxCommand.class,
+                        WrappedCommand.class)
                 .resolvers(PayTargetResolver.class)
-                .listeners(FirstPlayerJoinEvent.class, PlayerLoginListener.class, OnlinePlayerRosterListener.class)
+                .dialogs(WrappedDialog.class)
+                .listeners(
+                        FirstPlayerJoinEvent.class,
+                        PlayerLoginListener.class,
+                        OnlinePlayerRosterListener.class,
+                        WrappedReminderListener.class)
                 .build();
 
         // Apply the configured log level before anything else spams the console.

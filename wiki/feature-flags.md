@@ -242,3 +242,29 @@ recurring mandate is collected once, for the current period only; missed periods
 aren't backfilled. Reservations left unsettled while disabled are settled on the
 first eligible job run afterwards. See [Business direct debits](direct-debits.md)
 for collection rules and ledger reconciliation.
+
+## Treasury Wrapped (PAR-654)
+
+V68 creates `treasury_wrapped` and registers `treasury.wrapped` disabled. The
+operator script in `ops/wrapped` writes one row per player and edition, with the
+recap already worded and formatted. Treasury only reads it.
+
+Before enabling, seed the edition with `ops/wrapped`. The command shows the newest
+edition in the table (`MAX(edition)`), so a half-seeded edition is already live for
+the players who have a row, and players with no row in it get the "no Wrapped"
+reply. Keep the flag off while an edition is being seeded. Enable it with
+`node scripts/feature-flags.mjs set treasury.wrapped on PAR-654` from
+`economy-explorer`, or in Explorer Admin → Feature flags.
+
+While disabled, `/treasury wrapped` replies `treasury.wrapped.disabled`, the login
+reminder sends nothing, the service returns nothing without querying, and the table
+is not read or written. Disabling again does not clear anything: `opened_at` stays,
+so players who opened their recap are not reminded after a later re-enable. A row
+whose recap this version of Treasury cannot read (a newer `v`, or a value outside
+the format's bounds) is treated as absent. It is logged once for each player
+while the server is up, with the player UUID and edition and never the stored
+text.
+
+The `treasury.wrapped.none` reply states the rule the script applies by default:
+played in the last 90 days of the season, and money moved on the personal account.
+If an edition is built with another `--eligible-days`, change the message to match.

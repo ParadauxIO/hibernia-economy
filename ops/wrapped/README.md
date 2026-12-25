@@ -1,0 +1,231 @@
+# Treasury Wrapped seeding script (PAR-654)
+
+`/treasury wrapped` shows each player a recap of their season. Treasury does no
+arithmetic for it: it shows what is stored in `treasury_wrapped`. This script is
+what stores it. An operator runs it by hand, it reads a season from the economy
+database, works out a recap for every eligible player, and writes one row per
+player.
+
+It writes to `treasury_wrapped` and to nothing else. Every other statement is a
+`SELECT`. Without `--apply` it writes nothing at all, and sends nothing to a
+language model.
+
+## Before you start
+
+- Node 22, and `npm ci` run in `economy-explorer`. The script has no dependencies
+  of its own and borrows the Explorer's MySQL driver.
+- Migration V68 applied to the database. It creates the table and registers the
+  `treasury.wrapped` flag, switched off.
+- The same connection variables as the Explorer's scripts: `DB_HOST`, `DB_PORT`,
+  `DB_NAME`, `DB_USERNAME`, `DB_PASSWORD`. `node --env-file=<file>` works. The
+  script prints the host and database it connected to, and never the password.
+- A database account that can `SELECT` from the schema is enough for every dry
+  run. `--apply` also needs `INSERT`, `UPDATE` and `DELETE` on `treasury_wrapped`.
+- For `captions --apply` only: `OPENAI_API_KEY` in the environment. It is read
+  from the environment and nowhere else, is never printed, and is not needed by
+  any other command.
+
+## Commands
+
+```bash
+node ops/wrapped/wrapped.mjs status            # what is stored, the flag, what a build would cover
+node ops/wrapped/wrapped.mjs build             # dry run: reads the season and reports
+node ops/wrapped/wrapped.mjs build --apply     # stores the recaps
+node ops/wrapped/wrapped.mjs captions          # dry run: how many players need lines, and the cost
+node ops/wrapped/wrapped.mjs captions --apply  # asks the model and stores the lines
+node ops/wrapped/wrapped.mjs show <player>     # one stored recap as text; a name or a UUID
+node ops/wrapped/wrapped.mjs --help            # every option
+```
+
+`build` reads the whole season and decides, for every player, whether the stored
+row is still right. It writes only the rows that changed, removes the recaps of
+players who are no longer eligible, and never touches `opened_at`. Running it
+twice in a row writes nothing the second time.
+
+`captions` goes through the stored recaps that have no closing lines yet and asks
+a language model for three lines each: a tagline, a highlight and a sign-off.
+`build` does not need it: until `captions` has run, every recap closes with fixed
+lines, and short recaps always do.
+
+## Releasing an edition
+
+The plan for 2026: the code and the migration deploy first, with the flag off.
+The edition is seeded once to check it, seeded again on 31 December, and then
+released by switching the flag on.
+
+**First seed, once V68 is deployed (25 December).**
+
+```bash
+node ops/wrapped/wrapped.mjs status
+node ops/wrapped/wrapped.mjs build --sample 5            # read the report and the five recaps
+node ops/wrapped/wrapped.mjs build --apply
+node ops/wrapped/wrapped.mjs captions                    # how many, and the cost
+node ops/wrapped/wrapped.mjs captions --mock --sample 5  # a rehearsal with canned lines; nothing sent
+node ops/wrapped/wrapped.mjs captions --apply --limit 20 --sample 20   # twenty real players; read the lines
+node ops/wrapped/wrapped.mjs captions --apply            # everyone else
+node ops/wrapped/wrapped.mjs show <a player you know>
+```
+
+The build report is worth reading before the first `--apply`. It lists any plugin
+keys the script does not know. Their money is told as "other", which is safe but
+dull, so add them to `lib/categories.mjs` if one of them matters.
+
+If a player's recap cannot be built, the report names the player and the reason,
+and the build carries on without them. Whatever is already stored for that player
+is left as it is, and the command exits with status 1 so that the gap is not
+missed. Every other recap is still written.
+
+**Final seed (31 December).**
+
+```bash
+node ops/wrapped/wrapped.mjs build --apply     # rewrites what changed since the first seed
+node ops/wrapped/wrapped.mjs captions --apply  # only for players whose story changed
+node ops/wrapped/wrapped.mjs status
+```
+
+Then switch the flag on, from `economy-explorer`:
+
+```bash
+node scripts/feature-flags.mjs set treasury.wrapped on PAR-654
+```
+
+A season ends on the last complete UTC day, so a build on 31 December covers up
+to 30 December. To include New Year's Eve, run the final seed after midnight UTC
+on 1 January: the edition is still 2026, because an edition is named after the
+year its last day falls in.
+
+**After release.** Both writing commands refuse to run while the flag is on,
+because players may already be reading what would be rewritten. `--allow-enabled`
+overrides that. A player who comes back after the final seed, having been away
+for more than 90 days, has no recap until the build is run again.
+
+## What a recap covers
+
+- **Who.** Players seen in the last 90 days of the season (`--eligible-days`) who
+  have a personal account on which money moved during it. Players with no
+  movement get no recap.
+- **Accounts nobody has logged in on.** A player row can exist for someone
+  Treasury has never seen log in. It is stored under a placeholder name, the 32
+  hex characters of the UUID, and its last-seen date is the day the row was
+  written. These are left out, and the build report says how many there were.
+  The same account is never named as someone's biggest payer or payee: that line
+  is dropped instead of naming the runner-up. On 24 December 2026 there were 29
+  such accounts among the eligible players.
+- **Which money.** The player's personal account only. A firm's money is not its
+  owner's: firms have shareholders, and banks hold other people's deposits.
+- **Which days.** From 1 January of the edition, or from the day the ledger
+  starts if that is later. The 2026 ledger starts on 30 May, so the 2026 edition
+  covers 30 May onwards, and each recap says which dates it covers.
+- **Opening balances.** The balance each player carried over when the ledger
+  opened is not counted as income, as a transaction or as an active day.
+- **Full and short recaps.** A player with at least seven active days
+  (`--full-story-days`) gets six screens. Anyone with fewer gets two, and always
+  the fixed lines: there is too little in a short history to write about.
+- **Personas.** The title on the last screen follows where the player's money
+  came from. A title about money needs at least $1,000 of that money behind it,
+  and ten times that for money that only passed between players and firms.
+  Players below that are "The Minimalist" or, in their first 30 days, "New
+  Arrival".
+- **Rankings.** A player's standing is among the players who have a recap, and
+  only a place near the top is ever mentioned: the top ten, or the top 1%.
+
+## Closing lines and what the model is told
+
+The model never sees a name, an id or a figure. For each player it receives a
+brief made only of phrases: the persona title, how big their season was, a tone,
+statements such as "wages were their biggest source of money", the type names of
+items, and a list of placeholders it may use, each with a description. It writes
+sentences such as `Your shops rang in {shop_sales}`, and the script fills in the
+exact value afterwards.
+
+- Every request is checked before it is sent. If the brief contains a digit, an
+  id, the server's name, the player's name or the name of anyone they traded
+  with, nothing is sent for that player and they keep the fixed lines. That last
+  case catches players whose name is an ordinary word.
+- Requests set `store: false`, so the provider keeps nothing.
+- Every line that comes back is checked against that player's figures: no digit
+  written by the model, only placeholders that exist, no names, no
+  comparison between two figures it cannot see, nothing about "your shop" for a
+  player who has none, no word that suggests real wrongdoing, a length limit once
+  the figures are filled in. A rejected line gets one more request that says what
+  was wrong, in fixed words. A line rejected twice is replaced by the fixed line.
+- Lines belong to the story they were written for. If a later build changes what
+  would be said about a player, their lines are dropped and they go back in the
+  queue. If only their figures changed, the lines are kept and filled in again.
+- A recap that shows any line written by the model says so on its last screen:
+  "Closing lines written by AI from your totals."
+
+The default model is `gpt-6-luna` at low reasoning effort, which is what the
+approved samples were written with. `captions` prints a cost ceiling before it
+does anything. A request is about 1,400 input tokens, most of them the shared
+prompt, and about 60 output tokens.
+
+## Things to know
+
+- **Custom items are never named.** A plugin item is logged under its base
+  material, so the script cannot tell it from the plain one by name. When a
+  player's biggest item is a custom one, no item is named at all.
+- **Banknotes are in the shop totals.** There is no reliable way to tell a traded
+  banknote from any other custom paper item, so sales of them count as sales.
+- **Trading partners are counted by calendar month.** The first and last month of
+  a season count whole, even if the season starts or ends part-way through one.
+- **Names are stored as written.** Firm names are written by players. The recap
+  stores them as plain text and Treasury shows them as plain text, never as
+  markup. A name longer than 60 characters is cut short with an ellipsis.
+- **`built_at` is when a row last changed**, not when the script last ran.
+  Treasury uses it to stop reminding players about a recap two weeks after it
+  was built.
+- **The driver must return JSON columns as text.** MariaDB reports a column with a
+  `JSON_VALID` check as JSON, and the driver would hand it back parsed. The
+  script compares and writes back the stored text, so `connect()` in
+  `lib/source.mjs` asks for text, and the store refuses anything else.
+
+## Load on the database
+
+The reads are cut into small statements with a pause between them
+(`--pause-ms`, 50 ms by default), because production's buffer pool is small and
+the game is using it. Daily flows and trading partners are read 500 accounts at a
+time through the primary key. The sale log is read one UTC day at a time through
+`idx_cs_time` and grouped by the server. On production on 24 December 2026 one
+day of the sale log took about 70 ms, and about 13,400 players were eligible.
+Every statement is limited to 120 seconds.
+
+Writes go 50 rows at a time, each batch its own statement. A run that stops
+part-way is finished by running it again.
+
+## Tests
+
+```bash
+node --test ops/wrapped/test/*.test.mjs
+```
+
+The integration test needs a MariaDB carrying the repository's migrations and
+with no players in it. It works inside one transaction and rolls it back:
+
+```bash
+WRAPPED_TEST_DB=1 DB_HOST=127.0.0.1 DB_PORT=3306 DB_NAME=economy_upgrade DB_USERNAME=root DB_PASSWORD=... \
+  node --test ops/wrapped/test/integration.test.mjs
+```
+
+CI runs the unit tests in the release metadata job and the integration test in
+the migrations job, against the schema the migrations have just produced.
+
+The recap format is shared with the Treasury plugin, which cannot import this
+code. The two meet in `treasury/src/test/resources/wrapped/recap-samples.json`:
+real recaps built from the fixture, with the limits and styles this script works
+to. `test/contract.test.mjs` fails when a change here alters any of them. Rewrite
+the file, then run the Treasury tests, which parse and render every sample:
+
+```bash
+WRAPPED_UPDATE_SAMPLES=1 node --test ops/wrapped/test/contract.test.mjs
+sh ./gradlew :treasury:test --tests '*WrappedRecapContractTest'
+```
+
+## The stored documents
+
+Each row holds three JSON documents. `facts` is the figures, with the season
+they were built for. `captions` is the closing lines as the model wrote them,
+with placeholders, or NULL. `recap` is what Treasury shows: a version and a list
+of screens, each a title and lines of styled text segments. Its format is fixed
+between this script and the plugin and is described at the top of
+`lib/recap.mjs`.

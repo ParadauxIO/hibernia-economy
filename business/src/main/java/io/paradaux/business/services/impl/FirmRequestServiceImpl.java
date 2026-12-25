@@ -92,6 +92,10 @@ public class FirmRequestServiceImpl implements FirmRequestService {
             throw new BadCommandException("You cannot do this to yourself.");
         }
 
+        if (firms.isProprietor(firm.getFirmId(), targetId)) {
+            throw new BadCommandException("The proprietor can't be employed by their own firm.");
+        }
+
         if (requests.hasPendingJobOffer(firm.getFirmId(), targetId.toString())) {
             throw pendingInviteExists(firm);
         }
@@ -361,6 +365,14 @@ public class FirmRequestServiceImpl implements FirmRequestService {
 
         if (staff.isEmployedBy(firm.getFirmId(), newProprietorId)) {
             staff.resignFromFirm(firmName, newProprietorId);
+        }
+
+        // A consented transfer ends the outgoing proprietor's own employment too, as
+        // the admin transfer does, so the roster and the access to the firm's
+        // accounts both follow the new ownership (ADT-240). Other employees are not
+        // touched.
+        if (staff.isEmployedBy(firm.getFirmId(), previousProprietor)) {
+            staff.resignFromFirm(firm.getFirmId(), previousProprietor);
         }
 
         firms.updateProprietor(firm.getFirmId(), newProprietorId);

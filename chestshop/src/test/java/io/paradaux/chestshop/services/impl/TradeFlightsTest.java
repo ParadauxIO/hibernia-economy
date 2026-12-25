@@ -20,6 +20,7 @@ class TradeFlightsTest {
     private final UUID bob = UUID.randomUUID();
     private final ShopKey shopA = new ShopKey("world", 1, 64, 2);
     private final ShopKey shopB = new ShopKey("world", 5, 64, 2);
+    private final ShopKey shopC = new ShopKey("world", 9, 64, 2);
 
     @BeforeEach
     void setUp() {
@@ -126,6 +127,37 @@ class TradeFlightsTest {
         flights.end(alice, shopA);
         assertThat(log).contains("start b1");
         assertThat(flights.inFlight()).isEqualTo(1);
+    }
+
+    @Test
+    void aQuitStartsTheTradeThatWasWaitingBehindADroppedOne() {
+        click(alice, shopA, "a1");
+        click(alice, shopB, "a2"); // waits on alice's own a1
+        click(bob, shopB, "b1"); // waits behind a2 at shop B
+
+        flights.cancelQueued(alice);
+
+        assertThat(log).containsExactly("start a1", "cancel a2", "start b1");
+        assertThat(flights.inFlight()).isEqualTo(2);
+        flights.end(bob, shopB);
+        flights.end(alice, shopA);
+        assertThat(flights.inFlight()).isZero();
+        assertThat(click(bob, shopB, "b2")).isEqualTo(Admission.ADMITTED);
+        assertThat(log).endsWith("start b2");
+    }
+
+    @Test
+    void aQuitDoesNotStartAWaitingTradeThatIsStillBehindItsOwnPlayersRunningTrade() {
+        click(alice, shopA, "a1");
+        click(alice, shopB, "a2");
+        click(bob, shopC, "b1");
+        click(bob, shopB, "b2"); // behind bob's running b1 as well as a2
+
+        flights.cancelQueued(alice);
+
+        assertThat(log).containsExactly("start a1", "start b1", "cancel a2");
+        flights.end(bob, shopC);
+        assertThat(log).endsWith("start b2");
     }
 
     @Test
