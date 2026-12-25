@@ -5,6 +5,7 @@ import { brand } from '@/lib/metadata';
 import { formatMoney, sumBy } from '@/lib/money';
 import { getFirmPublic } from '@/lib/services/firm';
 import { resolveTheme } from '@/lib/theme';
+import { decodeParam } from '@/lib/util/decodeParam';
 
 export const size = OG_SIZE;
 export const contentType = 'image/png';
@@ -14,7 +15,7 @@ export const alt = 'Firm summary';
 export default async function Image({ params }: { params: Promise<{ firmName: string }> }) {
   const { firmName } = await params;
   const [id, theme] = [await brand(), await resolveTheme()];
-  const firm = await findFirmByDisplayName(decodeURIComponent(firmName));
+  const firm = await findFirmByDisplayName(decodeParam(firmName));
   const pub = firm ? await getFirmPublic(firm.firm_id) : null;
   if (!firm || !pub) return ogCard({ theme, server: id.name, eyebrow: 'Firm', title: 'Firm not found' });
   const s = pub.summary;

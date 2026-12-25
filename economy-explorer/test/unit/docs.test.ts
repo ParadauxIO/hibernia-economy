@@ -47,5 +47,8 @@ describe('published documentation', () => {
     for (const [, href] of sidebar.matchAll(/href: '(\/docs\/admin[^']*)'/g)) {
       expect(await getDocBySlug(href!.slice('/docs/'.length).split('/')), href).not.toBeNull();
     }
+    const listed = [...sidebar.matchAll(/href: '(\/docs\/admin\/[^']*)'/g)].map(m => m[1]).sort();
+    const adminPages = slugs.filter(slug => slug[0] === 'admin' && slug.length > 1).map(slug => `/docs/${slug.join('/')}`).sort();
+    expect(listed).toEqual(adminPages);
   });
 });

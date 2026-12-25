@@ -9,6 +9,7 @@ import { buildMetadata } from '@/lib/metadata';
 import { getFirmMembers, type FirmMembers } from '@/lib/services/firm';
 import type { FirmEmployeeRow } from '@/lib/sql/firm';
 import { FirmHeader, loadFirm } from '../shared';
+import { decodeParam } from '@/lib/util/decodeParam';
 
 export const dynamic = 'force-dynamic';
 
@@ -16,7 +17,7 @@ type Params = Promise<{ firmName: string }>;
 
 export async function generateMetadata({ params }: { params: Params }) {
   const { firmName } = await params;
-  const name = decodeURIComponent(firmName);
+  const name = decodeParam(firmName);
   return buildMetadata({ title: `${name} members`, description: `Staff and roles of ${name} on {server}.`, path: `/firms/${encodeURIComponent(name)}/members` });
 }
 

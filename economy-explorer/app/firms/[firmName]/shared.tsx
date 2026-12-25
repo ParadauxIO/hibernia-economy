@@ -15,6 +15,7 @@ import { firmHref, playerHref, playerName, previewHref } from '@/lib/entityLinks
 import { sumBy } from '@/lib/money';
 import { getFirmPublic, type FirmPublic } from '@/lib/services/firm';
 import type { FirmRow } from '@/lib/sql/firm';
+import { decodeParam } from '@/lib/util/decodeParam';
 
 export type FirmTab = 'overview' | 'members' | 'financials' | 'access';
 
@@ -32,7 +33,7 @@ export interface LoadedFirm {
  * run in parallel and share their per-request (React cache) lookups (§7.3).
  */
 export async function loadFirm(rawName: string, tab: FirmTab): Promise<LoadedFirm> {
-  const name = decodeURIComponent(rawName);
+  const name = decodeParam(rawName);
   const [firm, viewer] = await Promise.all([findFirmByDisplayName(name), getViewer()]);
   if (!firm) notFound();
   const [pub, canSeeMembers, canSeeFinancials] = await Promise.all([

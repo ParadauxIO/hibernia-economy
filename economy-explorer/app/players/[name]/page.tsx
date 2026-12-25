@@ -18,6 +18,7 @@ import { serverIdentity } from '@/lib/serverIdentity';
 import { getPlayerProfile, resolvePlayer } from '@/lib/services/players';
 import type { OwnedAccountRow, PlayerFirmRole } from '@/lib/sql/players';
 import { resolveTheme } from '@/lib/theme';
+import { decodeParam } from '@/lib/util/decodeParam';
 
 export const dynamic = 'force-dynamic';
 
@@ -25,8 +26,8 @@ type Params = Promise<{ name: string }>;
 
 export async function generateMetadata({ params }: { params: Params }) {
   const { name } = await params;
-  const resolved = await resolvePlayer(decodeURIComponent(name));
-  const label = resolved ? playerName(resolved.player?.name, resolved.uuid) : decodeURIComponent(name);
+  const resolved = await resolvePlayer(decodeParam(name));
+  const label = resolved ? playerName(resolved.player?.name, resolved.uuid) : decodeParam(name);
   if (!resolved) return buildMetadata({ title: label, description: 'No such player on {server}.', path: `/players/${encodeURIComponent(label)}` });
   return entityMetadata({ title: label, description: `${label} on {server}: accounts, firms and shops.`, path: `/players/${encodeURIComponent(label)}` }, `${label}, player profile`);
 }
@@ -37,7 +38,7 @@ export async function generateMetadata({ params }: { params: Params }) {
  */
 export default async function PlayerPage({ params }: { params: Params }) {
   const { name: raw } = await params;
-  const param = decodeURIComponent(raw);
+  const param = decodeParam(raw);
   const [resolved, viewer, theme] = await Promise.all([resolvePlayer(param), getViewer(), resolveTheme()]);
   if (!resolved) notFound();
   const { uuid, player } = resolved;

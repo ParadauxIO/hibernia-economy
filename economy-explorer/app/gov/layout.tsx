@@ -1,6 +1,7 @@
 import './gov.css';
 import type { ReactNode } from 'react';
-import { getViewer, hasPermission } from '@/lib/auth';
+import { getViewer } from '@/lib/auth';
+import { canUseCompliance } from '@/lib/services/governmentCompliance';
 import { resolveGovScope } from '@/lib/services/governmentScope';
 import { GovGate } from './GovGate';
 import { GovShell, type GovNavGroup } from './GovShell';
@@ -12,7 +13,7 @@ import { GovShell, type GovNavGroup } from './GovShell';
 // government.read still reaches /gov/compliance.
 export default async function GovLayout({ children }: { children: ReactNode }) {
   const [access, viewer] = await Promise.all([resolveGovScope(), getViewer()]);
-  const compliance = hasPermission(viewer, 'firm.financials.read.all') && hasPermission(viewer, 'transactions.read');
+  const compliance = canUseCompliance(viewer);
   if (!access.ok && !compliance) return <GovGate reason={access.reason} />;
 
   const nav: GovNavGroup[] = [];

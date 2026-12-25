@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { CommandPalette, SEARCH_DEBOUNCE_MS, type SearchFn } from '@/components/CommandPalette';
+import { CommandPalette, SEARCH_DEBOUNCE_MS, defaultSearch, type SearchFn } from '@/components/CommandPalette';
 import { closePalette, openPalette, RECENT_KEY } from '@/components/CommandPaletteStore';
 import { HeaderSearch } from '@/components/HeaderSearch';
 import type { SearchResult } from '@/lib/sql/search';
@@ -10,7 +10,8 @@ import { setViewer } from './viewer';
 vi.mock('next/navigation', () => import('./next-navigation'));
 const actions = vi.hoisted(() => ({ loginAction: vi.fn(async () => {}), logoutAction: vi.fn(async () => {}) }));
 vi.mock('@/lib/actions/auth', () => actions);
-vi.mock('@/lib/actions/search', () => ({ searchPreview: vi.fn(async () => []) }));
+const searchPreview = vi.hoisted(() => vi.fn(async () => []));
+vi.mock('@/lib/actions/search', () => ({ searchPreview }));
 
 const account = (id: number, label: string): SearchResult => ({
   kind: 'account', label, secondary: 'PERSONAL', account_id: id, account_type: 'PERSONAL', balance: '1234.50',
@@ -244,5 +245,29 @@ describe('entity search', () => {
     const recent = within(screen.getByRole('group', { name: 'Recent' })).getAllByRole('option').map((o) => o.textContent);
     expect(recent).toHaveLength(1);
     expect(recent[0]).toContain('Acme');
+  });
+});
+
+describe('defaultSearch fallback', () => {
+  afterEach(() => { vi.unstubAllGlobals(); searchPreview.mockClear(); });
+  const reply = (status: number, body: unknown = {}) =>
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify(body), { status })));
+
+  it.each([401, 403, 429])('does not call the server action after a %s', async (status) => {
+    reply(status);
+    expect(await defaultSearch('alice', 4, new AbortController().signal)).toEqual([]);
+    expect(searchPreview).not.toHaveBeenCalled();
+  });
+
+  it('falls back to the server action after a 5xx', async () => {
+    reply(502);
+    await defaultSearch('alice', 4, new AbortController().signal);
+    expect(searchPreview).toHaveBeenCalledWith('alice', 4);
+  });
+
+  it('returns the route results on success', async () => {
+    reply(200, { results: [player('Alice')] });
+    expect(await defaultSearch('alice', 4, new AbortController().signal)).toHaveLength(1);
+    expect(searchPreview).not.toHaveBeenCalled();
   });
 });

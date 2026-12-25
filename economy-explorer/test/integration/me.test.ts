@@ -382,6 +382,21 @@ d('/me/transactions', () => {
     expect(foreign.ignoredAccounts).toEqual([7]);
   });
 
+  it('stops reading an account as soon as access ends, while the cached relationship set is still warm', async () => {
+    resetCacheForTests();
+    expect((await getMyTransactions(alice, ALICE, state('f=account:in:2'))).rows.length).toBeGreaterThan(0);
+    await sql`UPDATE account_access SET removed_at = NOW() WHERE account_id = 2 AND subject_uuid_bin = ${uuidToBin(ALICE)}`.execute(db);
+    try {
+      const after = await getMyTransactions(alice, ALICE, state('f=account:in:2'));
+      expect(after.rows).toEqual([]);
+      expect(after.ignoredAccounts).toEqual([2]);
+      expect((await exportMyTransactionsBatch(alice, ALICE, state('f=account:in:2'), null, 100)).rows).toEqual([]);
+    } finally {
+      await sql`UPDATE account_access SET removed_at = NULL WHERE account_id = 2 AND subject_uuid_bin = ${uuidToBin(ALICE)}`.execute(db);
+      resetCacheForTests();
+    }
+  });
+
   it('keeps every page plan on the (account_id, txn_id, amount) index', async () => {
     const accounts = (await myAccounts(alice, ALICE)).filter((a) => a.id === 1).map(subjectOf);
     // The SQL selectPostings sends, explained.

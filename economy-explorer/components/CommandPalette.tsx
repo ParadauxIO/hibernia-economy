@@ -29,10 +29,14 @@ const RESULTS_PER_KIND = 4;
 export type SearchFn = (query: string, limit: number, signal: AbortSignal) => Promise<SearchResult[]>;
 /**
  * GET /api/search/preview (the searchPreview action's twin), so a superseded
- * request is cancelled on the wire. Falls back to the action if the route fails.
+ * request is cancelled on the wire. Falls back to the action only when the route
+ * fails (a 5xx or no answer). A refusal (401, 403) or a throttle (429) is final:
+ * the action would redirect a signed-out visitor to sign-in, or double the load
+ * on a throttled account.
  */
-const defaultSearch: SearchFn = async (query, limit, signal) => {
+export const defaultSearch: SearchFn = async (query, limit, signal) => {
   const res = await fetch(`/api/search/preview?q=${encodeURIComponent(query)}&limit=${limit}`, { signal });
+  if (res.status === 401 || res.status === 403 || res.status === 429) return [];
   if (!res.ok) return searchPreview(query, limit);
   return ((await res.json()) as { results: SearchResult[] }).results;
 };

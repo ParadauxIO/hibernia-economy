@@ -1,5 +1,6 @@
 import 'server-only';
 import type { Viewer } from '@/lib/auth/viewer';
+import { readableAccountIds } from '@/lib/auth/access';
 import type { Category } from '@/lib/categories';
 import { accountLabel } from '@/lib/format';
 import { encodeCursor } from '@/lib/pagination/cursor';
@@ -58,8 +59,12 @@ export async function getMyTransactions(viewer: Viewer, uuid: string, state: MeT
   const byId = new Map(accounts.map((a) => [a.id, a]));
   const chosen = valuesOf(state, 'account').map(Number);
   const usingDefault = chosen.length === 0;
-  const ignoredAccounts = chosen.filter((id) => !byId.has(id));
-  const selected = (usingDefault ? accounts.filter((a) => isMine(a, uuid)) : chosen.flatMap((id) => byId.get(id) ?? [])).slice(0, MAX_ACCOUNTS);
+  const candidates = (usingDefault ? accounts.filter((a) => isMine(a, uuid)) : chosen.flatMap((id) => byId.get(id) ?? [])).slice(0, MAX_ACCOUNTS);
+  // The relationship set is cached for display and may be a minute old. What is read
+  // (and exported) is checked against the database now, as /accounts/[id] does.
+  const live = viewer.minecraftUuid === uuid ? await readableAccountIds(viewer, candidates.map((a) => a.id)) : null;
+  const selected = live ? candidates.filter((a) => live.has(a.id)) : candidates;
+  const ignoredAccounts = chosen.filter((id) => !byId.has(id) || (live !== null && !live.has(id)));
 
   const counterpartyIds = valuesOf(state, 'counterparty').map(Number);
   const categories = valuesOf(state, 'category') as Category[];

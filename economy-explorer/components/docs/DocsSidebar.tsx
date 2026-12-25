@@ -29,6 +29,14 @@ const ADMIN_GROUP: DocsNavGroup = {
     { title: 'Service configuration', href: '/docs/admin/config-services', order: 15 },
     { title: 'Realty operations', href: '/docs/admin/realty-operations', order: 16 },
     { title: 'Shared names', href: '/docs/admin/names', order: 17 },
+    { title: 'Role grant provenance', href: '/docs/admin/role-provenance', order: 18 },
+    { title: 'Vault bridge analytics', href: '/docs/admin/bridge-analytics', order: 19 },
+    { title: 'Treasury configuration', href: '/docs/admin/config-treasury', order: 20 },
+    { title: 'Business configuration', href: '/docs/admin/config-business', order: 21 },
+    { title: 'ChestShop configuration', href: '/docs/admin/config-chestshop', order: 22 },
+    { title: 'Realty configuration', href: '/docs/admin/config-realty', order: 23 },
+    { title: 'Account redirects', href: '/docs/admin/account-redirects', order: 25 },
+    { title: 'Release feature flags', href: '/docs/admin/feature-flags', order: 24 },
   ],
 };
 

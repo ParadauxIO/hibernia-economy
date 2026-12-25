@@ -7,12 +7,13 @@ import { toCsv } from '@/lib/entityExport';
 import { auditFirmFinancialsRead } from '@/lib/audit';
 import { getFirmStatements } from '@/lib/services/firm';
 import { firmHref } from '@/lib/entityLinks';
+import { decodeParam } from '@/lib/util/decodeParam';
 
 export const dynamic = 'force-dynamic';
 
 export async function GET(request: Request, { params }: { params: Promise<{ firmName: string }> }): Promise<Response> {
   const { firmName } = await params;
-  const [firm, viewer] = await Promise.all([findFirmByDisplayName(decodeURIComponent(firmName)), getViewer()]);
+  const [firm, viewer] = await Promise.all([findFirmByDisplayName(decodeParam(firmName)), getViewer()]);
   if (!firm) return new Response('Not found', { status: 404 });
   if (!(await canViewFirmFinancials(firm.firm_id, viewer))) return new Response(viewer.anon ? 'Log in to export' : 'Forbidden', { status: viewer.anon ? 401 : 403 });
   const { accounts, statements } = await getFirmStatements(firm.firm_id);

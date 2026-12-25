@@ -21,8 +21,9 @@ export const MATTER_OPTIONS = { engines: { js: refuseJs, javascript: refuseJs } 
 
 // ── Player documentation: build-time Markdown → static HTML ──────────────────
 // Content lives in `docs/` at the repo root. Pages are statically generated
-// (see app/docs/[...slug]/page.tsx and app/docs/page.tsx), so every fs read here happens at build
-// time — nothing in this module runs in the deployed standalone server.
+// (see app/docs/[...slug]/page.tsx and app/docs/page.tsx), so most reads happen
+// at build time. The admin pages are rendered per request, and the image ships
+// docs/ for them, so the server also reads this tree; getDocBySlug caches each page.
 
 const DOCS_DIR = path.join(process.cwd(), 'docs');
 
@@ -118,8 +119,26 @@ function collectHeadings(headings: DocHeading[]) {
   };
 }
 
-/** Read + render one doc page. Returns null when the slug has no file. */
-export async function getDocBySlug(slug: string[]): Promise<DocPage | null> {
+const pageCache = new Map<string, Promise<DocPage | null>>();
+
+/**
+ * Read + render one doc page. Returns null when the slug has no file. The
+ * content is fixed once the image is built, so a production process renders each
+ * page once (the metadata and the page both ask for it); development re-reads.
+ */
+export function getDocBySlug(slug: string[]): Promise<DocPage | null> {
+  if (process.env.NODE_ENV !== 'production') return renderDoc(slug);
+  const key = slug.join('/');
+  let page = pageCache.get(key);
+  if (!page) {
+    page = renderDoc(slug);
+    page.catch(() => pageCache.delete(key));
+    pageCache.set(key, page);
+  }
+  return page;
+}
+
+async function renderDoc(slug: string[]): Promise<DocPage | null> {
   const file = await resolveDocFile(slug);
   if (!file) return null;
   const raw = await fs.readFile(file, 'utf8');

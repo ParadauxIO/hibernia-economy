@@ -5,6 +5,7 @@ import { parseRange } from '@/lib/range';
 import { itemLabel, unguardedItemOffers, unguardedItemPage } from '@/lib/services/market';
 import { priceToCents } from '@/lib/shopPrice';
 import { count, drawCard } from '@/lib/unfurlCard';
+import { decodeParam } from '@/lib/util/decodeParam';
 
 export const size = OG_SIZE;
 export const contentType = 'image/png';
@@ -14,7 +15,7 @@ const KEY_RE = /^[A-Za-z0-9_:.#-]{1,64}$/;
 
 /** The item page's headline row: what shops charge and pay, and how many trade it. Staff-only figures stay off. */
 export default async function Image({ params }: { params: Promise<{ itemKey: string }> }) {
-  const key = decodeURIComponent((await params).itemKey);
+  const key = decodeParam((await params).itemKey);
   if (!KEY_RE.test(key)) return drawCard({ eyebrow: 'Item', title: 'Item not found' }, async () => ({}));
   const data = await Promise.all([
     unguardedItemPage(key, [], parseRange({}, { defaultPreset: '30d' }).range),
