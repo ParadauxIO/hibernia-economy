@@ -221,6 +221,72 @@ class MarketSyncStagedTest {
     }
 
     @Test
+    void captureSale_aSaleToTheShopCountsTheHeldGoodsAsDelivered() {
+        Sign sign = signAt("STONE");
+        ItemStack item = mock(ItemStack.class);
+        Transaction trade = trade(sign, item);
+        when(trade.getTransactionType()).thenReturn(Transaction.TransactionType.SELL);
+        ChestShopSaleRecord saleRow = sale(null, BigDecimal.ZERO);
+        ChestShopShopRecord shopRow = mock(ChestShopShopRecord.class);
+        when(marketService.totalAmount(any())).thenReturn(4);
+        // The container while the trade holds the four items: 9 in stock, room for 20 more.
+        when(marketService.stockOf(eq(item), any())).thenReturn(9);
+        when(marketService.capacityOf(eq(item), any())).thenReturn(20);
+        when(marketService.sale(
+                        eq(sign),
+                        eq(item),
+                        eq(4),
+                        any(),
+                        eq(owner),
+                        eq(new BigDecimal("5")),
+                        eq(BigDecimal.ZERO),
+                        eq("SELL"),
+                        eq(13),
+                        eq(null)))
+                .thenReturn(saleRow);
+        when(marketService.shopFromSale(eq(sign), eq(item), eq(owner), eq(13), eq(16), eq(saleRow)))
+                .thenReturn(shopRow);
+
+        MarketSyncService.SaleCapture capture = sync.captureSale(trade, owner);
+
+        assertThat(capture.sale()).isSameAs(saleRow);
+        assertThat(capture.shop()).isSameAs(shopRow);
+        assertThat(capture.stock()).isEqualTo(13);
+        assertThat(capture.capacity()).isEqualTo(16);
+    }
+
+    @Test
+    void captureSale_aSaleToTheShopNeverCapturesANegativeCapacity() {
+        Sign sign = signAt("STONE");
+        ItemStack item = mock(ItemStack.class);
+        Transaction trade = trade(sign, item);
+        when(trade.getTransactionType()).thenReturn(Transaction.TransactionType.SELL);
+        ChestShopSaleRecord saleRow = sale(null, BigDecimal.ZERO);
+        when(marketService.totalAmount(any())).thenReturn(4);
+        when(marketService.stockOf(eq(item), any())).thenReturn(9);
+        when(marketService.capacityOf(eq(item), any())).thenReturn(2);
+        when(marketService.sale(
+                        eq(sign),
+                        eq(item),
+                        eq(4),
+                        any(),
+                        eq(owner),
+                        eq(new BigDecimal("5")),
+                        eq(BigDecimal.ZERO),
+                        eq("SELL"),
+                        eq(13),
+                        eq(null)))
+                .thenReturn(saleRow);
+        when(marketService.shopFromSale(eq(sign), eq(item), eq(owner), eq(13), eq(0), eq(saleRow)))
+                .thenReturn(mock(ChestShopShopRecord.class));
+
+        MarketSyncService.SaleCapture capture = sync.captureSale(trade, owner);
+
+        assertThat(capture.stock()).isEqualTo(13);
+        assertThat(capture.capacity()).isZero();
+    }
+
+    @Test
     void captureSale_aWildcardShopIsCapturedHiddenWithoutAShopRow() {
         Sign sign = signAt("carlton_dry*");
         ItemStack item = mock(ItemStack.class);

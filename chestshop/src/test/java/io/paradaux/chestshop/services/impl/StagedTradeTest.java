@@ -118,7 +118,10 @@ class StagedTradeTest extends ServerTest {
         when(economy.hasAccount(any())).thenAnswer(call -> record("hasAccount"));
         when(economy.hasFunds(any(), any())).thenAnswer(call -> record("hasFunds"));
         when(economy.getBalance(any())).thenReturn(new BigDecimal("1000"));
-        when(economy.settle(any(), any(), any(), any())).thenAnswer(call -> record("settle"));
+        when(economy.settle(any(), any(), any(), any())).thenAnswer(call -> {
+            record("settle");
+            return EconomyService.SettleResult.SETTLED;
+        });
         doAnswer(call -> record("prepareSettlement")).when(economy).prepareSettlement(any());
 
         message = mock(Message.class);
@@ -156,7 +159,7 @@ class StagedTradeTest extends ServerTest {
                 shops);
         purchases = mock(SettledPurchasePublisher.class);
         metrics = mock(MetricsService.class);
-        goods = new GoodsTransferImpl(inventory, config, recovery);
+        goods = new GoodsTransferImpl(inventory, config, recovery, shops);
         this.validator = validator;
         scheduler = ManualTradeScheduler.manual();
         transactions = rewire(scheduler);
@@ -238,9 +241,10 @@ class StagedTradeTest extends ServerTest {
         assertThat(count(buyer.getInventory(), can)).isZero();
         assertThat(result).isNotDone();
 
-        // Stage 3 (main): the goods move; the money has not.
+        // Stage 3 (main): the goods leave the shop and are held; the money has not moved and the buyer has
+        // not received anything yet.
         tick();
-        assertThat(count(buyer.getInventory(), can)).isEqualTo(2);
+        assertThat(count(buyer.getInventory(), can)).isZero();
         assertThat(count(chest, can)).isEqualTo(3);
         assertThat(calls).doesNotContain("settle@async").doesNotContain("settle@main");
         assertThat(calls).contains("prepareSettlement@main", "captureSale@main");
@@ -250,9 +254,11 @@ class StagedTradeTest extends ServerTest {
         assertThat(calls).contains("settle@async", "recordSale@async");
         assertThat(result).isNotDone();
 
-        // Stage 5 (main): the reactions.
+        // Stage 5 (main): the money settled, so the held goods are delivered; then the reactions.
         tick();
         assertThat(result).isCompletedWithValue(true);
+        assertThat(count(buyer.getInventory(), can)).isEqualTo(2);
+        assertThat(count(chest, can)).isEqualTo(3);
         assertThat(calls).contains("publishShop@main");
         verify(postTrade).sendTransactionMessages(any(Transaction.class));
         verify(stockCounter).onTransaction(any(Transaction.class));
@@ -267,10 +273,12 @@ class StagedTradeTest extends ServerTest {
         CompletableFuture<Boolean> result = transactions.submit(sell());
         worker();
         tick();
+        // The seller's items are held, in neither inventory, until the money settles.
         assertThat(count(buyer.getInventory(), can)).isEqualTo(3);
-        assertThat(count(chest, can)).isEqualTo(7);
+        assertThat(count(chest, can)).isEqualTo(5);
         worker();
         tick();
+        assertThat(count(chest, can)).isEqualTo(7);
 
         assertThat(result).isCompletedWithValue(true);
         assertThat(calls).contains("hasFunds@async", "settle@async", "recordSale@async");
@@ -320,15 +328,16 @@ class StagedTradeTest extends ServerTest {
     // ── failures ───────────────────────────────────────────────────────────────────────────────
 
     @Test
-    void aFailedMoneyLegPutsTheGoodsBackOnTheMainThread() {
+    void aRefusedMoneyLegPutsTheGoodsBackOnTheMainThread() {
         when(economy.settle(any(), any(), any(), any())).thenAnswer(call -> {
             record("settle");
-            return false;
+            return EconomyService.SettleResult.REFUSED;
         });
         CompletableFuture<Boolean> result = transactions.submit(buy());
         worker();
         tick();
-        assertThat(count(buyer.getInventory(), can)).isEqualTo(2);
+        assertThat(count(buyer.getInventory(), can)).isZero();
+        assertThat(count(chest, can)).isEqualTo(3); // held
         worker();
         assertThat(result).isNotDone();
         tick();
@@ -336,17 +345,17 @@ class StagedTradeTest extends ServerTest {
         assertThat(result).isCompletedWithValue(false);
         assertThat(count(buyer.getInventory(), can)).isZero();
         assertThat(count(chest, can)).isEqualTo(5);
-        verify(recovery, never()).record(any(), any());
+        verify(recovery, never()).recordOutstanding(any(), anyString(), any(), any(), any(), any());
         assertThat(calls).doesNotContain("recordSale@async");
         verify(postTrade, never()).sendTransactionMessages(any());
         verify(message).send(eq((CommandSender) buyer), eq("chestshop.TRADE_FAILED"));
     }
 
     @Test
-    void aReversalThatCannotCompleteIsRecordedForStaffNotDropped() {
+    void goodsThatCannotGoBackToAFullShopAreRecordedForStaffNotDropped() {
         when(economy.settle(any(), any(), any(), any())).thenAnswer(call -> {
             record("settle");
-            return false;
+            return EconomyService.SettleResult.REFUSED;
         });
         CompletableFuture<Boolean> result = transactions.submit(buy());
         worker();
@@ -358,10 +367,259 @@ class StagedTradeTest extends ServerTest {
         tick();
 
         assertThat(result).isCompletedWithValue(false);
-        var failed = org.mockito.ArgumentCaptor.forClass(Transaction.class);
-        verify(recovery).record(failed.capture(), org.mockito.ArgumentMatchers.isNull());
-        assertThat(failed.getValue().getStock()[0].getAmount()).isEqualTo(2);
-        assertThat(failed.getValue().isCancelled()).isTrue();
+        var owed = org.mockito.ArgumentCaptor.forClass(ItemStack[].class);
+        verify(recovery)
+                .recordOutstanding(
+                        any(Transaction.class),
+                        eq(TradeRecoveryService.REASON_NOT_RETURNED),
+                        eq(EconomyService.SettleResult.REFUSED),
+                        eq(TradeRecoveryService.Owed.SHOP_OWNER),
+                        owed.capture(),
+                        org.mockito.ArgumentMatchers.isNull());
+        assertThat(owed.getValue()).hasSize(1);
+        assertThat(owed.getValue()[0].getAmount()).isEqualTo(2);
+        assertThat(count(buyer.getInventory(), can)).isZero();
+    }
+
+    // ── the ledger's answer decides who gets the goods (ADT-232) ───────────────────────────────
+
+    @Test
+    void aRefusedPurchaseLeavesTheShopWholeEvenIfTheBuyerEmptiesTheirInventoryMeanwhile() {
+        when(economy.settle(any(), any(), any(), any())).thenAnswer(call -> {
+            record("settle");
+            return EconomyService.SettleResult.REFUSED;
+        });
+        CompletableFuture<Boolean> result = transactions.submit(buy());
+        worker();
+        tick(); // the goods are taken from the shop and held
+        buyer.getInventory().clear(); // whatever the buyer does now cannot change who gets the goods
+        worker();
+        tick();
+
+        assertThat(result).isCompletedWithValue(false);
+        assertThat(count(chest, can)).isEqualTo(5);
+        assertThat(count(buyer.getInventory(), can)).isZero();
+        assertThat(calls).doesNotContain("recordSale@async");
+        verify(recovery, never()).recordOutstanding(any(), anyString(), any(), any(), any(), any());
+    }
+
+    @Test
+    void aRefusedSaleGivesTheSellerEveryItemBack() {
+        buyer.getInventory().addItem(can.clone());
+        when(economy.settle(any(), any(), any(), any())).thenAnswer(call -> {
+            record("settle");
+            return EconomyService.SettleResult.REFUSED;
+        });
+        CompletableFuture<Boolean> result = transactions.submit(sell());
+        worker();
+        tick();
+        assertThat(count(buyer.getInventory(), can)).isEqualTo(3);
+        assertThat(count(chest, can)).isEqualTo(5); // the shop has not been given them either
+        chest.clear(); // the shop's owner empties the container while the payment is in flight
+        worker();
+        tick();
+
+        assertThat(result).isCompletedWithValue(false);
+        assertThat(count(buyer.getInventory(), can)).isEqualTo(5);
+        assertThat(count(chest, can)).isZero();
+        verify(message).send(eq((CommandSender) buyer), eq("chestshop.TRADE_FAILED"));
+        verify(recovery, never()).recordOutstanding(any(), anyString(), any(), any(), any(), any());
+    }
+
+    @Test
+    void aSettledPurchaseDeliversWhatFitsAndDropsTheRestAtABuyerWhoseInventoryFilledUp() {
+        CompletableFuture<Boolean> result = transactions.submit(buy());
+        worker();
+        tick();
+        // While the money was in flight the buyer's inventory filled up, leaving room for one item.
+        // MockBukkit's addItem also fills the armour and off-hand slots, so every slot is occupied.
+        for (int slot = 1; slot < buyer.getInventory().getSize(); slot++) {
+            buyer.getInventory().setItem(slot, new ItemStack(Material.STONE, 64));
+        }
+        ItemStack nearlyFull = can.clone();
+        nearlyFull.setAmount(63);
+        buyer.getInventory().setItem(0, nearlyFull);
+        worker();
+        tick();
+
+        assertThat(result).isCompletedWithValue(true);
+        assertThat(count(buyer.getInventory(), can)).isEqualTo(64);
+        int onTheGround = buyer.getWorld().getEntitiesByClass(org.bukkit.entity.Item.class).stream()
+                .mapToInt(dropped -> dropped.getItemStack().getAmount())
+                .sum();
+        assertThat(onTheGround).isEqualTo(1);
+        assertThat(count(chest, can)).isEqualTo(3);
+        verify(message).send(eq((CommandSender) buyer), eq("chestshop.TRADE_GOODS_DROPPED"));
+        verify(recovery, never()).recordOutstanding(any(), anyString(), any(), any(), any(), any());
+    }
+
+    @Test
+    void aSettledPurchaseForABuyerWhoLeftIsRecordedForThemNotLost() {
+        CompletableFuture<Boolean> result = transactions.submit(buy());
+        worker();
+        tick();
+        buyer.disconnect();
+        worker();
+        tick();
+
+        assertThat(result).isCompletedWithValue(true);
+        var owed = org.mockito.ArgumentCaptor.forClass(ItemStack[].class);
+        verify(recovery)
+                .recordOutstanding(
+                        any(Transaction.class),
+                        eq(TradeRecoveryService.REASON_NOT_DELIVERED),
+                        eq(EconomyService.SettleResult.SETTLED),
+                        eq(TradeRecoveryService.Owed.CLIENT),
+                        owed.capture(),
+                        org.mockito.ArgumentMatchers.isNull());
+        assertThat(owed.getValue()).hasSize(1);
+        assertThat(owed.getValue()[0].isSimilar(can)).isTrue();
+        assertThat(owed.getValue()[0].getAmount()).isEqualTo(2);
+        assertThat(count(chest, can)).isEqualTo(3);
+        assertThat(calls).contains("publishShop@main");
+    }
+
+    @Test
+    void aSettledPurchaseForABuyerWhoDiedMeanwhileIsRecordedForThemNotLost() {
+        CompletableFuture<Boolean> result = transactions.submit(buy());
+        worker();
+        tick();
+        buyer.setHealth(0);
+        assertThat(buyer.isDead()).isTrue();
+        worker();
+        tick();
+
+        assertThat(result).isCompletedWithValue(true);
+        var owed = org.mockito.ArgumentCaptor.forClass(ItemStack[].class);
+        verify(recovery)
+                .recordOutstanding(
+                        any(Transaction.class),
+                        eq(TradeRecoveryService.REASON_NOT_DELIVERED),
+                        eq(EconomyService.SettleResult.SETTLED),
+                        eq(TradeRecoveryService.Owed.CLIENT),
+                        owed.capture(),
+                        org.mockito.ArgumentMatchers.isNull());
+        assertThat(owed.getValue()).hasSize(1);
+        assertThat(owed.getValue()[0].isSimilar(can)).isTrue();
+        assertThat(owed.getValue()[0].getAmount()).isEqualTo(2);
+        assertThat(count(buyer.getInventory(), can)).isZero();
+        assertThat(count(chest, can)).isEqualTo(3);
+        verify(message).send(eq((CommandSender) buyer), eq("chestshop.TRADE_GOODS_RECORDED"));
+    }
+
+    @Test
+    void aTradeWhoseClientDiedWhileTheLedgerWasReadMovesNothingAndTellsThem() {
+        CompletableFuture<Boolean> result = transactions.submit(buy());
+        buyer.setHealth(0);
+        assertThat(buyer.isDead()).isTrue();
+        worker();
+        tick();
+
+        assertThat(result).isCompletedWithValue(false);
+        assertThat(count(chest, can)).isEqualTo(5);
+        assertThat(calls).noneMatch(call -> call.startsWith("settle"));
+        verify(message).send(eq((CommandSender) buyer), eq("chestshop.TRADE_FAILED"));
+        verify(recovery, never()).recordOutstanding(any(), anyString(), any(), any(), any(), any());
+    }
+
+    @Test
+    void aSettledSaleIntoAShopThatFilledUpRecordsTheRemainderForTheShopOwner() {
+        buyer.getInventory().addItem(can.clone());
+        CompletableFuture<Boolean> result = transactions.submit(sell());
+        worker();
+        tick();
+        // While the money was in flight the shop's container filled up.
+        chest.clear();
+        chest.addItem(new ItemStack(Material.DIAMOND, 64 * 27));
+        worker();
+        tick();
+
+        assertThat(result).isCompletedWithValue(true);
+        var owed = org.mockito.ArgumentCaptor.forClass(ItemStack[].class);
+        verify(recovery)
+                .recordOutstanding(
+                        any(Transaction.class),
+                        eq(TradeRecoveryService.REASON_NOT_DELIVERED),
+                        eq(EconomyService.SettleResult.SETTLED),
+                        eq(TradeRecoveryService.Owed.SHOP_OWNER),
+                        owed.capture(),
+                        org.mockito.ArgumentMatchers.isNull());
+        assertThat(owed.getValue()[0].getAmount()).isEqualTo(2);
+        assertThat(count(buyer.getInventory(), can)).isEqualTo(3);
+        verify(message).send(eq((CommandSender) buyer), eq("chestshop.TRADE_GOODS_RECORDED"));
+    }
+
+    // ── an outcome the ledger did not report (ADT-261) ─────────────────────────────────────────
+
+    @Test
+    void aSettlementWithAnUnknownOutcomeKeepsTheGoodsOutOfBothInventoriesAndRecordsThem() {
+        when(economy.settle(any(), any(), any(), any())).thenAnswer(call -> {
+            record("settle");
+            return EconomyService.SettleResult.UNKNOWN;
+        });
+        CompletableFuture<Boolean> result = transactions.submit(buy());
+        worker();
+        tick();
+        worker();
+        assertThat(calls).doesNotContain("recordSale@async");
+        tick();
+
+        assertThat(result).isCompletedWithValue(false);
+        assertThat(count(buyer.getInventory(), can)).isZero();
+        assertThat(count(chest, can)).isEqualTo(3);
+        var held = org.mockito.ArgumentCaptor.forClass(ItemStack[].class);
+        verify(recovery)
+                .recordOutstanding(
+                        any(Transaction.class),
+                        eq(TradeRecoveryService.REASON_SETTLEMENT_UNKNOWN),
+                        eq(EconomyService.SettleResult.UNKNOWN),
+                        eq(TradeRecoveryService.Owed.UNDECIDED),
+                        held.capture(),
+                        org.mockito.ArgumentMatchers.isNull());
+        assertThat(held.getValue()[0].getAmount()).isEqualTo(2);
+        verify(message).send(eq((CommandSender) buyer), eq("chestshop.TRADE_UNDER_REVIEW"));
+        verify(message, never()).send(eq((CommandSender) buyer), eq("chestshop.TRADE_FAILED"));
+        verify(postTrade, never()).sendTransactionMessages(any());
+    }
+
+    @Test
+    void anUnknownOutcomeForAPlayerWhoLeftStillRecordsTheGoodsAndSaysNothingToThem() {
+        when(economy.settle(any(), any(), any(), any())).thenAnswer(call -> {
+            record("settle");
+            return EconomyService.SettleResult.UNKNOWN;
+        });
+        CompletableFuture<Boolean> result = transactions.submit(buy());
+        worker();
+        tick();
+        buyer.disconnect();
+        worker();
+        tick();
+
+        assertThat(result).isCompletedWithValue(false);
+        verify(recovery)
+                .recordOutstanding(
+                        any(Transaction.class),
+                        eq(TradeRecoveryService.REASON_SETTLEMENT_UNKNOWN),
+                        eq(EconomyService.SettleResult.UNKNOWN),
+                        eq(TradeRecoveryService.Owed.UNDECIDED),
+                        any(),
+                        any());
+        verify(message, never()).send(eq((CommandSender) buyer), eq("chestshop.TRADE_UNDER_REVIEW"));
+    }
+
+    @Test
+    void aSettlementThatIsRefusedIsAskedOnceAndNotRetriedByTheTradePipeline() {
+        when(economy.settle(any(), any(), any(), any())).thenAnswer(call -> {
+            record("settle");
+            return EconomyService.SettleResult.REFUSED;
+        });
+        var _ = transactions.submit(buy());
+        worker();
+        tick();
+        worker();
+        tick();
+
+        assertThat(calls.stream().filter(c -> c.equals("settle@async")).count()).isEqualTo(1);
     }
 
     @Test
@@ -397,7 +655,7 @@ class StagedTradeTest extends ServerTest {
     @Test
     void goodsThatCannotMoveInFullEndTheTradeBeforeAnyMoneyMoves() {
         var settlement = org.mockito.Mockito.spy(new TradeSettlementImpl(economy, goods));
-        org.mockito.Mockito.doReturn(false).when(settlement).moveGoods(any());
+        org.mockito.Mockito.doReturn(null).when(settlement).takeGoods(any());
         transactions = new TransactionServiceImpl(
                 factory,
                 validator,
@@ -438,7 +696,7 @@ class StagedTradeTest extends ServerTest {
     }
 
     @Test
-    void aMoneyStageThatThrowsIsTreatedAsAFailedSettlementAndTheGoodsAreReversed() {
+    void aMoneyStageThatThrowsLeavesTheOutcomeUnknownSoTheGoodsAreHeldNotReversed() {
         when(economy.settle(any(), any(), any(), any())).thenThrow(new IllegalStateException("db down"));
         CompletableFuture<Boolean> result = transactions.submit(buy());
         worker();
@@ -448,7 +706,15 @@ class StagedTradeTest extends ServerTest {
 
         assertThat(result).isCompletedWithValue(false);
         assertThat(count(buyer.getInventory(), can)).isZero();
-        assertThat(count(chest, can)).isEqualTo(5);
+        assertThat(count(chest, can)).isEqualTo(3);
+        verify(recovery)
+                .recordOutstanding(
+                        any(Transaction.class),
+                        eq(TradeRecoveryService.REASON_SETTLEMENT_UNKNOWN),
+                        eq(EconomyService.SettleResult.UNKNOWN),
+                        eq(TradeRecoveryService.Owed.UNDECIDED),
+                        any(),
+                        any());
     }
 
     @Test
@@ -704,42 +970,134 @@ class StagedTradeTest extends ServerTest {
         assertThat(count(chest, can)).isEqualTo(5);
         assertThat(calls).noneMatch(call -> call.startsWith("settle"));
         assertThat(scheduler.pendingAsync()).isZero();
-        verify(recovery, never()).record(any(), any());
+        verify(recovery, never()).recordOutstanding(any(), anyString(), any(), any(), any(), any());
     }
 
     @Test
-    void aPlayerWhoQuitsWhileTheMoneyIsInFlightIsNotReversedIntoAndTheTradeIsRecorded() {
+    void aBuyerWhoQuitsWhileARefusedPaymentIsInFlightStillHasTheGoodsReturnedToTheShop() {
         when(economy.settle(any(), any(), any(), any())).thenAnswer(call -> {
             record("settle");
-            return false;
+            return EconomyService.SettleResult.REFUSED;
         });
         CompletableFuture<Boolean> result = transactions.submit(buy());
         worker();
         tick();
-        assertThat(count(buyer.getInventory(), can)).isEqualTo(2);
-        buyer.disconnect(); // their inventory is saved as it stands, with the goods in it
+        buyer.disconnect(); // their saved inventory never held the goods
         worker();
         tick();
 
         assertThat(result).isCompletedWithValue(false);
-        verify(recovery).record(any(Transaction.class), org.mockito.ArgumentMatchers.isNull());
-        // Neither side was touched again: no duplicated or destroyed goods.
-        assertThat(count(buyer.getInventory(), can)).isEqualTo(2);
-        assertThat(count(chest, can)).isEqualTo(3);
+        assertThat(count(chest, can)).isEqualTo(5);
+        verify(recovery, never()).recordOutstanding(any(), anyString(), any(), any(), any(), any());
     }
 
     @Test
-    void aPlayerWhoQuitsAfterTheMoneySettledStillGetsTheTradeCompleted() {
-        CompletableFuture<Boolean> result = transactions.submit(buy());
+    void aSellerWhoQuitsWhileARefusedPaymentIsInFlightIsOwedTheirItemsInTheRecoveryLog() {
+        buyer.getInventory().addItem(can.clone());
+        when(economy.settle(any(), any(), any(), any())).thenAnswer(call -> {
+            record("settle");
+            return EconomyService.SettleResult.REFUSED;
+        });
+        CompletableFuture<Boolean> result = transactions.submit(sell());
         worker();
         tick();
         buyer.disconnect();
         worker();
         tick();
 
+        assertThat(result).isCompletedWithValue(false);
+        assertThat(count(chest, can)).isEqualTo(5);
+        verify(recovery)
+                .recordOutstanding(
+                        any(Transaction.class),
+                        eq(TradeRecoveryService.REASON_NOT_RETURNED),
+                        eq(EconomyService.SettleResult.REFUSED),
+                        eq(TradeRecoveryService.Owed.CLIENT),
+                        any(),
+                        org.mockito.ArgumentMatchers.isNull());
+    }
+
+    // ── a player who left and came back ─────────────────────────────────────────
+
+    /** The buyer leaves and comes back: the server then has another Player for them, holding another inventory. */
+    private org.mockbukkit.mockbukkit.entity.PlayerMock rejoin() {
+        buyer.disconnect();
+        var again = new org.mockbukkit.mockbukkit.entity.PlayerMock(server, buyer.getName(), buyer.getUniqueId());
+        server.addPlayer(again);
+        again.teleport(sign.getLocation().clone());
+        return again;
+    }
+
+    @Test
+    void aSettledPurchaseForABuyerWhoCameBackGoesIntoTheInventoryTheyHoldNow() {
+        CompletableFuture<Boolean> result = transactions.submit(buy());
+        worker();
+        tick(); // the goods are held
+        var again = rejoin();
+        worker();
+        tick();
+
         assertThat(result).isCompletedWithValue(true);
-        verify(recovery, never()).record(any(), any());
-        assertThat(calls).contains("publishShop@main");
+        assertThat(count(again.getInventory(), can)).isEqualTo(2);
+        assertThat(count(buyer.getInventory(), can)).isZero(); // the inventory of the session that ended
+        assertThat(count(chest, can)).isEqualTo(3);
+        verify(recovery, never()).recordOutstanding(any(), anyString(), any(), any(), any(), any());
+    }
+
+    @Test
+    void aRefusedSaleForASellerWhoCameBackReturnsTheItemsToTheInventoryTheyHoldNow() {
+        buyer.getInventory().addItem(can.clone());
+        when(economy.settle(any(), any(), any(), any())).thenAnswer(call -> {
+            record("settle");
+            return EconomyService.SettleResult.REFUSED;
+        });
+        CompletableFuture<Boolean> result = transactions.submit(sell());
+        worker();
+        tick(); // two of the five cans are held
+        var again = rejoin();
+        worker();
+        tick();
+
+        assertThat(result).isCompletedWithValue(false);
+        assertThat(count(again.getInventory(), can)).isEqualTo(2);
+        assertThat(count(buyer.getInventory(), can)).isEqualTo(3); // as the goods stage left it
+        assertThat(count(chest, can)).isEqualTo(5);
+        verify(message).send(eq((CommandSender) again), eq("chestshop.TRADE_FAILED"));
+        verify(recovery, never()).recordOutstanding(any(), anyString(), any(), any(), any(), any());
+    }
+
+    @Test
+    void aSellerWhoCameBackBeforeTheGoodsMovedIsNotTradedWith() {
+        buyer.getInventory().addItem(can.clone());
+        CompletableFuture<Boolean> result = transactions.submit(sell());
+        worker(); // the ledger has been read; the goods stage is queued
+        var again = rejoin();
+        again.getInventory().addItem(can.clone()); // what they hold now
+        tick();
+
+        assertThat(result).isCompletedWithValue(false);
+        assertThat(count(buyer.getInventory(), can)).isEqualTo(5);
+        assertThat(count(again.getInventory(), can)).isEqualTo(5);
+        assertThat(count(chest, can)).isEqualTo(5);
+        assertThat(scheduler.pendingAsync()).isZero(); // no money stage
+        verify(economy, never()).settle(any(), any(), any(), any());
+        verify(message, never()).send(any(CommandSender.class), anyString());
+    }
+
+    @Test
+    void aQueuedTradeOfAPlayerWhoCameBackEndsBeforeItsLedgerCheck() {
+        CompletableFuture<Boolean> first = transactions.submit(buy());
+        CompletableFuture<Boolean> second = transactions.submit(buy()); // waits for the first
+        worker(); // the first trade's ledger check
+        rejoin(); // no cancelQueuedTrades: the quit event was missed
+        tick(); // the first trade ends at its goods stage, and the second gets its turn
+
+        assertThat(first).isCompletedWithValue(false);
+        assertThat(second).isCompletedWithValue(false);
+        assertThat(scheduler.pendingAsync()).isZero(); // the second never reached its ledger check
+        assertThat(calls.stream().filter("hasFunds@async"::equals)).hasSize(1);
+        assertThat(count(chest, can)).isEqualTo(5);
+        verify(economy, never()).settle(any(), any(), any(), any());
     }
 
     // ── shutdown ───────────────────────────────────────────────────────────────────────────────
@@ -770,7 +1128,7 @@ class StagedTradeTest extends ServerTest {
         transactions = rewire(scheduler);
         when(economy.settle(any(), any(), any(), any())).thenAnswer(call -> {
             record("settle");
-            return false;
+            return EconomyService.SettleResult.REFUSED;
         });
         CompletableFuture<Boolean> result = transactions.submit(buy());
         scheduler.disableMain();
@@ -901,7 +1259,7 @@ class StagedTradeTest extends ServerTest {
         var settlement = org.mockito.Mockito.spy(new TradeSettlementImpl(economy, goods));
         org.mockito.Mockito.doThrow(new IllegalStateException("inventory gone"))
                 .when(settlement)
-                .moveGoods(any());
+                .takeGoods(any());
         transactions = new TransactionServiceImpl(
                 factory,
                 validator,
@@ -920,7 +1278,7 @@ class StagedTradeTest extends ServerTest {
         tick();
 
         assertThat(result).isCompletedWithValue(false);
-        verify(settlement, never()).reverseGoods(any());
+        verify(settlement, never()).returnGoods(any(), any());
         assertThat(count(chest, can)).isEqualTo(5);
         assertThat(calls).noneMatch(call -> call.startsWith("settle"));
     }
@@ -929,7 +1287,7 @@ class StagedTradeTest extends ServerTest {
     void aPlayerWhoQuitDuringTheMoneyStageIsNotToldTheTradeFailed() {
         when(economy.settle(any(), any(), any(), any())).thenAnswer(call -> {
             record("settle");
-            return false;
+            return EconomyService.SettleResult.REFUSED;
         });
         CompletableFuture<Boolean> result = transactions.submit(buy());
         worker();
@@ -953,7 +1311,7 @@ class StagedTradeTest extends ServerTest {
             assertThat(settled).isCompletedWithValue(true);
             legacy.verify(() -> io.paradaux.chestshop.integration.LegacyCompatibility.afterTrade(any()));
 
-            when(economy.settle(any(), any(), any(), any())).thenReturn(false);
+            when(economy.settle(any(), any(), any(), any())).thenReturn(EconomyService.SettleResult.REFUSED);
             CompletableFuture<Boolean> failed = transactions.submit(buy());
             worker();
             tick();
@@ -996,32 +1354,6 @@ class StagedTradeTest extends ServerTest {
         verify(message).send(eq((CommandSender) buyer), eq("chestshop.TRADE_FAILED"));
     }
 
-    @Test
-    void aSettlementTheLedgerAlreadyNumberedIsRecordedWithItsTransactionId() {
-        var seen = new java.util.concurrent.atomic.AtomicReference<Transaction>();
-        doAnswer(call -> {
-                    seen.set(call.getArgument(0));
-                    return record("prepareSettlement");
-                })
-                .when(economy)
-                .prepareSettlement(any());
-        var _ = transactions.submit(buy());
-        worker();
-        tick(); // goods moved, the money stage is queued
-        seen.get().setSettlementTxnId(4242L); // the ledger reported the transfer, then the plugin was disabled
-
-        assertThat(transactions.shutdown(50)).isFalse();
-
-        verify(recovery)
-                .recordInFlight(
-                        eq(seen.get().getTradeId()),
-                        eq(TradeRecoveryService.MONEY_IN_FLIGHT),
-                        eq(true),
-                        eq(false),
-                        any(PendingTransaction.class),
-                        eq(4242L));
-    }
-
     // ── shutdown that times out leaves recovery evidence ───────────────────────────────────────
 
     private void recorded(String state, boolean goodsMoved, boolean moneySettled) {
@@ -1038,34 +1370,243 @@ class StagedTradeTest extends ServerTest {
         assertThat(transactions.shutdown(50)).isFalse();
 
         recorded(TradeRecoveryService.ECONOMY_CHECK, false, false);
-        verify(recovery, never()).record(any(), any());
+        verify(recovery, never()).recordOutstanding(any(), anyString(), any(), any(), any(), any());
     }
 
     @Test
-    void aTradeWhoseMoneyIsStillInFlightIsRecordedWithTheLedgerDedupKeyOfItsSettlement() {
-        var settledTrade = org.mockito.ArgumentCaptor.forClass(Transaction.class);
+    void aTradeWhoseMoneyLegHadNotStartedGetsItsGoodsBackAndItsMoneyNeverMoves() {
+        var prepared = new java.util.concurrent.atomic.AtomicReference<Transaction>();
+        doAnswer(call -> {
+                    prepared.set(call.getArgument(0));
+                    return record("prepareSettlement");
+                })
+                .when(economy)
+                .prepareSettlement(any());
         CompletableFuture<Boolean> result = transactions.submit(buy());
         worker();
-        tick(); // the goods have moved; the money stage is queued but never runs
+        tick(); // the goods are held; the money stage is queued and has not run
 
         assertThat(transactions.shutdown(50)).isFalse();
 
         assertThat(result).isNotDone();
-        assertThat(count(buyer.getInventory(), can)).isEqualTo(2);
-        var tradeId = org.mockito.ArgumentCaptor.forClass(UUID.class);
+        // The ledger was never asked, so the goods the trade held went back to where they came from.
+        assertThat(count(buyer.getInventory(), can)).isZero();
+        assertThat(count(chest, can)).isEqualTo(5);
+        // The row names the trade by the id its ledger leg is keyed by (chestshop:settle:<id>).
         verify(recovery)
                 .recordInFlight(
-                        tradeId.capture(),
+                        eq(prepared.get().getTradeId()),
                         eq(TradeRecoveryService.MONEY_IN_FLIGHT),
                         eq(true),
                         eq(false),
                         any(PendingTransaction.class),
-                        org.mockito.ArgumentMatchers.isNull());
-        // The recorded id is the one the ledger leg would have been keyed by (chestshop:settle:<id>):
-        // finish the money stage the way a late worker would and compare.
+                        org.mockito.ArgumentMatchers.isNull(),
+                        eq(TransactionServiceImpl.RETURNED_TO_SOURCE));
+
+        // A worker that reaches the money stage after the shutdown gave up does not send it.
         worker();
-        verify(economy).settle(any(), any(), any(), settledTrade.capture());
-        assertThat(settledTrade.getValue().getTradeId()).isEqualTo(tradeId.getValue());
+        verify(economy, never()).settle(any(), any(), any(), any());
+        assertThat(count(chest, can)).isEqualTo(5);
+        assertThat(count(buyer.getInventory(), can)).isZero();
+    }
+
+    @Test
+    void aTradeWhoseMoneyIsBeingSettledWhenTheShutdownGivesUpKeepsItsGoodsForStaff() throws Exception {
+        scheduler = ManualTradeScheduler.withWorker();
+        transactions = rewire(scheduler);
+        var asked = new java.util.concurrent.CountDownLatch(1);
+        var answer = new java.util.concurrent.CountDownLatch(1);
+        var answered = new java.util.concurrent.CountDownLatch(1);
+        when(economy.settle(any(), any(), any(), any())).thenAnswer(call -> {
+            asked.countDown();
+            assertThat(answer.await(10, java.util.concurrent.TimeUnit.SECONDS)).isTrue();
+            return EconomyService.SettleResult.SETTLED;
+        });
+        doAnswer(call -> {
+                    answered.countDown();
+                    return null;
+                })
+                .when(market)
+                .recordSale(any(), any());
+        var _ = transactions.submit(buy());
+        awaitMainStage();
+        tick(); // the goods are held, and a worker starts the money stage
+        assertThat(asked.await(10, java.util.concurrent.TimeUnit.SECONDS)).isTrue();
+
+        assertThat(transactions.shutdown(50)).isFalse();
+
+        // The ledger has been asked and has not answered: the money may still move, so neither side gets the goods.
+        assertThat(count(chest, can)).isEqualTo(3);
+        assertThat(count(buyer.getInventory(), can)).isZero();
+        var owed = org.mockito.ArgumentCaptor.forClass(ItemStack[].class);
+        verify(recovery)
+                .recordOutstanding(
+                        any(Transaction.class),
+                        eq(TradeRecoveryService.REASON_SETTLEMENT_UNKNOWN),
+                        eq(EconomyService.SettleResult.UNKNOWN),
+                        eq(TradeRecoveryService.Owed.UNDECIDED),
+                        owed.capture(),
+                        org.mockito.ArgumentMatchers.isNull());
+        assertThat(owed.getValue()).hasSize(1);
+        assertThat(owed.getValue()[0].isSimilar(can)).isTrue();
+        assertThat(owed.getValue()[0].getAmount()).isEqualTo(2);
+        verify(recovery)
+                .recordInFlight(
+                        any(UUID.class),
+                        eq(TradeRecoveryService.MONEY_IN_FLIGHT),
+                        eq(true),
+                        eq(false),
+                        any(PendingTransaction.class),
+                        org.mockito.ArgumentMatchers.isNull(),
+                        eq(TransactionServiceImpl.HELD_FOR_REVIEW));
+
+        // The ledger's answer arrives after the shutdown gave up: it moves no goods.
+        answer.countDown();
+        assertThat(answered.await(10, java.util.concurrent.TimeUnit.SECONDS)).isTrue();
+        assertThat(count(chest, can)).isEqualTo(3);
+        assertThat(count(buyer.getInventory(), can)).isZero();
+    }
+
+    /** Wait for a real worker to hand a stage to the main thread. */
+    private void awaitMainStage() {
+        long deadline = System.nanoTime() + java.util.concurrent.TimeUnit.SECONDS.toNanos(10);
+        while (scheduler.pendingMain() == 0) {
+            assertThat(System.nanoTime())
+                    .as("a worker handed a stage to the main thread in time")
+                    .isLessThan(deadline);
+            java.util.concurrent.locks.LockSupport.parkNanos(1_000_000L);
+        }
+    }
+
+    /** The two players of {@link #shutdownWithOneMoneyLegLate}: whose money leg reached the ledger, and whose did not. */
+    private record LateLeg(Player asked, Player abandoned) {}
+
+    /**
+     * Two trades at two signs hold their goods, with their money stages queued, when the drain gives
+     * up. The first one the shutdown reaches loses its money leg. While that trade is being recorded,
+     * the worker runs what is queued, as a worker that was a moment late would: the other trade's money
+     * leg reaches the ledger, which answers {@code ledgerAnswer}, before the shutdown reaches it.
+     */
+    private LateLeg shutdownWithOneMoneyLegLate(EconomyService.SettleResult ledgerAnswer) {
+        Player other = server.addPlayer("Other");
+        var otherBlock = sign.getWorld().getBlockAt(0, 64, 2);
+        otherBlock.setType(Material.OAK_SIGN);
+        var otherSign = (Sign) otherBlock.getState();
+        otherSign.setLine(0, "Seller");
+        otherSign.setLine(1, "2");
+        otherSign.setLine(2, "B 10:S 6");
+        otherSign.setLine(3, "carlton_dry*");
+        otherSign.update();
+        other.teleport(otherSign.getLocation().clone());
+        var asked = new java.util.concurrent.atomic.AtomicReference<Player>();
+        when(economy.settle(any(), any(), any(), any())).thenAnswer(call -> {
+            asked.set(call.getArgument(1));
+            if (ledgerAnswer == EconomyService.SettleResult.SETTLED) {
+                call.getArgument(3, Transaction.class).setSettlementTxnId(4242L);
+            }
+            return ledgerAnswer;
+        });
+        doAnswer(call -> {
+                    while (scheduler.runAsync()) {
+                        // the late worker
+                    }
+                    return null;
+                })
+                .when(recovery)
+                .recordInFlight(any(), anyString(), anyBoolean(), anyBoolean(), any(), any(), any());
+        var _ = transactions.submit(buy());
+        var _ = transactions.submit(buy(other, otherSign));
+        worker();
+        worker();
+        tick();
+        tick(); // each trade holds two cans; both money stages are queued
+        assertThat(count(chest, can)).isEqualTo(1);
+
+        assertThat(transactions.shutdown(50)).isFalse();
+
+        verify(economy, org.mockito.Mockito.times(1)).settle(any(), any(), any(), any());
+        Player abandoned = asked.get().equals(buyer) ? other : buyer;
+        // The trade whose money leg never started has its goods back in the shop.
+        verify(recovery)
+                .recordInFlight(
+                        any(UUID.class),
+                        eq(TradeRecoveryService.MONEY_IN_FLIGHT),
+                        eq(true),
+                        eq(false),
+                        tradeOf(abandoned),
+                        org.mockito.ArgumentMatchers.isNull(),
+                        eq(TransactionServiceImpl.RETURNED_TO_SOURCE));
+        assertThat(count(abandoned.getInventory(), can)).isZero();
+        return new LateLeg(asked.get(), abandoned);
+    }
+
+    private static PendingTransaction tradeOf(Player client) {
+        return org.mockito.ArgumentMatchers.argThat(
+                pending -> pending != null && pending.getClient().equals(client));
+    }
+
+    @Test
+    void aTradeTheLedgerSettledAsTheShutdownGaveUpHasItsGoodsDelivered() {
+        LateLeg late = shutdownWithOneMoneyLegLate(EconomyService.SettleResult.SETTLED);
+
+        assertThat(count(late.asked().getInventory(), can)).isEqualTo(2);
+        assertThat(count(chest, can)).isEqualTo(3);
+        verify(recovery)
+                .recordInFlight(
+                        any(UUID.class),
+                        eq(TradeRecoveryService.REACTIONS_PENDING),
+                        eq(true),
+                        eq(true),
+                        tradeOf(late.asked()),
+                        eq(4242L),
+                        eq(TransactionServiceImpl.DELIVERED));
+        verify(recovery, never()).recordOutstanding(any(), anyString(), any(), any(), any(), any());
+    }
+
+    @Test
+    void aTradeTheLedgerRefusedAsTheShutdownGaveUpHasItsGoodsReturned() {
+        LateLeg late = shutdownWithOneMoneyLegLate(EconomyService.SettleResult.REFUSED);
+
+        assertThat(count(late.asked().getInventory(), can)).isZero();
+        assertThat(count(chest, can)).isEqualTo(5);
+        verify(recovery)
+                .recordInFlight(
+                        any(UUID.class),
+                        eq(TradeRecoveryService.REACTIONS_PENDING),
+                        eq(true),
+                        eq(false),
+                        tradeOf(late.asked()),
+                        org.mockito.ArgumentMatchers.isNull(),
+                        eq(TransactionServiceImpl.RETURNED_TO_SOURCE));
+        verify(recovery, never()).recordOutstanding(any(), anyString(), any(), any(), any(), any());
+    }
+
+    @Test
+    void aTradeWhoseLedgerAnswerIsUnknownAsTheShutdownGaveUpKeepsItsGoodsForStaff() {
+        LateLeg late = shutdownWithOneMoneyLegLate(EconomyService.SettleResult.UNKNOWN);
+
+        assertThat(count(late.asked().getInventory(), can)).isZero();
+        assertThat(count(chest, can)).isEqualTo(3); // only the other trade's goods are back
+        verify(recovery)
+                .recordInFlight(
+                        any(UUID.class),
+                        eq(TradeRecoveryService.REACTIONS_PENDING),
+                        eq(true),
+                        eq(false),
+                        tradeOf(late.asked()),
+                        org.mockito.ArgumentMatchers.isNull(),
+                        eq(TransactionServiceImpl.HELD_FOR_REVIEW));
+        var owed = org.mockito.ArgumentCaptor.forClass(ItemStack[].class);
+        verify(recovery)
+                .recordOutstanding(
+                        any(Transaction.class),
+                        eq(TradeRecoveryService.REASON_SETTLEMENT_UNKNOWN),
+                        eq(EconomyService.SettleResult.UNKNOWN),
+                        eq(TradeRecoveryService.Owed.UNDECIDED),
+                        owed.capture(),
+                        org.mockito.ArgumentMatchers.isNull());
+        assertThat(owed.getValue()).hasSize(1);
+        assertThat(owed.getValue()[0].getAmount()).isEqualTo(2);
     }
 
     @Test

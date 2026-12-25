@@ -5,6 +5,8 @@ import com.google.inject.Singleton;
 import io.paradaux.chestshop.model.PendingTransaction;
 import io.paradaux.chestshop.model.Transaction;
 import io.paradaux.chestshop.services.EconomyService;
+import io.paradaux.chestshop.services.EconomyService.SettleResult;
+import io.paradaux.chestshop.services.GoodsTransfer.Placement;
 import io.paradaux.chestshop.services.MarketService;
 import io.paradaux.chestshop.services.MarketSyncService;
 import io.paradaux.chestshop.services.MetricsService;
@@ -17,15 +19,18 @@ import io.paradaux.chestshop.services.TradeSettlement;
 import io.paradaux.chestshop.services.TradeValidator;
 import io.paradaux.chestshop.services.TransactionService;
 import io.paradaux.hibernia.framework.i18n.Message;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Predicate;
 import lombok.extern.slf4j.Slf4j;
 import org.bukkit.block.Sign;
 import org.bukkit.entity.Player;
 import org.bukkit.event.block.Action;
+import org.bukkit.inventory.ItemStack;
 
 /**
  * Thin orchestrator for a shop trade: it delegates the four lifecycle phases to focused
@@ -44,6 +49,25 @@ import org.bukkit.event.block.Action;
 @Slf4j
 public class TransactionServiceImpl implements TransactionService {
 
+    private static final ItemStack[] NO_GOODS = new ItemStack[0];
+
+    /** What a shutdown that gave up waiting did with the goods a trade held, as the recovery log names it. */
+    static final String RETURNED_TO_SOURCE = "RETURNED_TO_SOURCE";
+
+    static final String DELIVERED = "DELIVERED";
+    static final String HELD_FOR_REVIEW = "HELD_FOR_REVIEW";
+    static final String PLACEMENT_FAILED = "PLACEMENT_FAILED";
+
+    /** Whether a trade's money leg may still be sent to the ledger. */
+    private enum MoneyLeg {
+        /** Not sent yet. */
+        NOT_STARTED,
+        /** The money stage has it: the ledger has been asked, or is being asked. */
+        STARTED,
+        /** Given up before it was sent: it is never sent. */
+        ABANDONED
+    }
+
     /** One trade between its first and last stage: what each stage hands to the next. */
     private static final class Flight {
         final PendingTransaction pending;
@@ -61,8 +85,26 @@ public class TransactionServiceImpl implements TransactionService {
         MarketService.Owner marketOwner;
         volatile Transaction trade;
         MarketSyncService.SaleCapture capture;
+
+        /** Whether the goods have been taken out of their source (they are then in {@link #held}, or placed). */
         volatile boolean goodsMoved;
-        volatile boolean settled;
+
+        /**
+         * The goods taken out of their source and not yet placed (ADT-232). Whoever places them first
+         * claims them with {@code getAndSet(null)}, so they are placed exactly once, by the final stage
+         * or by a shutdown that gave up waiting for it.
+         */
+        final AtomicReference<ItemStack[]> held = new AtomicReference<>();
+
+        /** What the ledger answered, or {@code null} until the money stage has. */
+        volatile SettleResult outcome;
+
+        /**
+         * Decides, once, whether the ledger is asked. The money stage claims it before it sends
+         * anything; a shutdown that gave up waiting claims it to give the goods back. Whoever comes
+         * second leaves the trade to the first, so the goods never go back while the money can still move.
+         */
+        final AtomicReference<MoneyLeg> moneyLeg = new AtomicReference<>(MoneyLeg.NOT_STARTED);
 
         Flight(PendingTransaction pending, Predicate<PendingTransaction> gate, TradeFlights.ShopKey shop) {
             this.pending = pending;
@@ -224,8 +266,8 @@ public class TransactionServiceImpl implements TransactionService {
         PendingTransaction prepared = flight.pending;
         active.add(flight);
         try {
-            if (!prepared.getClient().isOnline()) {
-                finish(flight, false); // left while queued: nothing has moved
+            if (!LiveSession.isCurrent(prepared.getClient())) {
+                finish(flight, false); // left while queued, even if back since: nothing has moved
                 return;
             }
             validator.validateWorld(prepared, true);
@@ -303,7 +345,7 @@ public class TransactionServiceImpl implements TransactionService {
                 validator.reject(prepared);
             } else {
                 // A player who left while the ledger was read has nobody to show the offer to.
-                valid = prepared.getClient().isOnline();
+                valid = LiveSession.isCurrent(prepared.getClient());
             }
         } catch (Throwable failure) {
             log.error("ChestShop trade check failed while reporting its result", failure);
@@ -328,7 +370,7 @@ public class TransactionServiceImpl implements TransactionService {
         flights.main(() -> goodsStage(flight));
     }
 
-    /** Stage 3, main: re-check the world, then move the goods. */
+    /** Stage 3, main: re-check the world, then take the goods out of their source and hold them. */
     private void goodsStage(Flight flight) {
         PendingTransaction pending = flight.pending;
         try {
@@ -337,8 +379,17 @@ public class TransactionServiceImpl implements TransactionService {
                 finish(flight, false);
                 return;
             }
-            if (!pending.getClient().isOnline()) {
+            if (!LiveSession.isCurrent(pending.getClient())) {
                 // Left while the ledger was being read: nothing has moved, so there is nothing to undo.
+                // That holds for a player who is back, too: the trade was prepared with what they
+                // held in the session that ended.
+                finish(flight, false);
+                return;
+            }
+            if (pending.getClient().isDead()) {
+                // Died while the ledger was being read: nothing has moved, and a dead player holds
+                // nothing to trade with or to receive goods into.
+                message.send(pending.getClient(), "chestshop.TRADE_FAILED");
                 finish(flight, false);
                 return;
             }
@@ -355,11 +406,14 @@ public class TransactionServiceImpl implements TransactionService {
 
             Transaction trade = new Transaction(pending, pending.getSign(), flight.tradeId);
             flight.trade = trade;
-            if (!settlement.moveGoods(trade)) {
+            ItemStack[] held = settlement.takeGoods(trade);
+            if (held == null) {
                 message.send(pending.getClient(), "chestshop.TRADE_FAILED");
                 finish(flight, false);
                 return;
             }
+            // From here the goods are in nobody's inventory: the ledger's answer decides who gets them.
+            flight.held.set(held);
             flight.goodsMoved = true;
             flight.state = TradeRecoveryService.MONEY_IN_FLIGHT;
 
@@ -369,39 +423,68 @@ public class TransactionServiceImpl implements TransactionService {
             flight.capture = market.captureSale(trade, flight.marketOwner);
             flights.async(() -> moneyStage(flight));
         } catch (Throwable failure) {
-            log.error("ChestShop trade failed before the money moved", failure);
-            if (flight.goodsMoved) {
-                reverseQuietly(flight);
+            if (!flight.moneyLeg.compareAndSet(MoneyLeg.NOT_STARTED, MoneyLeg.ABANDONED)) {
+                // The money stage has the trade: the ledger's answer decides who gets the goods, here
+                // or at shutdown.
+                log.error("ChestShop trade failed after its money stage started", failure);
+                return;
             }
+            log.error("ChestShop trade failed before the money moved", failure);
+            returnQuietly(flight);
             finish(flight, false);
         }
     }
 
     /** Stage 4, async: settle the money, then record the sale. */
     private void moneyStage(Flight flight) {
+        if (!flight.moneyLeg.compareAndSet(MoneyLeg.NOT_STARTED, MoneyLeg.STARTED)) {
+            return; // a shutdown that gave up waiting has given the goods back: the money stays where it is
+        }
         try {
-            flight.settled = settlement.settleMoney(flight.trade);
-            if (flight.settled) {
-                market.recordSale(flight.capture, flight.trade);
-            }
+            flight.outcome = settlement.settleMoney(flight.trade);
         } catch (Throwable failure) {
-            // The ledger call reports failure by returning false; anything thrown past it means the
-            // money did not move, so the goods are reversed like any other failed settlement.
+            // The ledger call reports a failure by its result; anything thrown past it says nothing
+            // about whether the money moved, so the goods are neither delivered nor returned.
             log.error("ChestShop trade failed while settling the money", failure);
+            flight.outcome = SettleResult.UNKNOWN;
+        }
+        if (flight.outcome == SettleResult.SETTLED) {
+            try {
+                market.recordSale(flight.capture, flight.trade);
+            } catch (Throwable failure) {
+                log.error("ChestShop could not record a settled sale", failure);
+            }
         }
         flight.state = TradeRecoveryService.REACTIONS_PENDING;
         flights.main(() -> reactionStage(flight));
     }
 
-    /** Stage 5, main: reverse the goods if the money failed, else run the post-trade reactions. */
+    /**
+     * Stage 5, main: the ledger's answer decides who gets the goods. Settled: deliver them. Refused:
+     * give them back. Unknown: keep them out of both inventories and leave them to staff. Then the
+     * post-trade reactions.
+     */
     private void reactionStage(Flight flight) {
         Transaction trade = flight.trade;
+        SettleResult outcome = flight.outcome;
         try {
-            if (!flight.settled) {
-                settlement.reverseGoods(trade);
-                Player client = trade.getClient();
-                if (client.isOnline()) {
+            // Whoever is online for this player now is told, also if they left and came back meanwhile.
+            Player client = LiveSession.of(trade.getClient());
+            // Nothing is left to claim only if a shutdown that gave up waiting placed the goods, and then
+            // no stage runs; the empty fallback keeps this stage total all the same.
+            ItemStack[] held = Objects.requireNonNullElse(flight.held.getAndSet(null), NO_GOODS);
+            if (outcome == SettleResult.SETTLED) {
+                tellAboutPlacement(client, settlement.deliverGoods(trade, held));
+            } else if (outcome == SettleResult.REFUSED) {
+                Placement placement = settlement.returnGoods(trade, held);
+                if (client != null) {
                     message.send(client, "chestshop.TRADE_FAILED");
+                }
+                tellAboutPlacement(client, placement);
+            } else {
+                settlement.holdForReview(trade, held);
+                if (client != null) {
+                    message.send(client, "chestshop.TRADE_UNDER_REVIEW");
                 }
             }
             // A cancelled trade only refreshes the stock counter; a settled one runs them all.
@@ -409,15 +492,33 @@ public class TransactionServiceImpl implements TransactionService {
         } catch (Throwable failure) {
             log.error("ChestShop trade failed in its post-trade reactions", failure);
         } finally {
-            finish(flight, flight.settled);
+            finish(flight, outcome == SettleResult.SETTLED);
         }
     }
 
-    private void reverseQuietly(Flight flight) {
+    /** Tell the client, if they are online ({@code client} is not null), about goods that did not fit where they belonged. */
+    private void tellAboutPlacement(Player client, Placement placement) {
+        if (client == null) {
+            return;
+        }
+        if (placement.dropped() > 0) {
+            message.send(client, "chestshop.TRADE_GOODS_DROPPED");
+        }
+        if (placement.recorded() > 0) {
+            message.send(client, "chestshop.TRADE_GOODS_RECORDED");
+        }
+    }
+
+    /** Give the held goods back to their source after a failure before the money was attempted. */
+    private void returnQuietly(Flight flight) {
+        ItemStack[] held = flight.held.getAndSet(null);
+        if (held == null) {
+            return;
+        }
         try {
-            settlement.reverseGoods(flight.trade);
+            settlement.returnGoods(flight.trade, held);
         } catch (Throwable failure) {
-            log.error("ChestShop could not reverse the goods of a failed trade", failure);
+            log.error("ChestShop could not return the goods of a failed trade", failure);
         }
     }
 
@@ -428,21 +529,67 @@ public class TransactionServiceImpl implements TransactionService {
     }
 
     /**
-     * Nothing will finish these trades, so leave the evidence behind: one recovery row per trade,
-     * naming the stage it stopped in and the ledger dedup key its money leg uses. Runs on the
-     * disabling thread, so a stage that is still running on a worker may move on while this reads it;
-     * the row then says where the trade was, which is all the reconciling staff member needs.
+     * Nothing will finish these trades, so place what they hold and leave the evidence behind: one
+     * recovery row per trade, naming the stage it stopped in, what became of its goods and the ledger
+     * dedup key its money leg uses.
+     *
+     * <p>Held goods follow the money as far as it is known. A trade whose money leg had not started
+     * loses it here, for good, and its goods go back to their source. One the ledger has answered is
+     * finished the way its last stage would have: delivered if it settled, returned if it was refused.
+     * One the ledger was asked about and has not answered, or answered unclearly, keeps its goods out of
+     * both inventories for staff, because the money may still move.
+     *
+     * <p>Runs on the disabling thread, so a money stage that is still running on a worker may finish
+     * while this reads it; its trade is then recorded as unanswered, which is what it was.
      */
     private void recordUnfinished() {
         for (Flight flight : active) {
+            boolean neverAsked = flight.moneyLeg.compareAndSet(MoneyLeg.NOT_STARTED, MoneyLeg.ABANDONED);
+            SettleResult outcome = neverAsked ? null : flight.outcome;
+            String disposition = placeHeldAtShutdown(flight, neverAsked, outcome);
             Transaction trade = flight.trade;
-            recovery.recordInFlight(
-                    flight.tradeId,
-                    flight.state,
-                    flight.goodsMoved,
-                    flight.settled,
-                    flight.pending,
-                    trade == null ? null : trade.getSettlementTxnId());
+            Long txnId = trade == null ? null : trade.getSettlementTxnId();
+            boolean moneySettled = outcome == SettleResult.SETTLED;
+            if (disposition == null) {
+                recovery.recordInFlight(
+                        flight.tradeId, flight.state, flight.goodsMoved, moneySettled, flight.pending, txnId);
+            } else {
+                recovery.recordInFlight(
+                        flight.tradeId,
+                        flight.state,
+                        flight.goodsMoved,
+                        moneySettled,
+                        flight.pending,
+                        txnId,
+                        disposition);
+            }
+        }
+    }
+
+    /**
+     * @param neverAsked whether the money leg was given up before the ledger was asked
+     * @param outcome what the ledger answered, or {@code null} if it has not
+     * @return what became of the trade's held goods, or {@code null} if it held none
+     */
+    private String placeHeldAtShutdown(Flight flight, boolean neverAsked, SettleResult outcome) {
+        ItemStack[] held = flight.held.getAndSet(null);
+        if (held == null) {
+            return null;
+        }
+        try {
+            if (neverAsked || outcome == SettleResult.REFUSED) {
+                settlement.returnGoods(flight.trade, held);
+                return RETURNED_TO_SOURCE;
+            }
+            if (outcome == SettleResult.SETTLED) {
+                settlement.deliverGoods(flight.trade, held);
+                return DELIVERED;
+            }
+            settlement.holdForReview(flight.trade, held);
+            return HELD_FOR_REVIEW;
+        } catch (Throwable failure) {
+            log.error("ChestShop could not place the held goods of a trade at shutdown", failure);
+            return PLACEMENT_FAILED;
         }
     }
 
@@ -451,8 +598,8 @@ public class TransactionServiceImpl implements TransactionService {
         boolean drained = flights.drain(timeoutMillis);
         if (!drained) {
             log.error(
-                    "ChestShop shut down with {} trade(s) still in flight; their goods may have moved without"
-                            + " their money settling. Check the shop log and the ledger for the affected players.",
+                    "ChestShop shut down with {} trade(s) still in flight; their goods may have been taken"
+                            + " without their money settling. Check the shop log and the ledger for the affected players.",
                     flights.inFlight());
             recordUnfinished();
         }

@@ -7,6 +7,7 @@ import net.democracycraft.inttests.support.Ledger;
 import net.democracycraft.inttests.support.LedgerFaults;
 import net.democracycraft.inttests.support.Inv;
 import net.democracycraft.inttests.support.RconClient;
+import net.democracycraft.inttests.support.Trades;
 import net.democracycraft.inttests.support.Usernames;
 import org.junit.jupiter.api.Test;
 
@@ -25,7 +26,7 @@ class RealNexoCustomItemTest {
     private static final int PRICE = 250;
 
     @Test
-    void sellingRequiresNativeIdentityAndRestoresGoodsWhenPaymentFails() throws Exception {
+    void sellingRequiresNativeIdentityAndKeepsGoodsOnRecordWhenThePaymentOutcomeIsUnknown() throws Exception {
         try (var owner = MockPlayer.connectLocal(Usernames.fresh("NxOwn"));
              var customer = MockPlayer.connectLocal(Usernames.fresh("NxCli"));
              var supply = ChestShopFixture.create();
@@ -65,16 +66,7 @@ class RealNexoCustomItemTest {
             assertThat(Ledger.postingsCountForAccount(ownerAccount)).isEqualTo(ownerPostings + 1);
             assertThat(Ledger.postingsCountForAccount(customerAccount)).isEqualTo(customerPostings + 1);
 
-            try (var fault = LedgerFaults.rejectDebits(ownerAccount)) {
-                demand.clickSell(customer, buyer);
-                assertThat(RconClient.send("diag nexocount " + buyer + " test_ruby")).contains("nexocount test_ruby = 4");
-                assertThat(Inv.playerCount(buyer, "DIAMOND")).isEqualTo(QTY * 2);
-                assertThat(Inv.chestCount(demand.chestPos(), "DIAMOND")).isZero();
-                assertThat(Ledger.personalBalance(owner.getUuid()).orElseThrow()).isEqualByComparingTo("10250");
-                assertThat(Ledger.personalBalance(customer.getUuid()).orElseThrow()).isEqualByComparingTo("9750");
-                assertThat(Ledger.postingsCountForAccount(ownerAccount)).isEqualTo(ownerPostings + 1);
-                assertThat(Ledger.postingsCountForAccount(customerAccount)).isEqualTo(customerPostings + 1);
-            }
+            // A sale of the native goods settles.
             demand.clickSell(customer, buyer);
             assertThat(RconClient.send("diag nexocount " + buyer + " test_ruby")).contains("nexocount test_ruby = 0");
             assertThat(Inv.playerCount(buyer, "DIAMOND")).isEqualTo(QTY);
@@ -85,6 +77,30 @@ class RealNexoCustomItemTest {
             assertThat(Ledger.postingsCountForAccount(customerAccount)).isEqualTo(customerPostings + 2);
             pairedPayment(customer.getUuid(), checkpoint, customerAccount, ownerAccount, "250");
             pairedPayment(owner.getUuid(), checkpoint, ownerAccount, customerAccount, "100");
+
+            // A second batch of native goods, for a payment whose outcome the ledger does not report.
+            assertThat(RconClient.send(String.format("diag nexostock world %d %d %d test_ruby %d",
+                    supply.chestPos().x(), supply.chestPos().y(), supply.chestPos().z(), QTY)))
+                    .contains("nexostock test_ruby");
+            supply.clickBuy(customer, buyer);
+            assertThat(RconClient.send("diag nexocount " + buyer + " test_ruby")).contains("nexocount test_ruby = 4");
+            int recoveryBefore = Trades.recoveryRows();
+            try (var fault = LedgerFaults.rejectDebits(ownerAccount)) {
+                demand.clickSell(customer, buyer);
+                // Both ledger attempts fail without a result, so the goods are neither returned to the
+                // seller nor put in the shop: the record holds them for staff, and no money moves.
+                assertThat(RconClient.send("diag nexocount " + buyer + " test_ruby")).contains("nexocount test_ruby = 0");
+                assertThat(Inv.playerCount(buyer, "DIAMOND")).isEqualTo(QTY);
+                assertThat(Inv.chestCount(demand.chestPos(), "DIAMOND")).isEqualTo(QTY);
+                assertThat(Trades.recoveryRows()).isEqualTo(recoveryBefore + 1);
+                assertThat(Trades.latestRecoveryEvidence())
+                        .contains("SETTLEMENT_OUTCOME_UNKNOWN")
+                        .contains("owed-to: UNDECIDED");
+                assertThat(Ledger.personalBalance(owner.getUuid()).orElseThrow()).isEqualByComparingTo("10400");
+                assertThat(Ledger.personalBalance(customer.getUuid()).orElseThrow()).isEqualByComparingTo("9600");
+                assertThat(Ledger.postingsCountForAccount(ownerAccount)).isEqualTo(ownerPostings + 3);
+                assertThat(Ledger.postingsCountForAccount(customerAccount)).isEqualTo(customerPostings + 3);
+            }
         }
     }
 

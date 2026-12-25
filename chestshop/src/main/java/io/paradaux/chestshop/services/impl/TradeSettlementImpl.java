@@ -1,20 +1,21 @@
 package io.paradaux.chestshop.services.impl;
 
-import static io.paradaux.chestshop.model.Transaction.TransactionType.BUY;
-
 import com.google.inject.Inject;
 import com.google.inject.Singleton;
 import io.paradaux.chestshop.model.Transaction;
 import io.paradaux.chestshop.services.EconomyService;
+import io.paradaux.chestshop.services.EconomyService.SettleResult;
 import io.paradaux.chestshop.services.GoodsTransfer;
+import io.paradaux.chestshop.services.GoodsTransfer.Placement;
 import io.paradaux.chestshop.services.TradeSettlement;
 import lombok.extern.slf4j.Slf4j;
+import org.bukkit.inventory.ItemStack;
 
 /**
- * The all-or-nothing settlement of a validated trade: move the goods, then settle the single
- * buyer→seller money leg — reversing the goods if the (pre-validated, so exceptional) money leg
- * fails, so the trade is atomic. Extracted from TransactionServiceImpl (chestshop/structure/0001);
- * the goods mechanics live in {@link GoodsTransfer}.
+ * The settlement of a validated trade: take the goods out of their source, settle the single
+ * buyer→seller money leg, then deliver the goods if the money moved, give them back if the ledger
+ * refused it, or hold them for staff if its outcome is unknown. Extracted from TransactionServiceImpl
+ * (chestshop/structure/0001); the goods mechanics live in {@link GoodsTransfer}.
  */
 @Singleton
 @Slf4j
@@ -31,37 +32,37 @@ public class TradeSettlementImpl implements TradeSettlement {
 
     @Override
     public void execute(Transaction event) {
-        if (!moveGoods(event)) {
+        ItemStack[] held = takeGoods(event);
+        if (held == null) {
             return;
         }
-        if (!settleMoney(event)) {
-            // The goods already moved but the money didn't settle — put the goods
-            // back and cancel, keeping the trade atomic.
-            reverseGoods(event);
+        SettleResult outcome;
+        try {
+            outcome = settleMoney(event);
+        } catch (RuntimeException failure) {
+            // The ledger call reports a failure by its result; anything thrown past it says nothing
+            // about whether the money moved, so the goods are neither delivered nor returned.
+            log.error("ChestShop trade failed while settling the money", failure);
+            outcome = SettleResult.UNKNOWN;
+        }
+        switch (outcome) {
+            case SETTLED -> deliverGoods(event, held);
+            case REFUSED -> returnGoods(event, held);
+            default -> holdForReview(event, held);
         }
     }
 
     @Override
-    public boolean moveGoods(Transaction event) {
-        boolean buy = event.getTransactionType() == BUY;
-
-        // An unlimited admin shop has no owner container: a buy spawns the stock into the
-        // client, a sell vanishes it from the client. Otherwise move between the two real
-        // inventories (owner chest <-> client).
-        boolean moved = event.isUnlimitedOwner()
-                ? goodsTransfer.moveUnlimited(event.getClientInventory(), event.getStock(), buy)
-                : goodsTransfer.transfer(
-                        buy ? event.getOwnerInventory() : event.getClientInventory(),
-                        buy ? event.getClientInventory() : event.getOwnerInventory(),
-                        event.getStock());
-        if (!moved) {
+    public ItemStack[] takeGoods(Transaction event) {
+        ItemStack[] held = goodsTransfer.take(event);
+        if (held == null) {
             cancelOnShortfall(event);
         }
-        return moved;
+        return held;
     }
 
     @Override
-    public boolean settleMoney(Transaction event) {
+    public SettleResult settleMoney(Transaction event) {
         return economy.settle(
                 event.getExactPrice(),
                 event.getClient(),
@@ -70,17 +71,28 @@ public class TradeSettlementImpl implements TradeSettlement {
     }
 
     @Override
-    public void reverseGoods(Transaction event) {
+    public Placement deliverGoods(Transaction event, ItemStack[] held) {
+        return goodsTransfer.deliver(event, held);
+    }
+
+    @Override
+    public Placement returnGoods(Transaction event, ItemStack[] held) {
         event.setCancelled(true);
-        goodsTransfer.reverse(event);
+        return goodsTransfer.giveBack(event, held);
+    }
+
+    @Override
+    public void holdForReview(Transaction event, ItemStack[] held) {
+        event.setCancelled(true);
+        goodsTransfer.retainForReview(event, held);
     }
 
     private static void cancelOnShortfall(Transaction event) {
         event.setCancelled(true);
         log.error("Aborted a ChestShop transaction at "
                 + (event.getSign() != null ? event.getSign().getLocation() : "<unknown location>")
-                + ": the goods could not be transferred in full, so no money was moved and both "
-                + "inventories were left untouched. This should not normally happen — the "
+                + ": the goods could not be taken in full, so no money was moved and the source "
+                + "inventory was left untouched. This should not normally happen — the "
                 + "PreTransaction checks validate stock and space beforehand.");
     }
 }

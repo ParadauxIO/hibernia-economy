@@ -65,7 +65,7 @@ class WildcardPurchaseTest extends ServerTest {
         when(economy.hasAccount(any())).thenReturn(true);
         when(economy.hasFunds(any(), any())).thenReturn(true);
         when(economy.getBalance(any())).thenReturn(new BigDecimal("1000"));
-        when(economy.settle(any(), any(), any(), any())).thenReturn(true);
+        when(economy.settle(any(), any(), any(), any())).thenReturn(EconomyService.SettleResult.SETTLED);
         var message = mock(Message.class);
         items = mock(ItemService.class);
         when(items.wildcardName(any())).thenAnswer(call -> {
@@ -91,7 +91,7 @@ class WildcardPurchaseTest extends ServerTest {
                 mock(RestrictedSignService.class),
                 new PartialFillCalculatorImpl(economy, inventory, materials, config),
                 shops);
-        var goods = new GoodsTransferImpl(inventory, config, mock(TradeRecoveryService.class));
+        var goods = new GoodsTransferImpl(inventory, config, mock(TradeRecoveryService.class), shops);
         transactions = new TransactionServiceImpl(
                 factory,
                 validator,
@@ -310,7 +310,7 @@ class WildcardPurchaseTest extends ServerTest {
         var selection = variants.choices(sign, buyer, Action.RIGHT_CLICK_BLOCK);
         var offer =
                 variants.preview(selection, buyer, selection.variants().get(1)).join();
-        when(economy.settle(any(), any(), any(), any())).thenReturn(false);
+        when(economy.settle(any(), any(), any(), any())).thenReturn(EconomyService.SettleResult.REFUSED);
         assertThat(previews.confirm(offer, buyer).join()).isFalse();
         assertThat(count(stock, can)).isEqualTo(5);
         assertThat(count(stock, bottle)).isEqualTo(4);

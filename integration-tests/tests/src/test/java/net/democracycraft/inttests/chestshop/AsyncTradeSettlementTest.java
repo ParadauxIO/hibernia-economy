@@ -20,7 +20,8 @@ import org.junit.jupiter.api.Test;
 
 /**
  * ChestShop settles a trade in stages off the main thread (PAR-590): world checks on main, ledger
- * checks on a worker, goods on main, money and the sale record on a worker, reactions on main.
+ * checks on a worker, the goods taken on main, money and the sale record on a worker, then the
+ * goods delivered (or returned, or kept for staff) and the reactions on main.
  * These tests drive real client clicks and assert the end state exactly (balances, postings,
  * inventories, the {@code chestshop_sale} row), then park trades between stages with a
  * {@link DbGate} to prove the guards and failure paths that a fast, healthy database never shows.
@@ -32,7 +33,7 @@ class AsyncTradeSettlementTest {
     private static final int QTY = 5;
     private static final int PRICE = 100;
 
-    private static final String TRADE_FAILED = "nothing was exchanged";
+    private static final String TRADE_UNDER_REVIEW = "the trade is under review";
     private static final String TRADE_IN_PROGRESS = "Another trade at this shop is still being processed";
 
     @AfterEach
@@ -130,10 +131,14 @@ class AsyncTradeSettlementTest {
         }
     }
 
-    // ------------------------------------------------------------------ the money leg fails
+    // ------------------------------------------------------------------ the money leg gives no answer
 
+    /**
+     * The injected fault fails both ledger attempts without a result, so the payment has no known
+     * outcome: the goods go to neither side and are recorded for staff, and the buyer is told.
+     */
     @Test
-    void moneyFailureReturnsTheGoodsTellsTheBuyerAndMovesNoMoney() throws Exception {
+    void aMoneyLegWithNoKnownOutcomeKeepsTheGoodsForStaffTellsTheBuyerAndMovesNoMoney() throws Exception {
         String seller = Usernames.fresh("AfS"), buyer = Usernames.fresh("AfB");
         try (MockPlayer s = MockPlayer.connectLocal(seller);
                 MockPlayer b = MockPlayer.connectLocal(buyer);
@@ -145,14 +150,20 @@ class AsyncTradeSettlementTest {
             int buyerAccount = Ledger.personalAccountId(b.getUuid()).orElseThrow();
             int postings = Ledger.postingsCountForAccount(buyerAccount);
             long checkpoint = Ledger.transactionCheckpoint();
+            int recoveryBefore = Trades.recoveryRows();
 
             try (AutoCloseable fault = LedgerFaults.rejectDebits(buyerAccount)) {
                 shop.clickBuy(b, buyer);
             }
 
-            assertThat(b.awaitMessageContaining(TRADE_FAILED, TIMEOUT)).contains(TRADE_FAILED);
-            assertThat(Inv.chestCount(shop.chestPos(), "DIRT")).as("goods went back to the shop").isEqualTo(stock);
-            assertThat(Inv.playerCount(buyer, "DIRT")).as("buyer keeps nothing").isZero();
+            assertThat(b.awaitMessageContaining(TRADE_UNDER_REVIEW, TIMEOUT)).contains(TRADE_UNDER_REVIEW);
+            assertThat(Inv.chestCount(shop.chestPos(), "DIRT")).as("the shop gave the goods up").isEqualTo(stock - QTY);
+            assertThat(Inv.playerCount(buyer, "DIRT")).as("the buyer was not given them").isZero();
+            assertThat(Trades.recoveryRows()).as("the goods are on record for staff").isEqualTo(recoveryBefore + 1);
+            assertThat(Trades.latestRecoveryEvidence())
+                    .contains("SETTLEMENT_OUTCOME_UNKNOWN")
+                    .contains("owed-to: UNDECIDED")
+                    .contains(b.getUuid().toString());
             assertThat(Ledger.personalBalance(b.getUuid()).orElseThrow()).isEqualByComparingTo(STARTING);
             assertThat(Ledger.personalBalance(s.getUuid()).orElseThrow()).isEqualByComparingTo(STARTING);
             assertThat(Ledger.postingsCountForAccount(buyerAccount)).isEqualTo(postings);

@@ -144,6 +144,12 @@ public class MarketSyncServiceImpl implements MarketSyncService {
             String direction = event.getTransactionType() == Transaction.TransactionType.BUY ? "BUY" : "SELL";
             Integer shopStock = admin ? null : marketService.stockOf(item, event.getOwnerInventory());
             Integer capacity = admin ? null : marketService.capacityOf(item, event.getOwnerInventory());
+            if ("SELL".equals(direction)) {
+                // The goods of a sale to the shop are held by the trade until the money settles, so
+                // the container does not show them yet. The rows describe the shop after the trade.
+                shopStock = shopStock == null ? null : shopStock + quantity;
+                capacity = capacity == null ? null : Math.max(0, capacity - quantity);
+            }
             // Tax and txn id are not known until the money settles; recordSale fills them in.
             ChestShopSaleRecord sale = marketService.sale(
                     sign,

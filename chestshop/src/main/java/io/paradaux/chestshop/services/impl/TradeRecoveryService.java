@@ -6,6 +6,7 @@ import io.paradaux.chestshop.mappers.TradeRecoveryMapper;
 import io.paradaux.chestshop.model.Account;
 import io.paradaux.chestshop.model.PendingTransaction;
 import io.paradaux.chestshop.model.Transaction;
+import io.paradaux.chestshop.services.EconomyService;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.Arrays;
@@ -29,12 +30,57 @@ public class TradeRecoveryService {
         this.mapper = mapper;
     }
 
-    public void record(Transaction trade, RuntimeException reversalFailure) {
+    /** Why a trade's goods are outstanding. */
+    public static final String REASON_NOT_DELIVERED = "GOODS_NOT_DELIVERED_AFTER_SETTLEMENT";
+
+    public static final String REASON_NOT_RETURNED = "GOODS_NOT_RETURNED_AFTER_REFUSED_SETTLEMENT";
+    public static final String REASON_SETTLEMENT_UNKNOWN = "SETTLEMENT_OUTCOME_UNKNOWN";
+
+    /** Who the outstanding goods are owed to. */
+    public enum Owed {
+        /** The player who clicked the shop. */
+        CLIENT,
+        /** The shop's owner account, whose container could not take the goods. */
+        SHOP_OWNER,
+        /** Not decided: the money's outcome is unknown, so staff decide from the ledger. */
+        UNDECIDED
+    }
+
+    /**
+     * Record goods that a trade took out of their source and could not place where they belong:
+     * {@code items} are exactly the outstanding ones, and {@code owedTo} says whose they are. Evidence
+     * only: nothing here repeats a goods or money move. Never throws.
+     *
+     * @param settlement what the ledger answered
+     * @param failure the exception that stopped the goods being placed, if there was one
+     */
+    public void recordOutstanding(
+            Transaction trade,
+            String reason,
+            EconomyService.SettleResult settlement,
+            Owed owedTo,
+            ItemStack[] items,
+            @Nullable Throwable failure) {
         String evidence = "<snapshot unavailable>";
         try {
             YamlConfiguration snapshot = new YamlConfiguration();
             snapshot.set("version", 1);
-            snapshot.set("reason", "GOODS_REVERSAL_FAILED_AFTER_SETTLEMENT_FAILURE");
+            snapshot.set("reason", reason);
+            snapshot.set("trade-id", trade.getTradeId().toString());
+            snapshot.set("settlement-result", settlement.name());
+            snapshot.set("owed-to", owedTo.name());
+            if (owedTo == Owed.CLIENT) {
+                snapshot.set(
+                        "owed-to-player.uuid", trade.getClient().getUniqueId().toString());
+                snapshot.set("owed-to-player.name", trade.getClient().getName());
+            } else if (owedTo == Owed.SHOP_OWNER) {
+                snapshot.set(
+                        "owed-to-player.uuid", trade.getOwnerAccount().getUuid().toString());
+                snapshot.set("owed-to-player.name", trade.getOwnerAccount().getName());
+            }
+            snapshot.set("owed-items", Arrays.asList(items));
+            snapshot.set("dedup-key", "chestshop:settle:" + trade.getTradeId());
+            snapshot.set("tax-dedup-key", "chestshop:tax:" + trade.getTradeId());
             describe(
                     snapshot,
                     trade.getClient(),
@@ -45,17 +91,19 @@ public class TradeRecoveryService {
                     trade.getStock(),
                     trade.getSign());
             snapshot.set("settlement-txn-id", trade.getSettlementTxnId());
-            if (reversalFailure != null) {
-                snapshot.set("exception", reversalFailure.toString());
+            if (failure != null) {
+                snapshot.set("exception", failure.toString());
             }
             evidence = snapshot.saveToString();
             mapper.insert(trade.getTradeId().toString(), Instant.now().toString(), evidence);
             log.warn(
-                    "ChestShop recovery required: tradeId={} audit=users.db/trade_recovery",
+                    "ChestShop recovery required: tradeId={} reason={} owedTo={} audit=users.db/trade_recovery",
                     trade.getTradeId(),
-                    reversalFailure);
+                    reason,
+                    owedTo,
+                    failure);
         } catch (RuntimeException auditFailure) {
-            // Persistence must not prevent cancellation. Preserve evidence in the server log as a last resort.
+            // Persistence must not prevent the trade from ending. Preserve evidence in the server log as a last resort.
             log.error(
                     "ChestShop recovery audit write failed: tradeId={} evidence=\n{}",
                     trade.getTradeId(),
@@ -66,7 +114,7 @@ public class TradeRecoveryService {
 
     /**
      * Where a trade was when the plugin shut down on it. Only {@link #MONEY_IN_FLIGHT} and
-     * {@link #REACTIONS_PENDING} follow a goods move; the earlier states are recorded for
+     * {@link #REACTIONS_PENDING} follow the goods being taken; the earlier states are recorded for
      * completeness, so staff can see that nothing needed reconciling.
      */
     public static final String ECONOMY_CHECK = "ECONOMY_CHECK";
@@ -77,8 +125,8 @@ public class TradeRecoveryService {
 
     /**
      * Record a trade that was still between its stages when the plugin shut down and the drain timed
-     * out: the goods may have moved without the money settling (or settled without the goods being
-     * reversed), and nothing will finish the trade now. The evidence carries the settlement's
+     * out: its goods may have been taken without the money settling (or settled without the goods being
+     * delivered), and nothing will finish the trade now. The evidence carries the settlement's
      * idempotency keys so staff can look the legs up in the ledger and reconcile by hand; like
      * {@link #record}, nothing here repeats a move automatically.
      *
@@ -94,6 +142,22 @@ public class TradeRecoveryService {
             boolean moneySettled,
             PendingTransaction pending,
             @Nullable Long settlementTxnId) {
+        recordInFlight(tradeId, state, goodsMoved, moneySettled, pending, settlementTxnId, null);
+    }
+
+    /**
+     * As above, for a trade that had taken its goods: {@code goodsDisposition} says what the shutdown
+     * did with them (delivered, given back to their source, or held because the money's outcome is
+     * unknown); anything it could not place has its own {@link #recordOutstanding} row.
+     */
+    public void recordInFlight(
+            UUID tradeId,
+            String state,
+            boolean goodsMoved,
+            boolean moneySettled,
+            PendingTransaction pending,
+            @Nullable Long settlementTxnId,
+            @Nullable String goodsDisposition) {
         String evidence = "<snapshot unavailable>";
         try {
             YamlConfiguration snapshot = new YamlConfiguration();
@@ -102,6 +166,9 @@ public class TradeRecoveryService {
             snapshot.set("state", state);
             snapshot.set("trade-id", tradeId.toString());
             snapshot.set("goods-moved", goodsMoved);
+            if (goodsDisposition != null) {
+                snapshot.set("goods-disposition", goodsDisposition);
+            }
             snapshot.set("money-settled", moneySettled);
             snapshot.set("dedup-key", "chestshop:settle:" + tradeId);
             snapshot.set("tax-dedup-key", "chestshop:tax:" + tradeId);

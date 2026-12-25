@@ -18,6 +18,7 @@ import io.paradaux.chestshop.model.Transaction;
 import io.paradaux.chestshop.model.config.ChestShopConfiguration;
 import io.paradaux.chestshop.services.AccountService;
 import io.paradaux.chestshop.services.AdminBypassService;
+import io.paradaux.chestshop.services.EconomyService;
 import io.paradaux.chestshop.services.ItemService;
 import io.paradaux.chestshop.services.SignService;
 import io.paradaux.chestshop.support.ServerTest;
@@ -193,9 +194,9 @@ class EconomyServiceImplTest extends ServerTest {
         collects(777L, new BigDecimal("0.25"));
 
         Transaction t = txn(BUY, stockNamed("Diamond"), "Seller", buyer, null, UUID.randomUUID());
-        boolean ok = service.settle(new BigDecimal("5"), buyer, seller, t);
+        EconomyService.SettleResult ok = service.settle(new BigDecimal("5"), buyer, seller, t);
 
-        assertThat(ok).isTrue();
+        assertThat(ok).isEqualTo(EconomyService.SettleResult.SETTLED);
         TransferRequest req = captureTransfer();
         assertThat(req.fromAccountId()).isEqualTo(10);
         assertThat(req.toAccountId()).isEqualTo(20);
@@ -238,9 +239,9 @@ class EconomyServiceImplTest extends ServerTest {
         collects(1L, new BigDecimal("0.50"));
 
         Transaction t = txn(SELL, stockNamed("Gold"), "Firm", buyer, null, UUID.randomUUID());
-        boolean ok = service.settle(new BigDecimal("5"), buyer, businessSeller, t);
+        EconomyService.SettleResult ok = service.settle(new BigDecimal("5"), buyer, businessSeller, t);
 
-        assertThat(ok).isTrue();
+        assertThat(ok).isEqualTo(EconomyService.SettleResult.SETTLED);
         TransferRequest req = captureTransfer();
         assertThat(req.fromAccountId()).isEqualTo(30); // business seller resolves to its ledger id
         assertThat(req.toAccountId()).isEqualTo(40);
@@ -261,9 +262,9 @@ class EconomyServiceImplTest extends ServerTest {
         when(treasury.transfer(any())).thenReturn(700L);
 
         Transaction t = txn(BUY, stockNamed("Iron"), "Admin", buyer, null, UUID.randomUUID());
-        boolean ok = service.settle(new BigDecimal("5"), buyer, adminShop, t);
+        EconomyService.SettleResult ok = service.settle(new BigDecimal("5"), buyer, adminShop, t);
 
-        assertThat(ok).isTrue();
+        assertThat(ok).isEqualTo(EconomyService.SettleResult.SETTLED);
         TransferRequest req = captureTransfer();
         assertThat(req.fromAccountId()).isEqualTo(50);
         assertThat(req.toAccountId()).isEqualTo(SYSTEM_ID);
@@ -290,9 +291,9 @@ class EconomyServiceImplTest extends ServerTest {
         collects(1L, new BigDecimal("0.10"));
 
         Transaction t = txn(SELL, stockNamed("Emerald"), "Admin", buyer, null, UUID.randomUUID());
-        boolean ok = service.settle(new BigDecimal("5"), buyer, adminShop, t);
+        EconomyService.SettleResult ok = service.settle(new BigDecimal("5"), buyer, adminShop, t);
 
-        assertThat(ok).isTrue();
+        assertThat(ok).isEqualTo(EconomyService.SettleResult.SETTLED);
         TransferRequest req = captureTransfer();
         assertThat(req.fromAccountId()).isEqualTo(SYSTEM_ID);
         assertThat(req.toAccountId()).isEqualTo(60);
@@ -315,9 +316,9 @@ class EconomyServiceImplTest extends ServerTest {
         when(accounts.getServerEconomyAccount()).thenReturn(null);
 
         Transaction t = txn(BUY, stockNamed("Coal"), "Admin", buyer, null, UUID.randomUUID());
-        boolean ok = service.settle(new BigDecimal("5"), buyer, adminShop, t);
+        EconomyService.SettleResult ok = service.settle(new BigDecimal("5"), buyer, adminShop, t);
 
-        assertThat(ok).isTrue();
+        assertThat(ok).isEqualTo(EconomyService.SettleResult.SETTLED);
         verify(treasury, never()).transfer(any());
         verify(t, never()).setSettlementTxnId(any());
         verify(taxApi, never())
@@ -337,9 +338,9 @@ class EconomyServiceImplTest extends ServerTest {
                 .thenThrow(new IllegalArgumentException("amount > 0"));
 
         Transaction t = txn(BUY, stockNamed("Diamond"), "Seller", buyer, null, UUID.randomUUID());
-        boolean ok = service.settle(new BigDecimal("0.00"), buyer, seller, t);
+        EconomyService.SettleResult ok = service.settle(new BigDecimal("0.00"), buyer, seller, t);
 
-        assertThat(ok).isTrue();
+        assertThat(ok).isEqualTo(EconomyService.SettleResult.SETTLED);
         verify(treasury, never()).transfer(any());
         verify(taxApi, never())
                 .collectRateTax(anyInt(), any(), any(), anyString(), anyString(), any(), anyString(), any());
@@ -347,22 +348,162 @@ class EconomyServiceImplTest extends ServerTest {
         verify(t, never()).setSalesTax(any());
     }
 
-    // ---- settle: treasury throws → rollback path returns false -----------------
+    // ---- settle: the ledger's answer is settled, refused or unknown (ADT-261) -------------------
 
-    @Test
-    void settle_treasuryThrows_returnsFalse() {
-        Player buyer = player("BuyerX");
-        UUID seller = UUID.randomUUID();
+    private Transaction settleFixture(Player buyer, UUID seller) {
         when(treasury.resolveOrCreatePersonal(buyer.getUniqueId())).thenReturn(tAccount(11));
         when(treasury.resolveOrCreatePersonal(seller)).thenReturn(tAccount(12));
+        return txn(BUY, stockNamed("Diamond"), "Seller", buyer, null, UUID.randomUUID());
+    }
+
+    @Test
+    void settle_aTransferThatThrowsTwice_isUnknownAfterOneRetryWithTheSameDedupKey() {
+        Player buyer = player("BuyerX");
+        UUID seller = UUID.randomUUID();
+        Transaction t = settleFixture(buyer, seller);
         when(treasury.transfer(any())).thenThrow(new RuntimeException("ledger down"));
 
-        Transaction t = txn(BUY, stockNamed("Diamond"), "Seller", buyer, null, UUID.randomUUID());
-        boolean ok = service.settle(new BigDecimal("5"), buyer, seller, t);
+        EconomyService.SettleResult result = service.settle(new BigDecimal("5"), buyer, seller, t);
 
-        assertThat(ok).isFalse();
+        assertThat(result).isEqualTo(EconomyService.SettleResult.UNKNOWN);
+        ArgumentCaptor<TransferRequest> sent = ArgumentCaptor.forClass(TransferRequest.class);
+        verify(treasury, org.mockito.Mockito.times(2)).transfer(sent.capture());
+        assertThat(sent.getAllValues().get(0).dedupKey())
+                .isEqualTo(sent.getAllValues().get(1).dedupKey())
+                .isNotNull();
         verify(t, never()).setSettlementTxnId(any());
         verify(t, never()).setSalesTax(any());
+    }
+
+    @Test
+    void settle_aTransferThatThrowsOnceThenReturnsTheCommittedTransaction_isSettledOnce() {
+        Player buyer = player("BuyerRetry");
+        UUID seller = UUID.randomUUID();
+        Transaction t = settleFixture(buyer, seller);
+        // The first call fails after the ledger committed; the second carries the same dedup key and
+        // the ledger hands back the transaction it already holds.
+        when(treasury.transfer(any()))
+                .thenThrow(new RuntimeException("connection reset"))
+                .thenReturn(4242L);
+
+        EconomyService.SettleResult result = service.settle(new BigDecimal("5"), buyer, seller, t);
+
+        assertThat(result).isEqualTo(EconomyService.SettleResult.SETTLED);
+        ArgumentCaptor<TransferRequest> sent = ArgumentCaptor.forClass(TransferRequest.class);
+        verify(treasury, org.mockito.Mockito.times(2)).transfer(sent.capture());
+        assertThat(sent.getAllValues().get(0).dedupKey())
+                .isEqualTo(sent.getAllValues().get(1).dedupKey());
+        verify(t).setSettlementTxnId(4242L);
+    }
+
+    @Test
+    void settle_aDefiniteRefusal_isRefusedWithoutARetry() {
+        Player buyer = player("BuyerRefused");
+        UUID seller = UUID.randomUUID();
+        for (RuntimeException refusal : List.of(
+                new IllegalStateException("Insufficient funds"),
+                new IllegalArgumentException("Account not found (from=11, to=12)"),
+                new SecurityException("Authorizer not permitted on source account"))) {
+            org.mockito.Mockito.clearInvocations(treasury);
+            Transaction t = settleFixture(buyer, seller);
+            org.mockito.Mockito.doThrow(refusal).when(treasury).transfer(any());
+
+            assertThat(service.settle(new BigDecimal("5"), buyer, seller, t))
+                    .as(refusal.toString())
+                    .isEqualTo(EconomyService.SettleResult.REFUSED);
+            verify(treasury, org.mockito.Mockito.times(1)).transfer(any());
+        }
+    }
+
+    @Test
+    void settle_aCommitThatFailsToAcknowledge_movesTheMoneyOnceBecauseTheRetryReusesTheDedupKey() {
+        Player buyer = player("BuyerLostAck");
+        UUID seller = UUID.randomUUID();
+        Transaction t = settleFixture(buyer, seller);
+        // A ledger that keys transactions by dedup key, as LedgerServiceImpl.transferInternal does: the
+        // first call commits and then fails to answer; a repeated key returns the committed transaction.
+        java.util.Map<java.util.List<Byte>, Long> committed = new java.util.HashMap<>();
+        int[] postings = {0};
+        when(treasury.transfer(any())).thenAnswer(call -> {
+            TransferRequest request = call.getArgument(0);
+            java.util.List<Byte> key = new java.util.ArrayList<>();
+            for (byte b : request.dedupKey()) {
+                key.add(b);
+            }
+            Long existing = committed.get(key);
+            if (existing != null) {
+                return existing;
+            }
+            postings[0]++;
+            committed.put(key, 7001L);
+            throw new IllegalStateException("connection reset after commit");
+        });
+
+        assertThat(service.settle(new BigDecimal("5"), buyer, seller, t))
+                .isEqualTo(EconomyService.SettleResult.SETTLED);
+
+        assertThat(postings[0]).isEqualTo(1);
+        verify(t).setSettlementTxnId(7001L);
+    }
+
+    @Test
+    void settle_anIllegalStateThatIsNotAnOverdraft_isTreatedAsUnknownNotRefused() {
+        Player buyer = player("BuyerPool");
+        UUID seller = UUID.randomUUID();
+        Transaction t = settleFixture(buyer, seller);
+        when(treasury.transfer(any())).thenThrow(new IllegalStateException("Pool closed"));
+
+        assertThat(service.settle(new BigDecimal("5"), buyer, seller, t))
+                .isEqualTo(EconomyService.SettleResult.UNKNOWN);
+        verify(treasury, org.mockito.Mockito.times(2)).transfer(any());
+    }
+
+    @Test
+    void settle_aRefusalOnTheRetry_leavesTheOutcomeUnknown() {
+        Player buyer = player("BuyerLateRefusal");
+        UUID seller = UUID.randomUUID();
+        Transaction t = settleFixture(buyer, seller);
+        // The first attempt may have committed before it failed; the ledger then sees the payer's
+        // lower balance when the retry asks, so this refusal does not mean that no money moved.
+        when(treasury.transfer(any()))
+                .thenThrow(new RuntimeException("timeout"))
+                .thenThrow(new IllegalStateException("Insufficient funds"));
+
+        assertThat(service.settle(new BigDecimal("5"), buyer, seller, t))
+                .isEqualTo(EconomyService.SettleResult.UNKNOWN);
+        verify(treasury, org.mockito.Mockito.times(2)).transfer(any());
+    }
+
+    @Test
+    void settle_anyRefusalOnTheRetry_leavesTheOutcomeUnknown() {
+        for (RuntimeException refusal : new RuntimeException[] {
+            new IllegalArgumentException("Unknown account"), new SecurityException("Not an authorizer")
+        }) {
+            Player buyer = player("BuyerLateRefusal" + refusal.getClass().getSimpleName());
+            UUID seller = UUID.randomUUID();
+            Transaction t = settleFixture(buyer, seller);
+            // doThrow, so that stubbing the second case does not call the first case's stub.
+            org.mockito.Mockito.doThrow(new RuntimeException("timeout"))
+                    .doThrow(refusal)
+                    .when(treasury)
+                    .transfer(any());
+
+            assertThat(service.settle(new BigDecimal("5"), buyer, seller, t))
+                    .as(refusal.toString())
+                    .isEqualTo(EconomyService.SettleResult.UNKNOWN);
+        }
+    }
+
+    @Test
+    void settle_anAccountThatCannotBeResolved_isRefusedAndNothingIsSentToTheLedger() {
+        Player buyer = player("BuyerNoAccount");
+        UUID seller = UUID.randomUUID();
+        Transaction t = txn(BUY, stockNamed("Diamond"), "Seller", buyer, null, UUID.randomUUID());
+        when(treasury.resolveOrCreatePersonal(buyer.getUniqueId())).thenThrow(new RuntimeException("db down"));
+
+        assertThat(service.settle(new BigDecimal("5"), buyer, seller, t))
+                .isEqualTo(EconomyService.SettleResult.REFUSED);
+        verify(treasury, never()).transfer(any());
     }
 
     // ---- settle: admin partner redirects to the configured server-economy account ----
@@ -381,9 +522,9 @@ class EconomyServiceImplTest extends ServerTest {
         collects(1L, BigDecimal.ZERO);
 
         Transaction t = txn(BUY, stockNamed("Diamond"), "Server", buyer, null, UUID.randomUUID());
-        boolean ok = service.settle(new BigDecimal("5"), buyer, adminShop, t);
+        EconomyService.SettleResult ok = service.settle(new BigDecimal("5"), buyer, adminShop, t);
 
-        assertThat(ok).isTrue();
+        assertThat(ok).isEqualTo(EconomyService.SettleResult.SETTLED);
         TransferRequest req = captureTransfer();
         assertThat(req.fromAccountId()).isEqualTo(70);
         assertThat(req.toAccountId()).isEqualTo(80); // redirected to the server-economy account
@@ -402,9 +543,9 @@ class EconomyServiceImplTest extends ServerTest {
         when(treasury.transfer(any())).thenReturn(950L);
 
         Transaction t = txn(BUY, stockNamed("Diamond"), "Server", buyer, null, UUID.randomUUID());
-        boolean ok = service.settle(new BigDecimal("5"), buyer, adminServer, t);
+        EconomyService.SettleResult ok = service.settle(new BigDecimal("5"), buyer, adminServer, t);
 
-        assertThat(ok).isTrue();
+        assertThat(ok).isEqualTo(EconomyService.SettleResult.SETTLED);
         // No redirect (it already IS the server account) — receiver is admin → SYSTEM sink.
         TransferRequest req = captureTransfer();
         assertThat(req.fromAccountId()).isEqualTo(55);
@@ -565,9 +706,9 @@ class EconomyServiceImplTest extends ServerTest {
         when(treasury.transfer(any())).thenReturn(1200L);
 
         Transaction t = txn(BUY, stockNamed("Diamond"), "Seller", buyer, null, UUID.randomUUID());
-        boolean ok = service.settle(new BigDecimal("5"), buyer, seller, t);
+        EconomyService.SettleResult ok = service.settle(new BigDecimal("5"), buyer, seller, t);
 
-        assertThat(ok).isTrue();
+        assertThat(ok).isEqualTo(EconomyService.SettleResult.SETTLED);
         verify(t, never()).setSalesTax(any());
     }
 

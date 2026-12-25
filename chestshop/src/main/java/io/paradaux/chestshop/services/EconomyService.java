@@ -93,6 +93,16 @@ public interface EconomyService {
         return false;
     }
 
+    /** What a caller may assume about the money after {@link #settle}. */
+    enum SettleResult {
+        /** The transfer is in the ledger (or the trade is free): the buyer paid and the seller was paid. */
+        SETTLED,
+        /** The ledger definitely refused the transfer: no money moved. */
+        REFUSED,
+        /** The transfer failed in a way that does not say whether the ledger committed it. */
+        UNKNOWN
+    }
+
     /**
      * Capture, on the main thread, what {@link #settle} needs from Bukkit state (the client's tax
      * exemption, the ledger memo's item name) so the settlement itself can run off the main thread.
@@ -104,8 +114,9 @@ public interface EconomyService {
      * Settle the money leg of a trade: move {@code amount} from the buyer to the
      * seller. {@code initiator} is the player who clicked the shop and {@code partner}
      * the shop-owner account; {@code buy} selects the direction (a buy pays the owner,
-     * a sell pays the client). Returns whether settlement succeeded — {@code false}
-     * tells the caller to reverse the goods leg.
+     * a sell pays the client). The result says what the caller may assume about the money:
+     * {@link SettleResult#SETTLED} (it moved), {@link SettleResult#REFUSED} (the ledger definitely
+     * refused it, so nothing moved) or {@link SettleResult#UNKNOWN} (it may or may not have moved).
      *
      * <p>When both sides are real accounts (the common case) this is a single direct
      * buyer→seller {@link TreasuryApi#transfer} — atomic, so there's no SYSTEM-account
@@ -118,12 +129,14 @@ public interface EconomyService {
      * <p>Touches only the ledger, so a trade settles it off the main thread (see
      * {@link TransactionService#submit}) after calling {@link #prepareSettlement} on it; the legacy
      * synchronous {@link TransactionService#process} still runs it inline. It is fast-fail by
-     * contract (ADT-131): the primary transfer is a single attempt — any failure is caught and
-     * returns {@code false} immediately (no retries, no backoff). The ledger enforces funds
+     * contract (ADT-131): there is no backoff, and the primary transfer is attempted once, plus one
+     * immediate retry with the same ledger dedup key only when the first attempt failed in a way that
+     * does not say whether the ledger committed it (ADT-261): the ledger returns the committed
+     * transaction for a repeated key, so the retry cannot move the money twice. The ledger enforces funds
      * atomically under a row lock, so an earlier {@link #hasFunds} check is a courtesy, not the
      * guarantee. The sales-tax leg is best-effort and runs only after the primary has committed.
      */
-    boolean settle(BigDecimal amount, Player initiator, UUID partner, Transaction txn);
+    SettleResult settle(BigDecimal amount, Player initiator, UUID partner, Transaction txn);
 
     /**
      * Lazily migrate a legacy business shop sign to the native account-id format.

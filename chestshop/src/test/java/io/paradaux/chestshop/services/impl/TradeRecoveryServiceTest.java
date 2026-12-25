@@ -10,6 +10,7 @@ import io.paradaux.chestshop.guice.DatabaseModule;
 import io.paradaux.chestshop.mappers.TradeRecoveryMapper;
 import io.paradaux.chestshop.model.Account;
 import io.paradaux.chestshop.model.Transaction;
+import io.paradaux.chestshop.services.EconomyService;
 import io.paradaux.chestshop.support.ServerTest;
 import java.math.BigDecimal;
 import java.nio.file.Path;
@@ -53,7 +54,14 @@ class TradeRecoveryServiceTest extends ServerTest {
         var world = server.addSimpleWorld("shops");
         when(sign.getLocation()).thenReturn(new Location(world, 10, 64, -20));
         when(trade.getSign()).thenReturn(sign);
-        new TradeRecoveryService(injector.getInstance(TradeRecoveryMapper.class)).record(trade, null);
+        new TradeRecoveryService(injector.getInstance(TradeRecoveryMapper.class))
+                .recordOutstanding(
+                        trade,
+                        TradeRecoveryService.REASON_NOT_DELIVERED,
+                        EconomyService.SettleResult.SETTLED,
+                        TradeRecoveryService.Owed.CLIENT,
+                        trade.getStock(),
+                        null);
         injector.getInstance(ChestShopDatabases.class).close();
 
         try (var connection = DriverManager.getConnection("jdbc:sqlite:" + users);
@@ -89,14 +97,21 @@ class TradeRecoveryServiceTest extends ServerTest {
         when(sign.getLocation()).thenReturn(new Location(world, 10, 64, -20));
         when(trade.getSign()).thenReturn(sign);
 
-        new TradeRecoveryService(mapper).record(trade, new IllegalStateException("reverse failed"));
+        new TradeRecoveryService(mapper)
+                .recordOutstanding(
+                        trade,
+                        TradeRecoveryService.REASON_NOT_DELIVERED,
+                        EconomyService.SettleResult.SETTLED,
+                        TradeRecoveryService.Owed.CLIENT,
+                        trade.getStock(),
+                        new IllegalStateException("reverse failed"));
 
         var evidenceText = org.mockito.ArgumentCaptor.forClass(String.class);
         verify(mapper).insert(eq(trade.getTradeId().toString()), anyString(), evidenceText.capture());
         var evidence = new YamlConfiguration();
         evidence.loadFromString(evidenceText.getValue());
         assertThat(evidence.getInt("version")).isEqualTo(1);
-        assertThat(evidence.getString("reason")).isEqualTo("GOODS_REVERSAL_FAILED_AFTER_SETTLEMENT_FAILURE");
+        assertThat(evidence.getString("reason")).isEqualTo("GOODS_NOT_DELIVERED_AFTER_SETTLEMENT");
         assertThat(evidence.getString("player.uuid"))
                 .isEqualTo(trade.getClient().getUniqueId().toString());
         assertThat(evidence.getString("player.name")).isEqualTo("Buyer");
@@ -118,6 +133,77 @@ class TradeRecoveryServiceTest extends ServerTest {
         assertThat(evidence.getInt("sign.z")).isEqualTo(-20);
         assertThat(evidence.getList("items")).isEqualTo(java.util.Arrays.asList(trade.getStock()));
         assertThat(evidence.getString("exception")).isEqualTo("java.lang.IllegalStateException: reverse failed");
+        // Exactly what is outstanding, for whom, and the keys to look the money up by.
+        assertThat(evidence.getString("owed-to")).isEqualTo("CLIENT");
+        assertThat(evidence.getString("owed-to-player.uuid"))
+                .isEqualTo(trade.getClient().getUniqueId().toString());
+        assertThat(evidence.getString("owed-to-player.name")).isEqualTo("Buyer");
+        assertThat(evidence.getString("settlement-result")).isEqualTo("SETTLED");
+        assertThat(evidence.getList("owed-items")).isEqualTo(java.util.Arrays.asList(trade.getStock()));
+        assertThat(evidence.getString("trade-id")).isEqualTo(trade.getTradeId().toString());
+        assertThat(evidence.getString("dedup-key")).isEqualTo("chestshop:settle:" + trade.getTradeId());
+    }
+
+    @Test
+    void outstandingGoodsOfAShopOwnerNameTheOwnerAndAnUnknownSettlementNamesNoOne() throws Exception {
+        TradeRecoveryMapper mapper = mock(TradeRecoveryMapper.class);
+        Transaction trade = trade();
+        ItemStack[] owed = {item(Material.DIAMOND, 2)};
+
+        TradeRecoveryService service = new TradeRecoveryService(mapper);
+        service.recordOutstanding(
+                trade,
+                TradeRecoveryService.REASON_NOT_DELIVERED,
+                EconomyService.SettleResult.SETTLED,
+                TradeRecoveryService.Owed.SHOP_OWNER,
+                owed,
+                null);
+        service.recordOutstanding(
+                trade,
+                TradeRecoveryService.REASON_SETTLEMENT_UNKNOWN,
+                EconomyService.SettleResult.UNKNOWN,
+                TradeRecoveryService.Owed.UNDECIDED,
+                owed,
+                null);
+
+        var texts = org.mockito.ArgumentCaptor.forClass(String.class);
+        verify(mapper, times(2)).insert(eq(trade.getTradeId().toString()), anyString(), texts.capture());
+        var shopOwner = new YamlConfiguration();
+        shopOwner.loadFromString(texts.getAllValues().get(0));
+        assertThat(shopOwner.getString("owed-to")).isEqualTo("SHOP_OWNER");
+        assertThat(shopOwner.getString("owed-to-player.name")).isEqualTo("Owner");
+        assertThat(shopOwner.getString("owed-to-player.uuid"))
+                .isEqualTo(trade.getOwnerAccount().getUuid().toString());
+        var unknown = new YamlConfiguration();
+        unknown.loadFromString(texts.getAllValues().get(1));
+        assertThat(unknown.getString("reason")).isEqualTo("SETTLEMENT_OUTCOME_UNKNOWN");
+        assertThat(unknown.getString("settlement-result")).isEqualTo("UNKNOWN");
+        assertThat(unknown.getString("owed-to")).isEqualTo("UNDECIDED");
+        assertThat(unknown.contains("owed-to-player")).isFalse();
+        assertThat(unknown.getList("owed-items")).isEqualTo(java.util.Arrays.asList(owed));
+        assertThat(unknown.getString("dedup-key")).isEqualTo("chestshop:settle:" + trade.getTradeId());
+    }
+
+    @Test
+    void anInFlightTradeRecordsWhatTheShutdownDidWithItsHeldGoods() throws Exception {
+        TradeRecoveryMapper mapper = mock(TradeRecoveryMapper.class);
+        UUID tradeId = UUID.randomUUID();
+
+        new TradeRecoveryService(mapper)
+                .recordInFlight(
+                        tradeId,
+                        TradeRecoveryService.MONEY_IN_FLIGHT,
+                        true,
+                        false,
+                        pending(),
+                        null,
+                        "RETURNED_TO_SOURCE");
+
+        var evidenceText = org.mockito.ArgumentCaptor.forClass(String.class);
+        verify(mapper).insert(eq(tradeId.toString()), anyString(), evidenceText.capture());
+        var evidence = new YamlConfiguration();
+        evidence.loadFromString(evidenceText.getValue());
+        assertThat(evidence.getString("goods-disposition")).isEqualTo("RETURNED_TO_SOURCE");
     }
 
     @Test
@@ -126,7 +212,14 @@ class TradeRecoveryServiceTest extends ServerTest {
         Transaction trade = trade(); // no sign
         when(trade.getSettlementTxnId()).thenReturn(null); // settlement never recorded
 
-        new TradeRecoveryService(mapper).record(trade, null);
+        new TradeRecoveryService(mapper)
+                .recordOutstanding(
+                        trade,
+                        TradeRecoveryService.REASON_NOT_DELIVERED,
+                        EconomyService.SettleResult.SETTLED,
+                        TradeRecoveryService.Owed.CLIENT,
+                        trade.getStock(),
+                        null);
 
         var evidenceText = org.mockito.ArgumentCaptor.forClass(String.class);
         verify(mapper).insert(eq(trade.getTradeId().toString()), anyString(), evidenceText.capture());
@@ -146,7 +239,14 @@ class TradeRecoveryServiceTest extends ServerTest {
         Sign sign = mock(Sign.class);
         when(sign.getLocation()).thenReturn(new Location(null, 1, 2, 3));
         when(trade.getSign()).thenReturn(sign);
-        new TradeRecoveryService(mapper).record(trade, null);
+        new TradeRecoveryService(mapper)
+                .recordOutstanding(
+                        trade,
+                        TradeRecoveryService.REASON_NOT_DELIVERED,
+                        EconomyService.SettleResult.SETTLED,
+                        TradeRecoveryService.Owed.CLIENT,
+                        trade.getStock(),
+                        null);
         verify(mapper).insert(eq(trade.getTradeId().toString()), anyString(), contains("z: 3"));
     }
 
@@ -156,8 +256,14 @@ class TradeRecoveryServiceTest extends ServerTest {
         Transaction trade = trade();
         when(trade.isUnlimitedOwner()).thenReturn(true);
         doThrow(new IllegalStateException("disk full")).when(mapper).insert(anyString(), anyString(), anyString());
-        assertThatCode(() ->
-                        new TradeRecoveryService(mapper).record(trade, new IllegalStateException("reverse failed")))
+        assertThatCode(() -> new TradeRecoveryService(mapper)
+                        .recordOutstanding(
+                                trade,
+                                TradeRecoveryService.REASON_NOT_DELIVERED,
+                                EconomyService.SettleResult.SETTLED,
+                                TradeRecoveryService.Owed.CLIENT,
+                                trade.getStock(),
+                                new IllegalStateException("reverse failed")))
                 .doesNotThrowAnyException();
         verify(mapper).insert(eq(trade.getTradeId().toString()), anyString(), contains("reverse failed"));
     }
