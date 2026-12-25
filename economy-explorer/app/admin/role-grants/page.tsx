@@ -70,7 +70,7 @@ export default async function RoleGrantsPage({ searchParams }: { searchParams: P
         subtitle="One row per role source. Active sources combine into a user's effective roles; what each role allows depends on its current definition."
       />
       <p className="muted">
-        The player baseline applies to every signed-in user. LuckPerms sources reflect resolved inheritance or effective permission checks;
+        The player baseline applies to every signed-in user, so its rows are listed only when you filter Source to Player baseline and search for a user. LuckPerms sources reflect resolved inheritance or effective permission checks;
         the upstream inheritance path and the LuckPerms actor are not recorded. Inactive memberships grant nothing.
       </p>
 

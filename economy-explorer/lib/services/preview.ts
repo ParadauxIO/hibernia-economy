@@ -71,7 +71,7 @@ async function itemPreview(key: string): Promise<EntityPreviewData | null> {
   const [[identity], days, shops] = await Promise.all([
     findItemIdentities([key]),
     itemDays([key], { from: addDays(today, -6), to: today }),
-    countShops({ itemKey: key, material: null, firmId: null, ownerUuid: null, buyable: false, direction: 'buy', inStock: false, search: null }),
+    countShops({ itemKey: key, material: null, firmId: null, ownerUuid: null, buyable: false, direction: 'buy', inStock: false }),
   ]);
   const week = summarise(days.data, key);
   if (!identity?.item_name && week.trades === 0 && shops === 0) return null;

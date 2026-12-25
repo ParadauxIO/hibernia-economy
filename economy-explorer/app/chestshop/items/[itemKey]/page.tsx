@@ -100,7 +100,7 @@ export default async function ItemPage({ params, searchParams }: { params: Param
     <RangePicker value={range.value} max={range.range.to} />
 
     <MetricRow label="Item summary">
-      <MetricCard label="Average price" value={s.avgPrice ? <Money value={s.avgPrice} /> : '—'} delta={change} deltaLabel={`over ${range.label.toLowerCase()}`} deltaTone="neutral"
+      <MetricCard label="Average price, both directions" value={s.avgPrice ? <Money value={s.avgPrice} /> : '—'} delta={change} deltaLabel={`over ${range.label.toLowerCase()}`} deltaTone="neutral"
         info="Volume divided by items traded, both directions." />
       <MetricCard label="Shops charge" value={s.lastBuy ? <Money value={priceToCents(s.lastBuy) ?? '0.00'} /> : '—'} meta="Latest closing price, per item" />
       <MetricCard label="Shops pay" value={s.lastSell ? <Money value={priceToCents(s.lastSell) ?? '0.00'} /> : '—'} meta="Latest buy-back price, per item" />
@@ -125,8 +125,8 @@ export default async function ItemPage({ params, searchParams }: { params: Param
       </Section>
     </div>
 
-    <Section id="compare" title="Compare" description="Average price per day, up to three other items" divider>
-      {page.compare.length > 0 && <TimeSeriesChart data={compareRows(page.days, keys)} x="date" kind="line" outliers={false} height={220} label="Average price by day"
+    <Section id="compare" title="Compare" description="Average price per day, buying and selling together, up to three other items" divider>
+      {page.compare.length > 0 && <TimeSeriesChart data={compareRows(page.days, keys)} x="date" kind="line" outliers={false} height={220} label="Average price by day, both directions"
         series={keys.map((k, i) => ({ key: k, label: names.get(k) ?? k, format: 'money' as const, color: `var(--cat-${i + 1})` }))} />}
       <ul className="role-list">
         {page.compare.map((c) => <li key={c.itemKey}><span>{names.get(c.itemKey)}</span>

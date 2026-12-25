@@ -8,7 +8,7 @@ import { NotFoundError } from '@/lib/errors';
 import { buildMetadata } from '@/lib/metadata';
 import { meGate } from '@/lib/services/me';
 import { addMonths, monthLabel, taxKindLabel } from '@/lib/services/meFlows';
-import { getStatement, parseMonth, type Statement } from '@/lib/services/meStatements';
+import { getStatement, parseMonth, statementPath, type Statement } from '@/lib/services/meStatements';
 import { FeedTable } from '../../_components/FeedTable';
 import { Preparing, Updated } from '../../_components/Freshness';
 import { MeGateView } from '../../_components/MeGateView';
@@ -18,7 +18,7 @@ export const dynamic = 'force-dynamic';
 
 export async function generateMetadata({ params }: { params: Promise<{ month: string }> }) {
   const { month } = await params;
-  return buildMetadata({ title: 'Statement', description: 'A monthly statement for your personal {server} accounts.', path: `/me/statements/${month}` });
+  return buildMetadata({ title: 'Statement', description: 'A monthly statement for your personal {server} accounts.', path: statementPath(month) });
 }
 
 async function load(viewer: Awaited<ReturnType<typeof getViewer>>, uuid: string, month: string, accountId: number | null): Promise<Statement> {

@@ -29,8 +29,8 @@ export default async function MyTaxesPage() {
       <MetricCard label="Tax paid, last 12 months" value={covered ? <Money value={t.total} /> : '—'}
         {...(covered && !t.coverage.covered && t.coverage.coveredFrom ? { meta: `Since ${t.coverage.coveredFrom}, as far back as history is prepared` } : {})} />
       <MetricCard label="Tax paid, this month" value={covered ? <Money value={t.byMonth[0]!.total} /> : '—'} />
-      <MetricCard label="Fines in force" value={<Money value={t.activeFinesTotal} />} meta={`${t.fines.filter((f) => f.revoked === 0).length} active`} />
-      <MetricCard label="Fines, all time" value={<Money value={t.finesTotal} />} meta={`${t.fines.length} issued`} />
+      <MetricCard label="Fines in force" value={<Money value={t.activeFinesTotal} />} meta={`${t.activeFinesCount} active`} />
+      <MetricCard label="Fines, all time" value={<Money value={t.finesTotal} />} meta={`${t.finesCount} issued`} />
     </MetricRow>
 
     <Section title="Tax paid by month" description={<>By kind of tax, from your personal accounts. <Updated coverage={t.coverage} /></>}>

@@ -1,6 +1,6 @@
 import { activePermissionRows, firmRollout } from '@/lib/sql/firmRollout';
 import 'server-only';
-import { sql, type RawBuilder, type SqlBool } from 'kysely';
+import { sql, type Kysely, type RawBuilder, type SqlBool } from 'kysely';
 import { db, binToUuid, uuidToBin } from '@/lib/db';
 import { PLUGIN_CATEGORIES, type Category } from '@/lib/categories';
 import type { ExplorerAccountRow } from '@/lib/sql/ledger';
@@ -220,7 +220,7 @@ export interface MonthFlowGroupRow {
  * for days [from, to]. The PK leads with account_id, so this is one range per
  * account. Callers categorise (lib/categories.ts) and sum.
  */
-export async function selectMonthlyFlowGroups(accountIds: readonly number[], from: string, to: string): Promise<MonthFlowGroupRow[]> {
+export async function selectMonthlyFlowGroups(accountIds: readonly number[], from: string, to: string, exec: Kysely<any> = db): Promise<MonthFlowGroupRow[]> { // eslint-disable-line @typescript-eslint/no-explicit-any
   if (accountIds.length === 0) return [];
   const r = await sql<MonthFlowGroupRow>`
     SELECT DATE_FORMAT(day, '%Y-%m') AS month, plugin_key, tax_kind, counterparty_type, is_internal,
@@ -229,7 +229,7 @@ export async function selectMonthlyFlowGroups(accountIds: readonly number[], fro
     WHERE account_id IN (${sql.join(accountIds)}) AND day BETWEEN ${from} AND ${to}
     GROUP BY month, plugin_key, tax_kind, counterparty_type, is_internal
     ORDER BY month
-  `.execute(db);
+  `.execute(exec);
   return r.rows.map((row) => ({ ...row, is_internal: Number(row.is_internal) }));
 }
 
@@ -582,6 +582,19 @@ export async function selectFinesForPlayer(playerUuid: string, limit: number): P
     LIMIT ${limit}
   `.execute(db);
   return r.rows.map(({ issued_by_bin, ...row }) => ({ ...row, revoked: Number(row.revoked), issued_by_uuid: uuidOrNull(issued_by_bin) }));
+}
+
+export interface FineTotals { count: number; total: string; activeCount: number; activeTotal: string }
+
+/** Every fine issued to the player, counted and summed in SQL, however many the list shows. */
+export async function selectFineTotals(playerUuid: string): Promise<FineTotals> {
+  const r = await sql<{ n: number | string; total: string; active_n: number | string; active_total: string }>`
+    SELECT COUNT(*) AS n, COALESCE(SUM(amount), 0.00) AS total,
+           COALESCE(SUM(revoked = 0), 0) AS active_n, COALESCE(SUM(CASE WHEN revoked = 0 THEN amount END), 0.00) AS active_total
+    FROM government_fines WHERE player_uuid_bin = ${uuidToBin(playerUuid)}
+  `.execute(db);
+  const row = r.rows[0];
+  return { count: Number(row?.n ?? 0), total: row?.total ?? '0.00', activeCount: Number(row?.active_n ?? 0), activeTotal: row?.active_total ?? '0.00' };
 }
 
 // ── API keys ──────────────────────────────────────────────────────────────

@@ -185,13 +185,13 @@ describe('government unit actions', () => {
     expect(mocks.revalidatePath).toHaveBeenCalledWith('/admin/gov-units');
   });
 
-  it.each([['3'], [null], [undefined], [[3]]])('deleteGovUnitAction refuses the unit id %j before the service is reached', async (bad) => {
+  it.each([['3'], [null], [undefined], [[3]], [NaN], [-1], [1.5], [0]])('deleteGovUnitAction refuses the unit id %j before the service is reached', async (bad) => {
     as('gov_units.manage');
     expect(await deleteGovUnitAction(bad as never)).toEqual({ ok: false, error: 'Bad request.' });
     expect(mocks.gov.deleteGovUnit).not.toHaveBeenCalled();
   });
 
-  it.each([['3'], [undefined], [[3]], ['10']])('setAccountUnitAction refuses the unit id %j before the service is reached', async (bad) => {
+  it.each([['3'], [undefined], [[3]], ['10'], [NaN], [-1], [1.5]])('setAccountUnitAction refuses the unit id %j before the service is reached', async (bad) => {
     as('gov_units.manage');
     expect(await setAccountUnitAction(10, bad as never)).toEqual({ ok: false, error: 'Bad request.' });
     expect(await setAccountUnitAction(bad as never, 3)).toEqual({ ok: false, error: 'Bad request.' });

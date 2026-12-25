@@ -1,6 +1,7 @@
 import 'server-only';
-import { sql } from 'kysely';
+import { sql, type Kysely } from 'kysely';
 import { db } from '@/lib/db';
+import { ACCOUNT_DAY_MARK_JOB } from '@/lib/rollup/steps';
 
 // Pure reads of the explorer_rollup_* tables (V43), written by lib/rollup.
 // Every query is bounded by a day range on a rollup primary key or day index,
@@ -90,13 +91,56 @@ export async function selectAccountNetSince(accountIds: readonly number[], from:
   return r.rows;
 }
 
+/**
+ * When today's account_day rows were last read from the ledger (see
+ * ACCOUNT_DAY_MARK_JOB): the point they describe. Null before the first run.
+ */
+export async function selectAccountDayMark(exec: Kysely<any> = db): Promise<Date | null> { // eslint-disable-line @typescript-eslint/no-explicit-any
+  const r = await sql<{ epoch: string | null }>`
+    SELECT UNIX_TIMESTAMP(updated_at) AS epoch FROM explorer_rollup_coverage WHERE job = ${ACCOUNT_DAY_MARK_JOB}
+  `.execute(exec);
+  const epoch = r.rows[0]?.epoch;
+  return epoch === null || epoch === undefined ? null : new Date(Math.round(Number(epoch) * 1000));
+}
+
+/**
+ * One read-only snapshot for several reads, so a rollup commit between them
+ * cannot be half seen. Every read inside `fn` uses the connection it is given.
+ */
+export async function inConsistentSnapshot<T>(fn: (conn: Kysely<any>) => Promise<T>): Promise<T> { // eslint-disable-line @typescript-eslint/no-explicit-any
+  return db.connection().execute(async (conn) => {
+    await sql`SET TRANSACTION ISOLATION LEVEL REPEATABLE READ`.execute(conn);
+    await sql`START TRANSACTION WITH CONSISTENT SNAPSHOT, READ ONLY`.execute(conn);
+    try {
+      return await fn(conn);
+    } finally {
+      await sql`COMMIT`.execute(conn);
+    }
+  });
+}
+
+/**
+ * Net change over a set of accounts from postings of transactions settled after `after`.
+ * The rollups lag the ledger, so this is what the live balance holds beyond them.
+ */
+export async function selectAccountNetAfter(accountIds: readonly number[], after: Date, exec: Kysely<any> = db): Promise<string> { // eslint-disable-line @typescript-eslint/no-explicit-any
+  if (accountIds.length === 0) return '0.00';
+  const r = await sql<{ net: string | null }>`
+    SELECT COALESCE(SUM(p.amount), 0.00) AS net
+    FROM ledger_txns t
+    JOIN ledger_postings p ON p.txn_id = t.txn_id
+    WHERE t.settlement_time > ${after} AND p.account_id IN (${sql.join(accountIds)})
+  `.execute(exec);
+  return r.rows[0]?.net ?? '0.00';
+}
+
 /** Current materialised balance summed over a set of accounts. */
-export async function selectCurrentBalance(accountIds: readonly number[]): Promise<string> {
+export async function selectCurrentBalance(accountIds: readonly number[], exec: Kysely<any> = db): Promise<string> { // eslint-disable-line @typescript-eslint/no-explicit-any
   if (accountIds.length === 0) return '0.00';
   const r = await sql<{ balance: string | null }>`
     SELECT COALESCE(SUM(balance), 0.00) AS balance FROM account_balances_mat
     WHERE account_id IN (${sql.join(accountIds)})
-  `.execute(db);
+  `.execute(exec);
   return r.rows[0]?.balance ?? '0.00';
 }
 

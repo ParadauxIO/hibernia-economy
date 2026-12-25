@@ -1,10 +1,10 @@
 import 'server-only';
 import type { Viewer } from '@/lib/auth/viewer';
-import { parseMoney, toDbString } from '@/lib/money';
+import { toDbString } from '@/lib/money';
 import { utcDay } from '@/lib/rollup/days';
 import type { RangeCoverage } from '@/lib/services/rollup';
 import { getTaxRates } from '@/lib/services/taxRates';
-import { selectFinesForPlayer, selectMonthlyFlowGroups, type MyFineRow } from '@/lib/sql/me';
+import { selectFineTotals, selectFinesForPlayer, selectMonthlyFlowGroups, type MyFineRow } from '@/lib/sql/me';
 import type { TaxRates } from '@/lib/taxRates';
 import { addMonths, monthFirstDay, monthLastDay, monthOf, monthOrEmpty, summariseMonths } from './meFlows';
 import { coverageMap, coverageOf, personalAccounts } from './me';
@@ -24,9 +24,12 @@ export interface MyTaxes {
   kinds: string[];
   total: string;
   coverage: RangeCoverage;
+  /** The newest FINES_LIMIT fines. The totals and counts below cover every fine. */
   fines: MyFineRow[];
   finesTotal: string;
   activeFinesTotal: string;
+  finesCount: number;
+  activeFinesCount: number;
   rates: TaxRates;
   personalBalance: string;
 }
@@ -34,7 +37,7 @@ export interface MyTaxes {
 export const FINES_LIMIT = 500;
 
 /** 3 queries cold: rollup flows, fines, rates (rates and the workspace lookups are cached). */
-export async function getMyTaxes(viewer: Viewer, uuid: string, now: Date = new Date()): Promise<MyTaxes> {
+export async function getMyTaxes(viewer: Viewer, uuid: string, now: Date = new Date(), finesLimit: number = FINES_LIMIT): Promise<MyTaxes> {
   const today = utcDay(now);
   const thisMonth = monthOf(today);
   const oldest = addMonths(thisMonth, -11);
@@ -42,9 +45,10 @@ export async function getMyTaxes(viewer: Viewer, uuid: string, now: Date = new D
   const [map, personal] = await Promise.all([coverageMap(), personalAccounts(viewer, uuid)]);
   const coverage = coverageOf(map, 'account_day', range);
   const from = coverage.covered || !coverage.coveredFrom || coverage.coveredFrom < range.from ? range.from : coverage.coveredFrom;
-  const [flows, fines, rates] = await Promise.all([
+  const [flows, fines, fineTotals, rates] = await Promise.all([
     coverage.coveredTo ? selectMonthlyFlowGroups(personal.ids, from, today) : Promise.resolve([]),
-    selectFinesForPlayer(uuid, FINES_LIMIT),
+    selectFinesForPlayer(uuid, finesLimit),
+    selectFineTotals(uuid),
     getTaxRates(),
   ]);
   const months = summariseMonths(flows);
@@ -59,11 +63,10 @@ export async function getMyTaxes(viewer: Viewer, uuid: string, now: Date = new D
     const covered = coverageOf(map, 'account_day', { from: monthFirstDay(month), to: month === thisMonth ? today : monthLastDay(month) }).covered;
     byMonth.push({ month, covered, total: toDbString(m.taxPaid), byKind: Object.fromEntries(Object.entries(m.taxByKind).map(([k, v]) => [k, toDbString(v)])) });
   }
-  const finesTotal = fines.reduce((s, f) => s + parseMoney(f.amount), 0n);
-  const active = fines.filter((f) => f.revoked === 0).reduce((s, f) => s + parseMoney(f.amount), 0n);
   return {
     byMonth, kinds: [...kinds].sort(), total: toDbString(total), coverage,
-    fines, finesTotal: toDbString(finesTotal), activeFinesTotal: toDbString(active), rates,
+    fines, finesTotal: fineTotals.total, activeFinesTotal: fineTotals.activeTotal,
+    finesCount: fineTotals.count, activeFinesCount: fineTotals.activeCount, rates,
     personalBalance: toDbString(personal.balance),
   };
 }

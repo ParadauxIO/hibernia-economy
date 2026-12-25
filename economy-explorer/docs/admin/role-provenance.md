@@ -20,7 +20,8 @@ the user's effective roles; the role's current permission definition determines
 permissions. An inactive row alone does not establish that the user lacks that
 role: another active source can still grant it.
 
-The baseline applies to every signed-in user, including identities without an
+The baseline rows are not listed by default: filter Source to Player baseline and
+search for a user to see them. The baseline applies to every signed-in user, including identities without an
 economy player record. The table enumerates known player UUIDs; it is not an
 inventory of every identity in Keycloak. Unknown player names fall back to UUIDs.
 

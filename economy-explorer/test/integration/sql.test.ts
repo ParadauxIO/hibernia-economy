@@ -1,4 +1,4 @@
-import { listRoleGrants } from '@/lib/sql/role-grants';
+import { countRoleGrants, listRoleGrants } from '@/lib/sql/role-grants';
 import { sql } from 'kysely';
 import { db, uuidToBin } from '@/lib/db';
 import { getViewer } from '@/lib/auth/viewer';
@@ -155,6 +155,14 @@ d('firm financial-access tiers', () => {
     expect(await names(BOB)).toEqual(['Acme Corp']); // FINANCIAL employee
     expect(await names(CAROL)).toEqual([]); // Worker: DEFAULT only
     expect(await names(DAVE)).toEqual(['TaxFree Co']); // proprietor, no employee row
+  });
+
+  it('searchFirmsByName treats % and _ as literal characters', async () => {
+    const { searchFirmsByName } = await import('@/lib/sql/firm');
+    expect((await searchFirmsByName('Acme')).map((f) => f.display_name)).toEqual(['Acme Corp']);
+    expect(await searchFirmsByName('%')).toEqual([]);
+    expect(await searchFirmsByName('Acme_Corp')).toEqual([]);
+    expect(await searchFirmsByName('A%p')).toEqual([]);
   });
 
   it('surfaces balance-tax exemption, ignoring soft-deleted flags', async () => {
@@ -657,7 +665,7 @@ d('government fine browsing', () => {
 d('shop offer comparisons', () => {
   it('orders by unit price and selected direction, with consistent stock filtering', async () => {
     const { listShops, countShops } = await import('@/lib/sql/market');
-    const args = { itemKey: 'audit-offer', material: null, firmId: null, ownerUuid: null, buyable: false, inStock: false, search: null, limit: 10, offset: 0 };
+    const args = { itemKey: 'audit-offer', material: null, firmId: null, ownerUuid: null, buyable: false, inStock: false, limit: 10, offset: 0 };
     try {
       await sql`INSERT INTO chestshop_shop (world, sign_x, sign_y, sign_z, material, item_key, item_name, buy_price, sell_price, batch_qty, current_stock)
         VALUES ('audit', 1, 1, 1, 'STONE', 'audit-offer', 'Stone', 16, 8, 64, 64),
@@ -923,6 +931,10 @@ d('role provenance', () => {
     expect((await listRoleGrants({ q: 'Second', source: 'luckperms', role: 'moderator' })).rows).toHaveLength(1);
     expect((await listRoleGrants({ q: "' OR 1=1 --" })).rows).toEqual([]);
     expect((await listRoleGrants({ q: PROVENANCE_USER, source: 'baseline' })).rows).toHaveLength(1);
+    // The baseline rows are listed only for an explicit Source filter plus a search.
+    expect((await listRoleGrants({ source: 'baseline' })).rows).toEqual([]);
+    expect(await countRoleGrants({ source: 'baseline' })).toBe(0);
+    expect((await listRoleGrants({ q: PROVENANCE_USER })).rows.some((r) => r.source === 'baseline')).toBe(false);
     for (const id of ids) await sql`DELETE FROM explorer_group WHERE group_id = ${id}`.execute(db);
     await sql`DELETE FROM explorer_role WHERE player_uuid_bin = ${uuidToBin(PROVENANCE_USER)} AND role = 'moderator'`.execute(db);
   });

@@ -150,7 +150,9 @@ between you and a firm, such as wages or an owner's draw, does count.
 Charts and statements are built from daily summaries that update every few
 minutes, shown as "Updated 14:05". Right after an Explorer release, older history
 is prepared in the background, newest first. Until it is ready, those sections
-say how far back they are covered.
+say how far back they are covered. Statement balances are the balance as of that
+same update, so a payment made since then appears in the next one and never
+changes a past month.
 
 > [!TIP]
 > Linking identifies your own data. Authorized investigators and administrators
@@ -340,7 +342,7 @@ A firm's page shows its proprietor, staff count, headquarters, its accounts and
 their balances, 30 days of money in and out across those accounts (moves between
 the firm's own accounts are left out) and the items its shops sell most.
 **Members** lists staff and roles, for the firm's own people. **Financials**
-shows revenue and costs by category, payroll, shop performance by item and a
+shows revenue and costs by category, payments to staff (every payment from the firm to a current staff member, not only wages), shop performance by item and a
 printable monthly statement with CSV export, for the people who run the firm's
 money.
 
@@ -349,7 +351,10 @@ money.
 **Market** opens with a search box, this week's price movers, the most traded
 items and the newest shops. **Items** lists everything traded in the last 30 days
 with its average price, trades and volume; search by name and filter or sort by
-any of them. Average prices come from real trades, not shop quotes.
+any of them. Average prices come from real trades, not shop quotes. The rising and falling
+lists on the market overview compare what customers paid (purchases) this week
+against last week, so a change in how many people sell to a shop does not read as
+a price move.
 
 An item's page shows daily price candles, trades per day, the average price
 shops charge and pay with the spread between them, and where to buy or sell it
