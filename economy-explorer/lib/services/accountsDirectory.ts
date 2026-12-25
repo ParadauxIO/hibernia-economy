@@ -27,11 +27,10 @@ async function typeCounts(archived: boolean): Promise<Record<string, number>> {
   return out;
 }
 
-/**
- * Only views a link can lead to are cached: the default browse and the quick
- * filters, per sort and page. Typed searches and custom ranges vary per request
- * and would only fill the cache.
- */
+/** Typed searches and custom filters vary per request: Redis keeps them only briefly. */
+const SEARCH_PERSIST_MS = 5 * 60_000;
+
+/** Views a link can lead to: the default browse and the quick filters, per sort and page. */
 function cacheable(state: AccountsTableState): boolean {
   if (state.q !== '') return false;
   if (state.filters.length === 0) return true;
@@ -49,7 +48,9 @@ export async function getAccountsDirectory(state: AccountsTableState): Promise<A
   const firmIds = state.filters.filter((f) => f.field === 'firm').flatMap((f) => f.values.map(Number));
 
   const [[rows, total], counts, firms] = await Promise.all([
-    cacheable(state) ? memo(`accounts-dir:v2:${serializeTableState(state, accountsTable)}`, 60_000, fetchPage) : fetchPage(),
+    // Searches and custom filters are cached too, briefly: repeated and concurrent
+    // identical requests share one query, and the entries expire quickly.
+    memo(`accounts-dir:v2:${serializeTableState(state, accountsTable)}`, 60_000, fetchPage, cacheable(state) ? {} : { persistMs: SEARCH_PERSIST_MS }),
     typeCounts(archived),
     findFirmNames(firmIds),
   ]);

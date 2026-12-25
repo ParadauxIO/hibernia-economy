@@ -395,6 +395,9 @@ Click a column heading to sort by it, and click it again to reverse the order.
   | `archived:yes` | Archived accounts, which are otherwise hidden |
 
 - Backspace in an empty search box removes the last chip.
+- Before you log in, the account, firm and player directories search with up to
+  64 characters and show 50 rows a page, whatever the page address asks for.
+  Signed-in players keep their chosen page size.
 - **Columns** hides the Type and Created columns. The explorer remembers your
   choice on this device.
 - Filters are part of the page address, so you can bookmark or share a filtered

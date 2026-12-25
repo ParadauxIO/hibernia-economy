@@ -1,5 +1,5 @@
 import { getViewer } from '@/lib/auth/viewer';
-import { publicDirectoryTable } from '@/lib/tables/publicDirectory';
+import { publicDirectoryState, publicDirectoryTable } from '@/lib/tables/publicDirectory';
 import type { AppHref } from '@/lib/routes';
 import Link from 'next/link';
 import { DataTable, TableEmpty, TablePager, columnOptions, type Column, type LinkComponent } from '@democracycraft/design-system/table';
@@ -80,7 +80,8 @@ export default async function AccountsPage({ searchParams }: { searchParams: Pro
   const showBalances = !viewer.anon && viewer.linked && !!viewer.minecraftUuid;
   const table = showBalances ? accountsTable : publicDirectoryTable(accountsTable);
   const visibleColumns = showBalances ? columns : columns.filter(column => column.key !== 'balance');
-  const state = parseTableState(await searchParams, table);
+  const parsed = parseTableState(await searchParams, table);
+  const state = showBalances ? parsed : publicDirectoryState(parsed, table);
   const { rows: directoryRows, total, typeCounts, entityLabels } = await getAccountsDirectory(state);
   const rows = showBalances ? directoryRows : directoryRows.map(row => ({ ...row, balance: '0' }));
   const totalPages = Math.max(1, Math.ceil(total / state.limit));

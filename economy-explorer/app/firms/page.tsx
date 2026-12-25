@@ -1,5 +1,5 @@
 import { getViewer } from '@/lib/auth/viewer';
-import { publicDirectoryTable } from '@/lib/tables/publicDirectory';
+import { publicDirectoryState, publicDirectoryTable } from '@/lib/tables/publicDirectory';
 import type { AppHref } from '@/lib/routes';
 import Link from 'next/link';
 import { Money, PageHeader } from '@democracycraft/design-system';
@@ -9,7 +9,7 @@ import { FilterBar } from '@/components/FilterBar';
 import { CURRENCY_SYMBOL } from '@/lib/currency';
 import { firmHref, playerName } from '@/lib/entityLinks';
 import { buildMetadata } from '@/lib/metadata';
-import { getFirmsDirectory } from '@/lib/services/firm';
+import { getFirmsDirectoryPage } from '@/lib/services/firmsDirectory';
 import type { FirmDirectoryRow } from '@/lib/sql/firm';
 import { firmsTable } from '@/lib/tables/firms';
 import { cleared, filterText, parseTableState, tableHref, withPage, withQuery, withSort, withoutFilter, type TableState } from '@/lib/tables/core';
@@ -45,8 +45,9 @@ export default async function FirmsPage({ searchParams }: { searchParams: Promis
   const showBalances = !viewer.anon && viewer.linked && !!viewer.minecraftUuid;
   const table = showBalances ? firmsTable : publicDirectoryTable(firmsTable);
   const visibleColumns = showBalances ? columns : columns.filter(column => column.key !== 'balance');
-  const state = parseTableState(await searchParams, table);
-  const { rows: directoryRows, total } = await getFirmsDirectory(state);
+  const parsed = parseTableState(await searchParams, table);
+  const state = showBalances ? parsed : publicDirectoryState(parsed, table);
+  const { rows: directoryRows, total } = await getFirmsDirectoryPage(state);
   const rows = showBalances ? directoryRows : directoryRows.map(row => ({ ...row, total_balance: '0' }));
   const totalPages = Math.max(1, Math.ceil(total / state.limit));
   const href = (s: TableState<typeof table>) => tableHref('/firms', s, table);

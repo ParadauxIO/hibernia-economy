@@ -50,6 +50,11 @@ export interface MemoOptions {
    * statement timeout, so a healthy compute finishes inside it.
    */
   lockMs?: number;
+  /**
+   * How long Redis keeps the entry. Default: 7 days, a hygiene TTL for stable
+   * keys. Pass a short one for keys built from caller-chosen values.
+   */
+  persistMs?: number;
 }
 
 type Entry<T> = { bucket: number; value: T; at: number; size: number };
@@ -127,6 +132,7 @@ interface Ctx<T> {
   bucket: number;
   maxStaleMs: number;
   lockMs: number;
+  persistMs: number;
   producer: () => Promise<T>;
 }
 
@@ -144,6 +150,7 @@ export async function memo<T>(
     bucket: Math.floor(Date.now() / windowMs),
     maxStaleMs: options.maxStaleMs ?? windowMs * DEFAULT_STALE_WINDOWS,
     lockMs: options.lockMs ?? DEFAULT_LOCK_MS,
+    persistMs: options.persistMs ?? PERSIST_MS,
     producer: timedProducer(key, producer), // explorer_cache_refresh_seconds (PAR-531)
   };
 
@@ -251,7 +258,7 @@ async function publish<T>(ctx: Ctx<T>, value: T): Promise<void> {
   const r = redis();
   if (!r || serialized === null) return;
   try {
-    await r.set(ctx.ckey, serialized, 'PX', PERSIST_MS);
+    await r.set(ctx.ckey, serialized, 'PX', ctx.persistMs);
   } catch {
     /* a failed write just means the next request recomputes */
   }

@@ -293,3 +293,14 @@ describe('with Redis', () => {
     expect(producer).toHaveBeenCalledTimes(1);
   });
 });
+
+describe('Redis lifetime', () => {
+  it('keeps an entry for the persistMs option and for 7 days without it', async () => {
+    const cache = await pod();
+    await cache.memo('short', WINDOW, async () => 1, { persistMs: 5 * 60_000 });
+    await cache.memo('default', WINDOW, async () => 2);
+    const expiry = (key: string) => redis.store.get(`t:cache:${key}`)!.expiresAt! - Date.now();
+    expect(expiry('short')).toBe(5 * 60_000);
+    expect(expiry('default')).toBe(7 * 24 * 60 * 60 * 1000);
+  });
+});
