@@ -1,14 +1,13 @@
 package io.paradaux.treasury.services;
 
+import static org.assertj.core.api.Assertions.assertThat;
+
 import io.paradaux.treasury.mappers.EconomyPlayerMapper;
 import io.paradaux.treasury.testsupport.IntegrationTestBase;
-import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Test;
-
 import java.math.BigDecimal;
 import java.util.UUID;
-
-import static org.assertj.core.api.Assertions.assertThat;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 
 class BalanceTaxServiceIT extends IntegrationTestBase {
 
@@ -22,11 +21,11 @@ class BalanceTaxServiceIT extends IntegrationTestBase {
 
     @BeforeEach
     void setUp() {
-        ledgerService     = injector.getInstance(LedgerService.class);
-        accountService    = injector.getInstance(AccountService.class);
+        ledgerService = injector.getInstance(LedgerService.class);
+        accountService = injector.getInstance(AccountService.class);
         balanceTaxService = injector.getInstance(BalanceTaxService.class);
-        directory         = injector.getInstance(PlayerDirectoryService.class);
-        economyPlayers    = injector.getInstance(EconomyPlayerMapper.class);
+        directory = injector.getInstance(PlayerDirectoryService.class);
+        economyPlayers = injector.getInstance(EconomyPlayerMapper.class);
         ledgerService.bootstrapGovernmentAccounts();
     }
 
@@ -73,8 +72,7 @@ class BalanceTaxServiceIT extends IntegrationTestBase {
         login(player, t1);
 
         // Expected charge: 100_000 * 0.01 * 0.5 = 500.00
-        assertThat(accountService.getBalanceByOwnerUuid(player))
-                .isEqualByComparingTo("99500.00");
+        assertThat(accountService.getBalanceByOwnerUuid(player)).isEqualByComparingTo("99500.00");
     }
 
     @Test
@@ -165,8 +163,7 @@ class BalanceTaxServiceIT extends IntegrationTestBase {
         login(player, t0 + 7200);
 
         // 100 000 * 0.01 * (7200 / 604800) ≈ 11.90, rounded to 2dp = 11.90
-        assertThat(accountService.getBalanceByOwnerUuid(player))
-                .isEqualByComparingTo("99988.10");
+        assertThat(accountService.getBalanceByOwnerUuid(player)).isEqualByComparingTo("99988.10");
     }
 
     @Test
@@ -183,5 +180,21 @@ class BalanceTaxServiceIT extends IntegrationTestBase {
         login(player, t0 + 1);
 
         assertThat(accountService.getBalanceByOwnerUuid(player)).isEqualByComparingTo("100000.00");
+    }
+
+    @Test
+    void afterTwoYearsAbsence_chargeNeverExceedsTheBalance() {
+        UUID player = UUID.randomUUID();
+        ledgerService.resolveOrCreatePersonal(player);
+        BigDecimal before = new BigDecimal("100000.00");
+        ledgerService.adminSet(player, before, "setup", UUID.randomUUID());
+
+        long t0 = 1_700_000_000L;
+        login(player, t0);
+        login(player, t0 + 104 * ONE_WEEK_SECS);
+
+        BigDecimal after = accountService.getBalanceByOwnerUuid(player);
+        assertThat(after).isNotNegative();
+        assertThat(before.subtract(after)).isLessThanOrEqualTo(before);
     }
 }

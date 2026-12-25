@@ -770,6 +770,33 @@ class LedgerServiceTransferIT extends IntegrationTestBase {
         assertThat(accountService.getBalanceByOwnerUuid(player)).isEqualByComparingTo("10000.00");
     }
 
+    @Test
+    void resolveOrCreatePersonal_existingAccountSpentToZero_isNotFundedAgain() {
+        UUID player = UUID.randomUUID();
+        Account personal = ledgerService.resolveOrCreatePersonal(player);
+        Account sink = createPersonalAccount(0);
+        BigDecimal seeded = accountService.getBalanceByOwnerUuid(player);
+        ledgerService.transfer(new TransferRequest(
+                personal.getAccountId(),
+                sink.getAccountId(),
+                seeded,
+                "spend the seed away",
+                TreasuryConstants.VIRTUAL_TREASURY_INITIATOR,
+                null,
+                TreasuryConstants.TREASURY_PLUGIN_NAME,
+                null));
+        assertThat(accountService.getBalanceByOwnerUuid(player)).isEqualByComparingTo("0.00");
+
+        ledgerService.resolveOrCreatePersonal(player);
+
+        assertThat(accountService.getBalanceByOwnerUuid(player)).isEqualByComparingTo("0.00");
+        assertThat(countRows(
+                        "SELECT COUNT(*) FROM ledger_postings WHERE account_id = ? AND amount > 0",
+                        personal.getAccountId()))
+                .as("starting-balance credits")
+                .isEqualTo(1);
+    }
+
     // ---------- bootstrapGovernmentAccounts ----------
 
     @Test
