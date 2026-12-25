@@ -81,13 +81,25 @@ Signing in proves who you are on the *website*; linking connects that to your
 1. Open **[Link your account](/link)** (before you're linked, the account menu
    starts with **Link your Minecraft account**).
 2. Generate a short **code** on that page.
-3. Join the Minecraft server and run this command within **5 minutes**:
+3. Join the Minecraft server and run this command within **5 minutes**. It
+   shows what the code would do and links nothing:
 
 ```text
 /treasuryapi ui link <code>
 ```
 
-4. Come back and refresh — you're linked.
+4. Read the warning. If the code is the one you just generated, confirm it:
+
+```text
+/treasuryapi ui link confirm <code>
+```
+
+5. Come back and refresh — you're linked.
+
+Only confirm a code you generated yourself. Confirming someone else's code gives
+their web login access to your Minecraft finances. Never enter a code sent by
+another person, and never send your code to another player. Each new code you
+generate replaces your earlier unused codes.
 
 Bedrock/Floodgate players use this same in-game linking flow. Run the command
 while signed in as the Minecraft player whose records you want to access; the

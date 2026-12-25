@@ -42,7 +42,8 @@ export const { auth, handlers, signIn, signOut } = NextAuth({
         // token.sub is therefore not the stable OIDC subject used by our identity
         // links. providerAccountId comes from the verified provider response.
         token.sub = account.providerAccountId;
-        const p = profile as { minecraft_uuid?: unknown; minecraft_name?: unknown };
+        const p = profile as { minecraft_uuid?: unknown; minecraft_name?: unknown; preferred_username?: unknown };
+        if (typeof p.preferred_username === 'string') token.username = p.preferred_username;
         if (typeof p.minecraft_uuid === 'string') token.minecraftUuid = p.minecraft_uuid;
         if (typeof p.minecraft_name === 'string') token.minecraftName = p.minecraft_name;
       }
@@ -52,6 +53,7 @@ export const { auth, handlers, signIn, signOut } = NextAuth({
     async session({ session, token }) {
       session.keycloakSub = typeof token.sub === 'string' ? token.sub : undefined;
       session.minecraftUuid = typeof token.minecraftUuid === 'string' ? token.minecraftUuid : undefined;
+      session.username = typeof token.username === 'string' ? token.username : undefined;
       session.minecraftName = typeof token.minecraftName === 'string' ? token.minecraftName : undefined;
       return session;
     },

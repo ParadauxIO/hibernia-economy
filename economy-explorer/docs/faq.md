@@ -98,7 +98,7 @@ Send `/business offer <firm> <player>`; they accept with
 
 Signing in isn't enough — you also have to **link** your Minecraft account. Open
 [Link your account](/link), generate a code, and run `/treasuryapi ui link <code>`
-in-game within 5 minutes. See [Using the Explorer](/docs/guides/using-the-explorer).
+in-game within 5 minutes, then `/treasuryapi ui link confirm <code>`. See [Using the Explorer](/docs/guides/using-the-explorer).
 
 ### I forgot my website password.
 

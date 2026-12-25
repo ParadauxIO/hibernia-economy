@@ -43,6 +43,14 @@ public interface ExplorerUiMapper {
     @Select("SELECT keycloak_sub FROM explorer_link_code WHERE code = #{code} AND expires_at > NOW()")
     String findValidLinkSub(@Param("code") String code);
 
+    /** The player name a valid code was issued for, or null when none was recorded. */
+    @Select("SELECT minecraft_name FROM explorer_link_code WHERE code = #{code} AND expires_at > NOW()")
+    String findValidLinkMinecraftName(@Param("code") String code);
+
+    /** The web login's username stored on a valid code, or null when none was recorded. */
+    @Select("SELECT web_username FROM explorer_link_code WHERE code = #{code} AND expires_at > NOW()")
+    String findValidLinkWebUsername(@Param("code") String code);
+
     /**
      * Atomically claims (redeems) a link code: deletes it only if it still exists
      * and is unexpired, in a single statement. Returns the affected-row count — 1

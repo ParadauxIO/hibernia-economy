@@ -83,16 +83,42 @@ public class ExplorerUiServiceImpl implements ExplorerUiService {
     }
 
     @Override
+    public LinkPreview previewLinkCode(String code, String playerName) {
+        String normalized = code.trim().toUpperCase(Locale.ROOT);
+        requireLinkSubFor(normalized, playerName);
+        String username = mapper.findValidLinkWebUsername(normalized);
+        if (username == null || username.isBlank()) {
+            return new LinkPreview(null);
+        }
+        // Shown in chat: keep only characters a login name can reasonably hold.
+        String safe = username.replaceAll("[^\\p{L}\\p{N}._@+-]", "?");
+        return new LinkPreview(safe.length() > 64 ? safe.substring(0, 64) : safe);
+    }
+
+    /**
+     * Returns the code's subject when the code is valid and was not issued for a
+     * different player name. A code with no stored name is not tied to a name.
+     */
+    private String requireLinkSubFor(String normalized, String playerName) {
+        String sub = mapper.findValidLinkSub(normalized);
+        if (sub == null) {
+            throw new NotFoundException("treasuryapi.ui.link.invalid");
+        }
+        String stored = mapper.findValidLinkMinecraftName(normalized);
+        if (stored != null && !stored.isBlank() && !stored.equalsIgnoreCase(playerName)) {
+            throw new NotFoundException("treasuryapi.ui.link.invalid");
+        }
+        return sub;
+    }
+
+    @Override
     public LinkOutcome redeemLinkCode(String code, UUID playerUuid, String playerName) {
         String normalized = code.trim().toUpperCase(Locale.ROOT);
         // Read the sub first so it's available for insertIdentity, but the read is
         // NOT the single-use guard — the conditional DELETE below is. Both /link
         // routes are @Async, so two concurrent redemptions can both pass this
         // SELECT; the authoritative claim is claimLinkCode's affected-row count.
-        String sub = mapper.findValidLinkSub(normalized);
-        if (sub == null) {
-            throw new NotFoundException("treasuryapi.ui.link.invalid");
-        }
+        String sub = requireLinkSubFor(normalized, playerName);
 
         // Atomically claim the code (delete-if-unexpired). Exactly one concurrent
         // caller gets count 1 and wins; every other caller gets 0 (already redeemed

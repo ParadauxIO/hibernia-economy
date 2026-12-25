@@ -204,9 +204,17 @@ public class TreasuryAPICommand implements CommandHandler {
     @Route("ui link <code>")
     @Permission("treasuryapi.ui.link")
     @Async
-    @Description("Link your Minecraft account to your explorer login using a code from the web UI")
+    @Description("Preview the web login a link code belongs to (links nothing)")
     public void uiLink(@Sender Player sender, @Arg("code") String code) {
-        uiHandler.doLink(sender, code);
+        uiHandler.doLink(sender, code, false);
+    }
+
+    @Route("ui link confirm <code>")
+    @Permission("treasuryapi.ui.link")
+    @Async
+    @Description("Link your Minecraft account to the explorer login that generated the code")
+    public void uiLinkConfirm(@Sender Player sender, @Arg("code") String code) {
+        uiHandler.doLink(sender, code, true);
     }
 
     @Route("ui resetpassword")

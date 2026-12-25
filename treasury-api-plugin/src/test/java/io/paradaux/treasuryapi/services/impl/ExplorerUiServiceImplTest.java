@@ -108,6 +108,62 @@ class ExplorerUiServiceImplTest {
     }
 
     @Test
+    void previewLinkCode_returnsStoredUsername_andChangesNothing() {
+        when(mapper.findValidLinkSub("ABC123")).thenReturn("sub-1");
+        when(mapper.findValidLinkWebUsername("ABC123")).thenReturn("webuser");
+
+        assertEquals("webuser", service.previewLinkCode("abc123", "Alice").webUsername());
+
+        verify(mapper, never()).claimLinkCode(anyString());
+        verify(mapper, never()).insertIdentity(anyString(), any(), anyString(), anyString());
+    }
+
+    @Test
+    void previewLinkCode_codeWithoutUsername_hasNoName() {
+        when(mapper.findValidLinkSub("ABC123")).thenReturn("sub-1");
+
+        assertEquals(null, service.previewLinkCode("abc123", "Alice").webUsername());
+    }
+
+    @Test
+    void previewLinkCode_usernameIsReducedToPlainCharacters() {
+        when(mapper.findValidLinkSub("ABC123")).thenReturn("sub-1");
+        when(mapper.findValidLinkWebUsername("ABC123")).thenReturn("<red>bob");
+
+        assertEquals("?red?bob", service.previewLinkCode("abc123", "Alice").webUsername());
+    }
+
+    @Test
+    void previewLinkCode_codeStoredForAnotherPlayerName_isRefused() {
+        when(mapper.findValidLinkSub("ABC123")).thenReturn("sub-1");
+        when(mapper.findValidLinkMinecraftName("ABC123")).thenReturn("Bob");
+
+        assertThrows(NotFoundException.class, () -> service.previewLinkCode("abc123", "Alice"));
+    }
+
+    @Test
+    void redeemLinkCode_codeStoredForAnotherPlayerName_isRefusedBeforeClaiming() {
+        when(mapper.findValidLinkSub("ABC123")).thenReturn("sub-1");
+        when(mapper.findValidLinkMinecraftName("ABC123")).thenReturn("Bob");
+
+        assertThrows(NotFoundException.class, () -> service.redeemLinkCode("abc123", playerId, "Alice"));
+
+        verify(mapper, never()).claimLinkCode(anyString());
+        verify(mapper, never()).insertIdentity(anyString(), any(), anyString(), anyString());
+    }
+
+    @Test
+    void redeemLinkCode_storedNameMatchesIgnoringCase_links() {
+        when(mapper.findValidLinkSub("ABC123")).thenReturn("sub-1");
+        when(mapper.findValidLinkMinecraftName("ABC123")).thenReturn("alice");
+        when(mapper.claimLinkCode("ABC123")).thenReturn(1);
+        when(mapper.insertIdentity(anyString(), any(), anyString(), anyString()))
+                .thenReturn(1);
+
+        assertEquals(ExplorerUiService.LinkOutcome.LINKED, service.redeemLinkCode("abc123", playerId, "Alice"));
+    }
+
+    @Test
     void redeemLinkCode_winner_claimsRowThenInsertsIdentity_returnsLinked() {
         when(mapper.findValidLinkSub("ABC123")).thenReturn("sub-1");
         when(mapper.claimLinkCode("ABC123")).thenReturn(1);

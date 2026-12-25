@@ -70,7 +70,8 @@ on each key. Rotation preserves both limits and spending.
 
 | Command | Purpose |
 |---|---|
-| `/treasuryapi ui link <code>` | Link your Minecraft UUID to the website identity that generated the five-minute code. |
+| `/treasuryapi ui link <code>` | Preview the website login that generated the five-minute code. Links nothing. |
+| `/treasuryapi ui link confirm <code>` | Link your Minecraft UUID to the website identity that generated the code. Only confirm a code you generated yourself. |
 | `/treasuryapi ui resetpassword` | Show instructions for resetting your already-linked website password. |
 | `/treasuryapi ui resetpassword confirm` | Show the browser recovery instructions (legacy alias). |
 | `/treasuryapi ui recover <code>` | Read the browser recovery confirmation warning. |

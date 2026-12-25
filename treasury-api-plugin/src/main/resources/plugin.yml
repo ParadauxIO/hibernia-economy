@@ -61,7 +61,7 @@ permissions:
         description: Grant/revoke any configured explorer role (privileged recovery access)
         default: op
     treasuryapi.ui.link:
-        description: Link your own Minecraft account to your explorer login
+        description: Preview and confirm linking your own Minecraft account to your explorer login
         default: true
     treasuryapi.ui.sync:
         description: Sync your own explorer roles from your in-game ranks

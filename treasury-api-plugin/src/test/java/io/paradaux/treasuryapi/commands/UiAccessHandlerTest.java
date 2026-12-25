@@ -59,7 +59,7 @@ class UiAccessHandlerTest {
     void doLink_fullyLinked_rendersSuccess() {
         when(service.redeemLinkCode("abc123", playerId, "Alice")).thenReturn(ExplorerUiService.LinkOutcome.LINKED);
 
-        handler.doLink(sender, "abc123");
+        handler.doLink(sender, "abc123", true);
 
         verify(service).redeemLinkCode("abc123", playerId, "Alice");
         verify(message).send(sender, "treasuryapi.ui.link.success");
@@ -70,7 +70,7 @@ class UiAccessHandlerTest {
         when(service.redeemLinkCode("abc123", playerId, "Alice"))
                 .thenReturn(ExplorerUiService.LinkOutcome.LINKED_KEYCLOAK_PENDING);
 
-        handler.doLink(sender, "abc123");
+        handler.doLink(sender, "abc123", true);
 
         verify(message).send(sender, "treasuryapi.ui.link.partial");
     }
@@ -82,8 +82,38 @@ class UiAccessHandlerTest {
         when(service.redeemLinkCode(anyString(), any(), anyString()))
                 .thenThrow(new NotFoundException("treasuryapi.ui.link.invalid"));
 
-        assertThrows(NotFoundException.class, () -> handler.doLink(sender, "nope"));
+        assertThrows(NotFoundException.class, () -> handler.doLink(sender, "nope", true));
         verify(message, never()).send(sender, "treasuryapi.ui.link.success");
+    }
+
+    @Test
+    void doLink_preview_neverRedeemsAndShowsTheWebLogin() {
+        when(service.previewLinkCode("abc123", "Alice")).thenReturn(new ExplorerUiService.LinkPreview("webuser"));
+
+        handler.doLink(sender, "abc123", false);
+
+        verify(service, never()).redeemLinkCode(anyString(), any(), anyString());
+        verify(message).send(sender, "treasuryapi.ui.link.preview", "code", "abc123", "login", "webuser");
+        verify(message, never()).send(sender, "treasuryapi.ui.link.success");
+    }
+
+    @Test
+    void doLink_previewWithoutStoredUsername_stillWarns() {
+        when(service.previewLinkCode("abc123", "Alice")).thenReturn(new ExplorerUiService.LinkPreview(null));
+
+        handler.doLink(sender, "abc123", false);
+
+        verify(service, never()).redeemLinkCode(anyString(), any(), anyString());
+        verify(message).send(sender, "treasuryapi.ui.link.preview.unnamed", "code", "abc123");
+    }
+
+    @Test
+    void doLink_previewRefusedCode_propagatesAndNeverRedeems() {
+        when(service.previewLinkCode(anyString(), anyString()))
+                .thenThrow(new NotFoundException("treasuryapi.ui.link.invalid"));
+
+        assertThrows(NotFoundException.class, () -> handler.doLink(sender, "nope", false));
+        verify(service, never()).redeemLinkCode(anyString(), any(), anyString());
     }
 
     // ---- Sync ----

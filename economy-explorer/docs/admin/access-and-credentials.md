@@ -18,7 +18,7 @@ Before upgrading a populated site to V64, run the preflight in `wiki/explorer-id
    belongs to the identity/proxy layer; a successful login without personal data
    usually needs [Minecraft linking](/docs/guides/using-the-explorer#step-2--link-your-minecraft-account).
 2. Generate a fresh link code and have the player run `/treasuryapi ui link <code>`
-   themselves within five minutes. Verify the linked Minecraft name afterward.
+   and then `/treasuryapi ui link confirm <code>` themselves within five minutes. Verify the linked Minecraft name afterward.
    Do not attach a claimant to an arbitrary UUID or bypass a conflicting identity.
 3. For an already linked player who forgot their password, use the
    [self-service reset](/docs/guides/using-the-explorer#recover-your-website-password).
