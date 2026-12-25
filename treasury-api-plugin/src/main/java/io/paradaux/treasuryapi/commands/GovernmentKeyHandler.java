@@ -2,6 +2,7 @@ package io.paradaux.treasuryapi.commands;
 
 import com.google.inject.Inject;
 import com.google.inject.Singleton;
+import io.paradaux.hibernia.framework.exceptions.ConflictException;
 import io.paradaux.hibernia.framework.exceptions.NoPermissionException;
 import io.paradaux.hibernia.framework.i18n.Message;
 import io.paradaux.treasury.api.FeatureFlagApi;
@@ -68,20 +69,22 @@ public class GovernmentKeyHandler {
             message.send(sender, "treasuryapi.government.reissue.not-found");
             return;
         }
-        if (!key.getOwnerUuid().equals(sender.getUniqueId())) {
+        // The service decides who may rotate the key and rejects a revoked one
+        // (ADT-110); a refusal is reported with a key-specific message.
+        ApiKey updated;
+        try {
+            updated = apiKeyService.reissueKey(keyId, sender.getUniqueId());
+        } catch (NoPermissionException e) {
+            // A refusal for the key's owner comes from the account checks and carries
+            // its own message; only a non-owner is told the key is not theirs.
+            if (sender.getUniqueId().equals(key.getOwnerUuid())) throw e;
             message.send(sender, "treasuryapi.government.reissue.no-access");
             return;
-        }
-        // Revocation is terminal (ADT-110); the service rejects reissue of a
-        // revoked key. Pre-check so the owner gets a clear message rather than an
-        // error from the thrown exception.
-        if (key.isRevoked()) {
+        } catch (ConflictException e) {
+            if (!key.isRevoked()) throw e;
             message.send(sender, "treasuryapi.government.reissue.revoked");
             return;
         }
-        // The service re-checks ownership as the authoritative boundary (pa/0005);
-        // these handler branches are the fast path for a clear, key-specific message.
-        ApiKey updated = apiKeyService.reissueKey(keyId, sender.getUniqueId());
         message.send(
                 sender,
                 "treasuryapi.government.reissue.success",

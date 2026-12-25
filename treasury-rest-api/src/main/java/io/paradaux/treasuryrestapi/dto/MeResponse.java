@@ -15,6 +15,7 @@ import java.util.UUID;
 public record MeResponse(long keyId, UUID ownerUuid, String keyType, Long accountId, Long firmId) {
 
     public static MeResponse from(VerifiedToken token) {
-        return new MeResponse(token.keyId(), token.ownerUuid(), token.keyType(), token.accountId(), token.firmId());
+        return new MeResponse(
+                token.keyId(), token.ownerUuid(), token.keyType().name(), token.accountId(), token.firmId());
     }
 }

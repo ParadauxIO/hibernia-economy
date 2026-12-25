@@ -6,6 +6,7 @@ import io.paradaux.treasuryrestapi.dto.RotateResponse;
 import io.paradaux.treasuryrestapi.exception.ApiException;
 import io.paradaux.treasuryrestapi.mapper.ApiKeyMapper;
 import io.paradaux.treasuryrestapi.model.ApiKey;
+import io.paradaux.treasuryrestapi.security.KeyType;
 import io.paradaux.treasuryrestapi.security.VerifiedToken;
 import java.time.Instant;
 import java.time.LocalDateTime;
@@ -43,7 +44,7 @@ public class AuthService {
      */
     @Transactional
     public RotateResponse rotateToken(VerifiedToken verified) {
-        if ("GOVERNMENT".equals(verified.keyType())) flags.requireEnabled("treasury.government_api_keys");
+        if (verified.keyType() == KeyType.GOVERNMENT) flags.requireEnabled("treasury.government_api_keys");
         log.debug("Beginning token rotation for keyId={}", verified.keyId());
 
         // Re-confirm revoked = 0 under a SELECT FOR UPDATE lock
@@ -120,7 +121,7 @@ public class AuthService {
                 .add("kid", String.valueOf(verified.keyId()))
                 .and()
                 .subject(verified.ownerUuid().toString())
-                .claim("type", verified.keyType())
+                .claim("type", verified.keyType().name())
                 .id(jti.toString())
                 .issuedAt(Date.from(issuedAt))
                 .expiration(Date.from(expiresAt));

@@ -10,6 +10,8 @@ import io.paradaux.treasuryrestapi.mapper.LedgerMapper;
 import io.paradaux.treasuryrestapi.mapper.MembershipMapper;
 import io.paradaux.treasuryrestapi.model.Account;
 import io.paradaux.treasuryrestapi.model.TransactionRow;
+import io.paradaux.treasuryrestapi.security.BusinessScope;
+import io.paradaux.treasuryrestapi.security.KeyType;
 import io.paradaux.treasuryrestapi.security.VerifiedToken;
 import io.paradaux.treasuryrestapi.util.Pagination;
 import java.time.ZoneOffset;
@@ -165,19 +167,12 @@ public class TransactionService {
             throw new ApiException(HttpStatus.NOT_FOUND, "ACCOUNT_NOT_FOUND", "Account not found.");
         }
 
-        if ("BUSINESS".equals(verified.keyType())) {
-            if ((verified.accountId() != null && verified.accountId().longValue() != accountId)
-                    || firmMapper.isFirmAccount(verified.firmId(), accountId) == 0) {
-                log.warn("Access denied: firmId={} does not own accountId={}", verified.firmId(), accountId);
-                throw new ApiException(
-                        HttpStatus.FORBIDDEN,
-                        "FORBIDDEN",
-                        "Account does not belong to the firm associated with this API key.");
-            }
+        if (verified.keyType() == KeyType.BUSINESS) {
+            BusinessScope.requireAccount(firmMapper, verified, accountId);
             log.debug("Access granted for accountId={}: firmId={}", accountId, verified.firmId());
         } else {
             boolean isOwner = verified.accountId() != null && verified.accountId() == accountId;
-            boolean isMember = !"GOVERNMENT".equals(verified.keyType())
+            boolean isMember = verified.keyType() != KeyType.GOVERNMENT
                     && !isOwner
                     && membershipMapper.isMember(accountId, verified.ownerUuid()) > 0;
             if (!isOwner && !isMember) {

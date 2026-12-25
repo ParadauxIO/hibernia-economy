@@ -10,6 +10,7 @@ import io.paradaux.treasuryrestapi.mapper.AccountMapper;
 import io.paradaux.treasuryrestapi.mapper.FirmMapper;
 import io.paradaux.treasuryrestapi.model.Firm;
 import io.paradaux.treasuryrestapi.model.FirmAccountSummary;
+import io.paradaux.treasuryrestapi.security.KeyType;
 import io.paradaux.treasuryrestapi.security.VerifiedToken;
 import java.math.BigDecimal;
 import java.util.ArrayList;
@@ -243,7 +244,7 @@ public class AdminFirmService {
     // discord_url / hq_region width limits + emptyToNull live in FirmFieldLimits (ADT-120).
 
     private void requireServiceKey(VerifiedToken verified) {
-        if (verified == null || !"SERVICE".equals(verified.keyType())) {
+        if (verified == null || verified.keyType() != KeyType.SERVICE) {
             throw new ApiException(HttpStatus.FORBIDDEN, "FORBIDDEN", "This endpoint requires a SERVICE API key.");
         }
     }

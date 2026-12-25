@@ -117,8 +117,8 @@ public class JwtAuthFilter extends OncePerRequestFilter {
     }
 
     /** Granted-authority name for a verified key type, e.g. {@code KEY_TYPE_SERVICE}. */
-    public static String authorityFor(String keyType) {
-        return "KEY_TYPE_" + keyType;
+    public static String authorityFor(KeyType keyType) {
+        return "KEY_TYPE_" + keyType.name();
     }
 
     private void writeError(HttpServletResponse response, HttpStatus status, String errorCode, String message)

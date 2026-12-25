@@ -29,7 +29,7 @@ class AdminScopeTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"PERSONAL", "BUSINESS", "GOVERNMENT", "service", ""})
+    @ValueSource(strings = {"PERSONAL", "BUSINESS", "GOVERNMENT"})
     void anyOtherKeyType_isForbidden(String keyType) {
         assertForbidden(token(keyType));
     }
