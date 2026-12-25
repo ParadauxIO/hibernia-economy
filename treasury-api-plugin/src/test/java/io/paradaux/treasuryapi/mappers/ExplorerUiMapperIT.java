@@ -76,6 +76,22 @@ class ExplorerUiMapperIT extends IntegrationTestBase {
     }
 
     @Test
+    void findValidLinkDetails_returnNamesForUnexpiredCode_nullWhenAbsent() throws Exception {
+        insertLinkCode("PLAIN001", "sub-1", 3600);
+        try (Connection c = dataSource.getConnection();
+                PreparedStatement ps = c.prepareStatement("INSERT INTO explorer_link_code "
+                        + "(code, keycloak_sub, minecraft_name, web_username, expires_at) "
+                        + "VALUES ('NAMED001', 'sub-2', 'Alice', 'webuser', NOW() + INTERVAL 1 HOUR)")) {
+            ps.executeUpdate();
+        }
+
+        assertThat(mapper.findValidLinkMinecraftName("NAMED001")).isEqualTo("Alice");
+        assertThat(mapper.findValidLinkWebUsername("NAMED001")).isEqualTo("webuser");
+        assertThat(mapper.findValidLinkMinecraftName("PLAIN001")).isNull();
+        assertThat(mapper.findValidLinkWebUsername("PLAIN001")).isNull();
+    }
+
+    @Test
     void claimLinkCode_isSingleUse_firstClaimWinsSecondGetsZero() throws Exception {
         insertLinkCode("ONCE0001", "sub-1", 3600);
 

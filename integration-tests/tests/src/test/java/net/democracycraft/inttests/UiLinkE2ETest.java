@@ -17,7 +17,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 /**
  * End-to-end for the explorer in-game linking command. The test seeds a code
  * into {@code explorer_link_code} (as the web {@code /link/start} would issue),
- * then a player redeems it with {@code /treasuryapi ui link <code>}; we assert
+ * then a player previews it with {@code /treasuryapi ui link <code>} and redeems it
+ * with {@code /treasuryapi ui link confirm <code>}; we assert
  * the {@code explorer_identity} row is written for the player's UUID.
  *
  * <p>The seeded sub is fake, so the optional Keycloak attribute push fails and
@@ -38,6 +39,14 @@ class UiLinkE2ETest {
 
             Ops.run(p.getUsername(), () -> {
                 p.chatCommand("/treasuryapi ui link " + SEEDED_CODE);
+                p.awaitMessageContaining("ui link confirm", TIMEOUT);
+            });
+            // The preview step links nothing and leaves the code usable.
+            assertThat(Ledger.explorerIdentityUuid(SEEDED_SUB)).isEmpty();
+            assertThat(linkCodeExists()).as("link code kept by the preview").isTrue();
+
+            Ops.run(p.getUsername(), () -> {
+                p.chatCommand("/treasuryapi ui link confirm " + SEEDED_CODE);
                 p.awaitMessageContaining("linked", TIMEOUT);
             });
 

@@ -30,7 +30,9 @@ export function LinkStartForm() {
           <div className="kpi-meta" style={{ marginTop: 10 }}>
             Run{' '}
             <span className="mono">/treasuryapi ui link {result.code}</span>{' '}
-            in-game within 5 minutes.
+            in-game within 5 minutes to preview it, then{' '}
+            <span className="mono">/treasuryapi ui link confirm {result.code}</span>{' '}
+            to link. Only confirm a code you generated yourself.
           </div>
         </div>
       )}

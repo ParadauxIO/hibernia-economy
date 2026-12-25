@@ -59,7 +59,8 @@ the migration directly.
 
 Players without an active link can sign in or register a web account and use
 `/link` to generate their own five-minute code. Only the authenticated Minecraft
-player should run `/treasuryapi ui link <code>`. This restores access to their
+player should run `/treasuryapi ui link <code>` (a preview that links nothing)
+and then `/treasuryapi ui link confirm <code>`. This restores access to their
 UUID's finances. It cannot reset a different web account's password.
 
 For held accounts, verify the Minecraft owner in game and verify control of

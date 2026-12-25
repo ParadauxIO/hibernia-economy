@@ -5,6 +5,7 @@ declare module 'next-auth' {
     keycloakSub?: string | undefined;
     minecraftUuid?: string | undefined;
     minecraftName?: string | undefined;
+    username?: string | undefined;
   }
 }
 
@@ -12,5 +13,6 @@ declare module 'next-auth/jwt' {
   interface JWT {
     minecraftUuid?: string | undefined;
     minecraftName?: string | undefined;
+    username?: string | undefined;
   }
 }

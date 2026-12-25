@@ -1,12 +1,17 @@
 'use server';
 import { randomInt } from 'node:crypto';
 import { revalidatePath } from 'next/cache';
+import { auth } from '@/lib/auth/authjs';
 import { getViewer } from '@/lib/auth/viewer';
-import { insertLinkCode, deleteExpiredLinkCodes } from '@/lib/sql/link';
+import { waitForRedisReady } from '@/lib/redis';
+import { checkAccountRateLimit } from '@/lib/requestRateLimit';
+import { insertLinkCode, deleteExpiredLinkCodes, deleteLinkCodesForSub } from '@/lib/sql/link';
 
 const ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 const CODE_LEN = 8;
 const TTL_SECONDS = 300;
+/** Codes one web login may create per minute. */
+const CODES_PER_MINUTE = '5';
 
 export interface LinkStartResult {
   ok: boolean;
@@ -23,7 +28,25 @@ export async function linkStart(): Promise<LinkStartResult> {
   if (viewer.identityUnavailable) return { ok: false, error: 'Link verification unavailable. Try again later.' };
   if (viewer.linked) return { ok: true, alreadyLinked: true, message: 'This account is already linked.' };
 
+  try {
+    await waitForRedisReady();
+  } catch {
+    return { ok: false, error: 'Link codes are temporarily unavailable. Try again later.' };
+  }
+  const limited = await checkAccountRateLimit(`link-start:${viewer.keycloakSub}`, { limit: CODES_PER_MINUTE });
+  if (limited) {
+    return {
+      ok: false,
+      error: limited.status === 429
+        ? 'Too many codes requested. Wait a minute and try again.'
+        : 'Link codes are temporarily unavailable. Try again later.',
+    };
+  }
+
+  const webUsername = (await auth())?.username ?? null;
   await deleteExpiredLinkCodes();
+  // Only the newest code from a login stays usable.
+  await deleteLinkCodesForSub(viewer.keycloakSub);
 
   for (let attempt = 0; attempt < 5; attempt++) {
     const code = generateCode();
@@ -32,13 +55,14 @@ export async function linkStart(): Promise<LinkStartResult> {
         code,
         sub: viewer.keycloakSub,
         minecraftName: viewer.minecraftName,
+        webUsername,
         ttlSeconds: TTL_SECONDS,
       });
       revalidatePath('/link');
       return {
         ok: true,
         code,
-        message: `Run /treasuryapi ui link ${code} in-game within 5 minutes.`,
+        message: `Run /treasuryapi ui link ${code} in-game within 5 minutes, then confirm with /treasuryapi ui link confirm ${code}.`,
       };
     } catch (e) {
       // Astronomically unlikely PK collision — try again.

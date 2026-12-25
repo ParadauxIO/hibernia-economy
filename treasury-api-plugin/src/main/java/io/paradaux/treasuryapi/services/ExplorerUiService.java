@@ -31,6 +31,14 @@ public interface ExplorerUiService {
     List<String> listRoles(UUID targetUuid);
 
     /**
+     * Describes what {@code code} would do for {@code playerName} without changing
+     * anything. Throws {@code NotFoundException} if the code is unknown/expired or was
+     * issued for a different player name. The web login's username is null when the
+     * code carries none.
+     */
+    LinkPreview previewLinkCode(String code, String playerName);
+
+    /**
      * Redeems a link code, writing the identity and (if Keycloak is enabled) pushing
      * the minecraft attributes. Throws {@code NotFoundException} if the code is
      * unknown/expired or was already claimed by a concurrent redemption. Returns
@@ -47,6 +55,9 @@ public interface ExplorerUiService {
 
     /** Approves a browser recovery request for the authenticated player only. */
     void approveRecovery(UUID playerUuid, String code);
+
+    /** What a link code would link to; {@code webUsername} is null when unknown. */
+    record LinkPreview(String webUsername) {}
 
     /** Result of a link-code redemption. */
     enum LinkOutcome {

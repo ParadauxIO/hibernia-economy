@@ -359,6 +359,7 @@ export interface ExplorerLinkCode {
   expiresAt: Date;
   keycloakSub: string;
   minecraftName: Generated<string | null>;
+  webUsername: Generated<string | null>;
 }
 
 export interface ExplorerLpGroupMember {
