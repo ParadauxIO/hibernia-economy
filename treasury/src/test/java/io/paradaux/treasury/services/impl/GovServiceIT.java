@@ -610,6 +610,47 @@ class GovServiceIT extends IntegrationTestBase {
     }
 
     @Test
+    void revokeFine_concurrentRevokersByDifferentOfficials_refundOnce() throws Exception {
+        UUID player = UUID.randomUUID();
+        ledgerService.resolveOrCreatePersonal(player);
+        GovernmentFine fine = govService.issueFine(player, new BigDecimal("100.00"), "x", UUID.randomUUID());
+        BigDecimal afterFine = accountService.getBalanceByOwnerUuid(player);
+
+        int callers = 4;
+        var pool = java.util.concurrent.Executors.newFixedThreadPool(callers);
+        var start = new java.util.concurrent.CountDownLatch(1);
+        List<java.util.concurrent.Future<Object>> results = new java.util.ArrayList<>();
+        for (int i = 0; i < callers; i++) {
+            UUID revoker = UUID.randomUUID();
+            results.add(pool.submit(() -> {
+                start.await();
+                try {
+                    return govService.revokeFine(fine.getFineId(), revoker);
+                } catch (FineAlreadyRevokedException e) {
+                    return e;
+                }
+            }));
+        }
+        start.countDown();
+        int refunded = 0;
+        int refused = 0;
+        for (var f : results) {
+            Object r = f.get(30, java.util.concurrent.TimeUnit.SECONDS);
+            if (r instanceof FineAlreadyRevokedException) {
+                refused++;
+            } else {
+                refunded++;
+            }
+        }
+        pool.shutdownNow();
+
+        assertThat(refunded).isEqualTo(1);
+        assertThat(refused).isEqualTo(callers - 1);
+        assertThat(accountService.getBalanceByOwnerUuid(player))
+                .isEqualByComparingTo(afterFine.add(new BigDecimal("100.00")));
+    }
+
+    @Test
     void issueFine_finesAccountMissing_throws() throws Exception {
         UUID player = UUID.randomUUID();
         ledgerService.resolveOrCreatePersonal(player);

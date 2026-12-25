@@ -110,7 +110,7 @@ public class TaxCycleTask extends BukkitRunnable {
         scheduledFire = next.toInstant();
         long delayTicks = TaxCycleSchedule.delayTicks(now, next);
 
-        log.info(
+        log.warn(
                 "{} cycle scheduled — next fire {} (~{}s from now)",
                 schedule.cycleType(),
                 scheduledFire,
@@ -122,6 +122,18 @@ public class TaxCycleTask extends BukkitRunnable {
 
     @Override
     public void run() {
+        try {
+            fire();
+        } catch (RuntimeException e) {
+            log.warn("{} tax cycle run failed; the next cycle is still scheduled", schedule.cycleType(), e);
+        } finally {
+            // The task chain is the only scheduler, so it must always continue.
+            TaxCycleTask next = new TaxCycleTask(plugin, taxApi, cycleRegistry, webhookService, schedule, clock);
+            next.scheduleAfter(scheduledFire);
+        }
+    }
+
+    private void fire() {
         TaxCycleType cycleType = schedule.cycleType();
         Instant periodStart = TaxCycleSchedule.periodStart(scheduledFire != null ? scheduledFire : clock.instant());
         log.info("Firing {} tax cycle (period start: {})", cycleType, periodStart);
@@ -129,7 +141,13 @@ public class TaxCycleTask extends BukkitRunnable {
         cycleRegistry.startSession(cycleType, periodStart, false, null);
 
         TaxCycleEvent event = new TaxCycleEvent(cycleType, periodStart, taxApi);
-        Bukkit.getPluginManager().callEvent(event);
+        try {
+            Bukkit.getPluginManager().callEvent(event);
+        } catch (RuntimeException e) {
+            // Close the session so it does not linger on this thread.
+            cycleRegistry.endSession();
+            throw e;
+        }
 
         TaxCycleReport report = cycleRegistry.endSession();
         if (report != null) {
@@ -142,8 +160,5 @@ public class TaxCycleTask extends BukkitRunnable {
                     report.totalCollected());
             webhookService.sendCycleReport(report);
         }
-
-        TaxCycleTask next = new TaxCycleTask(plugin, taxApi, cycleRegistry, webhookService, schedule, clock);
-        next.scheduleAfter(scheduledFire);
     }
 }

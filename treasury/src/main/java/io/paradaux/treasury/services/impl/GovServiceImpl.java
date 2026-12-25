@@ -274,7 +274,14 @@ public class GovServiceImpl implements GovService {
             throw new GovAccountNotFoundException("fines account for fine " + fineId);
         }
 
-        byte[] dedupKey = Idempotency.sha256("fine-revoke:" + fineId + ":" + revokedBy);
+        // Claim the fine before moving money: the conditional update succeeds for exactly
+        // one caller, and the refund below runs in the same transaction, so a failed
+        // refund releases the claim. The key depends on the fine alone.
+        if (fineMapper.claimRevocation(fineId, revokedBy) != 1) {
+            throw new FineAlreadyRevokedException(fineId);
+        }
+
+        byte[] dedupKey = Idempotency.sha256("fine-revoke:" + fineId);
         long revokeTxnId = ledgerService.transfer(new TransferRequest(
                 finesAccount.getAccountId(),
                 debtorAccount.getAccountId(),
@@ -285,7 +292,7 @@ public class GovServiceImpl implements GovService {
                 TreasuryConstants.TREASURY_PLUGIN_NAME,
                 dedupKey));
 
-        fineMapper.revokeFine(fineId, revokedBy, revokeTxnId);
+        fineMapper.recordRevokeTxn(fineId, revokeTxnId);
         fine = fine.withRevoked(true);
         fine = fine.withRevokedBy(revokedBy);
         fine = fine.withRevokeTxnId(revokeTxnId);

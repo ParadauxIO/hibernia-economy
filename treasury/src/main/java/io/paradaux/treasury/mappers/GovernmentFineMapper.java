@@ -55,8 +55,15 @@ public interface GovernmentFineMapper {
     @ResultMap("fineResultMap")
     List<GovernmentFine> findActiveFinesByPlayer(@Param("playerUuid") UUID playerUuid);
 
+    /**
+     * Marks a fine revoked only if it is not already. The returned row count is the claim:
+     * exactly one caller gets {@code 1}; any other gets {@code 0} and must not refund.
+     */
     @Update("UPDATE government_fines SET revoked = 1, revoked_by_uuid_bin = #{revokedBy}, "
-            + "revoke_txn_id = #{revokeTxnId}, revoked_at = CURRENT_TIMESTAMP(3) WHERE fine_id = #{fineId}")
-    int revokeFine(
-            @Param("fineId") long fineId, @Param("revokedBy") UUID revokedBy, @Param("revokeTxnId") long revokeTxnId);
+            + "revoked_at = CURRENT_TIMESTAMP(3) WHERE fine_id = #{fineId} AND revoked = 0")
+    int claimRevocation(@Param("fineId") long fineId, @Param("revokedBy") UUID revokedBy);
+
+    /** Records the refund transaction on a fine whose revocation was claimed. */
+    @Update("UPDATE government_fines SET revoke_txn_id = #{revokeTxnId} WHERE fine_id = #{fineId} AND revoked = 1")
+    int recordRevokeTxn(@Param("fineId") long fineId, @Param("revokeTxnId") long revokeTxnId);
 }

@@ -89,6 +89,10 @@ See the richest players on the server, ten per page.
 |---|---|---|
 | `page` | no | Which page to view (defaults to 1) |
 
+> [!NOTE]
+> The leaderboard and the `/economy` totals are cached and recomputed at most every 30
+> seconds. A change in balance can take up to two minutes to show.
+
 ### `/economy`
 
 Show server-wide money statistics — the total money supply and related totals across
@@ -124,6 +128,12 @@ Need it as a file? Export a copy:
 > [!TIP]
 > `/transactions export <accountId>` exports the history of a shared account you're a
 > member of (such as a firm or government account).
+
+Each player can start one export per minute, and only one at a time.
+
+In the exported file, a text value that starts with `=`, `+`, `-`, `@`, a tab or a
+carriage return is written with a leading `'` so a spreadsheet shows it as text. Amounts
+stay numeric.
 
 ### Staff: auditing other people's history
 

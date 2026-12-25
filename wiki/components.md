@@ -164,6 +164,16 @@ A collection happens in three steps:
 Charging is in-game only. A REST charging endpoint would need the same
 reservation step, because `treasury-rest-api` has its own transfer engine.
 
+### Tax cycles
+
+`TaxCycleTask` fires one `TaxCycleEvent` per enabled cycle (daily, weekly,
+monthly). Each run schedules the next one in a `finally` block, so a failure
+while firing or reporting is logged at WARN and does not stop the cycle. The next
+fire time is logged at WARN, which the shipped log level shows. Fire times are
+computed from the clock at startup and are not stored, so a period that passes
+while the server is down is not backfilled; consumers keyed on `periodStart`
+should expect gaps.
+
 ### `business/business-api/` — public Business API (library jar)
 
 `FirmApi`, `StaffApi`, `RolePermission`, and firm model types. Published as

@@ -14,6 +14,7 @@ import io.paradaux.treasury.services.AccountService;
 import io.paradaux.treasury.services.AuditService;
 import io.paradaux.treasury.services.DataExportService;
 import io.paradaux.treasury.services.LedgerService;
+import io.paradaux.treasury.testsupport.TestConfigs;
 import java.util.List;
 import java.util.UUID;
 import org.bukkit.OfflinePlayer;
@@ -58,11 +59,87 @@ class TransactionsCommandTest {
 
     @BeforeEach
     void setUp() {
-        cmd = new TransactionsCommand(accountService, ledgerService, dataExportService, auditService, message);
+        cmd = new TransactionsCommand(
+                accountService, ledgerService, dataExportService, auditService, message, TestConfigs.commandLimits());
     }
 
     private static Page<TransactionEntry> emptyPage() {
         return new Page<>(List.of(), 0, 0, 10);
+    }
+
+    // ---------- export rate limit ----------
+
+    @Test
+    void export_secondExportInsideTheCooldownIsRefused_andAllowedAfterIt() {
+        UUID id = UUID.randomUUID();
+        when(viewer.getUniqueId()).thenReturn(id);
+        when(accountService.getOrCreatePersonalAccountId(id)).thenReturn(ACCOUNT_ID);
+        when(dataExportService.exportTransactionsFor(ACCOUNT_ID)).thenReturn("https://x/1");
+        long[] now = {1_000_000L};
+        TransactionsCommand limited = new TransactionsCommand(
+                accountService,
+                ledgerService,
+                dataExportService,
+                auditService,
+                message,
+                TestConfigs.commandLimits(),
+                () -> now[0]);
+
+        limited.exportTransactions(viewer);
+        now[0] += 10_000L;
+        limited.exportTransactions(viewer);
+
+        verify(dataExportService, org.mockito.Mockito.times(1)).exportTransactionsFor(ACCOUNT_ID);
+        verify(message).send(viewer, "treasury.transactions.export.cooldown", "seconds", "50");
+
+        now[0] += 60_000L;
+        limited.exportTransactions(viewer);
+        verify(dataExportService, org.mockito.Mockito.times(2)).exportTransactionsFor(ACCOUNT_ID);
+    }
+
+    @Test
+    void export_withTheCooldownTurnedOffBackToBackExportsAreAllowed() {
+        UUID id = UUID.randomUUID();
+        when(viewer.getUniqueId()).thenReturn(id);
+        when(accountService.getOrCreatePersonalAccountId(id)).thenReturn(ACCOUNT_ID);
+        when(dataExportService.exportTransactionsFor(ACCOUNT_ID)).thenReturn("https://x/1");
+        TransactionsCommand unlimited = new TransactionsCommand(
+                accountService,
+                ledgerService,
+                dataExportService,
+                auditService,
+                message,
+                TestConfigs.commandLimits(30, 0),
+                () -> 1_000_000L);
+
+        unlimited.exportTransactions(viewer);
+        unlimited.exportTransactions(viewer);
+
+        verify(dataExportService, org.mockito.Mockito.times(2)).exportTransactionsFor(ACCOUNT_ID);
+    }
+
+    @Test
+    void export_aPlayerWithAnExportRunningIsRefused() {
+        UUID id = UUID.randomUUID();
+        when(viewer.getUniqueId()).thenReturn(id);
+        when(accountService.getOrCreatePersonalAccountId(id)).thenReturn(ACCOUNT_ID);
+        TransactionsCommand limited = new TransactionsCommand(
+                accountService,
+                ledgerService,
+                dataExportService,
+                auditService,
+                message,
+                TestConfigs.commandLimits(),
+                () -> 5_000_000L);
+        when(dataExportService.exportTransactionsFor(ACCOUNT_ID)).thenAnswer(inv -> {
+            limited.exportTransactions(viewer);
+            return "https://x/1";
+        });
+
+        limited.exportTransactions(viewer);
+
+        verify(dataExportService, org.mockito.Mockito.times(1)).exportTransactionsFor(ACCOUNT_ID);
+        verify(message).send(viewer, "treasury.transactions.export.busy");
     }
 
     // ---------- auditaccount ----------

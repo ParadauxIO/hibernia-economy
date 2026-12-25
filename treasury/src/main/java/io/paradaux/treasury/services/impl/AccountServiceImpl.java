@@ -2,9 +2,11 @@ package io.paradaux.treasury.services.impl;
 
 import com.google.inject.Inject;
 import io.paradaux.common.NameReservationErrors;
+import io.paradaux.common.cache.RefreshingCache;
 import io.paradaux.common.flags.NameNamespaceFlags;
 import io.paradaux.hibernia.framework.exceptions.ConflictException;
 import io.paradaux.treasury.api.FeatureFlagApi;
+import io.paradaux.treasury.internal.model.config.CommandLimitsConfiguration;
 import io.paradaux.treasury.internal.model.config.EconomyConfiguration;
 import io.paradaux.treasury.mappers.AccountMapper;
 import io.paradaux.treasury.mappers.MembershipMapper;
@@ -41,6 +43,7 @@ public class AccountServiceImpl implements AccountService {
     private final AccountRedirectCache redirectCache;
     private final PersonalAccountCache personalAccountCache;
     private final EconomyConfiguration economyConfig;
+    private final CommandLimitsConfiguration limits;
     private final FeatureFlagApi flags;
     // DecimalFormat is not thread-safe; use a ThreadLocal so each thread gets its own instance.
     // Rebuilt when the configured pattern changes so `economy.format` reloads live via
@@ -55,12 +58,14 @@ public class AccountServiceImpl implements AccountService {
             AccountRedirectCache redirectCache,
             PersonalAccountCache personalAccountCache,
             EconomyConfiguration economyConfig,
+            CommandLimitsConfiguration limits,
             FeatureFlagApi flags) {
         this.accountMapper = accountMapper;
         this.membershipMapper = membershipMapper;
         this.redirectCache = redirectCache;
         this.personalAccountCache = personalAccountCache;
         this.economyConfig = economyConfig;
+        this.limits = limits;
         this.flags = flags;
         this.formatterPattern = economyConfig.getEconomyFormat();
         this.formatter = newFormatter(this.formatterPattern);
@@ -497,17 +502,81 @@ public class AccountServiceImpl implements AccountService {
 
     // ---- Balance top ----
 
-    @Override
-    @Transactional
-    public Page<BalanceEntry> getTopBalances(int offset, int limit) {
-        List<BalanceEntry> items = accountMapper.getTopBalances(limit, offset);
-        int total = accountMapper.countPersonalAccounts();
-        return new Page<>(items, total, offset, limit);
+    private record TopKey(int offset, int limit) {}
+
+    /**
+     * The /baltop and /economy caches for one configured lifetime. A value is served for
+     * {@code seconds}, then refreshed by the next reader, and dropped after four times that.
+     */
+    private record LeaderboardCaches(
+            int seconds,
+            RefreshingCache<TopKey, Page<BalanceEntry>> topBalances,
+            RefreshingCache<Boolean, EconomySummary> economySummary) {}
+
+    private final Object leaderboardLock = new Object();
+    private volatile LeaderboardCaches leaderboardCaches;
+
+    /**
+     * The caches for {@code limits.leaderboard-cache-seconds}, rebuilt when a reload changes
+     * the value. Empty when the value is 0, which turns the cache off.
+     */
+    private java.util.Optional<LeaderboardCaches> leaderboardCaches() {
+        int seconds = limits.getLeaderboardCacheSeconds();
+        if (seconds <= 0) return java.util.Optional.empty();
+        LeaderboardCaches current = leaderboardCaches;
+        if (current == null || current.seconds() != seconds) {
+            synchronized (leaderboardLock) {
+                current = leaderboardCaches;
+                if (current == null || current.seconds() != seconds) {
+                    long ttlMs = seconds * 1000L;
+                    current = new LeaderboardCaches(
+                            seconds,
+                            newLeaderboardCache(this::loadTopBalances, ttlMs, 256, "balance leaderboard"),
+                            newLeaderboardCache(ignored -> computeEconomySummary(), ttlMs, 1, "economy summary"));
+                    leaderboardCaches = current;
+                }
+            }
+        }
+        return java.util.Optional.of(current);
+    }
+
+    private <K, V> RefreshingCache<K, V> newLeaderboardCache(
+            java.util.function.Function<K, V> loader, long ttlMs, int maxEntries, String what) {
+        return new RefreshingCache<>(
+                loader,
+                Runnable::run,
+                System::currentTimeMillis,
+                ttlMs,
+                ttlMs * 4,
+                ttlMs,
+                maxEntries,
+                e -> log.warn("Refreshing the {} failed", what, e));
+    }
+
+    private Page<BalanceEntry> loadTopBalances(TopKey key) {
+        return new Page<>(
+                accountMapper.getTopBalances(key.limit(), key.offset()),
+                accountMapper.countPersonalAccounts(),
+                key.offset(),
+                key.limit());
     }
 
     @Override
-    @Transactional
+    public Page<BalanceEntry> getTopBalances(int offset, int limit) {
+        TopKey key = new TopKey(offset, limit);
+        return leaderboardCaches()
+                .map(caches -> caches.topBalances().getBlocking(key))
+                .orElseGet(() -> loadTopBalances(key));
+    }
+
+    @Override
     public EconomySummary getEconomySummary() {
+        return leaderboardCaches()
+                .map(caches -> caches.economySummary().getBlocking(Boolean.TRUE))
+                .orElseGet(this::computeEconomySummary);
+    }
+
+    private EconomySummary computeEconomySummary() {
         BigDecimal personal = BigDecimal.ZERO;
         BigDecimal business = BigDecimal.ZERO;
         BigDecimal government = BigDecimal.ZERO;

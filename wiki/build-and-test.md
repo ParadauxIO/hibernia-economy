@@ -270,7 +270,7 @@ ops/integration/run.sh --keep                          # leave the stack up
 
 It builds the plugin jars and the REST API, downloads Paper, LuckPerms, WorldEdit,
 WorldGuard, GriefPrevention and PacketEvents (cached in `~/.cache/hibernia-it`; every pinned
-download is verified by SHA-256), migrates an empty
+download is verified by SHA-256, and a failed download is retried five times), migrates an empty
 database with `economy-flyway`, starts Paper (offline mode, RCON) and the REST API,
 runs the tests and tears everything down. Work files and logs go to
 `build/integration/`.
@@ -287,6 +287,15 @@ runs the tests and tears everything down. Work files and logs go to
   it deliver to the receiver the tests run on that port. Only that exact `host:port`
   skips the SSRF guard, and the API refuses to start with the setting under the
   `prod` or `uat` profile.
+- **Treasury limits:** the server runs with `limits.leaderboard-cache-seconds` and
+  `limits.export-cooldown-seconds` set to `0`, because the suite reads `/baltop` and
+  `/economy` straight after each change and exports several times in a row. Treasury's
+  unit tests cover the cache and the cooldown.
+- **Download cache in CI:** the live shards cache `~/.cache/hibernia-it` under a key that is
+  the hash of `ops/integration/run.sh`. A change to the script changes the key, and the cache
+  step then starts from the newest earlier cache (`restore-keys`), so only a file the cache
+  lacks is downloaded. Bumping a pinned download changes its file name, which is what makes it
+  download.
 - **PacketEvents:** `packetevents-spigot` 2.14.0 (the version prod runs) is installed by
   default, so ChestShop previews are client-side packet entities as in prod. The
   `no-packetevents` profile (`ops/integration/run.sh --profile no-packetevents`) leaves it out

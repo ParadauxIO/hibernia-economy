@@ -9,20 +9,35 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.net.http.HttpTimeoutException;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.util.zip.GZIPOutputStream;
 import lombok.extern.slf4j.Slf4j;
 
 @Slf4j
 public class BytebinServiceImpl implements BytebinService {
 
+    /** Time allowed to connect to the paste host. */
+    static final Duration CONNECT_TIMEOUT = Duration.ofSeconds(5);
+
+    /** Time allowed for one upload request, so a stalled host cannot hold a worker thread. */
+    static final Duration REQUEST_TIMEOUT = Duration.ofSeconds(20);
+
     private final BytebinConfiguration config;
     private final HttpClient httpClient;
+    private final Duration requestTimeout;
 
     @Inject
     public BytebinServiceImpl(BytebinConfiguration config) {
+        this(config, REQUEST_TIMEOUT);
+    }
+
+    BytebinServiceImpl(BytebinConfiguration config, Duration requestTimeout) {
+        this.requestTimeout = requestTimeout;
         this.config = config;
-        this.httpClient = HttpClient.newHttpClient();
+        this.httpClient =
+                HttpClient.newBuilder().connectTimeout(CONNECT_TIMEOUT).build();
     }
 
     @Override
@@ -32,6 +47,7 @@ public class BytebinServiceImpl implements BytebinService {
 
             HttpRequest request = HttpRequest.newBuilder()
                     .uri(URI.create(config.getPostUrl()))
+                    .timeout(requestTimeout)
                     .header("Content-Type", contentType)
                     .header("Content-Encoding", "gzip")
                     .header("User-Agent", "Treasury-Plugin/1.0")
@@ -48,6 +64,9 @@ public class BytebinServiceImpl implements BytebinService {
             String url = config.getBaseUrl() + extractKey(response.body());
             log.debug("Bytebin upload OK ({} bytes compressed) -> {}", compressed.length, url);
             return url;
+        } catch (HttpTimeoutException e) {
+            log.warn("Bytebin upload timed out: {}", e.getMessage());
+            throw new IllegalStateException("Failed to upload content to Bytebin", e);
         } catch (IOException | InterruptedException e) {
             if (e instanceof InterruptedException) {
                 Thread.currentThread().interrupt();
