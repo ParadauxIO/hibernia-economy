@@ -94,14 +94,14 @@ tokens rather than changing only one consumer.
 `BLOCKED_UAS` matches complete, case-sensitive User-Agent values;
 `BLOCKED_UA_SUBSTRINGS` matches case-sensitive literal substrings. Empty lists
 allow traffic. Invalid IP rules fail initialization. Changes require a restart.
-For example, the historical scraper rules are `BLOCKED_IPS=136.107.101.57` and
-`BLOCKED_UAS=Blockantir-BalanceCollector/1.0`; these are examples, not defaults.
+For example, rules for a scraper might be `BLOCKED_IPS=203.0.113.7` and
+`BLOCKED_UAS=ExampleBot/1.0`; these are placeholders, not defaults.
 Each tenant can configure its own lists on the shared image.
 
 IP rules require `BLOCK_TRUST_ENVOY=1`. This trusts only
 `x-envoy-external-address`, never X-Forwarded-For. The reviewed GitOps topology
-uses a Cilium hostNetwork gateway and a ClusterIP Explorer service. Its production
-`scraper-block.yaml` documents Envoy `useRemoteAddress=true`, zero trusted XFF
+uses a Cilium hostNetwork gateway and a ClusterIP Explorer service. The deployment
+configuration documents Envoy `useRemoteAddress=true`, zero trusted XFF
 hops, and replacement of the external-address header. NextRequest does not expose
 the socket peer, so the app cannot authenticate that header itself. Before
 activation, verify the deployed Envoy configuration and restrict direct ingress

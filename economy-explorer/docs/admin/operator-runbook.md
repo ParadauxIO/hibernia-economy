@@ -78,8 +78,10 @@ the intended result. Use the supported UI/API/commands to move money; never edit
 
 After a write, reload the relevant page and inspect the ledger or persisted state.
 A timeout or error page does not prove a transfer failed. The Explorer transfer
-form does not send a stable idempotency key: inspect the ledger before submitting
-again. Refund through a separate explained transfer, preserving the original entry.
+form sends an idempotency key that stays the same across retries of one attempt,
+so resubmitting the same transfer does not move money twice; still inspect the
+ledger before submitting again, and treat a changed amount or account as a new
+transfer. Refund through a separate explained transfer, preserving the original entry.
 
 If behavior is unexplained, stop the affected activity, retain evidence and follow
 [incident procedures](/docs/admin/incidents). A configuration rollback only changes

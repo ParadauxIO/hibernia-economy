@@ -16,8 +16,10 @@ API, the explorer — points at the same MariaDB and agrees on that schema.
   ([`check-migrations.mjs`](../economy-flyway/scripts/check-migrations.mjs)) and
   upgrade-tests every change from the previous schema (see
   [ci-cd.md](ci-cd.md#migration-safety)).
-- Flyway runs with `mysql-connector-j` on its classpath (wire-compatible with
-  MariaDB).
+- Treasury applies the migrations at startup with the MariaDB driver
+  (`jdbc:mariadb://`, `SchemaMigrator`). Only the Gradle Flyway tasks and the
+  manual workflows run with `mysql-connector-j` on their classpath
+  (wire-compatible with MariaDB).
 
 ## Migrations must be safe to merge
 
@@ -331,13 +333,44 @@ branding.
 "Who may read an account's history/balance" is decided over the `account_access`
 table (the ordered scale `VIEWER < MEMBER < AUTHORIZER`, soft-deleted via
 `removed_at`). That rule used to be hand-restated in every client and had drifted,
-so it lives in two **named SQL views** (`V22`) that all consumers read instead of
-re-writing the level filter:
+so it lives in two **named SQL views** (created in `V22`, last rebuilt in `V61`)
+that all consumers read instead of re-writing the level filter:
 
 | View | Rule | Consumed by |
 |---|---|---|
-| `account_read_access_api` | `MEMBER` / `AUTHORIZER` only | `treasury-rest-api`, `treasury` plugin |
-| `account_read_access_web` | `VIEWER` too | `economy-explorer` |
+| `account_read_access_api` | `effective_account_access` rows at `MEMBER` / `AUTHORIZER` | `treasury-rest-api`, `treasury` plugin |
+| `account_read_access_web` | every `effective_account_access` row (`VIEWER` too), plus the two branches below | `economy-explorer` |
+
+`effective_account_access` is the mode switch. While the
+`business.permissions.enabled` flag is off (the `firm_permission_mode` view) it is
+the stored, non-removed `account_access` grants. While it is on, stored grants on
+firm accounts are replaced by `firm_treasury_access`, which is derived from the
+firm's proprietor and its employees' role permissions (`money.authorize`,
+`money.spend`, `finance.read`); `VIEWER` grants and grants on non-firm accounts
+are kept. The web view adds two more branches on top of that:
+
+- **LuckPerms groups** (V30): members of a group with an `account_group_access`
+  row, from `explorer_lp_group_member` rows synced within the last hour.
+- **Firm finance** (V30, V48, V61): the proprietor and the employees allowed to read
+  the firm's finances (`firm_financial_access_web`) see every account still linked
+  to the firm; links with `removed_at` set are excluded (V48). With the flag off,
+  that means employees whose role has the legacy `FINANCIAL` or `ADMIN`
+  permission; with it on, the `firm_treasury_access` subjects.
+
+Comments in applied migrations that no longer match the schema (they are not
+edited, because applied scripts never change):
+
+- `V1` says every foreign key into accounts and ledger transactions is
+  `ON DELETE RESTRICT`. `ledger_postings.fk_post_txn`, `account_balances_mat`,
+  `account_access` (V18) and the `api_keys` account and firm links cascade
+  instead. The delete guard is tracked separately (ADT-247).
+- `V18` says the `level` ENUM supports `>=` checks. A comparison against a
+  level name does not rank the levels (it compares the names as strings), so
+  select levels with an explicit `IN` list or use the views.
+- `V13` says revoking a key cascades its subscriptions away. Revocation sets the
+  `revoked` flag; only deleting the `api_keys` row cascades.
+- `api_keys.token` has been `NULL` for every row since `V23`; dropping the column
+  would be a new migration.
 
 The two surfaces are **deliberately different**: the public REST API and in-game
 plugin are strict (a read-only `VIEWER` is not a member), while the web explorer

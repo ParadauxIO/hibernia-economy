@@ -1,5 +1,7 @@
 # Release runbook — `develop` → `main` (through V42)
 
+> **Status: Historic. The V42 cutover procedure, which refers to the former `develop` branch. For current releases see [ci-cd.md](ci-cd.md#production-plugin-staging-on-merge) and [database.md](database.md#deploying-a-schema-change).**
+
 > Historical V42 cutover procedure. Current work targets `main`; follow the
 > [feature-flag rollout guide](feature-flags.md) for migration-dependent releases.
 

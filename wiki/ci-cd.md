@@ -214,7 +214,8 @@ build both production images. `ci.yml` continues to run `check` on everything.
   together (`.github/dependabot.yml`).
 - JVM jobs share [`.github/actions/setup-jvm`](../.github/actions/setup-jvm/action.yml)
   after `actions/checkout`: wrapper validation, Temurin 25, `setup-gradle`.
-  Invoke the wrapper as `sh ./gradlew` — it is committed without the exec bit.
+  Invoke the wrapper as `sh ./gradlew`; the committed file is executable, and `sh`
+  also works on a checkout that loses the mode.
 - Every job has a `timeout-minutes`, and permissions are least-privilege: the
   workflow default is `contents: read`, and jobs that write (checks, PR comments,
   releases) ask for it themselves.
@@ -278,14 +279,13 @@ set, so a new table is reviewed before it is copied to staging.
 
 The development `treasury-rest-api` and `economy-explorer` in the cluster use
 the same sandbox database, so the dev API, explorer and server all see the same
-data. `start-local.sh` relays the database to srv3's `cilium_host` address,
-`10.0.1.37:33306` (pods only), which the gitops development overlays use
-directly (a selectorless Service would need an EndpointSlice, and Argo CD
-excludes those from sync). The `economy-dev-server` Secret holds the
-`economy_dev` login, the dev server plugin's JWT secret and the explorer's
-admin token.
+data. `start-local.sh` relays the database to the node's pod-network address
+(reachable from pods only), which the deployment repository's development
+overlays use directly (a selectorless Service would need an EndpointSlice, and
+Argo CD excludes those from sync). A cluster Secret holds the dev database
+login, the dev server plugin's JWT secret and the explorer's admin token.
 [`setup-cluster-secret.sh`](../ops/dev-server/setup-cluster-secret.sh) creates
-or refreshes that Secret; run it on srv3 when the token nears expiry (180
+or refreshes that Secret; run it on the dev node when the token nears expiry (180
 days) or the dev server's secrets change.
 
 ## Select a development deployment

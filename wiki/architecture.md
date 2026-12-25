@@ -96,13 +96,15 @@ Some integrations live outside Minecraft:
 
 ## The read side
 
-- **`economy-explorer`** (Next.js) is **read-only against the economy data** — it
-  never writes the ledger, balances, accounts, or firms. It renders balances,
+- **`economy-explorer`** (Next.js) is **read-only against the ledger and economy
+  data** — it never writes the ledger, balances, accounts, or firms. It renders balances,
   prices, and money flow for the public, and serves the player/admin
   documentation at `/docs`.
 - Its only direct writes are to its **own `explorer_*` tables** — identity links
   and link codes, access groups/capabilities/members, and the `explorer_audit`
-  log. Every other mutation goes through the `treasury-rest-api` admin API with a
+  log — and to the `feature_flags` rows (`UPDATE feature_flags` in
+  `economy-explorer/lib/sql/featureFlags.ts`, behind the admin flag page).
+  Every other mutation goes through the `treasury-rest-api` admin API with a
   SERVICE token (`TREASURY_API_BASE_URL` / `TREASURY_ADMIN_TOKEN`,
   `economy-explorer/lib/treasury.ts`): webhook subscriptions, API-key
   revoke/rotate, rate-limit overrides (ADT-14), Vault account redirects, and the

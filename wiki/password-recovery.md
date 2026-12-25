@@ -1,5 +1,7 @@
 # Browser password recovery (Java and Bedrock)
 
+> **Status: living.**
+
 For legacy logins, follow the [V64 identity repair](explorer-identity-repair.md) before upgrading.
 
 V56 adds the `explorer_password_recovery` table. Browser recovery replaces the
