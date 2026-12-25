@@ -7,6 +7,11 @@ import type { Permission } from './policy';
 import { ForbiddenError, NotFoundError } from '@/lib/errors';
 import { listRoleDefinitions, permissionsForRoles, resolveAuthorization, type Executor } from '@/lib/sql/role';
 
+/** A role can be granted only by someone who holds every permission it carries. */
+export function canGrantRole(viewerPermissions: readonly Permission[], role: { permissions: readonly Permission[] }): boolean {
+  return role.permissions.every(p => viewerPermissions.includes(p));
+}
+
 /** Delegation can never grant permissions the operator does not currently hold. */
 export async function assertCanGrantRoles(viewer: Viewer, keys: readonly string[], executor: Executor = db): Promise<void> {
   const roles = await listRoleDefinitions(executor);
@@ -14,7 +19,7 @@ export async function assertCanGrantRoles(viewer: Viewer, keys: readonly string[
   for (const key of new Set(keys)) {
     const role = roles.find(r => r.key === key);
     if (!role) throw new NotFoundError(`Unknown role: ${key}`);
-    if (role.permissions.some(p => !actorPermissions.includes(p))) {
+    if (!canGrantRole(actorPermissions, role)) {
       throw new ForbiddenError(`You cannot grant or change a role with permissions you do not hold (${role.name}).`);
     }
   }

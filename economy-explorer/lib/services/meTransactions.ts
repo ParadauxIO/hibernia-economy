@@ -8,9 +8,9 @@ import { selectAccountLabels, selectFirstTxnIdsAtOrAfter, selectPostings, meTran
 import { compileTableState } from '@/lib/sql/tableState';
 import { dateBounds, stateCursor, type EntityOption } from '@/lib/tables/core';
 import type { MeTransactionsState } from '@/lib/tables/me';
-import { isMine, type MyAccount } from './meGroups';
+import type { MyAccount } from './meGroups';
 import { toFeedRow, type FeedRow } from './meFlows';
-import { myAccounts, subjectOf } from './me';
+import { personalAccounts, subjectOf } from './me';
 
 // /me/transactions (spec §8.2): the full history of the accounts the player can
 // read, newest first, keyset-paged by txn_id.
@@ -55,11 +55,11 @@ function valuesOf(state: MeTransactionsState, field: string): string[] {
 
 /** One page of the player's transactions. 2–4 queries (relationships are cached; txn bounds; the page; chip names). */
 export async function getMyTransactions(viewer: Viewer, uuid: string, state: MeTransactionsState, now: Date = new Date()): Promise<MyTransactionsPage> {
-  const accounts = await myAccounts(viewer, uuid);
+  const { all: accounts, accounts: personal } = await personalAccounts(viewer, uuid);
   const byId = new Map(accounts.map((a) => [a.id, a]));
   const chosen = valuesOf(state, 'account').map(Number);
   const usingDefault = chosen.length === 0;
-  const candidates = (usingDefault ? accounts.filter((a) => isMine(a, uuid)) : chosen.flatMap((id) => byId.get(id) ?? [])).slice(0, MAX_ACCOUNTS);
+  const candidates = (usingDefault ? personal : chosen.flatMap((id) => byId.get(id) ?? [])).slice(0, MAX_ACCOUNTS);
   // The relationship set is cached for display and may be a minute old. What is read
   // (and exported) is checked against the database now, as /accounts/[id] does.
   const live = viewer.minecraftUuid === uuid ? await readableAccountIds(viewer, candidates.map((a) => a.id)) : null;

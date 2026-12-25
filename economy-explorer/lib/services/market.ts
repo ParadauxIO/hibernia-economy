@@ -12,7 +12,7 @@ import {
   type ItemIdentityRow, type MarketItemRow, type ItemWindowRow, type MarketDayRow, type MarketFirmRow, type MarketSaleRow, type MarketShopRow,
 } from '@/lib/sql/market';
 import { hasFirmAction } from '@/lib/sql/firmAccess';
-import { itemDays, rollupCoverage, type ItemDay, type RangeCoverage } from '@/lib/services/rollup';
+import { itemDays, rangeCoverage, rollupCoverage, type ItemDay, type RangeCoverage } from '@/lib/services/rollup';
 import { itemsTable, type ItemsTableState } from '@/lib/tables/items';
 import { shopsTable, type ShopsTableState } from '@/lib/tables/shops';
 import { isQuickActive, parseTableState, quickFilters, serializeTableState, type EntityOption } from '@/lib/tables/core';
@@ -24,12 +24,7 @@ import { isQuickActive, parseTableState, quickFilters, serializeTableState, type
 const FIVE_MINUTES = 5 * 60_000;
 
 async function itemCoverage(range: DayRange): Promise<RangeCoverage> {
-  const cov = (await rollupCoverage()).item_day;
-  if (!cov) return { job: 'item_day', covered: false, coveredFrom: null, coveredTo: null, historyComplete: false, updatedAt: null };
-  return {
-    job: 'item_day', coveredFrom: cov.from_day, coveredTo: cov.to_day, historyComplete: cov.history_complete === 1, updatedAt: cov.updated_at,
-    covered: (cov.history_complete === 1 || cov.from_day <= range.from) && cov.to_day >= range.to,
-  };
+  return rangeCoverage('item_day', (await rollupCoverage()).item_day, range);
 }
 
 export type Identity = Omit<ItemIdentityRow, 'item_key'>;

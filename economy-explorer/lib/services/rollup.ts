@@ -60,7 +60,8 @@ export async function rollupCoverage(): Promise<CoverageMap> {
   return Object.fromEntries(rows.map((row) => [row.job, row])) as CoverageMap;
 }
 
-function rangeCoverage(job: RollupJob, record: CoverageRecord | undefined, range: DayRange): RangeCoverage {
+/** Coverage of `range` by one job's record. The shared rollup coverage rule, used by the economy, market, taxation and /me services. */
+export function rangeCoverage(job: RollupJob, record: CoverageRecord | undefined, range: DayRange): RangeCoverage {
   if (!record) {
     return { job, covered: false, coveredFrom: null, coveredTo: null, historyComplete: false, updatedAt: null };
   }
@@ -76,7 +77,7 @@ function rangeCoverage(job: RollupJob, record: CoverageRecord | undefined, range
 }
 
 /** The part of `range` the job has computed, or null if none of it is. */
-function coveredPart(coverage: RangeCoverage, range: DayRange): DayRange | null {
+export function coveredPart(coverage: RangeCoverage, range: DayRange): DayRange | null {
   if (!coverage.coveredFrom || !coverage.coveredTo) return null;
   const from = coverage.historyComplete || range.from > coverage.coveredFrom ? range.from : coverage.coveredFrom;
   const to = range.to < coverage.coveredTo ? range.to : coverage.coveredTo;

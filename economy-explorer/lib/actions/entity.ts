@@ -2,17 +2,13 @@
 import { requireLinkedViewer } from '@/lib/auth/linked';
 // Server actions behind the entity pages (PAR-537).
 
+import { safeReturnPath } from '@/lib/auth/returnPath';
 import { signIn } from '@/lib/auth/authjs';
 import { getViewer } from '@/lib/auth/viewer';
 import { canViewAccount } from '@/lib/auth/access';
 import { suggestCounterparties } from '@/lib/services/account';
 import { suggestItems } from '@/lib/services/market';
 import type { EntityOption } from '@/lib/tables/core';
-
-/** Only same-site paths survive the round trip through the identity provider. */
-function safeReturnPath(path: unknown): string {
-  return typeof path === 'string' && path.startsWith('/') && !path.startsWith('//') && !path.includes('\\') && path.length < 512 ? path : '/';
-}
 
 /** "Log in to see your own account": back to the page the visitor was on. */
 export async function loginReturningTo(path: string): Promise<void> {

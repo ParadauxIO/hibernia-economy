@@ -19,9 +19,9 @@ import { resetCacheForTests } from '@/lib/cache';
 import { selectTypeFlows } from '@/lib/sql/moneyFlow';
 import { getTaxRevenue } from '@/lib/sql/taxation';
 import { summarizeTaxRevenue } from '@/lib/taxation';
-import { economyDays } from '@/lib/services/rollup';
+import { coveredPart, economyDays, rangeCoverage } from '@/lib/services/rollup';
 import {
-  clampRange, coveredPart, jobCoverage, moneyFlowMatrix, overviewActivity, overviewHeatmap, overviewSources,
+  clampRange, moneyFlowMatrix, overviewActivity, overviewHeatmap, overviewSources,
   supplyChange, wealthHistory, wealthNow,
 } from '@/lib/services/economy';
 import { getTaxationDashboard } from '@/lib/services/taxation';
@@ -284,11 +284,11 @@ describe('coverage helpers', () => {
 
   it('reports the covered part of a range', () => {
     const range = { from: '2026-10-01', to: '2026-10-26' };
-    const partial = jobCoverage(record('2026-10-20', '2026-10-26'), 'account_day', range);
+    const partial = rangeCoverage('account_day', record('2026-10-20', '2026-10-26').account_day, range);
     expect(partial).toMatchObject({ covered: false, coveredFrom: '2026-10-20' });
     expect(coveredPart(partial, range)).toEqual({ from: '2026-10-20', to: '2026-10-26' });
-    expect(jobCoverage(record('2026-10-20', '2026-10-26', 1), 'account_day', range).covered).toBe(true);
-    expect(coveredPart(jobCoverage({}, 'account_day', range), range)).toBeNull();
+    expect(rangeCoverage('account_day', record('2026-10-20', '2026-10-26', 1).account_day, range).covered).toBe(true);
+    expect(coveredPart(rangeCoverage('account_day', undefined, range), range)).toBeNull();
     expect(coveredPart(partial, { from: '2026-09-01', to: '2026-09-30' })).toBeNull();
   });
 

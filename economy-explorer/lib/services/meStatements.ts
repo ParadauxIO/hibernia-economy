@@ -5,9 +5,9 @@ import { parseMoney, toDbString, type Cents } from '@/lib/money';
 import { utcDay } from '@/lib/rollup/days';
 import type { RangeCoverage } from '@/lib/services/rollup';
 import { selectFirstTxnIdsAtOrAfter, selectMonthlyFlowGroups, selectPostings } from '@/lib/sql/me';
-import { isMine, type MyAccount } from './meGroups';
+import type { MyAccount } from './meGroups';
 import { addMonths, monthFirstDay, monthLastDay, monthOf, monthOrEmpty, summariseMonths, toFeedRow, type CategoryFlow, type FeedRow } from './meFlows';
-import { coverageMap, coverageOf, myAccounts, subjectOf } from './me';
+import { coverageMap, coverageOf, personalAccounts, subjectOf } from './me';
 
 // Monthly statements (spec §8.3), for one personal account or all of them
 // together. Business and government accounts get statements on their own
@@ -71,8 +71,8 @@ const LARGEST_LIMIT = 10;
 
 export async function getStatement(viewer: Viewer, uuid: string, month: string, accountId: number | null, now: Date = new Date()): Promise<Statement> {
   const today = utcDay(now);
-  const [map, accounts] = await Promise.all([coverageMap(), myAccounts(viewer, uuid)]);
-  const personal = accounts.filter((a) => isMine(a, uuid));
+  const [map, mine] = await Promise.all([coverageMap(), personalAccounts(viewer, uuid)]);
+  const personal = mine.accounts;
   const account = accountId === null ? null : personal.find((a) => a.id === accountId) ?? null;
   if (accountId !== null && !account) throw new NotFoundError();
   const subjects = account ? [account] : personal;
@@ -126,13 +126,13 @@ export async function getStatementIndex(viewer: Viewer, uuid: string, now: Date 
   const today = utcDay(now);
   const thisMonth = monthOf(today);
   const oldest = addMonths(thisMonth, -11);
-  const [map, accounts] = await Promise.all([coverageMap(), myAccounts(viewer, uuid)]);
-  const personal = accounts.filter((a) => isMine(a, uuid));
+  const [map, mine] = await Promise.all([coverageMap(), personalAccounts(viewer, uuid)]);
+  const personal = mine.accounts;
   const coverage = coverageOf(map, 'account_day', { from: monthFirstDay(oldest), to: today });
   const from = coverage.covered ? monthFirstDay(oldest) : coverage.coveredFrom && coverage.coveredFrom > monthFirstDay(oldest) ? coverage.coveredFrom : monthFirstDay(oldest);
-  const flows = coverage.coveredTo ? await selectMonthlyFlowGroups(personal.map((a) => a.id), from, today) : [];
+  const flows = coverage.coveredTo ? await selectMonthlyFlowGroups(mine.ids, from, today) : [];
   const months = summariseMonths(flows);
-  let closing = personal.reduce((s, a) => s + parseMoney(a.balance), 0n);
+  let closing = mine.balance;
   const out: StatementMonth[] = [];
   for (let i = 0; i < 12; i++) {
     const month = addMonths(thisMonth, -i);

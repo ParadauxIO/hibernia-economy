@@ -8,7 +8,7 @@
 // firm's or the government's money, and never added to the player's.
 
 import { accountLabel } from '@/lib/format';
-import { sumBy, toDbString } from '@/lib/money';
+import { sumBy, toDbString, type Cents } from '@/lib/money';
 import type { AccountRelationRow, FirmRoleRow, RelationKind } from '@/lib/sql/me';
 
 export interface Relation {
@@ -102,6 +102,16 @@ function relationReason(r: Relation): string {
 /** The player's personal accounts: PERSONAL and owned by them. The only accounts in "My balance". */
 export function isMine(a: MyAccount, playerUuid: string): boolean {
   return a.type === 'PERSONAL' && a.ownerUuid === playerUuid && a.relations.some((r) => r.kind === 'owner');
+}
+
+/**
+ * The player's personal accounts, their ids and their summed balance. This is
+ * the one place that decides what "my balance" covers: business and government
+ * accounts are never part of it.
+ */
+export function personalOf(accounts: readonly MyAccount[], playerUuid: string): { accounts: MyAccount[]; ids: number[]; balance: Cents } {
+  const personal = accounts.filter((a) => isMine(a, playerUuid));
+  return { accounts: personal, ids: personal.map((a) => a.id), balance: sumBy(personal, (a) => a.balance) };
 }
 
 /** Open accounts by name, closed accounts last. */

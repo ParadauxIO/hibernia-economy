@@ -41,6 +41,51 @@ export default tseslint.config(
     },
   },
   {
+    // Layering (wiki/conventions.md): pages, routes, actions and components reach the
+    // database through lib/services, not lib/sql. Type-only imports are fine.
+    files: ['app/**/*.{ts,tsx}', 'components/**/*.{ts,tsx}', 'lib/actions/**/*.ts', 'proxy.ts'],
+    rules: {
+      '@typescript-eslint/no-restricted-imports': ['error', {
+        patterns: [{
+          group: ['@/lib/sql', '@/lib/sql/*', '**/lib/sql', '**/lib/sql/*'],
+          allowTypeImports: true,
+          message: 'Read through a lib/services module; lib/sql is the services\' layer.',
+        }],
+      }],
+    },
+  },
+  {
+    // Files that still read lib/sql directly. Move their reads behind a
+    // lib/services module and delete the entry; new files are not on this list.
+    files: [
+      'app/admin/firms/\\[id\\]/page.tsx',
+      'app/admin/firms/page.tsx',
+      'app/admin/groups/\\[groupId\\]/page.tsx',
+      'app/admin/players/\\[uuid\\]/page.tsx',
+      'app/firms/\\[firmName\\]/access/page.tsx',
+      'app/firms/\\[firmName\\]/shared.tsx',
+      'app/gov/actions.ts',
+      'app/gov/compliance/page.tsx',
+      'app/me/developer/page.tsx',
+      'app/me/developer/webhooks/\\[id\\]/page.tsx',
+      'app/me/developer/webhooks/page.tsx',
+      'app/me/layout.tsx',
+      'app/me/transactions/actions.ts',
+      'components/oversight/Debits.tsx',
+      'components/oversight/KeyDetail.tsx',
+      'lib/actions/admin-accounts.ts',
+      'lib/actions/admin-firms.ts',
+      'lib/actions/admin-names.ts',
+      'lib/actions/admin.ts',
+      'lib/actions/firmAccess.ts',
+      'lib/actions/link.ts',
+      'lib/actions/recovery.ts',
+      'lib/actions/webhooks.ts',
+      'proxy.ts',
+    ],
+    rules: { '@typescript-eslint/no-restricted-imports': 'off' },
+  },
+  {
     // Playwright fixtures call their `use` callback; that isn't React's use().
     files: ['test/e2e/**'],
     rules: { 'react-hooks/rules-of-hooks': 'off' },

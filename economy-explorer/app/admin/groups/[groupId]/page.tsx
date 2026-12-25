@@ -10,6 +10,7 @@ import { MetricCard, MetricRow, Num, PageHeader, Section } from '@democracycraft
 import { BackLink } from '@democracycraft/design-system/next';
 import { hasPermission } from '@/lib/auth/policy';
 import { getViewer } from '@/lib/auth/viewer';
+import { canGrantRole } from '@/lib/auth/delegation';
 import { auditView } from '@/lib/audit';
 import { buildMetadata } from '@/lib/metadata';
 import { getGroup, groupMemberCountsBySource, listGroupMembers } from '@/lib/services/group';
@@ -43,8 +44,8 @@ export default async function GroupDetailPage({ params, searchParams }: { params
 
   const state = parseTableState(await searchParams, adminGroupMembersTable);
   const [members, roles, counts] = await Promise.all([listGroupMembers(id, state), listRoleDefinitions(), groupMemberCountsBySource(id)]);
-  const delegable = group.capabilities.every(key => roles.find(r => r.key === key)?.permissions.every(p => viewer.permissions.includes(p)));
-  const assignable = roles.filter(role => role.permissions.every(p => viewer.permissions.includes(p)) || group.capabilities.includes(role.key));
+  const delegable = group.capabilities.every(key => { const r = roles.find(x => x.key === key); return r !== undefined && canGrantRole(viewer.permissions, r); });
+  const assignable = roles.filter(role => canGrantRole(viewer.permissions, role) || group.capabilities.includes(role.key));
   const compliance = roles.find(role => role.key === 'compliance');
   const linked = roles.filter(role => group.capabilities.includes(role.key));
   const count = (source: 'manual' | 'luckperms' | 'business' | 'realty') => counts.find(c => c.source === source) ?? { total: 0, active: 0 };
