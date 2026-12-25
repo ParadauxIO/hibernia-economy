@@ -1,7 +1,6 @@
 package io.paradaux.chestshop.services;
 
 import io.paradaux.chestshop.model.PendingTransaction;
-import io.paradaux.chestshop.model.Transaction;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.Predicate;
@@ -10,9 +9,9 @@ import org.bukkit.entity.Player;
 import org.bukkit.event.block.Action;
 
 /**
- * Owns a shop trade end to end: pre-trade validation ({@link #validate}), the atomic
- * goods+money settlement ({@link #execute}), and the post-trade reactions
- * ({@link #process}). This replaces ChestShop's old "Bukkit events as middleware"
+ * Owns a shop trade end to end: {@link #submit} runs the staged validation, the goods+money
+ * settlement and the post-trade reactions ({@link #validateStaged} is the same validation as a
+ * preview check that moves nothing). This replaces ChestShop's old "Bukkit events as middleware"
  * design — a {@code PendingTransaction}/{@code Transaction} fanned out to ~20
  * priority-ordered listener classes coordinating through a mutable bag — with one
  * service whose steps are ordinary, ordered private methods (PAR-282). It is the
@@ -53,20 +52,10 @@ public interface TransactionService {
     PendingTransaction prepare(Sign sign, Player player, Action action, org.bukkit.inventory.ItemStack selected);
 
     /**
-     * Run a shop interaction through the pre-transaction validation steps, synchronously, mutating the
-     * {@link PendingTransaction} context (cancelling it, or adjusting its stock/price)
-     * as needed. The steps run in the exact order the former priority-ordered validators
-     * fired; each self-guards on {@code isCancelled} where the original did.
-     * {@code PartialTransactionModule} and the whole-amount {@code checkFundsAndStock}
-     * are config-selected alternatives ({@code ALLOW_PARTIAL_TRANSACTIONS}).
-     */
-    void validate(PendingTransaction ctx);
-
-    /**
-     * The validation of {@link #validate}, staged like {@link #submit} so the ledger is never read on
+     * The pre-trade validation, staged like {@link #submit} so the ledger is never read on
      * the main thread: the world checks run now (main), the ledger checks on a worker, and the
      * result is delivered back on the main thread. Nothing moves. If the trade is rejected the
-     * player is told why, exactly as {@link #validate} does. Call on the main thread with the result of
+     * player is told why. Call on the main thread with the result of
      * {@code prepare}; {@code prepared} is mutated (a partial fill resizes it) and is only safe to read
      * once the future completes.
      *
@@ -87,7 +76,7 @@ public interface TransactionService {
     /**
      * Run a prepared trade through every stage, keeping the database off the main thread. Call on the
      * main thread with the result of {@code prepare}; the trade is validated here, so do not
-     * {@link #validate} it first.
+     * {@link #validateStaged} it first.
      *
      * <ol>
      *   <li><b>main</b>: the world checks (sign, container, stock, space, permissions);
@@ -96,7 +85,8 @@ public interface TransactionService {
      *       read, then the goods move atomically ({@link GoodsTransfer});
      *   <li><b>async</b>: the money settles (transfer and sales tax) and the sale is recorded;
      *   <li><b>main</b>: if the money failed the goods are reversed, otherwise the post-trade
-     *       reactions run in the order {@link #process} runs them.
+     *       reactions run (stock counter, sale publication, empty-shop removal, legacy-sign migration,
+     *       market sync, log, messages, metrics).
      * </ol>
      *
      * Money never moves without goods, nor goods without money. Each accepted click is its own trade,
@@ -134,26 +124,6 @@ public interface TransactionService {
      */
     boolean shutdown(long timeoutMillis);
 
-    /**
-     * Run the post-transaction pipeline for a validated trade, in the former priority +
-     * registration order: {@link #execute} the goods+money legs atomically (may cancel);
-     * the stock counter refreshes regardless; then, only if the trade settled, the empty
-     * shop is removed and the MONITOR reactions (legacy-sign migration, market sync, log,
-     * messages, metrics) run.
-     *
-     * <p><b>Synchronous.</b> This does the ledger transfer and the market write on the calling
-     * thread, which is the main thread for every real caller, so shop trades go through
-     * {@link #submit} instead. It remains for callers that need the whole trade done when the call
-     * returns.
-     */
-    void process(Transaction event);
-
-    /**
-     * Run a validated transaction to completion: move the goods, then settle the money —
-     * reversing the goods if the (pre-validated, so exceptional) money leg fails, so the
-     * trade is all-or-nothing.
-     */
-    void execute(Transaction event);
     /** Prepare a selected wildcard variation with an explicit item count, ignoring shift shortcuts. */
     PendingTransaction prepare(
             Sign sign, Player player, Action action, org.bukkit.inventory.ItemStack selected, int amount);

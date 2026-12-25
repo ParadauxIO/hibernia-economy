@@ -135,18 +135,4 @@ class TradeSettlementStagesTest {
         verify(goods, never()).deliver(any(), any());
         verify(goods, never()).giveBack(any(), any());
     }
-
-    @Test
-    void execute_isTakeThenSettleThenGiveBackOnARefusal() {
-        ItemStack[] held = {mock(ItemStack.class)};
-        when(goods.take(trade)).thenReturn(held);
-        when(economy.settle(any(), any(), any(), any())).thenReturn(SettleResult.REFUSED);
-
-        settlement.execute(trade);
-
-        var order = inOrder(goods, economy);
-        order.verify(goods).take(trade);
-        order.verify(economy).settle(any(), any(), any(), any());
-        order.verify(goods).giveBack(trade, held);
-    }
 }

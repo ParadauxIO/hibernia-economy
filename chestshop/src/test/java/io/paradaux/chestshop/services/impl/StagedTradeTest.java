@@ -287,7 +287,7 @@ class StagedTradeTest extends ServerTest {
     }
 
     @Test
-    void thePostTradeReactionsRunInTheOrderTheSynchronousPipelineRunsThem() {
+    void aSettledTradeRunsItsPostTradeReactionsInRegistrationOrder() {
         CompletableFuture<Boolean> result = transactions.submit(buy());
         worker();
         tick();
@@ -307,10 +307,22 @@ class StagedTradeTest extends ServerTest {
     }
 
     @Test
-    void aFailingStockCounterOrObserverDoesNotHideTheSettledTradeFromTheRestOfTheReactions() {
+    void aFailingStockCounterDoesNotHideTheSettledTradeFromTheRestOfTheReactions() {
         org.mockito.Mockito.doThrow(new IllegalStateException("counter"))
                 .when(stockCounter)
                 .onTransaction(any());
+        CompletableFuture<Boolean> result = transactions.submit(buy());
+        worker();
+        tick();
+        worker();
+        tick();
+
+        assertThat(result).isCompletedWithValue(true);
+        verifyEveryLaterReactionRan();
+    }
+
+    @Test
+    void aFailingPurchaseObserverDoesNotHideTheSettledTradeFromTheRestOfTheReactions() {
         org.mockito.Mockito.doThrow(new IllegalStateException("observer"))
                 .when(purchases)
                 .publish(any());
@@ -321,8 +333,52 @@ class StagedTradeTest extends ServerTest {
         tick();
 
         assertThat(result).isCompletedWithValue(true);
+        verifyEveryLaterReactionRan();
+    }
+
+    private void verifyEveryLaterReactionRan() {
+        verify(postTrade).deleteEmptyShop(any(Transaction.class));
+        verify(economy).migrateLegacyBusinessSign(any(Transaction.class));
+        verify(market).publishShop(any());
+        verify(postTrade).logTransaction(any(Transaction.class));
         verify(postTrade).sendTransactionMessages(any(Transaction.class));
         verify(metrics).onTransaction(any(Transaction.class));
+    }
+
+    @Test
+    void aSettledPurchaseIsPublishedBeforeALogStepThatFailsAndTheTradeStillCompletes() {
+        org.mockito.Mockito.doThrow(new IllegalStateException("log unavailable"))
+                .when(postTrade)
+                .logTransaction(any());
+        CompletableFuture<Boolean> result = transactions.submit(buy());
+        worker();
+        tick();
+        worker();
+        tick();
+
+        assertThat(result).isCompletedWithValue(true);
+        var order = org.mockito.Mockito.inOrder(purchases, postTrade);
+        order.verify(purchases).publish(any(Transaction.class));
+        order.verify(postTrade).deleteEmptyShop(any(Transaction.class));
+        order.verify(postTrade).logTransaction(any(Transaction.class));
+    }
+
+    @Test
+    void aSettledPurchaseIsPublishedBeforeAMessageStepThatFailsAndTheTradeStillCompletes() {
+        org.mockito.Mockito.doThrow(new IllegalStateException("message unavailable"))
+                .when(postTrade)
+                .sendTransactionMessages(any());
+        CompletableFuture<Boolean> result = transactions.submit(buy());
+        worker();
+        tick();
+        worker();
+        tick();
+
+        assertThat(result).isCompletedWithValue(true);
+        var order = org.mockito.Mockito.inOrder(purchases, postTrade);
+        order.verify(purchases).publish(any(Transaction.class));
+        order.verify(postTrade).deleteEmptyShop(any(Transaction.class));
+        order.verify(postTrade).sendTransactionMessages(any(Transaction.class));
     }
 
     // ── failures ───────────────────────────────────────────────────────────────────────────────
@@ -349,6 +405,14 @@ class StagedTradeTest extends ServerTest {
         assertThat(calls).doesNotContain("recordSale@async");
         verify(postTrade, never()).sendTransactionMessages(any());
         verify(message).send(eq((CommandSender) buyer), eq("chestshop.TRADE_FAILED"));
+        // A cancelled trade only refreshes the stock counter; no settled-trade reaction runs.
+        verify(stockCounter).onTransaction(any(Transaction.class));
+        verify(purchases, never()).publish(any());
+        verify(postTrade, never()).deleteEmptyShop(any());
+        verify(economy, never()).migrateLegacyBusinessSign(any());
+        verify(market, never()).publishShop(any());
+        verify(postTrade, never()).logTransaction(any());
+        verify(metrics, never()).onTransaction(any());
     }
 
     @Test
@@ -580,6 +644,7 @@ class StagedTradeTest extends ServerTest {
         verify(message).send(eq((CommandSender) buyer), eq("chestshop.TRADE_UNDER_REVIEW"));
         verify(message, never()).send(eq((CommandSender) buyer), eq("chestshop.TRADE_FAILED"));
         verify(postTrade, never()).sendTransactionMessages(any());
+        verify(purchases, never()).publish(any());
     }
 
     @Test
@@ -715,6 +780,7 @@ class StagedTradeTest extends ServerTest {
                         eq(TradeRecoveryService.Owed.UNDECIDED),
                         any(),
                         any());
+        verify(purchases, never()).publish(any());
     }
 
     @Test

@@ -105,7 +105,7 @@ public class StockCounterServiceImpl implements StockCounterService {
         }
     }
 
-    // Invoked directly by TransactionService#process (was a @HIGH Transaction listener).
+    // Invoked directly by TransactionService#submit (was a @HIGH Transaction listener).
     @Override
     public void onTransaction(final Transaction event) {
         String quantityLine = SignService.getQuantityLine(event.getSign());

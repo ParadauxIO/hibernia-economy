@@ -11,7 +11,7 @@ import org.bukkit.inventory.ItemStack;
 
 /**
  * Carrier threaded through the ordered pre-transaction validation steps run by
- * {@link io.paradaux.chestshop.services.TransactionService#validate}. The trade inputs
+ * {@link io.paradaux.chestshop.services.TransactionService#submit}. The trade inputs
  * (client, owner account, inventories, sign, type) are immutable; the steps only compute
  * the {@linkplain #getTransactionOutcome() outcome}, optionally resize the
  * {@linkplain #getStock() stock}/{@linkplain #getExactPrice() price} for a partial fill,

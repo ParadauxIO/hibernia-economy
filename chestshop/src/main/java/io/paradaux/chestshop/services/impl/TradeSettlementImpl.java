@@ -31,28 +31,6 @@ public class TradeSettlementImpl implements TradeSettlement {
     }
 
     @Override
-    public void execute(Transaction event) {
-        ItemStack[] held = takeGoods(event);
-        if (held == null) {
-            return;
-        }
-        SettleResult outcome;
-        try {
-            outcome = settleMoney(event);
-        } catch (RuntimeException failure) {
-            // The ledger call reports a failure by its result; anything thrown past it says nothing
-            // about whether the money moved, so the goods are neither delivered nor returned.
-            log.error("ChestShop trade failed while settling the money", failure);
-            outcome = SettleResult.UNKNOWN;
-        }
-        switch (outcome) {
-            case SETTLED -> deliverGoods(event, held);
-            case REFUSED -> returnGoods(event, held);
-            default -> holdForReview(event, held);
-        }
-    }
-
-    @Override
     public ItemStack[] takeGoods(Transaction event) {
         ItemStack[] held = goodsTransfer.take(event);
         if (held == null) {

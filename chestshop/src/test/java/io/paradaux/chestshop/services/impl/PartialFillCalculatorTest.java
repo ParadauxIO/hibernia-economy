@@ -31,7 +31,7 @@ import org.mockito.Mockito;
 import org.mockito.stubbing.Answer;
 
 /**
- * Drives {@link PartialFillCalculator#adjustBuy}/{@link PartialFillCalculator#adjustSell}
+ * Drives the world and ledger halves of {@link PartialFillCalculator}, in the order a staged trade runs them,
  * through every partial-fill outcome (unaffordable, out-of-stock, no-space, rounded-to-zero,
  * deposit-refused) and the scaling helpers ({@code getItems}/{@code getCountedItemStack}/
  * {@code getItemsThatFit}). Bukkit {@link ItemStack}s can't be instantiated headless, so
@@ -120,21 +120,21 @@ class PartialFillCalculatorTest {
     void adjustBuy_returnsImmediately_whenAlreadyCancelled() {
         PendingTransaction ctx = ctx(new ItemStack[] {item(Material.STONE, 1)}, new BigDecimal("5"), false, BUY);
         ctx.setCancelled(TransactionOutcome.INVALID_SHOP);
-        calc.adjustBuy(ctx);
+        adjustBuy(ctx);
         assertThat(ctx.getTransactionOutcome()).isEqualTo(TransactionOutcome.INVALID_SHOP);
     }
 
     @Test
     void adjustBuy_returnsImmediately_forSellTransaction() {
         PendingTransaction ctx = ctx(new ItemStack[] {item(Material.STONE, 1)}, new BigDecimal("5"), false, SELL);
-        calc.adjustBuy(ctx);
+        adjustBuy(ctx);
         assertThat(ctx.isCancelled()).isFalse();
     }
 
     @Test
     void adjustBuy_returnsImmediately_whenNoItems() {
         PendingTransaction ctx = ctx(new ItemStack[] {item(Material.STONE, 0)}, new BigDecimal("5"), false, BUY);
-        calc.adjustBuy(ctx);
+        adjustBuy(ctx);
         assertThat(ctx.isCancelled()).isFalse();
     }
 
@@ -142,21 +142,21 @@ class PartialFillCalculatorTest {
     void adjustSell_returnsImmediately_whenAlreadyCancelled() {
         PendingTransaction ctx = ctx(new ItemStack[] {item(Material.STONE, 1)}, new BigDecimal("5"), false, SELL);
         ctx.setCancelled(TransactionOutcome.INVALID_SHOP);
-        calc.adjustSell(ctx);
+        adjustSell(ctx);
         assertThat(ctx.getTransactionOutcome()).isEqualTo(TransactionOutcome.INVALID_SHOP);
     }
 
     @Test
     void adjustSell_returnsImmediately_forBuyTransaction() {
         PendingTransaction ctx = ctx(new ItemStack[] {item(Material.STONE, 1)}, new BigDecimal("5"), false, BUY);
-        calc.adjustSell(ctx);
+        adjustSell(ctx);
         assertThat(ctx.isCancelled()).isFalse();
     }
 
     @Test
     void adjustSell_returnsImmediately_whenNoItems() {
         PendingTransaction ctx = ctx(new ItemStack[] {item(Material.STONE, 0)}, new BigDecimal("5"), false, SELL);
-        calc.adjustSell(ctx);
+        adjustSell(ctx);
         assertThat(ctx.isCancelled()).isFalse();
     }
 
@@ -182,7 +182,7 @@ class PartialFillCalculatorTest {
         when(inventory.hasItems(any(), eq(ownerInv))).thenReturn(true);
         when(inventory.fits(any(ItemStack[].class), eq(clientInv))).thenReturn(true);
 
-        calc.adjustBuy(ctx);
+        adjustBuy(ctx);
 
         assertThat(ctx.isCancelled()).isFalse();
         assertThat(ctx.getExactPrice()).isEqualByComparingTo("0");
@@ -195,7 +195,7 @@ class PartialFillCalculatorTest {
         when(inventory.hasItems(any(), eq(ownerInv))).thenReturn(true);
         when(inventory.fits(any(ItemStack[].class), eq(clientInv))).thenReturn(true);
 
-        calc.adjustBuy(ctx);
+        adjustBuy(ctx);
 
         assertThat(ctx.isCancelled()).isFalse();
         assertThat(ctx.getExactPrice()).isEqualByComparingTo("10.00");
@@ -206,7 +206,7 @@ class PartialFillCalculatorTest {
         PendingTransaction ctx = ctx(new ItemStack[] {item(Material.STONE, 10)}, new BigDecimal("100.00"), false, BUY);
         economy.hasFunds = (u, a) -> false;
         economy.balance = u -> new BigDecimal("5.00"); // price/item=10 → affords 0
-        calc.adjustBuy(ctx);
+        calc.adjustBuyEconomy(ctx);
         assertThat(ctx.getTransactionOutcome()).isEqualTo(TransactionOutcome.CLIENT_DOES_NOT_HAVE_ENOUGH_MONEY);
     }
 
@@ -219,7 +219,7 @@ class PartialFillCalculatorTest {
         when(inventory.hasItems(any(), eq(ownerInv))).thenReturn(true);
         when(inventory.fits(any(ItemStack[].class), eq(clientInv))).thenReturn(true);
 
-        calc.adjustBuy(ctx);
+        adjustBuy(ctx);
 
         assertThat(ctx.isCancelled()).isFalse();
         assertThat(ctx.getExactPrice()).isEqualByComparingTo("40.00");
@@ -231,7 +231,7 @@ class PartialFillCalculatorTest {
         PendingTransaction ctx = ctx(new ItemStack[] {item(Material.STONE, 100)}, new BigDecimal("0.04"), false, BUY);
         economy.hasFunds = (u, a) -> false;
         economy.balance = u -> new BigDecimal("0.0004");
-        calc.adjustBuy(ctx);
+        calc.adjustBuyEconomy(ctx);
         assertThat(ctx.getTransactionOutcome()).isEqualTo(TransactionOutcome.CLIENT_DOES_NOT_HAVE_ENOUGH_MONEY);
     }
 
@@ -249,7 +249,7 @@ class PartialFillCalculatorTest {
         when(inventory.getItemStacked(any(), eq(4))).thenReturn(new ItemStack[] {item(Material.STONE, 4)});
         when(inventory.fits(any(ItemStack[].class), eq(clientInv))).thenReturn(true);
 
-        calc.adjustBuy(ctx);
+        adjustBuy(ctx);
 
         assertThat(ctx.isCancelled()).isFalse();
         assertThat(ctx.getExactPrice()).isEqualByComparingTo("4.00"); // 1.00/item * 4
@@ -266,7 +266,7 @@ class PartialFillCalculatorTest {
         when(inventory.getAmount(any(), eq(ownerInv))).thenReturn(0); // possessed 0
         when(inventory.getItemStacked(any(), eq(0))).thenReturn(new ItemStack[0]);
 
-        calc.adjustBuy(ctx);
+        adjustBuy(ctx);
 
         assertThat(ctx.getTransactionOutcome()).isEqualTo(TransactionOutcome.NOT_ENOUGH_STOCK_IN_CHEST);
     }
@@ -282,7 +282,7 @@ class PartialFillCalculatorTest {
         when(inventory.getAmount(any(), eq(ownerInv))).thenReturn(1); // 0.0004*1 → 0.00
         when(inventory.getItemStacked(any(), eq(1))).thenReturn(new ItemStack[] {item(Material.STONE, 1)});
 
-        calc.adjustBuy(ctx);
+        adjustBuy(ctx);
 
         assertThat(ctx.getTransactionOutcome()).isEqualTo(TransactionOutcome.NOT_ENOUGH_STOCK_IN_CHEST);
     }
@@ -292,7 +292,7 @@ class PartialFillCalculatorTest {
         PendingTransaction ctx = ctx(new ItemStack[] {item(Material.STONE, 10)}, new BigDecimal("10.00"), true, BUY);
         economy.hasFunds = (u, a) -> true;
         when(inventory.fits(any(ItemStack[].class), eq(clientInv))).thenReturn(true);
-        calc.adjustBuy(ctx);
+        adjustBuy(ctx);
         assertThat(ctx.isCancelled()).isFalse();
     }
 
@@ -311,7 +311,7 @@ class PartialFillCalculatorTest {
         when(clientInv.getStorageContents()).thenReturn(new ItemStack[] {null}); // 1 empty slot → holds up to 64
         when(inventory.getItemStacked(any(), anyInt())).thenReturn(new ItemStack[] {item(Material.STONE, 10)});
 
-        calc.adjustBuy(ctx);
+        adjustBuy(ctx);
 
         assertThat(ctx.isCancelled()).isFalse();
     }
@@ -329,7 +329,7 @@ class PartialFillCalculatorTest {
         when(clientInv.getStorageContents()).thenReturn(new ItemStack[] {item(Material.STONE, 64)}); // 0 empty slots
         when(inventory.getItemStacked(any(), anyInt())).thenReturn(new ItemStack[0]);
 
-        calc.adjustBuy(ctx);
+        adjustBuy(ctx);
 
         assertThat(ctx.getTransactionOutcome()).isEqualTo(TransactionOutcome.NOT_ENOUGH_SPACE_IN_INVENTORY);
     }
@@ -347,7 +347,7 @@ class PartialFillCalculatorTest {
         when(clientInv.getStorageContents()).thenReturn(new ItemStack[] {null}); // 1 empty slot
         when(inventory.getItemStacked(any(), anyInt())).thenReturn(new ItemStack[] {item(Material.STONE, 1)});
 
-        calc.adjustBuy(ctx);
+        adjustBuy(ctx);
 
         assertThat(ctx.getTransactionOutcome()).isEqualTo(TransactionOutcome.NOT_ENOUGH_SPACE_IN_INVENTORY);
     }
@@ -359,7 +359,7 @@ class PartialFillCalculatorTest {
         PendingTransaction ctx = ctx(new ItemStack[] {item(Material.STONE, 10)}, new BigDecimal("10.00"), true, SELL);
         economy.ownerEconomicallyActive = false; // unlimited server-less shop
         when(inventory.hasItems(any(), eq(clientInv))).thenReturn(true);
-        calc.adjustSell(ctx);
+        adjustSell(ctx);
         assertThat(ctx.isCancelled()).isFalse();
     }
 
@@ -372,7 +372,7 @@ class PartialFillCalculatorTest {
         when(inventory.hasItems(any(), eq(clientInv))).thenReturn(true);
         when(inventory.fits(any(ItemStack[].class), eq(ownerInv))).thenReturn(true);
 
-        calc.adjustSell(ctx);
+        adjustSell(ctx);
 
         assertThat(ctx.isCancelled()).isFalse();
         assertThat(ctx.getExactPrice()).isEqualByComparingTo("40.00");
@@ -384,7 +384,7 @@ class PartialFillCalculatorTest {
         economy.ownerEconomicallyActive = true;
         economy.hasFunds = (u, a) -> false;
         economy.balance = u -> new BigDecimal("5.00"); // affords 0
-        calc.adjustSell(ctx);
+        calc.adjustSellEconomy(ctx);
         assertThat(ctx.getTransactionOutcome()).isEqualTo(TransactionOutcome.SHOP_DOES_NOT_HAVE_ENOUGH_MONEY);
     }
 
@@ -394,7 +394,7 @@ class PartialFillCalculatorTest {
         economy.ownerEconomicallyActive = true;
         economy.hasFunds = (u, a) -> false;
         economy.balance = u -> new BigDecimal("0.0004"); // affords 1 → 0.00
-        calc.adjustSell(ctx);
+        calc.adjustSellEconomy(ctx);
         assertThat(ctx.getTransactionOutcome()).isEqualTo(TransactionOutcome.SHOP_DOES_NOT_HAVE_ENOUGH_MONEY);
     }
 
@@ -411,7 +411,7 @@ class PartialFillCalculatorTest {
         when(inventory.getItemStacked(any(), eq(4))).thenReturn(new ItemStack[] {item(Material.STONE, 4)});
         when(inventory.fits(any(ItemStack[].class), eq(ownerInv))).thenReturn(true);
 
-        calc.adjustSell(ctx);
+        adjustSell(ctx);
 
         assertThat(ctx.isCancelled()).isFalse();
         assertThat(ctx.getExactPrice()).isEqualByComparingTo("4.00");
@@ -429,7 +429,7 @@ class PartialFillCalculatorTest {
         when(inventory.getAmount(any(), eq(clientInv))).thenReturn(0);
         when(inventory.getItemStacked(any(), eq(0))).thenReturn(new ItemStack[0]);
 
-        calc.adjustSell(ctx);
+        adjustSell(ctx);
 
         assertThat(ctx.getTransactionOutcome()).isEqualTo(TransactionOutcome.NOT_ENOUGH_STOCK_IN_INVENTORY);
     }
@@ -446,7 +446,7 @@ class PartialFillCalculatorTest {
         when(inventory.getAmount(any(), eq(clientInv))).thenReturn(1);
         when(inventory.getItemStacked(any(), eq(1))).thenReturn(new ItemStack[] {item(Material.STONE, 1)});
 
-        calc.adjustSell(ctx);
+        adjustSell(ctx);
 
         assertThat(ctx.getTransactionOutcome()).isEqualTo(TransactionOutcome.NOT_ENOUGH_STOCK_IN_INVENTORY);
     }
@@ -466,7 +466,7 @@ class PartialFillCalculatorTest {
         when(ownerInv.getStorageContents()).thenReturn(new ItemStack[] {null});
         when(inventory.getItemStacked(any(), anyInt())).thenReturn(new ItemStack[] {item(Material.STONE, 10)});
 
-        calc.adjustSell(ctx);
+        adjustSell(ctx);
 
         assertThat(ctx.isCancelled()).isFalse();
     }
@@ -486,7 +486,7 @@ class PartialFillCalculatorTest {
         when(ownerInv.getStorageContents()).thenReturn(new ItemStack[] {item(Material.STONE, 64)}); // 0 empty
         when(inventory.getItemStacked(any(), anyInt())).thenReturn(new ItemStack[0]);
 
-        calc.adjustSell(ctx);
+        adjustSell(ctx);
 
         assertThat(ctx.getTransactionOutcome()).isEqualTo(TransactionOutcome.NOT_ENOUGH_SPACE_IN_CHEST);
     }
@@ -506,7 +506,7 @@ class PartialFillCalculatorTest {
         when(ownerInv.getStorageContents()).thenReturn(new ItemStack[] {null});
         when(inventory.getItemStacked(any(), anyInt())).thenReturn(new ItemStack[] {item(Material.STONE, 1)});
 
-        calc.adjustSell(ctx);
+        adjustSell(ctx);
 
         assertThat(ctx.getTransactionOutcome()).isEqualTo(TransactionOutcome.NOT_ENOUGH_SPACE_IN_CHEST);
     }
@@ -524,7 +524,7 @@ class PartialFillCalculatorTest {
         when(inventory.hasItems(any(), eq(clientInv))).thenReturn(true);
         when(inventory.fits(any(ItemStack[].class), eq(ownerInv))).thenReturn(true);
 
-        calc.adjustSell(ctx); // must not throw
+        adjustSell(ctx); // must not throw
 
         // Affordable amount clamped to the 10 requested → full price honoured, not cancelled.
         assertThat(ctx.isCancelled()).isFalse();
@@ -545,7 +545,7 @@ class PartialFillCalculatorTest {
         when(inventory.hasItems(any(), eq(ownerInv))).thenReturn(true);
         when(inventory.fits(any(ItemStack[].class), eq(clientInv))).thenReturn(true);
 
-        calc.adjustBuy(ctx);
+        adjustBuy(ctx);
 
         assertThat(ctx.isCancelled()).isFalse();
         assertThat(ctx.getExactPrice()).isEqualByComparingTo("60.00");
@@ -563,7 +563,7 @@ class PartialFillCalculatorTest {
         when(inventory.hasItems(any(), eq(ownerInv))).thenReturn(true);
         when(inventory.fits(any(ItemStack[].class), eq(clientInv))).thenReturn(true);
 
-        calc.adjustBuy(ctx);
+        adjustBuy(ctx);
 
         assertThat(ctx.isCancelled()).isFalse();
         assertThat(ctx.getExactPrice()).isEqualByComparingTo("80.00");
@@ -581,7 +581,7 @@ class PartialFillCalculatorTest {
         when(inventory.hasItems(any(), eq(ownerInv))).thenReturn(true);
         when(inventory.fits(any(ItemStack[].class), eq(clientInv))).thenReturn(true);
 
-        calc.adjustBuy(ctx);
+        adjustBuy(ctx);
 
         assertThat(ctx.isCancelled()).isFalse();
     }
@@ -604,7 +604,7 @@ class PartialFillCalculatorTest {
         // free=24 + 2 empty slots*64 → all 100 fit; return a single 100 stack.
         when(inventory.getItemStacked(any(), anyInt())).thenReturn(new ItemStack[] {item(Material.STONE, 100)});
 
-        calc.adjustBuy(ctx);
+        adjustBuy(ctx);
 
         // free=24, 2 empty slots*64=128 capacity → all 100 fit, no cancel.
         assertThat(ctx.isCancelled()).isFalse();
@@ -626,7 +626,7 @@ class PartialFillCalculatorTest {
         // free=0, 1 empty slot → capped to 64.
         when(inventory.getItemStacked(any(), anyInt())).thenReturn(new ItemStack[] {item(Material.STONE, 64)});
 
-        calc.adjustBuy(ctx);
+        adjustBuy(ctx);
 
         assertThat(ctx.isCancelled()).isFalse(); // scaled to 64 fit
         assertThat(ctx.getExactPrice()).isEqualByComparingTo("64.00");
@@ -649,7 +649,7 @@ class PartialFillCalculatorTest {
         // amount (10) <= free (24) → all 10 fit inside the partial stack.
         when(inventory.getItemStacked(any(), anyInt())).thenReturn(new ItemStack[] {item(Material.STONE, 10)});
 
-        calc.adjustBuy(ctx);
+        adjustBuy(ctx);
 
         assertThat(ctx.isCancelled()).isFalse();
     }
@@ -668,7 +668,7 @@ class PartialFillCalculatorTest {
         when(inventory.hasItems(any(), eq(ownerInv))).thenReturn(true);
         when(inventory.fits(any(ItemStack[].class), eq(clientInv))).thenReturn(true);
 
-        calc.adjustBuy(ctx);
+        adjustBuy(ctx);
 
         assertThat(ctx.isCancelled()).isFalse();
     }
@@ -686,7 +686,7 @@ class PartialFillCalculatorTest {
         when(inventory.hasItems(any(), eq(ownerInv))).thenReturn(true);
         when(inventory.fits(any(ItemStack[].class), eq(clientInv))).thenReturn(true);
 
-        calc.adjustBuy(ctx);
+        adjustBuy(ctx);
 
         assertThat(ctx.isCancelled()).isFalse();
     }
@@ -706,7 +706,7 @@ class PartialFillCalculatorTest {
         when(clientInv.getStorageContents()).thenReturn(new ItemStack[] {item(Material.STONE, 40)}); // 0 empty
         when(inventory.getItemStacked(any(), anyInt())).thenReturn(new ItemStack[] {item(Material.STONE, 24)});
 
-        calc.adjustBuy(ctx);
+        adjustBuy(ctx);
 
         assertThat(ctx.isCancelled()).isFalse();
         assertThat(ctx.getExactPrice()).isEqualByComparingTo("24.00"); // 1.00/item * 24
@@ -730,7 +730,7 @@ class PartialFillCalculatorTest {
         when(clientInv.getStorageContents()).thenReturn(new ItemStack[] {item(Material.STONE, 40), null}); // 1 empty
         when(inventory.getItemStacked(any(), anyInt())).thenReturn(new ItemStack[] {item(Material.STONE, 10)});
 
-        calc.adjustBuy(ctx);
+        adjustBuy(ctx);
 
         assertThat(ctx.isCancelled()).isFalse();
     }
@@ -751,7 +751,7 @@ class PartialFillCalculatorTest {
         when(clientInv.getStorageContents()).thenReturn(new ItemStack[] {item(Material.STONE, 64)});
         when(inventory.getItemStacked(any(), anyInt())).thenAnswer(i -> new ItemStack[0]);
 
-        calc.adjustBuy(ctx);
+        adjustBuy(ctx);
 
         assertThat(ctx.getTransactionOutcome()).isEqualTo(TransactionOutcome.NOT_ENOUGH_SPACE_IN_INVENTORY);
     }
@@ -826,5 +826,17 @@ class PartialFillCalculatorTest {
 
         @Override
         public void migrateLegacyBusinessSign(io.paradaux.chestshop.model.Transaction event) {}
+    }
+
+    /** A BUY sized as the staged trade sizes it: the world half, then the ledger half. */
+    private void adjustBuy(PendingTransaction ctx) {
+        calc.adjustBuyWorld(ctx);
+        calc.adjustBuyEconomy(ctx);
+    }
+
+    /** A SELL sized as the staged trade sizes it: the world half, then the ledger half. */
+    private void adjustSell(PendingTransaction ctx) {
+        calc.adjustSellWorld(ctx);
+        calc.adjustSellEconomy(ctx);
     }
 }

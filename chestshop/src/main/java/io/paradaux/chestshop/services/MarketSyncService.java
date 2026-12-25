@@ -10,22 +10,19 @@ import java.util.concurrent.CompletableFuture;
 import org.bukkit.Location;
 import org.bukkit.block.Sign;
 import org.bukkit.inventory.Inventory;
-import org.bukkit.inventory.InventoryHolder;
 
 /**
  * Keeps the market sales tracker + live shop registry in sync with ChestShop activity, extracted
  * from {@code MarketListener} (chestshop/structure/0002): record a trade and upsert the shop
- * ({@link #onTransaction}), register/refresh a new shop ({@link #onShopCreated}), deactivate a
- * removed one ({@link #onShopDestroyed}), and recount stock on a manual restock
- * ({@link #onInventoryClose}). The first three are invoked directly by
- * {@code TransactionService}/{@code ShopService} at the MONITOR point of their pipelines;
- * {@link #onInventoryClose} backs the listener's only remaining Bukkit handler. All are fully
+ * ({@link #captureSale}, {@link #recordSale}, {@link #publishShop}), register/refresh a new shop
+ * ({@link #onShopCreated}), deactivate a removed one ({@link #onShopDestroyed}), and recount stock
+ * on a manual restock ({@link #syncClosedInventory}). The sale hooks are invoked directly by
+ * {@code TransactionService}, and the shop-created and shop-destroyed hooks by {@code ShopService},
+ * at the MONITOR point of their pipelines;
+ * {@link #syncClosedInventory} backs the listener's only remaining Bukkit handler. All are fully
  * guarded — analytics must never disrupt a trade.
  */
 public interface MarketSyncService {
-
-    /** Record a completed trade and refresh the traded shop's stock in the market registry. */
-    void onTransaction(Transaction event);
 
     /**
      * What a settled trade writes to the market, assembled on the main thread (it reads the sign,
@@ -74,9 +71,6 @@ public interface MarketSyncService {
 
     /** Drop live state immediately. Validate the captured sign on the registry worker in write order. */
     void onSupportLost(org.bukkit.Location location, String[] lines, Runnable logRemoval);
-
-    /** Recount stock for every shop sign connected to a closed container. */
-    void onInventoryClose(InventoryHolder holder, Inventory inventory);
 
     void syncClosedInventory(java.util.List<Sign> signs, Inventory inventory);
 

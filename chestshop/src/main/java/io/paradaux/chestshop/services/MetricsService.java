@@ -5,7 +5,7 @@ import io.paradaux.chestshop.model.Transaction;
 /**
  * Rolling buy/sell transaction + item counters surfaced by the {@code /csmetrics} command.
  * Formerly a {@code @MONITOR} {@link Transaction} listener; {@link #onTransaction} is now
- * invoked directly by {@link TransactionService#process}. Was the static {@code MetricsModule}
+ * invoked directly by {@link TransactionService#submit}. Was the static {@code MetricsModule}
  * (PAR-316).
  */
 public interface MetricsService {

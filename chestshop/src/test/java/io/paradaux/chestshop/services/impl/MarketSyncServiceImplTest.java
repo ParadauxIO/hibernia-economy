@@ -16,7 +16,6 @@ import static org.mockito.Mockito.when;
 import io.paradaux.chestshop.model.Account;
 import io.paradaux.chestshop.model.CreatedShop;
 import io.paradaux.chestshop.model.DestroyedShop;
-import io.paradaux.chestshop.model.Transaction;
 import io.paradaux.chestshop.services.AccountService;
 import io.paradaux.chestshop.services.InventorySnapshot;
 import io.paradaux.chestshop.services.ItemService;
@@ -25,7 +24,6 @@ import io.paradaux.chestshop.services.PreviewService;
 import io.paradaux.chestshop.services.ShopBlockService;
 import io.paradaux.chestshop.services.SignService;
 import io.paradaux.treasury.api.MarketApi;
-import io.paradaux.treasury.api.market.ChestShopSaleRecord;
 import io.paradaux.treasury.api.market.ChestShopShopRecord;
 import java.math.BigDecimal;
 import java.util.List;
@@ -39,9 +37,7 @@ import org.bukkit.block.Block;
 import org.bukkit.block.BlockState;
 import org.bukkit.block.Container;
 import org.bukkit.block.Sign;
-import org.bukkit.entity.Player;
 import org.bukkit.inventory.Inventory;
-import org.bukkit.inventory.InventoryHolder;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.plugin.java.JavaPlugin;
 import org.junit.jupiter.api.BeforeEach;
@@ -164,136 +160,6 @@ class MarketSyncServiceImplTest {
         verify(market).deactivateShop("world", 1, 64, 2);
         verify(previews).destroy("world", 1, 64, 2);
         verify(market, never()).upsertShop(any());
-    }
-
-    // ─────────────────────────── onTransaction ───────────────────────────
-
-    @Test
-    void onTransaction_disabled_returnsImmediately() {
-        when(marketService.enabled()).thenReturn(false);
-        sync.onTransaction(mock(Transaction.class));
-        verify(marketService, never()).market();
-    }
-
-    @Test
-    void onTransaction_nullStock_returns() {
-        Transaction event = mock(Transaction.class);
-        when(event.getStock()).thenReturn(null);
-        sync.onTransaction(event);
-        verify(marketService, never()).market();
-    }
-
-    @Test
-    void onTransaction_emptyStock_returns() {
-        Transaction event = mock(Transaction.class);
-        when(event.getStock()).thenReturn(new ItemStack[0]);
-        sync.onTransaction(event);
-        verify(marketService, never()).market();
-    }
-
-    @Test
-    void onTransaction_firstStockNull_returns() {
-        Transaction event = mock(Transaction.class);
-        when(event.getStock()).thenReturn(new ItemStack[] {null});
-        sync.onTransaction(event);
-        verify(marketService, never()).market();
-    }
-
-    @Test
-    void onTransaction_nonAdminBuy_recordsSaleAndUpsertsShop() {
-        ItemStack item = mock(ItemStack.class);
-        Sign sign = mock(Sign.class);
-        when(sign.getLines()).thenReturn(new String[] {"Seller", "1", "B 5", "STONE"});
-        Player client = mock(Player.class);
-        UUID clientUuid = UUID.randomUUID();
-        Account ownerAccount = mock(Account.class);
-        UUID ownerUuid = UUID.randomUUID();
-        Inventory ownerInv = mock(Inventory.class);
-        MarketService.Owner owner = anOwner();
-        ChestShopSaleRecord saleRec = mock(ChestShopSaleRecord.class);
-        ChestShopShopRecord shopRec = mock(ChestShopShopRecord.class);
-
-        when(client.getUniqueId()).thenReturn(clientUuid);
-        when(ownerAccount.getUuid()).thenReturn(ownerUuid);
-
-        Transaction event = mock(Transaction.class);
-        when(event.getStock()).thenReturn(new ItemStack[] {item});
-        when(event.getSign()).thenReturn(sign);
-        when(event.getOwnerAccount()).thenReturn(ownerAccount);
-        when(event.getClient()).thenReturn(client);
-        when(event.getOwnerInventory()).thenReturn(ownerInv);
-        when(event.getExactPrice()).thenReturn(BigDecimal.TEN);
-        when(event.getSalesTax()).thenReturn(BigDecimal.ONE);
-        when(event.getSettlementTxnId()).thenReturn(42L);
-        when(event.getTransactionType()).thenReturn(Transaction.TransactionType.BUY);
-
-        when(signService.isAdminShop(sign)).thenReturn(false);
-        when(marketService.totalAmount(any())).thenReturn(7);
-        when(marketService.ownerFromUuid(ownerUuid, false)).thenReturn(owner);
-        when(marketService.stockOf(item, ownerInv)).thenReturn(15);
-        when(marketService.capacityOf(item, ownerInv)).thenReturn(50);
-        when(marketService.sale(sign, item, 7, clientUuid, owner, BigDecimal.TEN, BigDecimal.ONE, "BUY", 15, 42L))
-                .thenReturn(saleRec);
-        when(marketService.shop(sign, item, owner, 15, 50)).thenReturn(shopRec);
-
-        sync.onTransaction(event);
-
-        verify(market).recordSale(saleRec);
-        verify(market).upsertShop(shopRec);
-    }
-
-    @Test
-    void onTransaction_adminShop_nullOwnerAccount_sell_hidesStockAndCapacity() {
-        ItemStack item = mock(ItemStack.class);
-        Sign sign = mock(Sign.class);
-        when(sign.getLines()).thenReturn(new String[] {"Seller", "1", "B 5", "STONE"});
-        Player client = mock(Player.class);
-        UUID clientUuid = UUID.randomUUID();
-        MarketService.Owner owner = new MarketService.Owner(null, null, null, null, true);
-        ChestShopSaleRecord saleRec = mock(ChestShopSaleRecord.class);
-        ChestShopShopRecord shopRec = mock(ChestShopShopRecord.class);
-
-        when(client.getUniqueId()).thenReturn(clientUuid);
-
-        Transaction event = mock(Transaction.class);
-        when(event.getStock()).thenReturn(new ItemStack[] {item});
-        when(event.getSign()).thenReturn(sign);
-        when(event.getOwnerAccount()).thenReturn(null); // ownerUuid -> null
-        when(event.getClient()).thenReturn(client);
-        when(event.getExactPrice()).thenReturn(BigDecimal.TEN);
-        when(event.getSalesTax()).thenReturn(BigDecimal.ZERO);
-        when(event.getSettlementTxnId()).thenReturn(null);
-        when(event.getTransactionType()).thenReturn(Transaction.TransactionType.SELL);
-
-        when(signService.isAdminShop(sign)).thenReturn(true);
-        when(marketService.totalAmount(any())).thenReturn(3);
-        when(marketService.ownerFromUuid(null, true)).thenReturn(owner);
-        when(marketService.sale(sign, item, 3, clientUuid, owner, BigDecimal.TEN, BigDecimal.ZERO, "SELL", null, null))
-                .thenReturn(saleRec);
-        when(marketService.shop(sign, item, owner, null, null)).thenReturn(shopRec);
-
-        sync.onTransaction(event);
-
-        // admin -> stockOf / capacityOf never consulted
-        verify(marketService, never()).stockOf(any(), any());
-        verify(marketService, never()).capacityOf(any(), any());
-        verify(market).recordSale(saleRec);
-        verify(market).upsertShop(shopRec);
-    }
-
-    @Test
-    void onTransaction_throwable_isSwallowed() {
-        Transaction event = mock(Transaction.class);
-        when(event.getStock()).thenReturn(new ItemStack[] {mock(ItemStack.class)});
-        when(event.getSign()).thenReturn(mock(Sign.class));
-        // marketService.market() throwing forces the catch arc.
-        when(marketService.market()).thenThrow(new RuntimeException("boom"));
-        when(event.getOwnerAccount()).thenReturn(null);
-        when(event.getClient()).thenReturn(mock(Player.class));
-        when(event.getTransactionType()).thenReturn(Transaction.TransactionType.BUY);
-        when(signService.isAdminShop(any(Sign.class))).thenReturn(true);
-
-        assertThatCode(() -> sync.onTransaction(event)).doesNotThrowAnyException();
     }
 
     // ─────────────────────────── onShopCreated ───────────────────────────
@@ -492,85 +358,68 @@ class MarketSyncServiceImplTest {
         assertThatCode(() -> sync.onShopDestroyed(event)).doesNotThrowAnyException();
     }
 
-    // ─────────────────────────── onInventoryClose ───────────────────────────
+    // ─────────────────────────── syncClosedInventory ───────────────────────────
 
     @Test
-    void onInventoryClose_disabled_returnsImmediately() {
+    void syncClosedInventory_disabled_returnsImmediately() {
         when(marketService.enabled()).thenReturn(false);
-        sync.onInventoryClose(mock(InventoryHolder.class), mock(Inventory.class));
+        sync.syncClosedInventory(List.of(mock(Sign.class)), mock(Inventory.class));
         verify(marketService, never()).market();
     }
 
     @Test
-    void onInventoryClose_nullHolder_returns() {
-        sync.onInventoryClose(null, mock(Inventory.class));
-        verify(marketService, never()).market();
-        verifyNoInteractions(shopBlockService);
-    }
-
-    @Test
-    void onInventoryClose_noSigns_returns() {
-        InventoryHolder holder = mock(InventoryHolder.class);
-        when(shopBlockService.findConnectedShopSigns(holder)).thenReturn(List.of());
-        sync.onInventoryClose(holder, mock(Inventory.class));
+    void syncClosedInventory_noSigns_returns() {
+        sync.syncClosedInventory(List.of(), mock(Inventory.class));
         verify(marketService, never()).market();
     }
 
     @Test
-    void onInventoryClose_adminSign_isSkipped() {
-        InventoryHolder holder = mock(InventoryHolder.class);
+    void syncClosedInventory_adminSign_isSkipped() {
         Inventory inv = mock(Inventory.class);
         Sign sign = shopSign("Owner", "Diamond");
-        when(shopBlockService.findConnectedShopSigns(holder)).thenReturn(List.of(sign));
         when(signService.isAdminShop(sign.getLines())).thenReturn(true);
 
         try (MockedStatic<SignService> statics = mockStatic(SignService.class)) {
-            sync.onInventoryClose(holder, inv);
+            sync.syncClosedInventory(List.of(sign), inv);
             statics.verify(() -> SignService.getItem(any(String[].class)), never());
         }
         verify(market, never()).updateShopStock(any(), anyInt(), anyInt(), anyInt(), anyInt(), any());
     }
 
     @Test
-    void onInventoryClose_nullItemName_isSkipped() {
-        InventoryHolder holder = mock(InventoryHolder.class);
+    void syncClosedInventory_nullItemName_isSkipped() {
         Inventory inv = mock(Inventory.class);
         Sign sign = shopSign("Owner", "Diamond");
-        when(shopBlockService.findConnectedShopSigns(holder)).thenReturn(List.of(sign));
         when(signService.isAdminShop(sign.getLines())).thenReturn(false);
 
         try (MockedStatic<SignService> statics = mockStatic(SignService.class)) {
             statics.when(() -> SignService.getItem(sign.getLines())).thenReturn(null); // itemName null -> item null
-            sync.onInventoryClose(holder, inv);
+            sync.syncClosedInventory(List.of(sign), inv);
         }
         verify(market, never()).updateShopStock(any(), anyInt(), anyInt(), anyInt(), anyInt(), any());
     }
 
     @Test
-    void onInventoryClose_decodeNull_isSkipped() {
-        InventoryHolder holder = mock(InventoryHolder.class);
+    void syncClosedInventory_decodeNull_isSkipped() {
         Inventory inv = mock(Inventory.class);
         Sign sign = shopSign("Owner", "Diamond");
-        when(shopBlockService.findConnectedShopSigns(holder)).thenReturn(List.of(sign));
         when(signService.isAdminShop(sign.getLines())).thenReturn(false);
 
         try (MockedStatic<SignService> statics = mockStatic(SignService.class)) {
             statics.when(() -> SignService.getItem(sign.getLines())).thenReturn("Diamond");
             when(items.parse("Diamond")).thenReturn(null); // item null -> skip
-            sync.onInventoryClose(holder, inv);
+            sync.syncClosedInventory(List.of(sign), inv);
         }
         verify(market, never()).updateShopStock(any(), anyInt(), anyInt(), anyInt(), anyInt(), any());
     }
 
     @Test
-    void onInventoryClose_namedWorld_upsertsCompleteShop() {
-        InventoryHolder holder = mock(InventoryHolder.class);
+    void syncClosedInventory_namedWorld_upsertsCompleteShop() {
         Inventory inv = mock(Inventory.class);
         Sign sign = shopSign("Owner", "Diamond");
         ItemStack item = mock(ItemStack.class);
         Location l = location(world("world"), 7, 8, 9);
         when(sign.getLocation()).thenReturn(l);
-        when(shopBlockService.findConnectedShopSigns(holder)).thenReturn(List.of(sign));
         when(signService.isAdminShop(sign.getLines())).thenReturn(false);
         Account account = mock(Account.class);
         UUID uuid = UUID.randomUUID();
@@ -585,21 +434,19 @@ class MarketSyncServiceImplTest {
 
         when(marketService.shop(eq(l), eq(item), eq(owner), any(), any(), anyInt(), any(), any()))
                 .thenReturn(record);
-        sync.onInventoryClose(holder, inv);
+        sync.syncClosedInventory(List.of(sign), inv);
         verify(market).upsertShop(record);
         verify(marketService).shop(eq(l), eq(item), eq(owner), any(), any(), anyInt(), eq(11), eq(22));
         verify(previews).refresh("world", 7, 8, 9);
     }
 
     @Test
-    void onInventoryClose_nullWorld_upsertsCompleteShop() {
-        InventoryHolder holder = mock(InventoryHolder.class);
+    void syncClosedInventory_nullWorld_upsertsCompleteShop() {
         Inventory inv = mock(Inventory.class);
         Sign sign = shopSign("Owner", "Diamond");
         ItemStack item = mock(ItemStack.class);
         Location l = location(null, 1, 2, 3);
         when(sign.getLocation()).thenReturn(l);
-        when(shopBlockService.findConnectedShopSigns(holder)).thenReturn(List.of(sign));
         when(signService.isAdminShop(sign.getLines())).thenReturn(false);
         Account account = mock(Account.class);
         UUID uuid = UUID.randomUUID();
@@ -614,18 +461,18 @@ class MarketSyncServiceImplTest {
 
         when(marketService.shop(eq(l), eq(item), eq(owner), any(), any(), anyInt(), any(), any()))
                 .thenReturn(record);
-        sync.onInventoryClose(holder, inv);
+        sync.syncClosedInventory(List.of(sign), inv);
         verify(market).upsertShop(record);
         verify(marketService).shop(eq(l), eq(item), eq(owner), any(), any(), anyInt(), eq(0), eq(5));
     }
 
     @Test
-    void onInventoryClose_throwable_isSwallowed() {
-        InventoryHolder holder = mock(InventoryHolder.class);
-        // findConnectedShopSigns throwing forces the catch arc.
-        when(shopBlockService.findConnectedShopSigns(holder)).thenThrow(new RuntimeException("boom"));
+    void syncClosedInventory_throwable_isSwallowed() {
+        Sign sign = mock(Sign.class);
+        // getLines() throwing forces the catch arc.
+        when(sign.getLines()).thenThrow(new RuntimeException("boom"));
 
-        assertThatCode(() -> sync.onInventoryClose(holder, mock(Inventory.class)))
+        assertThatCode(() -> sync.syncClosedInventory(List.of(sign), mock(Inventory.class)))
                 .doesNotThrowAnyException();
     }
 

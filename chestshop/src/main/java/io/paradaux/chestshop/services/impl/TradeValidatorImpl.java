@@ -153,36 +153,6 @@ public class TradeValidatorImpl implements TradeValidator {
         this.clock = clock;
     }
 
-    @Override
-    public void validate(PendingTransaction ctx) {
-        rejectUnusableOwnerAccount(ctx);
-        rejectInvalidClientName(ctx);
-        rejectCreativeMode(ctx);
-        flagFreeShop(ctx);
-        rejectMissingPrice(ctx);
-        rejectInvalidShop(ctx);
-
-        // External item normalization and trade gates run before stock/funds checks and settlement.
-        io.paradaux.chestshop.integration.LegacyCompatibility.beforeTrade(ctx);
-
-        if (config.isAllowPartialTransactions()) {
-            partialFill.adjustBuy(ctx);
-            partialFill.adjustSell(ctx);
-        }
-
-        // RestrictedSignService is a genuine cross-plugin sign access gate; its pre-trade check
-        // is invoked here in the former @LOW slot.
-        restrictedSign.onPreTransaction(ctx);
-
-        if (!config.isAllowPartialTransactions() && !ctx.isCancelled()) {
-            checkFundsAndStock(ctx);
-        }
-        checkPermissions(ctx);
-        checkStockFits(ctx);
-
-        reject(ctx);
-    }
-
     /**
      * The checks that read the live world (the sign, the containers, the client's inventory and
      * permissions). Main thread only, and never messages: the caller reports through {@link #reject}.
@@ -423,14 +393,6 @@ public class TradeValidatorImpl implements TradeValidator {
             }
         }
         return true;
-    }
-
-    /** Whole-amount funds + stock check (used when partial transactions are disabled). */
-    private void checkFundsAndStock(PendingTransaction ctx) {
-        checkFunds(ctx);
-        if (!ctx.isCancelled()) {
-            checkStock(ctx);
-        }
     }
 
     /** Whole-amount funds check: the buyer on a BUY, the shop owner on a SELL. A ledger read. */

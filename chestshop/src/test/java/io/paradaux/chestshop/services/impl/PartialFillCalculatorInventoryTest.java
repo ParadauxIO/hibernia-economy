@@ -118,7 +118,7 @@ class PartialFillCalculatorInventoryTest extends ServerTest {
         PendingTransaction ctx = buy(stock, "10.00", chestWith(27, item(Material.STONE, 10)), slots(9));
         wallet(client.getUniqueId(), "10.00");
 
-        calc.adjustBuy(ctx);
+        adjustBuy(ctx);
 
         assertThat(ctx.isCancelled()).isFalse();
         assertThat(ctx.getExactPrice()).isEqualTo(money("10.00"));
@@ -132,7 +132,7 @@ class PartialFillCalculatorInventoryTest extends ServerTest {
                 buy(stacks(item(Material.STONE, 10)), "10.00", chestWith(27, item(Material.STONE, 10)), slots(9));
         wallet(client.getUniqueId(), "9.99"); // 1.00/item → affords 9
 
-        calc.adjustBuy(ctx);
+        adjustBuy(ctx);
 
         assertThat(ctx.isCancelled()).isFalse();
         assertThat(ctx.getExactPrice()).isEqualTo(money("9.00"));
@@ -145,7 +145,7 @@ class PartialFillCalculatorInventoryTest extends ServerTest {
                 buy(stacks(item(Material.STONE, 10)), "100.00", chestWith(27, item(Material.STONE, 10)), slots(9));
         wallet(client.getUniqueId(), "10.00"); // 10.00/item → exactly one
 
-        calc.adjustBuy(ctx);
+        adjustBuy(ctx);
 
         assertThat(ctx.isCancelled()).isFalse();
         assertThat(ctx.getExactPrice()).isEqualTo(money("10.00"));
@@ -158,7 +158,7 @@ class PartialFillCalculatorInventoryTest extends ServerTest {
         PendingTransaction ctx = buy(stock, "100.00", chestWith(27, item(Material.STONE, 10)), slots(9));
         wallet(client.getUniqueId(), "9.99");
 
-        calc.adjustBuy(ctx);
+        adjustBuy(ctx);
 
         assertThat(ctx.getTransactionOutcome()).isEqualTo(TransactionOutcome.CLIENT_DOES_NOT_HAVE_ENOUGH_MONEY);
         assertThat(ctx.getExactPrice()).isEqualTo(money("100.00"));
@@ -172,7 +172,7 @@ class PartialFillCalculatorInventoryTest extends ServerTest {
                 buy(stacks(item(Material.STONE, 3)), "10.00", chestWith(27, item(Material.STONE, 3)), slots(9));
         wallet(client.getUniqueId(), "7.00");
 
-        calc.adjustBuy(ctx);
+        adjustBuy(ctx);
 
         assertThat(ctx.getExactPrice()).isEqualTo(money("6.67"));
         assertThat(describe(ctx.getStock())).containsExactly("STONEx2");
@@ -185,7 +185,7 @@ class PartialFillCalculatorInventoryTest extends ServerTest {
                 buy(stacks(item(Material.STONE, 2)), "0.05", chestWith(27, item(Material.STONE, 2)), slots(9));
         wallet(client.getUniqueId(), "0.04");
 
-        calc.adjustBuy(ctx);
+        adjustBuy(ctx);
 
         assertThat(ctx.getExactPrice()).isEqualTo(money("0.03"));
         assertThat(describe(ctx.getStock())).containsExactly("STONEx1");
@@ -202,7 +202,7 @@ class PartialFillCalculatorInventoryTest extends ServerTest {
                 slots(9));
         wallet(client.getUniqueId(), "100.00");
 
-        calc.adjustBuy(ctx);
+        adjustBuy(ctx);
 
         assertThat(ctx.getExactPrice()).isEqualTo(money("100.00"));
         assertThat(describe(ctx.getStock())).containsExactly("STONEx64", "STONEx36");
@@ -218,7 +218,7 @@ class PartialFillCalculatorInventoryTest extends ServerTest {
                 slots(9));
         wallet(client.getUniqueId(), "60.00");
 
-        calc.adjustBuy(ctx);
+        adjustBuy(ctx);
 
         assertThat(ctx.getExactPrice()).isEqualTo(money("60.00"));
         assertThat(describe(ctx.getStock())).containsExactly("STONEx60");
@@ -234,7 +234,7 @@ class PartialFillCalculatorInventoryTest extends ServerTest {
                 slots(9));
         wallet(client.getUniqueId(), "80.00");
 
-        calc.adjustBuy(ctx);
+        adjustBuy(ctx);
 
         assertThat(ctx.getExactPrice()).isEqualTo(money("80.00"));
         assertThat(describe(ctx.getStock())).containsExactly("STONEx64", "STONEx16");
@@ -255,7 +255,7 @@ class PartialFillCalculatorInventoryTest extends ServerTest {
                 slots(9));
         wallet(client.getUniqueId(), "94.00");
 
-        calc.adjustBuy(ctx);
+        adjustBuy(ctx);
 
         assertThat(ctx.getExactPrice()).isEqualTo(money("94.00"));
         assertThat(describe(ctx.getStock())).containsExactly("STONEx64", "STONEx30");
@@ -270,7 +270,7 @@ class PartialFillCalculatorInventoryTest extends ServerTest {
                 slots(9));
         wallet(client.getUniqueId(), "15.00");
 
-        calc.adjustBuy(ctx);
+        adjustBuy(ctx);
 
         assertThat(ctx.getExactPrice()).isEqualTo(money("15.00"));
         assertThat(describe(ctx.getStock())).containsExactly("DIRTx10", "STONEx5");
@@ -290,7 +290,7 @@ class PartialFillCalculatorInventoryTest extends ServerTest {
                 slots(9));
         wallet(client.getUniqueId(), "20.00");
 
-        calc.adjustBuy(ctx);
+        adjustBuy(ctx);
 
         assertThat(ctx.getExactPrice()).isEqualTo(money("20.00"));
         assertThat(describe(ctx.getStock())).containsExactly("ENDER_PEARLx16", "ENDER_PEARLx4");
@@ -313,7 +313,7 @@ class PartialFillCalculatorInventoryTest extends ServerTest {
                 slots(9));
         wallet(client.getUniqueId(), "20.00");
 
-        calc.adjustBuy(ctx);
+        adjustBuy(ctx);
 
         assertThat(ctx.getExactPrice()).isEqualTo(money("20.00"));
         assertThat(describe(ctx.getStock())).containsExactly("DIAMOND_SWORDx1", "DIAMOND_SWORDx1");
@@ -327,7 +327,7 @@ class PartialFillCalculatorInventoryTest extends ServerTest {
                 buy(stacks(item(Material.STONE, 10)), "10.00", chestWith(27, item(Material.STONE, 4)), slots(9));
         wallet(client.getUniqueId(), "1000.00");
 
-        calc.adjustBuy(ctx);
+        adjustBuy(ctx);
 
         assertThat(ctx.isCancelled()).isFalse();
         assertThat(ctx.getExactPrice()).isEqualTo(money("4.00"));
@@ -343,7 +343,7 @@ class PartialFillCalculatorInventoryTest extends ServerTest {
                 slots(9));
         wallet(client.getUniqueId(), "1000.00");
 
-        calc.adjustBuy(ctx);
+        adjustBuy(ctx);
 
         assertThat(ctx.getExactPrice()).isEqualTo(money("70.00"));
         assertThat(describe(ctx.getStock())).containsExactly("STONEx64", "STONEx6");
@@ -355,7 +355,7 @@ class PartialFillCalculatorInventoryTest extends ServerTest {
         // possessed<=0 check is the only thing stopping a "successful" trade of nothing.
         PendingTransaction ctx = buy(stacks(item(Material.STONE, 10)), "0.00", chest(27), slots(9));
 
-        calc.adjustBuy(ctx);
+        adjustBuy(ctx);
 
         assertThat(ctx.getTransactionOutcome()).isEqualTo(TransactionOutcome.NOT_ENOUGH_STOCK_IN_CHEST);
     }
@@ -366,7 +366,7 @@ class PartialFillCalculatorInventoryTest extends ServerTest {
     void buy_freeShop_clientInventoryFull_cancelsAsNoSpace() {
         PendingTransaction ctx = buy(stacks(item(Material.STONE, 10)), "0.00", null, slots(0));
 
-        calc.adjustBuy(ctx);
+        adjustBuy(ctx);
 
         assertThat(ctx.getTransactionOutcome()).isEqualTo(TransactionOutcome.NOT_ENOUGH_SPACE_IN_INVENTORY);
     }
@@ -377,7 +377,7 @@ class PartialFillCalculatorInventoryTest extends ServerTest {
         PendingTransaction ctx =
                 buy(stacks(item(Material.STONE, 30)), "30.00", null, slots(0, item(Material.STONE, 40)));
 
-        calc.adjustBuy(ctx);
+        adjustBuy(ctx);
 
         assertThat(ctx.isCancelled()).isFalse();
         assertThat(ctx.getExactPrice()).isEqualTo(money("24.00"));
@@ -389,7 +389,7 @@ class PartialFillCalculatorInventoryTest extends ServerTest {
         PendingTransaction ctx =
                 buy(stacks(item(Material.STONE, 10)), "10.00", null, slots(0, item(Material.DIRT, 40)));
 
-        calc.adjustBuy(ctx);
+        adjustBuy(ctx);
 
         assertThat(ctx.getTransactionOutcome()).isEqualTo(TransactionOutcome.NOT_ENOUGH_SPACE_IN_INVENTORY);
     }
@@ -407,7 +407,7 @@ class PartialFillCalculatorInventoryTest extends ServerTest {
                 null,
                 slots(2, item(Material.STONE, 40)));
 
-        calc.adjustBuy(ctx);
+        adjustBuy(ctx);
 
         assertThat(ctx.getExactPrice()).isEqualTo(money("152.00"));
         assertThat(describe(ctx.getStock())).containsExactly("STONEx64", "STONEx64", "STONEx24");
@@ -428,7 +428,7 @@ class PartialFillCalculatorInventoryTest extends ServerTest {
                 null,
                 slots(2));
 
-        calc.adjustBuy(ctx);
+        adjustBuy(ctx);
 
         assertThat(ctx.getExactPrice()).isEqualTo(money("100.00"));
         assertThat(describe(ctx.getStock())).containsExactly("STONEx64", "STONEx36");
@@ -449,7 +449,7 @@ class PartialFillCalculatorInventoryTest extends ServerTest {
                 null,
                 slots(3));
 
-        calc.adjustBuy(ctx);
+        adjustBuy(ctx);
 
         assertThat(ctx.getExactPrice()).isEqualTo(money("164.00"));
         assertThat(describe(ctx.getStock())).containsExactly("STONEx64", "STONEx36", "DIRTx64");
@@ -469,7 +469,7 @@ class PartialFillCalculatorInventoryTest extends ServerTest {
                 null,
                 slots(2, item(Material.STONE, 40)));
 
-        calc.adjustBuy(ctx);
+        adjustBuy(ctx);
 
         assertThat(ctx.getExactPrice()).isEqualTo(money("114.00"));
         assertThat(describe(ctx.getStock())).containsExactly("STONEx50", "DIRTx64");
@@ -484,7 +484,7 @@ class PartialFillCalculatorInventoryTest extends ServerTest {
                 null,
                 slots(0, item(Material.STONE, 40)));
 
-        calc.adjustBuy(ctx);
+        adjustBuy(ctx);
 
         assertThat(ctx.getExactPrice()).isEqualTo(money("10.00"));
         assertThat(describe(ctx.getStock())).containsExactly("STONEx10");
@@ -499,7 +499,7 @@ class PartialFillCalculatorInventoryTest extends ServerTest {
                 null,
                 slots(1, item(Material.ENDER_PEARL, 10)));
 
-        calc.adjustBuy(ctx);
+        adjustBuy(ctx);
 
         assertThat(ctx.getExactPrice()).isEqualTo(money("22.00"));
         assertThat(describe(ctx.getStock())).containsExactly("ENDER_PEARLx16", "ENDER_PEARLx6");
@@ -512,7 +512,7 @@ class PartialFillCalculatorInventoryTest extends ServerTest {
         Arrays.setAll(five, i -> item(Material.DIAMOND_SWORD, 1));
         PendingTransaction ctx = buy(five, "50.00", null, slots(2, item(Material.DIAMOND_SWORD, 1)));
 
-        calc.adjustBuy(ctx);
+        adjustBuy(ctx);
 
         assertThat(ctx.getExactPrice()).isEqualTo(money("20.00"));
         assertThat(describe(ctx.getStock())).containsExactly("DIAMOND_SWORDx1", "DIAMOND_SWORDx1");
@@ -532,7 +532,7 @@ class PartialFillCalculatorInventoryTest extends ServerTest {
         PendingTransaction ctx = buy(stacks(item(Material.STONE, 10)), "10.00", null, null);
         assertThat(ctx.getClientInventory()).isSameAs(playerInv);
 
-        calc.adjustBuy(ctx);
+        adjustBuy(ctx);
 
         assertThat(ctx.getTransactionOutcome()).isEqualTo(TransactionOutcome.NOT_ENOUGH_SPACE_IN_INVENTORY);
     }
@@ -545,7 +545,7 @@ class PartialFillCalculatorInventoryTest extends ServerTest {
                 sell(stacks(item(Material.STONE, 10)), "100.00", chest(27), chestWith(27, item(Material.STONE, 10)));
         wallet(ownerAccount.getUuid(), "10.00");
 
-        calc.adjustSell(ctx);
+        adjustSell(ctx);
 
         assertThat(ctx.isCancelled()).isFalse();
         assertThat(ctx.getExactPrice()).isEqualTo(money("10.00"));
@@ -558,7 +558,7 @@ class PartialFillCalculatorInventoryTest extends ServerTest {
                 sell(stacks(item(Material.STONE, 10)), "100.00", chest(27), chestWith(27, item(Material.STONE, 10)));
         wallet(ownerAccount.getUuid(), "9.99");
 
-        calc.adjustSell(ctx);
+        adjustSell(ctx);
 
         assertThat(ctx.getTransactionOutcome()).isEqualTo(TransactionOutcome.SHOP_DOES_NOT_HAVE_ENOUGH_MONEY);
     }
@@ -571,7 +571,7 @@ class PartialFillCalculatorInventoryTest extends ServerTest {
         economy.ownerEconomicallyActive = false;
         wallet(ownerAccount.getUuid(), "0.00");
 
-        calc.adjustSell(ctx);
+        adjustSell(ctx);
 
         assertThat(ctx.isCancelled()).isFalse();
         assertThat(ctx.getExactPrice()).isEqualTo(money("100.00"));
@@ -584,7 +584,7 @@ class PartialFillCalculatorInventoryTest extends ServerTest {
                 sell(stacks(item(Material.STONE, 10)), "10.00", chest(27), chestWith(27, item(Material.STONE, 4)));
         wallet(ownerAccount.getUuid(), "1000.00");
 
-        calc.adjustSell(ctx);
+        adjustSell(ctx);
 
         assertThat(ctx.isCancelled()).isFalse();
         assertThat(ctx.getExactPrice()).isEqualTo(money("4.00"));
@@ -595,7 +595,7 @@ class PartialFillCalculatorInventoryTest extends ServerTest {
     void sell_freeShop_clientHoldsNone_cancels() {
         PendingTransaction ctx = sell(stacks(item(Material.STONE, 10)), "0.00", chest(27), chest(27));
 
-        calc.adjustSell(ctx);
+        adjustSell(ctx);
 
         assertThat(ctx.getTransactionOutcome()).isEqualTo(TransactionOutcome.NOT_ENOUGH_STOCK_IN_INVENTORY);
     }
@@ -609,7 +609,7 @@ class PartialFillCalculatorInventoryTest extends ServerTest {
                 chestWith(27, item(Material.STONE, 30)));
         wallet(ownerAccount.getUuid(), "1000.00");
 
-        calc.adjustSell(ctx);
+        adjustSell(ctx);
 
         assertThat(ctx.isCancelled()).isFalse();
         assertThat(ctx.getExactPrice()).isEqualTo(money("24.00"));
@@ -621,7 +621,7 @@ class PartialFillCalculatorInventoryTest extends ServerTest {
         PendingTransaction ctx =
                 sell(stacks(item(Material.STONE, 10)), "0.00", slots(0), chestWith(27, item(Material.STONE, 10)));
 
-        calc.adjustSell(ctx);
+        adjustSell(ctx);
 
         assertThat(ctx.getTransactionOutcome()).isEqualTo(TransactionOutcome.NOT_ENOUGH_SPACE_IN_CHEST);
     }
@@ -689,5 +689,17 @@ class PartialFillCalculatorInventoryTest extends ServerTest {
         public void migrateLegacyBusinessSign(io.paradaux.chestshop.model.Transaction event) {
             /* unused */
         }
+    }
+
+    /** A BUY sized as the staged trade sizes it: the world half, then the ledger half. */
+    private void adjustBuy(PendingTransaction ctx) {
+        calc.adjustBuyWorld(ctx);
+        calc.adjustBuyEconomy(ctx);
+    }
+
+    /** A SELL sized as the staged trade sizes it: the world half, then the ledger half. */
+    private void adjustSell(PendingTransaction ctx) {
+        calc.adjustSellWorld(ctx);
+        calc.adjustSellEconomy(ctx);
     }
 }

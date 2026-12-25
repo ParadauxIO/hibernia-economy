@@ -15,9 +15,6 @@ import org.jetbrains.annotations.Nullable;
  */
 public interface TradeSettlement {
 
-    /** The whole trade in one call: take, settle, then deliver, give back or hold. */
-    void execute(Transaction event);
-
     /**
      * Only the first half of the goods leg: take the goods out of their source, atomically. Returns
      * the held goods, or {@code null} (the trade cancelled and the source untouched) if they could not
