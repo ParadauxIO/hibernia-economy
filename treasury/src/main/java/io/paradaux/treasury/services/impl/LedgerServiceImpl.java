@@ -410,7 +410,11 @@ public class LedgerServiceImpl implements LedgerService {
                     "Ambiguous player/government account; configure an explicit Vault redirect");
         }
         Integer cached = personalAccountCache.get(playerUuid);
-        if (cached != null) return cached;
+        if (cached != null) {
+            // Account owners can be changed outside this plugin, so confirm the mapping.
+            if (accountMapper.isPersonalAccountOwnedBy(cached, playerUuid)) return cached;
+            personalAccountCache.invalidate(playerUuid);
+        }
         // Miss: resolve (creating + seeding starting balance if needed).
         // resolveOrCreatePersonal caches the id only when it reads an existing,
         // committed account — never a freshly created (possibly-rolled-back) one.

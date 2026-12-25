@@ -96,6 +96,20 @@ public interface AccountMapper {
     Integer findPersonalAccountId(@Param("ownerUuid") UUID ownerUuid);
 
     /**
+     * Whether {@code accountId} is currently the PERSONAL account of {@code ownerUuid}.
+     * A primary-key read used to confirm a cached UUID-to-account mapping, because the
+     * owner can be changed outside this plugin.
+     */
+    @Select("""
+            SELECT COUNT(*)
+              FROM accounts
+             WHERE account_id = #{accountId}
+               AND account_type = 'PERSONAL'
+               AND owner_uuid_bin = #{ownerUuid}
+            """)
+    boolean isPersonalAccountOwnedBy(@Param("accountId") int accountId, @Param("ownerUuid") UUID ownerUuid);
+
+    /**
      * Locking variant of {@link #findPersonalAccountId} used to re-resolve after a
      * concurrent-first-login duplicate-key insert. Under REPEATABLE READ a plain
      * SELECT keeps the transaction's snapshot and can't see the row the other

@@ -239,7 +239,11 @@ public class AccountServiceImpl implements AccountService {
     public Integer findPersonalAccountId(UUID ownerUuid) {
         if (ownerUuid == null) return null;
         Integer cached = personalAccountCache.get(ownerUuid);
-        if (cached != null) return cached;
+        if (cached != null) {
+            // Account owners can be changed outside this plugin, so confirm the mapping.
+            if (accountMapper.isPersonalAccountOwnedBy(cached, ownerUuid)) return cached;
+            personalAccountCache.invalidate(ownerUuid);
+        }
         Integer id = accountMapper.findPersonalAccountId(ownerUuid);
         if (id != null) {
             // Committed read of an immutable UUID->id mapping — safe to cache.
