@@ -60,10 +60,9 @@ export default defineConfig({
         'lib/db.generated.ts', // kysely types only
         'lib/db.ts', // pool construction
         'lib/auth/authjs.ts', // Auth.js wiring, exercised end to end
-        // Route entry points render whole pages against the DB and are what the
+        // Page entry points render whole pages against the DB and are what the
         // Playwright suite covers; measuring them here only dilutes the number.
-        'app/**/{page,layout,loading,error,global-error,not-found,route}.tsx',
-        'app/**/route.ts',
+        'app/**/{page,layout,loading,error,global-error,not-found}.tsx',
         'app/{robots,sitemap}.ts',
       ],
       // AST remapping counts decisions in unexecuted code too. Keep the full

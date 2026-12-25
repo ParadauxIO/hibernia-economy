@@ -1,16 +1,26 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { createWebhookAction } from '@/lib/actions/webhooks';
+import { createWebhookAction, deleteWebhookAction, rotateWebhookSecretAction, setWebhookActiveAction, setWebhookUrlAction } from '@/lib/actions/webhooks';
 import { getViewer } from '@/lib/auth/viewer';
 
 const boundary = vi.hoisted(() => ({
   createWebhook: vi.fn(),
+  setWebhookActive: vi.fn(),
+  setWebhookUrl: vi.fn(),
+  setWebhookSecret: vi.fn(),
+  deleteWebhook: vi.fn(),
   findAccountsForPlayer: vi.fn(),
   hasFirmAction: vi.fn(),
   auditView: vi.fn(),
   revalidatePath: vi.fn(),
 }));
 vi.mock('@/lib/auth/viewer', () => ({ getViewer: vi.fn() }));
-vi.mock('@/lib/treasury', () => ({ createWebhook: boundary.createWebhook }));
+vi.mock('@/lib/treasury', () => ({
+  createWebhook: boundary.createWebhook,
+  setWebhookActive: boundary.setWebhookActive,
+  setWebhookUrl: boundary.setWebhookUrl,
+  setWebhookSecret: boundary.setWebhookSecret,
+  deleteWebhook: boundary.deleteWebhook,
+}));
 vi.mock('@/lib/sql/me', () => ({ findAccountsForPlayer: boundary.findAccountsForPlayer }));
 vi.mock('@/lib/sql/firmAccess', () => ({ hasFirmAction: boundary.hasFirmAction }));
 vi.mock('@/lib/sql/firm', () => ({
@@ -94,5 +104,67 @@ describe('createWebhookAction resource scope', () => {
     expect(boundary.createWebhook).not.toHaveBeenCalled();
     expect(boundary.auditView).not.toHaveBeenCalled();
     expect(boundary.revalidatePath).not.toHaveBeenCalled();
+  });
+});
+
+describe('own-webhook actions name the signed-in player as the owner', () => {
+  beforeEach(() => {
+    for (const write of [boundary.setWebhookActive, boundary.setWebhookUrl, boundary.setWebhookSecret, boundary.deleteWebhook]) {
+      write.mockResolvedValue({ affected: 1 });
+    }
+  });
+
+  it('activates and deactivates with the caller as owner', async () => {
+    expect(await setWebhookActiveAction(5, true)).toEqual({ ok: true });
+    expect(boundary.setWebhookActive).toHaveBeenCalledExactlyOnceWith(5, true, { ownerUuid: uuid });
+  });
+
+  it('updates the URL with the caller as owner', async () => {
+    expect(await setWebhookUrlAction(5, ` ${url} `)).toEqual({ ok: true });
+    expect(boundary.setWebhookUrl).toHaveBeenCalledExactlyOnceWith(5, url, { ownerUuid: uuid });
+  });
+
+  it('rotates the secret with the caller as owner and returns the new secret once', async () => {
+    const result = await rotateWebhookSecretAction(5);
+    expect(result).toEqual({ ok: true, secret: expect.stringMatching(/^[0-9a-f]{64}$/) });
+    expect(boundary.setWebhookSecret).toHaveBeenCalledExactlyOnceWith(5, result.secret, { ownerUuid: uuid });
+    expect(JSON.stringify(boundary.auditView.mock.calls)).not.toContain(result.secret!);
+  });
+
+  it('deletes with the caller as owner', async () => {
+    expect(await deleteWebhookAction(5)).toEqual({ ok: true });
+    expect(boundary.deleteWebhook).toHaveBeenCalledExactlyOnceWith(5, { ownerUuid: uuid });
+  });
+
+  it('takes no owner from the client: extra arguments never reach the REST client', async () => {
+    const actions = setWebhookActiveAction as unknown as (...args: unknown[]) => Promise<unknown>;
+    await actions(5, true, { ownerUuid: other }, 'any-owner');
+    expect(boundary.setWebhookActive).toHaveBeenCalledExactlyOnceWith(5, true, { ownerUuid: uuid });
+  });
+
+  it('reports a webhook the REST API did not change as not found, with no audit or revalidation', async () => {
+    boundary.deleteWebhook.mockResolvedValue({ affected: 0 });
+    expect(await deleteWebhookAction(5)).toEqual({ ok: false, error: 'Webhook not found.' });
+    expect(boundary.auditView).not.toHaveBeenCalled();
+    expect(boundary.revalidatePath).not.toHaveBeenCalled();
+  });
+
+  it('refuses a viewer who is not linked before any REST call', async () => {
+    vi.mocked(getViewer).mockResolvedValue({
+      anon: false, linked: false, keycloakSub: 'alice', minecraftUuid: null,
+      minecraftName: null, role: 'player', capabilities: ['player'], permissions: ['webhooks.manage'],
+    } as never);
+    await expect(deleteWebhookAction(5)).rejects.toThrow();
+    expect(boundary.deleteWebhook).not.toHaveBeenCalled();
+  });
+
+  it.each([0, -1, 1.5, '5', '5/../6', null, undefined, [5], { id: 5 }, Number.NaN])('refuses the id %j without a REST call', async (bad) => {
+    const id = bad as number;
+    for (const result of [await setWebhookActiveAction(id, true), await setWebhookUrlAction(id, url), await rotateWebhookSecretAction(id), await deleteWebhookAction(id)]) {
+      expect(result).toEqual({ ok: false, error: 'Invalid request.' });
+    }
+    for (const write of [boundary.setWebhookActive, boundary.setWebhookUrl, boundary.setWebhookSecret, boundary.deleteWebhook]) {
+      expect(write).not.toHaveBeenCalled();
+    }
   });
 });

@@ -9,6 +9,7 @@ vi.hoisted(() => {
 import { ALICE, BOB, DAVE, HAS_DB, resetDb, resetDbThroughVersion, testDbOptions } from './db';
 import { db, uuidToBin } from '@/lib/db';
 import { hasFirmFinancialAccess } from '@/lib/sql/firm';
+import { canReadAccount } from '@/lib/sql/ledger';
 import { accessSnapshot, hasFirmAction } from '@/lib/sql/firmAccess';
 
 describe.runIf(HAS_DB)('Explorer reads the shared firm policy after each committed change', () => {
@@ -86,5 +87,42 @@ describe.runIf(HAS_DB)('Explorer reads the shared firm policy after each committ
     expect(current.history).toHaveLength(latest.history.length + 1);
     expect(current.roles.find(role => role.name === 'Finance')?.grants)
       .toBe(edits[0].status === 'fulfilled' ? 'staff.assign' : 'sales.read');
+  });
+
+  it('refuses the role editor while role edits are paused, even to the proprietor', async () => {
+    await resetDb();
+    await sql`UPDATE feature_flags SET enabled=1 WHERE name='business.permissions.enabled'`.execute(db);
+    await sql`UPDATE feature_flags SET enabled=0 WHERE name='business.role_edits'`.execute(db);
+    expect(await hasFirmAction(1, ALICE, 'roles.manage')).toBe(false);
+    // Only editing is paused: the proprietor keeps every other action.
+    expect(await hasFirmAction(1, ALICE, 'webhook.manage')).toBe(true);
+    await sql`UPDATE feature_flags SET enabled=1 WHERE name='business.role_edits'`.execute(db);
+    expect(await hasFirmAction(1, ALICE, 'roles.manage')).toBe(true);
+  });
+
+  describe.each([
+    ['before the server migrates', async () => { await resetDbThroughVersion(60); }],
+    ['with firm permissions enforced', async () => {
+      await resetDb();
+      await sql`UPDATE feature_flags SET enabled=1 WHERE name IN ('business.permissions.enabled','business.role_edits')`.execute(db);
+    }],
+  ])('a former employee, %s', (_mode, setup) => {
+    it('loses every firm access check once the employee row has left_at set', async () => {
+      await setup();
+      expect(await hasFirmFinancialAccess(1, BOB)).toBe(true);
+      expect(await hasFirmAction(1, BOB, 'webhook.manage')).toBe(true);
+      await sql`UPDATE firm_employee SET left_at = NOW(), removed_by_uuid_bin = ${uuidToBin(ALICE)} WHERE firm_id = 1 AND player_uuid_bin = ${uuidToBin(BOB)}`.execute(db);
+
+      expect(await hasFirmFinancialAccess(1, BOB)).toBe(false);
+      expect(await hasFirmAction(1, BOB, 'webhook.manage')).toBe(false);
+      expect(await accessSnapshot(1, BOB)).toBeNull();
+    });
+  });
+
+  it('a former employee can no longer read the firm’s account through the firm relationship', async () => {
+    await resetDb();
+    expect(await canReadAccount(3, BOB)).toBe(true);
+    await sql`UPDATE firm_employee SET left_at = NOW(), removed_by_uuid_bin = ${uuidToBin(ALICE)} WHERE firm_id = 1 AND player_uuid_bin = ${uuidToBin(BOB)}`.execute(db);
+    expect(await canReadAccount(3, BOB)).toBe(false);
   });
 });

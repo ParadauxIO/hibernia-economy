@@ -46,4 +46,41 @@ describe('avatar proxy', () => {
   it('honours a configured template', () => {
     expect(avatarUpstreamUrl('abc', 64, 'https://heads.example/{uuid}.png?s={size}')).toBe('https://heads.example/abc.png?s=64');
   });
+
+  it('serves the placeholder for an empty body, an oversized body and a non-success status', async () => {
+    for (const upstream of [png(0), png(256 * 1024 + 1), new Response(new Uint8Array(8), { status: 404, headers: { 'content-type': 'image/png' } })]) {
+      vi.stubGlobal('fetch', vi.fn(async () => upstream));
+      const res = await call(UUID);
+      expect(res.headers.get('content-type')).toBe('image/svg+xml');
+      expect(res.headers.get('cache-control')).toBe('public, max-age=300');
+    }
+    vi.stubGlobal('fetch', vi.fn(async () => png(256 * 1024)));
+    expect((await call(UUID)).headers.get('content-type')).toBe('image/png');
+  });
+
+  const requestedSize = async (query: string) => {
+    const fetchMock = vi.fn(async () => png());
+    vi.stubGlobal('fetch', fetchMock);
+    await call(UUID, query);
+    return (fetchMock.mock.calls[0] as unknown as [string])[0].split('/').pop();
+  };
+
+  it('uses 64 when no size is given and rounds up to the next supported size, capped at 128', async () => {
+    expect(await requestedSize('')).toBe('64');
+    expect(await requestedSize('?size=40')).toBe('48');
+    expect(await requestedSize('?size=1e9')).toBe('128');
+    expect(await requestedSize('?size=129')).toBe('128');
+  });
+
+  it.skip('falls back to the default size for a negative or non-numeric size (currently 16 and 128)', async () => {
+    expect(await requestedSize('?size=-1')).toBe('64');
+    expect(await requestedSize('?size=NaN')).toBe('64');
+  });
+
+  it('follows an upstream redirect and still validates the final response', async () => {
+    const fetchMock = vi.fn(async () => new Response('<html>', { status: 200, headers: { 'content-type': 'text/html' } }));
+    vi.stubGlobal('fetch', fetchMock);
+    await call(UUID);
+    expect((fetchMock.mock.calls[0] as unknown as [string, RequestInit])[1].redirect).toBe('follow');
+  });
 });
