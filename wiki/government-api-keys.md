@@ -11,7 +11,8 @@ requires no API token.
 | Actor | Authority |
 |---|---|
 | Player with `treasuryapi.government.issue` | Issue and reissue their own keys only for active government accounts where they are a member or authorizer, directly or through a group. The permission defaults to false even for operators. Keep it off general government roles. |
-| Original issuer | List and revoke their own keys with the default list and revoke permissions, even during a pause. |
+| Original issuer | List and revoke their own keys with the default list and revoke permissions, even during a pause. Reissue is limited to the key's current owner. |
+| Current authorizer of the account | List and revoke every government key of that account, including keys another official issued, even during a pause. This covers authorizer access recorded directly on the account; access held only through a group is not included. |
 | Token holder | Act within the stored account scope and rotate the token through REST. Removing the issuer's permission leaves existing credentials active. Revoke a compromised key. |
 
 TreasuryAPI stores the issuer, key type, account ID and token identifier in
@@ -22,6 +23,14 @@ uses the key's account as the source even if the request supplies a different
 `fromAccountId`. Usual balance and authorization checks apply. The issuer UUID is
 `api_keys.owner_uuid_bin`. It identifies who created the key. Anyone holding
 the token can use it, so it cannot identify the person behind each request.
+
+## When an official leaves a department
+
+A key stays active until it is revoked. Removing someone from a department
+account, or removing their permission, does not revoke the keys they issued.
+Include revoking their keys in the removal. A key can be revoked by its owner, by a current authorizer of the
+account with `/treasuryapi government revoke <keyId>` (`/treasuryapi government list`
+shows the account's keys), or by an admin in **Admin → API keys**.
 
 ## Spending and activity
 

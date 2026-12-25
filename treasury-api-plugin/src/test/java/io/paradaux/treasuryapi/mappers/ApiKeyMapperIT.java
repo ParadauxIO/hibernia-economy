@@ -1,11 +1,10 @@
 package io.paradaux.treasuryapi.mappers;
 
+import static org.assertj.core.api.Assertions.assertThat;
+
 import io.paradaux.treasuryapi.model.economy.ApiKey;
 import io.paradaux.treasuryapi.model.economy.KeyType;
 import io.paradaux.treasuryapi.testsupport.IntegrationTestBase;
-import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Test;
-
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.Statement;
@@ -13,8 +12,8 @@ import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.UUID;
-
-import static org.assertj.core.api.Assertions.assertThat;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 
 /**
  * Exercises {@link ApiKeyMapper} against real MariaDB (economy-flyway schema):
@@ -32,35 +31,42 @@ class ApiKeyMapperIT extends IntegrationTestBase {
 
     private int insertAccount() throws Exception {
         try (Connection c = dataSource.getConnection();
-             PreparedStatement ps = c.prepareStatement(
-                     "INSERT INTO accounts (account_type, owner_uuid_bin, display_name) "
-                             + "VALUES ('PERSONAL', uuid_to_bin(?), 'acct')",
-                     Statement.RETURN_GENERATED_KEYS)) {
+                PreparedStatement ps = c.prepareStatement(
+                        "INSERT INTO accounts (account_type, owner_uuid_bin, display_name) "
+                                + "VALUES ('PERSONAL', uuid_to_bin(?), 'acct')",
+                        Statement.RETURN_GENERATED_KEYS)) {
             ps.setString(1, UUID.randomUUID().toString());
             ps.executeUpdate();
-            try (var rs = ps.getGeneratedKeys()) { rs.next(); return rs.getInt(1); }
+            try (var rs = ps.getGeneratedKeys()) {
+                rs.next();
+                return rs.getInt(1);
+            }
         }
     }
 
     private int insertFirm(String name, UUID owner) throws Exception {
         try (Connection c = dataSource.getConnection();
-             PreparedStatement ps = c.prepareStatement(
-                     "INSERT INTO firm (display_name, proprietor_uuid_bin) VALUES (?, uuid_to_bin(?))",
-                     Statement.RETURN_GENERATED_KEYS)) {
+                PreparedStatement ps = c.prepareStatement(
+                        "INSERT INTO firm (display_name, proprietor_uuid_bin) VALUES (?, uuid_to_bin(?))",
+                        Statement.RETURN_GENERATED_KEYS)) {
             ps.setString(1, name);
             ps.setString(2, owner.toString());
             ps.executeUpdate();
-            try (var rs = ps.getGeneratedKeys()) { rs.next(); return rs.getInt(1); }
+            try (var rs = ps.getGeneratedKeys()) {
+                rs.next();
+                return rs.getInt(1);
+            }
         }
     }
 
     private void employ(int firmId, UUID player, UUID by) throws Exception {
-        try (Connection c = dataSource.getConnection(); Statement st = c.createStatement()) {
-            st.executeUpdate("INSERT INTO firm_role (firm_id, name, rank_order) VALUES ("
-                    + firmId + ", 'Staff', 1)");
+        try (Connection c = dataSource.getConnection();
+                Statement st = c.createStatement()) {
+            st.executeUpdate("INSERT INTO firm_role (firm_id, name, rank_order) VALUES (" + firmId + ", 'Staff', 1)");
             int roleId;
             try (var rs = st.executeQuery("SELECT role_id FROM firm_role WHERE firm_id = " + firmId)) {
-                rs.next(); roleId = rs.getInt(1);
+                rs.next();
+                roleId = rs.getInt(1);
             }
             try (PreparedStatement ps = c.prepareStatement(
                     "INSERT INTO firm_employee (firm_id, player_uuid_bin, role_id, added_by_uuid_bin) "
@@ -83,6 +89,25 @@ class ApiKeyMapperIT extends IntegrationTestBase {
         k.setIssuedAt(Instant.now().truncatedTo(ChronoUnit.SECONDS));
         k.setExpiresAt(Instant.now().plus(180, ChronoUnit.DAYS).truncatedTo(ChronoUnit.SECONDS));
         return k;
+    }
+
+    @Test
+    void findGovernmentByAccount_returnsOnlyGovernmentKeysOfThatAccount() throws Exception {
+        int account = insertAccount();
+        int other = insertAccount();
+        UUID owner = UUID.randomUUID();
+        ApiKey gov = personalKey(account, owner);
+        gov.setKeyType(KeyType.GOVERNMENT);
+        ApiKey otherGov = personalKey(other, owner);
+        otherGov.setKeyType(KeyType.GOVERNMENT);
+        ApiKey personal = personalKey(account, owner);
+        mapper.insert(gov);
+        mapper.insert(otherGov);
+        mapper.insert(personal);
+
+        assertThat(mapper.findGovernmentByAccount(account))
+                .extracting(ApiKey::getKeyId)
+                .containsExactly(gov.getKeyId());
     }
 
     @Test
@@ -134,13 +159,20 @@ class ApiKeyMapperIT extends IntegrationTestBase {
         mapper.insert(k);
 
         Instant now = Instant.now().truncatedTo(ChronoUnit.SECONDS);
-        assertThat(mapper.reissue(k.getKeyId(), currentProprietor, UUID.randomUUID().toString(),
-                now, now.plus(180, ChronoUnit.DAYS))).isEqualTo(1);
+        assertThat(mapper.reissue(
+                        k.getKeyId(),
+                        currentProprietor,
+                        UUID.randomUUID().toString(),
+                        now,
+                        now.plus(180, ChronoUnit.DAYS)))
+                .isEqualTo(1);
 
         assertThat(mapper.findById(k.getKeyId()).getOwnerUuid()).isEqualTo(currentProprietor);
         assertThat(mapper.findByOwnerAndType(currentProprietor, KeyType.BUSINESS))
-                .extracting(ApiKey::getKeyId).containsExactly(k.getKeyId());
-        assertThat(mapper.findByOwnerAndType(formerProprietor, KeyType.BUSINESS)).isEmpty();
+                .extracting(ApiKey::getKeyId)
+                .containsExactly(k.getKeyId());
+        assertThat(mapper.findByOwnerAndType(formerProprietor, KeyType.BUSINESS))
+                .isEmpty();
     }
 
     @Test
@@ -150,14 +182,17 @@ class ApiKeyMapperIT extends IntegrationTestBase {
         UUID owner = UUID.randomUUID();
         int keyId;
         try (Connection c = dataSource.getConnection();
-             PreparedStatement ps = c.prepareStatement(
-                     "INSERT INTO api_keys (key_type, owner_uuid_bin, jwt_id, issued_at, expires_at) "
-                             + "VALUES ('SERVICE', uuid_to_bin(?), ?, NOW(), NOW() + INTERVAL 180 DAY)",
-                     Statement.RETURN_GENERATED_KEYS)) {
+                PreparedStatement ps = c.prepareStatement(
+                        "INSERT INTO api_keys (key_type, owner_uuid_bin, jwt_id, issued_at, expires_at) "
+                                + "VALUES ('SERVICE', uuid_to_bin(?), ?, NOW(), NOW() + INTERVAL 180 DAY)",
+                        Statement.RETURN_GENERATED_KEYS)) {
             ps.setString(1, owner.toString());
             ps.setString(2, UUID.randomUUID().toString());
             ps.executeUpdate();
-            try (var rs = ps.getGeneratedKeys()) { rs.next(); keyId = rs.getInt(1); }
+            try (var rs = ps.getGeneratedKeys()) {
+                rs.next();
+                keyId = rs.getInt(1);
+            }
         }
 
         ApiKey found = mapper.findById(keyId);
@@ -178,8 +213,12 @@ class ApiKeyMapperIT extends IntegrationTestBase {
         mapper.insert(k);
         assertThat(mapper.revoke(k.getKeyId())).isEqualTo(1);
 
-        int rows = mapper.reissue(k.getKeyId(), k.getOwnerUuid(), UUID.randomUUID().toString(),
-                Instant.now(), Instant.now().plus(180, ChronoUnit.DAYS));
+        int rows = mapper.reissue(
+                k.getKeyId(),
+                k.getOwnerUuid(),
+                UUID.randomUUID().toString(),
+                Instant.now(),
+                Instant.now().plus(180, ChronoUnit.DAYS));
 
         assertThat(rows).isZero();
         assertThat(mapper.findById(k.getKeyId()).isRevoked()).isTrue();
@@ -190,16 +229,21 @@ class ApiKeyMapperIT extends IntegrationTestBase {
         int account = insertAccount();
         UUID owner = UUID.randomUUID();
         UUID other = UUID.randomUUID();
-        ApiKey k1 = personalKey(account, owner); mapper.insert(k1);
-        ApiKey k2 = personalKey(account, owner); mapper.insert(k2);
-        ApiKey foreign = personalKey(account, other); mapper.insert(foreign);
+        ApiKey k1 = personalKey(account, owner);
+        mapper.insert(k1);
+        ApiKey k2 = personalKey(account, owner);
+        mapper.insert(k2);
+        ApiKey foreign = personalKey(account, other);
+        mapper.insert(foreign);
 
         List<ApiKey> mine = mapper.findByOwnerAndType(owner, KeyType.PERSONAL);
-        assertThat(mine).extracting(ApiKey::getKeyId)
+        assertThat(mine)
+                .extracting(ApiKey::getKeyId)
                 .containsExactly(k1.getKeyId(), k2.getKeyId()); // ordered by key_id
         assertThat(mapper.findByOwnerAndType(owner, KeyType.BUSINESS)).isEmpty();
         assertThat(mapper.findByOwnerAndType(other, KeyType.PERSONAL))
-                .extracting(ApiKey::getKeyId).containsExactly(foreign.getKeyId());
+                .extracting(ApiKey::getKeyId)
+                .containsExactly(foreign.getKeyId());
     }
 
     @Test
@@ -221,7 +265,8 @@ class ApiKeyMapperIT extends IntegrationTestBase {
 
         // An employee of the firm sees the firm's BUSINESS key via the JOIN...
         assertThat(mapper.findBusinessAccessibleByEmployee(employee))
-                .extracting(ApiKey::getKeyId).containsExactly(bizKey.getKeyId());
+                .extracting(ApiKey::getKeyId)
+                .containsExactly(bizKey.getKeyId());
         // ...but a non-employee sees nothing.
         assertThat(mapper.findBusinessAccessibleByEmployee(stranger)).isEmpty();
     }

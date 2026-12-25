@@ -62,7 +62,8 @@ For payments the API always uses the account on the key. Passing another
 
 ## Replace or revoke a token
 
-Run `/treasuryapi government list` to find keys you issued. The commands below
+Run `/treasuryapi government list` to find keys you issued and the keys of
+department accounts where you are an authorizer. The commands below
 use **key ID 17**, even though the account ID is 42.
 
 | Situation | What to do |
@@ -71,6 +72,12 @@ use **key ID 17**, even though the account ID is 42.
 | The app rotates its own token | Call `POST /api/v1/auth/rotate` with the current token. Save the returned token before the next request. |
 | The token leaked or the app is retired | Run `/treasuryapi government revoke 17`. Revocation is permanent. Issue a new key if the app still needs access. |
 | The app needs a different account | Issue a key for that account. Replacing a token keeps its original scope. |
+
+A key stays active until it is revoked, including after its issuer leaves the
+department. When you remove someone from a department account, revoke the keys
+they issued. The owner, a current authorizer of the account or an admin in
+Explorer under **Admin → API keys** can do this. Authorizer access held only
+through a group does not allow revoking.
 
 Tokens last 180 days. Both replacement methods invalidate the previous token.
 If you see `TOKEN_SUPERSEDED`, check that every instance of the app has the

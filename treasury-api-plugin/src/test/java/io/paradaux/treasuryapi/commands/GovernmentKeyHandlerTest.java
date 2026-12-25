@@ -20,4 +20,34 @@ class GovernmentKeyHandlerTest {
         verifyNoInteractions(keys);
         verify(message, times(2)).send(player, "treasuryapi.government.disabled");
     }
+
+    @Test
+    void listShowsKeysFromTheServiceListing() {
+        var keys = mock(ApiKeyService.class);
+        var message = mock(Message.class);
+        var player = mock(Player.class);
+        var uuid = java.util.UUID.randomUUID();
+        org.mockito.Mockito.when(player.getUniqueId()).thenReturn(uuid);
+        org.mockito.Mockito.when(keys.listGovernmentKeys(uuid)).thenReturn(java.util.List.of());
+        var handler = new GovernmentKeyHandler(keys, message, key -> true);
+        handler.doList(player);
+        verify(message).send(player, "treasuryapi.government.list.empty");
+    }
+
+    @Test
+    void revokeReportsNoAccessWhenTheServiceRefuses() {
+        var keys = mock(ApiKeyService.class);
+        var message = mock(Message.class);
+        var player = mock(Player.class);
+        var uuid = java.util.UUID.randomUUID();
+        org.mockito.Mockito.when(player.getUniqueId()).thenReturn(uuid);
+        var key = new io.paradaux.treasuryapi.model.economy.ApiKey();
+        key.setKeyType(io.paradaux.treasuryapi.model.economy.KeyType.GOVERNMENT);
+        org.mockito.Mockito.when(keys.getKey(9)).thenReturn(key);
+        org.mockito.Mockito.doThrow(new io.paradaux.hibernia.framework.exceptions.NoPermissionException("x"))
+                .when(keys)
+                .revokeKey(9, uuid);
+        new GovernmentKeyHandler(keys, message, key2 -> true).doRevoke(player, 9);
+        verify(message).send(player, "treasuryapi.government.revoke.no-access");
+    }
 }

@@ -98,6 +98,11 @@ class ApiKeyServiceImplTest {
             }
 
             @Override
+            public List<ApiKey> findGovernmentByAccount(int accountId) {
+                return List.of();
+            }
+
+            @Override
             public List<ApiKey> findBusinessForProprietor(UUID playerUuid) {
                 return List.of();
             }
@@ -447,6 +452,109 @@ class ApiKeyServiceImplTest {
         verify(mapper, never()).revoke(anyInt());
     }
 
+    private ApiKey governmentKey(int keyId, int accountId, UUID owner) {
+        ApiKey k = personalKey(keyId, owner);
+        k.setKeyType(KeyType.GOVERNMENT);
+        k.setAccountId(accountId);
+        return k;
+    }
+
+    private void stubAuthorizers(int accountId, UUID... uuids) {
+        when(treasuryApi.getAuthorizers(accountId))
+                .thenReturn(java.util.Arrays.stream(uuids)
+                        .map(u -> io.paradaux.treasury.model.economy.AccountMember.builder()
+                                .accountId(accountId)
+                                .memberUuid(u)
+                                .build())
+                        .toList());
+    }
+
+    @Test
+    void revokeKey_government_currentAuthorizerWhoDidNotIssueIt_revokes() {
+        UUID issuer = UUID.randomUUID();
+        UUID authorizer = UUID.randomUUID();
+        stubAuthorizers(42, authorizer);
+        ApiKeyMapper mapper = trackingMapper(governmentKey(5, 42, issuer));
+
+        service(mapper).revokeKey(5, authorizer);
+
+        verify(mapper).revoke(5);
+    }
+
+    @Test
+    void revokeKey_government_nonAuthorizer_isRejected_neverRevokes() {
+        UUID issuer = UUID.randomUUID();
+        UUID other = UUID.randomUUID();
+        stubAuthorizers(42, UUID.randomUUID());
+        ApiKeyMapper mapper = trackingMapper(governmentKey(5, 42, issuer));
+
+        assertThrows(NoPermissionException.class, () -> service(mapper).revokeKey(5, other));
+        verify(mapper, never()).revoke(anyInt());
+    }
+
+    @Test
+    void revokeKey_government_owner_revokes() {
+        UUID issuer = UUID.randomUUID();
+        ApiKeyMapper mapper = trackingMapper(governmentKey(5, 42, issuer));
+
+        service(mapper).revokeKey(5, issuer);
+
+        verify(mapper).revoke(5);
+    }
+
+    @Test
+    void reissueKey_government_authorizerWhoIsNotTheOwner_isRejected_neverWritesReissue() {
+        UUID issuer = UUID.randomUUID();
+        UUID authorizer = UUID.randomUUID();
+        stubAuthorizers(42, authorizer);
+        ApiKeyMapper mapper = trackingMapper(governmentKey(5, 42, issuer));
+
+        assertThrows(NoPermissionException.class, () -> service(mapper).reissueKey(5, authorizer));
+        verify(mapper, never())
+                .reissue(
+                        anyInt(),
+                        org.mockito.ArgumentMatchers.any(),
+                        org.mockito.ArgumentMatchers.any(),
+                        org.mockito.ArgumentMatchers.any(),
+                        org.mockito.ArgumentMatchers.any());
+    }
+
+    @Test
+    void listGovernmentKeys_includesOwnedKeysAndKeysOfAccountsTheCallerAuthorizes() {
+        UUID player = UUID.randomUUID();
+        UUID issuer = UUID.randomUUID();
+        ApiKey owned = governmentKey(3, 41, player);
+        ApiKey ofAuthorizedAccount = governmentKey(5, 42, issuer);
+        ApiKey ofMemberOnlyAccount = governmentKey(6, 43, issuer);
+        var mapper = mock(ApiKeyMapper.class);
+        when(mapper.findByOwnerAndType(player, KeyType.GOVERNMENT)).thenReturn(List.of(owned));
+        when(mapper.findGovernmentByAccount(42)).thenReturn(List.of(ofAuthorizedAccount));
+        when(mapper.findGovernmentByAccount(43)).thenReturn(List.of(ofMemberOnlyAccount));
+        when(treasuryApi.getAccountsByMember(player))
+                .thenReturn(List.of(
+                        govAccount(42),
+                        govAccount(43),
+                        io.paradaux.treasury.model.economy.Account.builder()
+                                .accountId(44)
+                                .accountType(io.paradaux.treasury.model.economy.AccountType.PERSONAL)
+                                .build()));
+        stubAuthorizers(42, player);
+        stubAuthorizers(43, UUID.randomUUID());
+
+        assertEquals(
+                List.of(3, 5),
+                service(mapper).listGovernmentKeys(player).stream()
+                        .map(ApiKey::getKeyId)
+                        .toList());
+    }
+
+    private static io.paradaux.treasury.model.economy.Account govAccount(int id) {
+        return io.paradaux.treasury.model.economy.Account.builder()
+                .accountId(id)
+                .accountType(io.paradaux.treasury.model.economy.AccountType.GOVERNMENT)
+                .build();
+    }
+
     @Test
     void revokeKey_personal_owner_revokes() {
         UUID owner = UUID.randomUUID();
@@ -663,6 +771,11 @@ class ApiKeyServiceImplTest {
 
             @Override
             public List<ApiKey> findBusinessAccessibleByEmployee(UUID playerUuid) {
+                return List.of();
+            }
+
+            @Override
+            public List<ApiKey> findGovernmentByAccount(int accountId) {
                 return List.of();
             }
 
