@@ -147,17 +147,36 @@ input) for nightly/manual runs:
    share a version, or if a new version isn't the next one after the base's
    highest. Repeatable `R__` scripts may change.
 2. [`economy-flyway/scripts/upgrade-test.sh <base>`](../economy-flyway/scripts/upgrade-test.sh)
-   migrates a scratch database with the base's migrations, then this commit's,
-   runs `flywayValidate`, and requires [`ops/money-invariants.sql`](../ops/money-invariants.sql)
-   to report `OK`.
-3. The explorer's kysely types are regenerated from that database and the job
-   fails if `economy-explorer/lib/db.generated.ts` is stale (`npm run db:codegen`
+   migrates a scratch database with the base's migrations, then applies this
+   commit's migrations, runs `flywayValidate`, and requires
+   [`ops/money-invariants.sql`](../ops/money-invariants.sql) to report `OK`.
+   That database (`DB_NAME`) is left in place for the steps after it, and
+   holds no rows beyond the ones migrations insert.
+   The script then upgrades a second scratch database (`<DB_NAME>_dirty`) the
+   same way, loading the base's
+   [dirty-data seed](../economy-flyway/scripts/fixtures/dirty-data/seed.sql)
+   between the two migrations. The seed holds rows a migration must survive:
+   name clashes between players, firms, government accounts, plugin wallets and
+   shop aliases, blank and padded names, and money in the ledger. A migration
+   that only installs on clean data fails here
+   ([the rules](database.md#migrations-must-be-safe-to-merge)). The seed is read
+   from the base because it was written for the base's schema. A base without
+   the file skips this upgrade.
+   Last, the script checks the seed itself, in a third scratch database
+   (`<DB_NAME>_seed`): this commit's seed must load on this commit's schema, and
+   the withdrawn V40, replayed as the next migration over it, must be refused.
+3. The explorer's kysely types are regenerated from the first database and the
+   job fails if `economy-explorer/lib/db.generated.ts` is stale (`npm run db:codegen`
    against a migrated DB, then commit it).
+4. The Treasury Wrapped seeding script's integration test runs against the same
+   database. It refuses a database with players in it, which is why the seeded
+   upgrade has a database of its own.
 
 Both scripts run locally the same way, e.g.
 `node economy-flyway/scripts/check-migrations.mjs origin/main` and
 `DB_PORT=3306 DB_PASSWORD=… economy-flyway/scripts/upgrade-test.sh origin/main`
-(it drops and recreates `DB_NAME`, default `economy_upgrade`).
+(it drops and recreates `DB_NAME`, default `economy_upgrade`, and drops
+`<DB_NAME>_dirty` and `<DB_NAME>_seed`).
 
 The pre-cutover `main` migration tree at `36d7d90` is a pinned exception:
 production's release baseline is **V15**, although that tree contains pending

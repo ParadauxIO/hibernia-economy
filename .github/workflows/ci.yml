@@ -334,7 +334,12 @@ jobs:
   #   1. check-migrations.mjs — no merged V*__ script edited/renamed/deleted, names
   #      lint clean, new versions continue the base's sequence;
   #   2. upgrade-test.sh — migrate a scratch DB with the base's migrations, then
-  #      this commit's, flywayValidate, and require ops/money-invariants.sql OK;
+  #      this commit's, flywayValidate, and require ops/money-invariants.sql OK.
+  #      It leaves that DB (economy_upgrade) for the steps below, with no rows
+  #      beyond the ones migrations insert. A second scratch DB is upgraded the
+  #      same way with the base's dirty-data seed loaded in between (name
+  #      clashes, blank and padded names, money in the ledger). It also proves
+  #      this commit's seed loads and still refuses the withdrawn V40;
   #   3. regenerate the explorer's kysely types from that DB and fail if
   #      economy-explorer/lib/db.generated.ts is stale (ADT-5).
   migrations:
@@ -396,7 +401,7 @@ jobs:
       - name: Set up JVM build
         uses: ./.github/actions/setup-jvm
 
-      - name: Upgrade test (base → HEAD, validate, money invariants)
+      - name: Upgrade test (base + dirty data → HEAD, validate, money invariants)
         env:
           BASE: ${{ steps.base.outputs.ref }}
           DB_PASSWORD: ci
