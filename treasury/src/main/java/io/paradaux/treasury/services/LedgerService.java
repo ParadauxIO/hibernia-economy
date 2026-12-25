@@ -57,6 +57,21 @@ public interface LedgerService {
     TransferResult transferChecked(TransferRequest req);
 
     /**
+     * {@link #transferChecked} that also records the tax classification of the new txn in
+     * {@code ledger_txn_tax}, in the same transaction, so the two commit or roll back together.
+     * A deduplicated replay records nothing. A failure to write the row never affects the
+     * transfer: it is logged at ERROR and the transfer result is returned, because the tax has
+     * moved money and the backfill fills a missing row. A bracket key longer than 255
+     * characters is recorded as {@code null} with a warning. Callers resolve the {@code treasury.tax_side_table}
+     * flag and call plain {@link #transferChecked} when it is off.
+     *
+     * @param taxKind    one of {@code personal}, {@code corporate}, {@code income}, {@code sales}
+     * @param bracketKey collection-time bracket, or {@code null}
+     */
+    TransferResult transferTaxChecked(
+            TransferRequest req, String taxKind, @org.jetbrains.annotations.Nullable String bracketKey);
+
+    /**
      * Sweeps the freshly-locked positive balance of {@code fromAccountId} into
      * {@code toAccountId} in one ledger transaction. The amount moved is read under the
      * same {@code FOR UPDATE} lock (ascending account-id order, identical to

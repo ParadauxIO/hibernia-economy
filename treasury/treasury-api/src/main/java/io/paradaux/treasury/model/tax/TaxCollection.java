@@ -1,9 +1,8 @@
 package io.paradaux.treasury.model.tax;
 
-import org.jetbrains.annotations.Nullable;
-
 import java.math.BigDecimal;
 import java.util.UUID;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * Describes a single tax to be collected via {@link io.paradaux.treasury.api.TaxApi#collectTax}.
@@ -27,6 +26,8 @@ import java.util.UUID;
  *                              Use {@code TreasuryConstants.VIRTUAL_TREASURY_INITIATOR} for scheduled taxes.
  * @param pluginSystem          Optional plugin attribution shown in the ledger, e.g. {@code "realty"}.
  * @param dedupKey              Optional SHA-256 idempotency key (32 bytes). {@code null} disables dedup.
+ * @param bracketKey            Collection-time bracket as {@code floor:ceiling:rate}, or {@code null} when the tax
+ *                              has no bracket. Recorded with the tax, so no consumer has to parse it from the description.
  */
 public record TaxCollection(
         int sourceAccountId,
@@ -36,8 +37,30 @@ public record TaxCollection(
         String description,
         UUID initiator,
         @Nullable String pluginSystem,
-        byte @Nullable [] dedupKey
-) {
+        byte @Nullable [] dedupKey,
+        @Nullable String bracketKey) {
+
+    /** A tax with no bracket. */
+    public TaxCollection(
+            int sourceAccountId,
+            @Nullable Integer destinationAccountId,
+            BigDecimal amount,
+            String taxType,
+            String description,
+            UUID initiator,
+            @Nullable String pluginSystem,
+            byte @Nullable [] dedupKey) {
+        this(
+                sourceAccountId,
+                destinationAccountId,
+                amount,
+                taxType,
+                description,
+                initiator,
+                pluginSystem,
+                dedupKey,
+                null);
+    }
 
     public TaxCollection {
         // Validate the money-bearing fields and defensively copy the mutable
@@ -56,6 +79,20 @@ public record TaxCollection(
     @Override
     public byte @Nullable [] dedupKey() {
         return dedupKey == null ? null : dedupKey.clone();
+    }
+
+    /** The same collection, tagged with the bracket it was assessed in. */
+    public TaxCollection withBracketKey(@Nullable String bracketKey) {
+        return new TaxCollection(
+                sourceAccountId,
+                destinationAccountId,
+                amount,
+                taxType,
+                description,
+                initiator,
+                pluginSystem,
+                dedupKey(),
+                bracketKey);
     }
 
     // ---- Factory methods ----
@@ -86,7 +123,8 @@ public record TaxCollection(
             UUID initiator,
             @Nullable String pluginSystem,
             byte @Nullable [] dedupKey) {
-        return new TaxCollection(sourceAccountId, null, amount, taxType, description, initiator, pluginSystem, dedupKey);
+        return new TaxCollection(
+                sourceAccountId, null, amount, taxType, description, initiator, pluginSystem, dedupKey);
     }
 
     /**
@@ -101,7 +139,8 @@ public record TaxCollection(
             String description,
             UUID initiator,
             @Nullable String pluginSystem) {
-        return new TaxCollection(sourceAccountId, destinationAccountId, amount, taxType, description, initiator, pluginSystem, null);
+        return new TaxCollection(
+                sourceAccountId, destinationAccountId, amount, taxType, description, initiator, pluginSystem, null);
     }
 
     /**
@@ -117,6 +156,7 @@ public record TaxCollection(
             UUID initiator,
             @Nullable String pluginSystem,
             byte @Nullable [] dedupKey) {
-        return new TaxCollection(sourceAccountId, destinationAccountId, amount, taxType, description, initiator, pluginSystem, dedupKey);
+        return new TaxCollection(
+                sourceAccountId, destinationAccountId, amount, taxType, description, initiator, pluginSystem, dedupKey);
     }
 }

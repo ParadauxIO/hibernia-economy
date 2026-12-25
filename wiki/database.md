@@ -261,6 +261,52 @@ log, so `/treasury wrapped` reads one row by primary key and does no ledger work
 - **Runbook and format.** `ops/wrapped/README.md` is the operator runbook. The
   `recap` format is described at the top of `ops/wrapped/lib/recap.mjs`.
 
+## Tax side table (V72, ADT-248)
+
+`ledger_txns.tax_kind` is a virtual column that classifies a txn as tax by
+matching its plugin system and message text (V38, redefined by V51). Changing
+an indexed virtual column's expression rebuilds `ledger_txns` while Treasury
+applies migrations at server start, so the column is frozen:
+`economy-flyway/scripts/check-migrations.mjs` rejects a migration after V71
+that alters it.
+
+`ledger_txn_tax` records the classification when the tax is collected instead:
+`txn_id` (primary key, foreign key to `ledger_txns`), `tax_kind` (`personal`,
+`corporate`, `income` or `sales`, the values the virtual column produces),
+`bracket_key` (`floor:ceiling:rate`, NULL when the tax has no bracket) and
+`settlement_time`, with an index on `(tax_kind, settlement_time)`.
+
+- **Writer.** `TaxApiImpl.collectTax` passes the kind to
+  `LedgerService.transferTaxChecked`, which inserts the row in the same
+  transaction as the transfer. The kind comes from the `taxType` and plugin
+  system of the `TaxCollection`, never from the message. `TaxCollection.bracketKey`
+  carries the bracket; the personal and corporate balance taxes set it.
+  A `taxType` outside the four below records nothing.
+
+  | `taxType` | plugin system | `tax_kind` |
+  |---|---|---|
+  | `personal-balance-tax` | `treasury` | `personal` |
+  | `balance_tax` | `business` | `corporate` |
+  | `source-income-tax` | `treasury` | `income` |
+  | `chestshop-sales-tax` | `ChestShop` | `sales` |
+
+- **Release.** V72 registers `treasury.tax_side_table`, disabled. While it is
+  off nothing is written and nothing reads the table, so applying V72 changes no
+  behaviour. A replayed collection (same dedup key) writes no second row.
+- **Copied time.** `settlement_time` is copied from `ledger_txns` when the tax is
+  collected. A hand correction to `ledger_txns.settlement_time` must update
+  `ledger_txn_tax` too; there is no trigger.
+- **A failed insert never fails the tax.** If the row cannot be written, the tax
+  still commits, the failure is logged at ERROR with the txn id and kind, and the
+  backfill fills the missing row. A `bracket_key` over 255 characters is stored as
+  NULL with a WARN.
+- **Not done yet.** The table starts empty. Backfilling history (from
+  `idx_ledger_tax_kind_time`, in chunks inside the Explorer rollup worker) and
+  moving the Explorer readers to the table come after the flag is on, as do
+  dropping `tax_kind` and lifting the freeze in the migration that drops it.
+  Rows written before the flag is on do not exist, so turn the flag on before
+  the backfill, then backfill what is missing.
+
 ## Deploying a schema change
 
 Normal plugin releases are staged on `main` merges and **migrated by Treasury on
@@ -367,6 +413,8 @@ edited, because applied scripts never change):
   `ledger_postings`, and a change to a posting's account, transaction or amount
   (SQLSTATE `45000`), while the feature flag `treasury.ledger_append_only` is on.
   The flag is registered off. Turn it off before a hand correction of the ledger.
+  Deleting a taxed txn by hand also needs its `ledger_txn_tax` row deleted first
+  (V72), because of the foreign key.
 - `V18` says the `level` ENUM supports `>=` checks. A comparison against a
   level name does not rank the levels (it compares the names as strings), so
   select levels with an explicit `IN` list or use the views.

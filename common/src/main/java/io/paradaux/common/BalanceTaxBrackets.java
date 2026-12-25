@@ -117,9 +117,13 @@ public final class BalanceTaxBrackets {
 
     /** Exact collection-time bracket; the upper bound is exclusive. */
     public record Bracket(BigDecimal floor, @Nullable BigDecimal ceiling, BigDecimal rate) {
+        /** The collection-time bracket as {@code floor:ceiling:rate}, {@code *} for no ceiling. */
+        public String key() {
+            return decimal(floor) + ":" + (ceiling == null ? "*" : decimal(ceiling)) + ":" + decimal(rate);
+        }
+
         public String ledgerTag() {
-            return " [bracket:" + decimal(floor) + ":" + (ceiling == null ? "*" : decimal(ceiling)) + ":"
-                    + decimal(rate) + "]";
+            return " [bracket:" + key() + "]";
         }
 
         private static String decimal(BigDecimal value) {

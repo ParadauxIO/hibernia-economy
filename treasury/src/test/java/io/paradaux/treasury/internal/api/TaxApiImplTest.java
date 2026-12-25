@@ -59,7 +59,8 @@ class TaxApiImplTest {
     EconomyNotifier notifier;
 
     private TaxApiImpl api(SourceIncomeTaxConfiguration sit, TaxCycleConfiguration cycles) {
-        return new TaxApiImpl(ledger, accounts, TestConfigs.government(), cycles, sit, registry, notifier);
+        return new TaxApiImpl(
+                ledger, accounts, TestConfigs.government(), cycles, sit, registry, notifier, key -> false);
     }
 
     private TaxApiImpl api() {

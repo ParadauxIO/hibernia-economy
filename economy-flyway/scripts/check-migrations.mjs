@@ -20,6 +20,12 @@
 //   * a new migration's version isn't the next one after the base's highest
 //     (lower would be skipped as out-of-order on a migrated DB; a gap is almost
 //     always a renumbering mistake or a collision with another branch).
+//   * a migration added after V71 alters ledger_txns' tax_kind column or its
+//     expression (ADT-248). Redefining that indexed virtual column rebuilds the
+//     largest table in the schema while Treasury applies migrations at server
+//     start; the classification is recorded in ledger_txn_tax instead. The rule
+//     is lifted by editing this script in the same change as the migration that
+//     drops the column, once its readers have moved.
 // Repeatable migrations (R__*.sql) may change freely — Flyway re-runs them.
 //
 // Historical corrections have narrowly pinned exceptions below.
@@ -29,7 +35,7 @@
 // =============================================================================
 
 import { execFileSync } from 'node:child_process';
-import { readdirSync, existsSync } from 'node:fs';
+import { readdirSync, readFileSync, existsSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -168,6 +174,82 @@ for (const [name, v] of added) {
     expected = v + 1;
   } else {
     expected = v + 1;
+  }
+}
+
+// (c) the tax_kind virtual column is frozen (ADT-248). Migrations numbered above
+// the V71 baseline of this rule may not alter it; V51 is the last that did.
+const TAX_KIND_FREEZE_AFTER = 71;
+
+// Splits a migration into statements: comments are dropped, the contents of string
+// literals are blanked (so a ';', '#' or '--' inside one means nothing), and a
+// DELIMITER line changes the terminator, as in the mariadb client.
+function sqlStatements(text) {
+  const statements = [];
+  let delimiter = ';';
+  let current = '';
+  let i = 0;
+  const flush = () => {
+    if (current.trim()) statements.push(current);
+    current = '';
+  };
+  while (i < text.length) {
+    const atLineStart = i === 0 || text[i - 1] === '\n';
+    if (atLineStart) {
+      const m = /^[ \t]*delimiter[ \t]+(\S+)[ \t]*(?:\r?\n|$)/i.exec(text.slice(i, i + 200));
+      if (m && current.trim() === '') {
+        delimiter = m[1];
+        current = '';
+        i += m[0].length;
+        continue;
+      }
+    }
+    const c = text[i];
+    if (text.startsWith(delimiter, i)) {
+      flush();
+      i += delimiter.length;
+    } else if (text.startsWith('/*', i)) {
+      const end = text.indexOf('*/', i + 2);
+      i = end < 0 ? text.length : end + 2;
+      current += ' ';
+    } else if (c === '#' || (text.startsWith('--', i) && /\s|^$/.test(text[i + 2] ?? ' '))) {
+      const end = text.indexOf('\n', i);
+      i = end < 0 ? text.length : end;
+    } else if (c === "'" || c === '"') {
+      let j = i + 1;
+      while (j < text.length && text[j] !== c) j += text[j] === '\\' ? 2 : 1;
+      current += `${c}${' '.repeat(Math.max(0, Math.min(j, text.length) - i - 1))}${c}`;
+      i = j + 1;
+    } else if (c === '`') {
+      const end = text.indexOf('`', i + 1);
+      const stop = end < 0 ? text.length : end + 1;
+      current += text.slice(i, stop);
+      i = stop;
+    } else {
+      current += c;
+      i += 1;
+    }
+  }
+  flush();
+  return statements;
+}
+
+const ident = '`?tax_kind`?(?![\\w`])';
+const onLedgerTxns = /^\s*alter\s+(?:online\s+)?(?:ignore\s+)?table\s+(?:if\s+exists\s+)?(?:`?\w+`?\s*\.\s*)?`?ledger_txns`?(?![\w`])/i;
+const changesTaxKind = [
+  new RegExp(`\\b(?:modify|change)\\s+(?:column\\s+)?(?:if\\s+exists\\s+)?${ident}`, 'i'),
+  new RegExp(`\\balter\\s+(?:column\\s+)?${ident}`, 'i'),
+  new RegExp(`\\bdrop\\s+(?:column\\s+)?(?:if\\s+exists\\s+)?${ident}`, 'i'),
+  new RegExp(`\\badd\\s+(?:column\\s+)?(?:if\\s+not\\s+exists\\s+)?${ident}`, 'i'),
+  new RegExp(`\\brename\\s+column\\s+(?:if\\s+exists\\s+)?${ident}`, 'i'),
+];
+const altersTaxKind = (sql) =>
+  sqlStatements(sql).some((s) => onLedgerTxns.test(s) && changesTaxKind.some((re) => re.test(s)));
+
+for (const [name, v] of added) {
+  if (v <= TAX_KIND_FREEZE_AFTER) continue;
+  if (altersTaxKind(readFileSync(join(absDir, name), 'utf8'))) {
+    fail(join(migrationDir, name), 'alters ledger_txns.tax_kind. The column and its expression are frozen: changing an indexed virtual column rebuilds ledger_txns at server start. Record the classification in ledger_txn_tax instead. The migration that finally drops the column lifts this rule in the same change.');
   }
 }
 

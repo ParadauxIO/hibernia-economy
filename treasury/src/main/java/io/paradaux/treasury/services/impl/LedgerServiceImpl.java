@@ -165,6 +165,29 @@ public class LedgerServiceImpl implements LedgerService {
         return transferInternal(req, false);
     }
 
+    /** Width of {@code ledger_txn_tax.bracket_key}. */
+    private static final int MAX_BRACKET_KEY_LENGTH = 255;
+
+    @Override
+    @Transactional
+    public TransferResult transferTaxChecked(TransferRequest req, String taxKind, @Nullable String bracketKey) {
+        TransferResult result = transferInternal(req, false);
+        if (result.created()) {
+            String key = bracketKey;
+            if (key != null && key.length() > MAX_BRACKET_KEY_LENGTH) {
+                log.warn("Bracket key of txn={} is {} characters; recording none", result.txnId(), key.length());
+                key = null;
+            }
+            try {
+                ledgerMapper.insertTxnTax(result.txnId(), taxKind, key);
+            } catch (RuntimeException e) {
+                // The tax itself has moved money and must stand: a missing side row is filled by the backfill.
+                log.error("Could not record the tax kind of txn={} kind={}", result.txnId(), taxKind, e);
+            }
+        }
+        return result;
+    }
+
     private TransferResult transferInternal(TransferRequest req, boolean bypassAuthorization) {
         Objects.requireNonNull(req, "transfer request");
         Money.requirePositive(req.amount(), "amount > 0");

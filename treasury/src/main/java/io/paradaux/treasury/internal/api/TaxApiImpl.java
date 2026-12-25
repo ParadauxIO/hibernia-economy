@@ -1,6 +1,7 @@
 package io.paradaux.treasury.internal.api;
 
 import com.google.inject.Inject;
+import io.paradaux.treasury.api.FeatureFlagApi;
 import io.paradaux.treasury.api.TaxApi;
 import io.paradaux.treasury.internal.model.config.GovernmentConfiguration;
 import io.paradaux.treasury.internal.model.config.SourceIncomeTaxConfiguration;
@@ -35,6 +36,9 @@ import org.jetbrains.annotations.Nullable;
 @Slf4j
 public class TaxApiImpl implements TaxApi {
 
+    /** Release flag: record each collected tax in {@code ledger_txn_tax} (ADT-248). */
+    public static final String RECORD_TAX_FLAG = "treasury.tax_side_table";
+
     private final LedgerService ledgerService;
     private final AccountMapper accountMapper;
     private final GovernmentConfiguration govConfig;
@@ -42,6 +46,7 @@ public class TaxApiImpl implements TaxApi {
     private final SourceIncomeTaxConfiguration sourceIncomeTaxConfig;
     private final TaxCycleRegistry cycleRegistry;
     private final EconomyNotifier notifier;
+    private final FeatureFlagApi flags;
 
     /** Lazily resolved and cached ID of the default tax-collection account. */
     private volatile Integer defaultTaxAccountId;
@@ -59,7 +64,8 @@ public class TaxApiImpl implements TaxApi {
             TaxCycleConfiguration cycleConfig,
             SourceIncomeTaxConfiguration sourceIncomeTaxConfig,
             TaxCycleRegistry cycleRegistry,
-            EconomyNotifier notifier) {
+            EconomyNotifier notifier,
+            FeatureFlagApi flags) {
         this.ledgerService = ledgerService;
         this.accountMapper = accountMapper;
         this.govConfig = govConfig;
@@ -67,6 +73,7 @@ public class TaxApiImpl implements TaxApi {
         this.sourceIncomeTaxConfig = sourceIncomeTaxConfig;
         this.cycleRegistry = cycleRegistry;
         this.notifier = notifier;
+        this.flags = flags;
     }
 
     // ---- Core collection ----
@@ -84,7 +91,7 @@ public class TaxApiImpl implements TaxApi {
 
         LedgerService.TransferResult transfer;
         try {
-            transfer = ledgerService.transferChecked(new TransferRequest(
+            TransferRequest request = new TransferRequest(
                     collection.sourceAccountId(),
                     destinationId,
                     amount,
@@ -92,7 +99,11 @@ public class TaxApiImpl implements TaxApi {
                     collection.initiator(),
                     null,
                     collection.pluginSystem(),
-                    collection.dedupKey()));
+                    collection.dedupKey());
+            String taxKind = flags.isEnabled(RECORD_TAX_FLAG) ? taxKindOf(collection) : null;
+            transfer = taxKind != null
+                    ? ledgerService.transferTaxChecked(request, taxKind, collection.bracketKey())
+                    : ledgerService.transferChecked(request);
         } catch (Exception e) {
             log.warn(
                     "Tax collection failed: type={} src={} amount={} reason={}",
@@ -272,6 +283,23 @@ public class TaxApiImpl implements TaxApi {
     }
 
     // ---- Private helpers ----
+
+    /**
+     * The {@code ledger_txns.tax_kind} value the tax regime is classified under, or {@code null}
+     * when it is not one the ledger classifies. The pairs are exactly those the V51 expression
+     * matches (plugin system, compared case-insensitively as the column's collation does, and message), so the side table and the virtual column agree.
+     */
+    static @Nullable String taxKindOf(TaxCollection collection) {
+        String plugin = collection.pluginSystem();
+        if (plugin == null) return null;
+        return switch (collection.taxType()) {
+            case "personal-balance-tax" -> "treasury".equalsIgnoreCase(plugin) ? "personal" : null;
+            case "balance_tax" -> "business".equalsIgnoreCase(plugin) ? "corporate" : null;
+            case "source-income-tax" -> "treasury".equalsIgnoreCase(plugin) ? "income" : null;
+            case "chestshop-sales-tax" -> "ChestShop".equalsIgnoreCase(plugin) ? "sales" : null;
+            default -> null;
+        };
+    }
 
     private int resolveDestination(@Nullable Integer explicit) {
         return explicit != null ? explicit : getDefaultTaxAccountId();
