@@ -412,38 +412,44 @@ export async function countMarketFirms(): Promise<number> {
 }
 
 /**
+ * A firm that has sold at least once, with zero totals: the cheap existence
+ * lookup (one `firm` row plus a single-row probe of `idx_cs_firm`) that decides
+ * the 404 rule without reading the firm's sales.
+ */
+export async function getMarketFirmIdentity(firmId: number): Promise<MarketFirmRow | null> {
+  const r = await sql<{ firm_id: number; display_name: string | null }>`
+    SELECT f.firm_id, f.display_name FROM firm f
+    WHERE f.firm_id = ${firmId} AND EXISTS (SELECT 1 FROM chestshop_sale cs WHERE cs.shop_firm_id = f.firm_id)
+  `.execute(db);
+  const row = r.rows[0];
+  if (!row) return null;
+  return { firm_id: row.firm_id, display_name: row.display_name, sale_count: 0, total_quantity: 0, total_volume: '0.00' };
+}
+
+/**
  * One firm's ChestShop totals. `days = null` means all-time; otherwise the
  * trailing N-day window (the `/firm sales export <firm> <days>` deep link).
  *
  * The window only narrows the FIGURES, never the firm's existence: a firm that
  * has ever sold still resolves (with zero totals) when nothing falls inside the
  * window, so a windowed link can't 404 a real firm. Returns null only for a firm
- * with no ChestShop sales at all.
+ * with no ChestShop sales at all. The window is a range in the WHERE, so
+ * `idx_cs_firm` is range-scanned instead of every sale of the firm being read.
  */
 export async function getMarketFirm(firmId: number, days: number | null = null): Promise<MarketFirmRow | null> {
-  const inWindow = days != null ? sql`cs.occurred_at >= NOW() - INTERVAL ${days} DAY` : sql`TRUE`;
-  const r = await sql<{
-    firm_id: number;
-    display_name: string | null;
-    sale_count: string | number;
-    total_quantity: string | number;
-    total_volume: string;
-  }>`
-    SELECT cs.shop_firm_id AS firm_id, MAX(f.display_name) AS display_name,
-           COALESCE(SUM(CASE WHEN ${inWindow} THEN 1 ELSE 0 END),0) AS sale_count,
-           COALESCE(SUM(CASE WHEN ${inWindow} THEN cs.quantity END),0) AS total_quantity,
-           COALESCE(SUM(CASE WHEN ${inWindow} THEN cs.total_price END),0.00) AS total_volume
-    FROM chestshop_sale cs JOIN firm f ON f.firm_id = cs.shop_firm_id
-    WHERE cs.shop_firm_id = ${firmId} GROUP BY cs.shop_firm_id
+  const identity = await getMarketFirmIdentity(firmId);
+  if (!identity) return null;
+  const windowCond = days != null ? sql`AND cs.occurred_at >= NOW() - INTERVAL ${days} DAY` : sql``;
+  const r = await sql<{ sale_count: string | number; total_quantity: string | number; total_volume: string }>`
+    SELECT COUNT(*) AS sale_count, COALESCE(SUM(cs.quantity),0) AS total_quantity, COALESCE(SUM(cs.total_price),0.00) AS total_volume
+    FROM chestshop_sale cs WHERE cs.shop_firm_id = ${firmId} ${windowCond}
   `.execute(db);
   const row = r.rows[0];
-  if (!row) return null;
   return {
-    firm_id: row.firm_id,
-    display_name: row.display_name,
-    sale_count: Number(row.sale_count),
-    total_quantity: Number(row.total_quantity),
-    total_volume: row.total_volume,
+    ...identity,
+    sale_count: Number(row?.sale_count ?? 0),
+    total_quantity: Number(row?.total_quantity ?? 0),
+    total_volume: row?.total_volume ?? identity.total_volume,
   };
 }
 

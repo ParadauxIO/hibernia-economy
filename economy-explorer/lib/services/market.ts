@@ -1,13 +1,17 @@
 import 'server-only';
+import { auditView } from '@/lib/audit';
+import { hasPermission } from '@/lib/auth/access';
 import { requireLinkedViewer } from '@/lib/auth/linked';
+import type { Viewer } from '@/lib/auth/viewer';
 import { memo } from '@/lib/cache';
 import { sum, toDbString } from '@/lib/money';
 import { addDays, utcDay, type DayRange } from '@/lib/rollup/days';
 import {
   countCatalogue, countItemsTraded, countMarketFirms, countShopDirectory, countShops, listMarketFirms, findItemIdentities, findShopItemsByPrefix, listCatalogue, listItemSales, listNewestShops,
-  listShopDirectory, listShops, selectItemMovers, selectItemWindow, selectMarketDays,
-  type ItemIdentityRow, type ItemWindowRow, type MarketDayRow, type MarketFirmRow, type MarketSaleRow, type MarketShopRow,
+  getMarketFirm, getMarketFirmIdentity, listFirmMarketItems, listShopDirectory, listShops, selectItemMovers, selectItemWindow, selectMarketDays,
+  type ItemIdentityRow, type MarketItemRow, type ItemWindowRow, type MarketDayRow, type MarketFirmRow, type MarketSaleRow, type MarketShopRow,
 } from '@/lib/sql/market';
+import { hasFirmAction } from '@/lib/sql/firmAccess';
 import { itemDays, rollupCoverage, type ItemDay, type RangeCoverage } from '@/lib/services/rollup';
 import { itemsTable, type ItemsTableState } from '@/lib/tables/items';
 import { shopsTable, type ShopsTableState } from '@/lib/tables/shops';
@@ -240,4 +244,32 @@ export async function suggestItems(prefix: string): Promise<EntityOption[]> {
   if (!term) return [];
   const rows = await findShopItemsByPrefix(term, 8);
   return rows.map((r) => ({ value: r.item_key, label: r.item_name || itemLabel(r.item_key), detail: r.item_key }));
+}
+
+export interface MarketFirmPage {
+  firm: MarketFirmRow;
+  /** Null when the viewer may not see the firm's shop figures; `firm` then carries only the name. */
+  figures: { firm: MarketFirmRow; items: MarketItemRow[] } | null;
+}
+
+/**
+ * One firm's market page. Access is decided first: a viewer who may not see
+ * the figures costs only the name/existence lookup, never the firm's sales.
+ * Null only for a firm with no ChestShop sales at all.
+ */
+export async function getMarketFirmPage(viewer: Viewer, firmId: number, days: number | null): Promise<MarketFirmPage | null> {
+  const own = viewer.minecraftUuid ? await hasFirmAction(firmId, viewer.minecraftUuid, 'sales.export') : false;
+  const all = hasPermission(viewer, 'firm.financials.read.all');
+  const canSeeFinancials = all || (hasPermission(viewer, 'firm.financials.read') && own);
+  if (!canSeeFinancials) {
+    const identity = await getMarketFirmIdentity(firmId);
+    return identity ? { firm: identity, figures: null } : null;
+  }
+  const figures = await memo(`market-firm:v1:${firmId}:${days ?? 'all'}`, 60_000, async () => {
+    const firm = await getMarketFirm(firmId, days);
+    return firm ? { firm, items: await listFirmMarketItems(firmId, 50, 0, days) } : null;
+  });
+  if (!figures) return null;
+  if (all && !own) await auditView(viewer, { path: `/chestshop/firms/${firmId}`, targetType: 'firm', targetId: String(firmId) });
+  return { firm: figures.firm, figures };
 }

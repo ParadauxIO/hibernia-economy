@@ -114,3 +114,12 @@ export async function auditGovRead(scope: GovScope, path: string, accountIds: re
   const targets = withinScope(scope, accountIds).map((accountId) => ({ accountId, accountType: 'GOVERNMENT' }));
   await auditRelationshipRead(scope.viewer, targets, path);
 }
+
+/**
+ * Records a /gov download (the monthly report CSV) as an export, like the
+ * dataset exports. Unthrottled: a relationship read earlier in the hour for the
+ * same accounts must not absorb it.
+ */
+export async function auditGovExport(scope: GovScope, path: string, dataset: string): Promise<void> {
+  await auditView(scope.viewer, { path, targetType: 'global', targetId: dataset, action: 'export' });
+}

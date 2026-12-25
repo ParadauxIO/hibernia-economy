@@ -24,7 +24,7 @@ import { finesTable } from '@/lib/tables/fines';
 import { govLedgerExportTable, govLedgerTable, govViewsTable } from '@/lib/tables/gov';
 import '@/lib/export/datasets';
 import { getExport } from '@/lib/export/registry';
-import { govSelection, resolveGovScope, type GovScope } from '@/lib/services/governmentScope';
+import { auditGovRead, govSelection, resolveGovScope, type GovScope } from '@/lib/services/governmentScope';
 import {
   getFines, getGovAccounts, getLedgerAudit, getMonthlyReport, getOverview, getPayroll, getRevenue, getSpending, getViewsAudit,
 } from '@/lib/services/government';
@@ -32,6 +32,9 @@ import { getFirmInvestigation, setWatched, getComplianceHome, type ComplianceVie
 import { getGovUnitsAdmin, removeGovUnit, saveGovUnit, setAccountUnit } from '@/lib/services/governmentUnits';
 import { balanceSeries } from '@/lib/services/rollup';
 import { listWatchlist } from '@/lib/sql/compliance';
+import { NextRequest } from 'next/server';
+import { GET as exportDataset } from '@/app/api/export/[dataset]/route';
+import { GET as reportCsv } from '@/app/gov/reports/csv/route';
 
 const d = HAS_DB ? describe : describe.skip;
 
@@ -340,7 +343,10 @@ d('gov queries stay inside the scope', () => {
     expect(page1.rows).toHaveLength(3);
     expect(page1.next).not.toBeNull();
     const page2 = await getLedgerAudit(scope, ids, RANGE, parseTableState(new URLSearchParams(`limit=3&cursor=${encodeURIComponent((await import('@/lib/pagination/cursor')).encodeCursor(page1.next!))}`), govLedgerTable));
-    expect(page2.rows[0]!.txn_id).toBeLessThan(page1.rows[2]!.txn_id);
+    // Pages follow (txn_id DESC, account_id ASC): the first row of page 2 sorts after the last of page 1.
+    const last = page1.rows[2]!;
+    const first = page2.rows[0]!;
+    expect(first.txn_id < last.txn_id || (first.txn_id === last.txn_id && first.account_id > last.account_id)).toBe(true);
     // The `gov-transactions` export, in keyset batches, with the range as a `settled` chip.
     const ledger = getExport('gov-transactions')!;
     const signedIn = official as Extract<Viewer, { anon: false }>;
@@ -363,11 +369,89 @@ d('gov queries stay inside the scope', () => {
     expect((await getLedgerAudit(scope, ids, RANGE, parseTableState(new URLSearchParams('f=account:in:104'), govLedgerTable))).rows).toEqual([]);
   });
 
+  it('audit: every leg of a transfer between in-scope accounts appears once whatever the page size', async () => {
+    const encode = (await import('@/lib/pagination/cursor')).encodeCursor;
+    const key = (m: { txn_id: number; account_id: number }) => `${m.txn_id}:${m.account_id}`;
+    const full = await getLedgerAudit(scope, ids, RANGE, parseTableState(new URLSearchParams('limit=100'), govLedgerTable));
+    expect(full.next).toBeNull();
+    // Some transaction has both legs inside the scope, otherwise the boundary cannot fall between them.
+    const legs = new Map<number, number>();
+    for (const m of full.rows) legs.set(m.txn_id, (legs.get(m.txn_id) ?? 0) + 1);
+    expect([...legs.values()].some((n) => n === 2)).toBe(true);
+    for (const limit of [1, 2, 3, 4, 5]) {
+      const seen: string[] = [];
+      let cursor: string | null = null;
+      for (let guard = 0; guard < 50; guard++) {
+        const page = await getLedgerAudit(scope, ids, RANGE, parseTableState(new URLSearchParams(`limit=${limit}${cursor ? `&cursor=${cursor}` : ''}`), govLedgerTable));
+        seen.push(...page.rows.map(key));
+        if (!page.next) break;
+        cursor = encodeURIComponent(encode(page.next));
+      }
+      expect(seen).toEqual(full.rows.map(key));
+    }
+  });
+
+  it('audit: the export returns every leg with a batch of one row', async () => {
+    const ledger = getExport('gov-transactions')!;
+    const signedIn = official as Extract<Viewer, { anon: false }>;
+    const exportState = parseTableState(new URLSearchParams(`f=settled:between:${RANGE.from},${RANGE.to}`), govLedgerExportTable);
+    const collect = async (limit: number) => {
+      const out: string[] = [];
+      let cursor: unknown = null;
+      do {
+        const batch = await ledger.rows(exportState, cursor, { limit, viewer: signedIn });
+        out.push(...(batch.rows as { account_id: number; txn_id: number }[]).map((m) => `${m.txn_id}:${m.account_id}`));
+        cursor = batch.next;
+      } while (cursor);
+      return out;
+    };
+    const whole = await collect(1000);
+    expect(whole).toHaveLength(12);
+    expect(await collect(1)).toEqual(whole);
+    expect(await collect(5)).toEqual(whole);
+  });
+
   it('audit: explorer views of in-scope accounts and /gov pages, never other targets', async () => {
     const v = await getViewsAudit(scope, ids, RANGE, parseTableState({}, govViewsTable));
     expect(v.rows.map((r) => r.path)).toEqual(['/gov', '/accounts/102']);
     const filtered = await getViewsAudit(scope, ids, RANGE, parseTableState(new URLSearchParams(`f=actor:in:${CAROL}`), govViewsTable));
     expect(filtered.rows.map((r) => r.actor_name)).toEqual(['Carol']);
+  });
+
+  it('audit: a dataset export by an official shows in the views tab', async () => {
+    vi.mocked(getViewer).mockResolvedValue(official);
+    const res = await exportDataset(new NextRequest('http://localhost/api/export/fines?format=csv'), { params: Promise.resolve({ dataset: 'fines' }) });
+    expect(res.status).toBe(200);
+    await res.body?.cancel();
+    const v = await getViewsAudit(scope, ids, { from: RANGE.from, to: addDays(TODAY, 1) }, parseTableState({}, govViewsTable));
+    expect(v.rows.some((r) => r.path.startsWith('/api/export/fines'))).toBe(true);
+  });
+
+  it('audit: the report download is recorded after a page read in the same hour', async () => {
+    vi.mocked(getViewer).mockResolvedValue(official);
+    await sql`DELETE FROM explorer_audit WHERE actor_sub = ${official.keycloakSub}`.execute(db);
+    await auditGovRead(scope, '/gov/reports', ids);
+    const res = await reportCsv(new NextRequest('http://localhost/gov/reports/csv'));
+    expect(res.status).toBe(200);
+    const rows = await sql<{ action: string; path: string }>`SELECT action, path FROM explorer_audit WHERE actor_sub = ${official.keycloakSub} ORDER BY action`.execute(db);
+    expect(rows.rows.filter((r) => r.action === 'export').map((r) => r.path)).toEqual(['/gov/reports/csv']);
+    expect(rows.rows.filter((r) => r.action === 'relationship.read').length).toBeGreaterThan(0);
+    const v = await getViewsAudit(scope, ids, { from: RANGE.from, to: addDays(TODAY, 1) }, parseTableState({}, govViewsTable));
+    expect(v.rows.filter((r) => r.path === '/gov/reports/csv')).toHaveLength(1);
+  });
+
+  it('audit: compliance activity is not listed', async () => {
+    const compliance = viewer(CAROL, 'compliance') as ComplianceViewer;
+    vi.mocked(getViewer).mockResolvedValue(compliance);
+    expect(await setWatched(102, true)).toEqual({ ok: true });
+    await getComplianceHome(compliance);
+    const written = await sql<{ n: number }>`SELECT COUNT(*) AS n FROM explorer_audit WHERE path LIKE '/gov/compliance%'`.execute(db);
+    expect(Number(written.rows[0]!.n)).toBeGreaterThanOrEqual(2);
+    vi.mocked(getViewer).mockResolvedValue(official);
+    const v = await getViewsAudit(scope, ids, { from: RANGE.from, to: addDays(TODAY, 1) }, parseTableState({}, govViewsTable));
+    expect(v.rows.filter((r) => r.path.startsWith('/gov/compliance'))).toEqual([]);
+    vi.mocked(getViewer).mockResolvedValue(compliance);
+    expect(await setWatched(102, false)).toEqual({ ok: true });
   });
 
   it('monthly report: opening and closing balances and the fines summary', async () => {

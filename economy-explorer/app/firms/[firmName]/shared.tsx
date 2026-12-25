@@ -8,7 +8,7 @@ import { EntityLink, Tabs } from '@democracycraft/design-system/next';
 import { Breadcrumbs } from '@/components/Breadcrumbs';
 import { CopyButton } from '@/components/entity/CopyButton';
 import { DateWithYear } from '@/components/entity/bits';
-import { auditRelationshipRead, auditView } from '@/lib/audit';
+import { auditFirmFinancialsRead, auditView } from '@/lib/audit';
 import { canViewFirmFinancials, canViewFirmInternals, findFirmByDisplayName, hasElevatedRead, hasPermission, isFirmMember } from '@/lib/auth/access';
 import { getViewer, type Viewer } from '@/lib/auth/viewer';
 import { firmHref, playerHref, playerName, previewHref } from '@/lib/entityLinks';
@@ -41,14 +41,13 @@ export async function loadFirm(rawName: string, tab: FirmTab): Promise<LoadedFir
     canViewFirmFinancials(firm.firm_id, viewer),
   ]);
   if (!pub) notFound();
-  // Staff inspecting a gated tab of a firm they aren't part of are audited.
-  const gated = (tab === 'members' && canSeeMembers) || (tab === 'financials' && canSeeFinancials);
-  if (gated && hasElevatedRead(viewer)) {
+  // Staff inspecting the members tab of a firm they aren't part of are audited.
+  if (tab === 'members' && canSeeMembers && hasElevatedRead(viewer)) {
     const member = viewer.minecraftUuid ? await isFirmMember(firm.firm_id, viewer.minecraftUuid) : false;
-    if (!member) await auditView(viewer, { path: `${firmHref(firm.display_name)}/${tab}`, targetType: 'firm', targetId: String(firm.firm_id) });
+    if (!member) await auditView(viewer, { path: `${firmHref(firm.display_name)}/members`, targetType: 'firm', targetId: String(firm.firm_id) });
   } else if (tab === 'financials' && canSeeFinancials) {
-    // Financials read the firm's business accounts through a relationship (spec §12).
-    await auditRelationshipRead(viewer, pub.accounts.map((a) => ({ accountId: a.account_id, accountType: a.account_type })), `${firmHref(firm.display_name)}/financials`);
+    // Financials are recorded by how the viewer got in (spec §12).
+    await auditFirmFinancialsRead(viewer, firm, pub.accounts.map((a) => ({ accountId: a.account_id, accountType: a.account_type })), `${firmHref(firm.display_name)}/financials`);
   }
   const canSeeAccess = !firm.archived && (await firmRollout()).enabled && hasPermission(viewer, 'firm.read') && !!viewer.minecraftUuid
     && (viewer.minecraftUuid === firm.proprietor_uuid || await isFirmMember(firm.firm_id, viewer.minecraftUuid));

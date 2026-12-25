@@ -503,7 +503,9 @@ export const govLedgerColumnMap = defineColumnMap({
 
 /**
  * One page of postings on a set of accounts, newest first, after a keyset
- * cursor (`id` = txn_id). One UNION ALL branch per account, each walking
+ * cursor on `(txn_id DESC, account_id ASC)`: a cursor with an `account` resumes
+ * between the legs of one transaction (accounts after it still owe their row
+ * at `txn_id`); one without it resumes after every leg. One UNION ALL branch per account, each walking
  * (account_id, txn_id) backwards and stopping at `limit` rows, so a busy
  * treasury never sorts its whole window. Filters on the txn are applied inside
  * each branch.
@@ -520,7 +522,7 @@ export async function selectGovLedger(accountIds: readonly number[], window: Txn
     FROM ledger_postings p
     ${needsTxn ? sql`STRAIGHT_JOIN ledger_txns t ON t.txn_id = p.txn_id` : sql``}
     WHERE p.account_id = ${id} AND ${inWindow(sql`p.txn_id`, window)}
-      ${cursor ? sql`AND p.txn_id < ${cursor.id}` : sql``}
+      ${cursor ? sql`AND p.txn_id ${cursor.account !== undefined && id > cursor.account ? sql`<=` : sql`<`} ${cursor.id}` : sql``}
       ${extra.length ? sql`AND ${sql.join(extra, sql` AND `)}` : sql``}
     ORDER BY p.txn_id DESC
     LIMIT ${limit})`);
@@ -715,7 +717,9 @@ export const govViewsColumnMap = defineColumnMap({
 
 /**
  * explorer_audit rows about in-scope data: account views of the scope's
- * accounts, and /gov workspace pages (which only ever show in-scope data).
+ * accounts, /gov workspace pages (which only ever show in-scope data) and the
+ * government dataset exports. The compliance team's own activity under
+ * /gov/compliance is not part of what an official sees.
  * Bounded by idx_audit_at to [fromTs, toTs); newest first after a keyset
  * cursor on audit_id.
  */
@@ -726,8 +730,10 @@ export async function selectGovViews(accountIds: readonly number[], fromTs: stri
     SELECT e.audit_id, e.at, e.actor_uuid_bin, e.actor_name, e.actor_role, e.method, e.path, e.target_type, e.target_id, e.outcome
     FROM explorer_audit e
     WHERE e.at >= ${fromTs} AND e.at < ${toTs}
+      AND e.path NOT LIKE '/gov/compliance%'
       AND ((e.target_type = 'account' AND e.target_id IN (${sql.join(accountIds.map(String))}))
-        OR (e.target_type = 'global' AND (e.path = '/gov' OR e.path LIKE '/gov/%')))
+        OR (e.target_type = 'global' AND (e.path = '/gov' OR e.path LIKE '/gov/%'))
+        OR (e.action = 'export' AND e.target_type = 'global' AND e.target_id IN ('fines', 'gov-transactions')))
       ${cursor ? sql`AND e.audit_id < ${cursor.id}` : sql``}
       ${compiled.conditions.length ? sql`AND ${sql.join(compiled.conditions, sql` AND `)}` : sql``}
     ORDER BY e.audit_id DESC

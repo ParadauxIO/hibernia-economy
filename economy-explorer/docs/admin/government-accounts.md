@@ -141,7 +141,8 @@ and nothing else:
   explorer.
 - `government.read.all` puts every government account in scope.
 - `government.audit.read` adds the Audit page: who moved money in and out of those
-  accounts, and who viewed them on the explorer.
+  accounts, and who viewed them on the explorer. The viewing list includes exports of fines, the
+  ledger and the monthly report, and leaves out compliance team activity.
 
 Reads made through an account relationship are recorded in the explorer audit log.
 

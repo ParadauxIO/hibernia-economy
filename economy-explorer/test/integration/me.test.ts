@@ -8,7 +8,7 @@ vi.hoisted(() => {
   process.env.DB_NAME = `${process.env.DB_NAME ?? 'economy_test'}_me`;
 });
 
-import { HAS_DB, resetDb, testDbOptions, ALICE, BOB, PENNY } from './db';
+import { HAS_DB, resetDb, testDbOptions, ALICE, BOB, PENNY, uuid } from './db';
 import { db, uuidToBin } from '@/lib/db';
 import { rollupDb, closeRollupDb } from '@/lib/rollup/db';
 import { addDays, eachDay, utcDay } from '@/lib/rollup/days';
@@ -35,6 +35,7 @@ import { permissionsFor } from '../role-fixtures';
 import type { Viewer } from '@/lib/auth/viewer';
 
 const d = HAS_DB ? describe : describe.skip;
+const ALL_TIME = { from: null, until: null };
 
 const TODAY = utcDay();
 const THIS_MONTH = monthOf(TODAY);
@@ -425,21 +426,38 @@ d('statements, taxes, firms, developer, market', () => {
   });
 
   it('sums market activity in SQL, both sides of the book, bounded by time', async () => {
-    const summary = await selectMarketSummary(ALICE, null);
+    const summary = await selectMarketSummary(ALICE, ALL_TIME);
     const bought = summary.find((s) => s.bought === 1);
     const sold = summary.find((s) => s.bought === 0);
     // seed.sql: Bob SELLs 10 diamonds to Alice's personal shop (#1) for 50.00, so Alice bought;
     // fixtures: Alice buys bread at Acme (5.00) and Bob buys apples at Alice's shop (6.00).
     expect(bought).toMatchObject({ trades: 2, amount: '55.00' });
     expect(sold).toMatchObject({ trades: 1, amount: '6.00' });
-    expect(await selectMarketSummary(ALICE, new Date(Date.now() + 86_400_000))).toEqual([]);
-    const items = await selectMarketTopItems(ALICE, null, 1);
+    expect(await selectMarketSummary(ALICE, { from: new Date(Date.now() + 86_400_000), until: null })).toEqual([]);
+    const items = await selectMarketTopItems(ALICE, ALL_TIME, 1);
     expect(items.filter((i) => i.bought === 1).map((i) => i.item_key)).toEqual(['DIAMOND']);
-    const partners = await selectMarketTopPartners(ALICE, null, 5);
+    const partners = await selectMarketTopPartners(ALICE, ALL_TIME, 5);
     expect(partners.filter((p) => p.bought === 1).map((p) => p.partner_kind === 'firm' ? p.firm_name : p.player_name)).toEqual(['Bob', 'Acme Corp']);
     expect(partners.filter((p) => p.bought === 0).map((p) => p.player_name)).toEqual(['Bob']);
-    const market = await getMyMarket(ALICE, { since: null });
+    const market = await getMyMarket(ALICE, { from: null, to: null });
     expect(market.net).toBe('-49.00');
+  });
+
+  it('counts only trades inside a custom range, through the end of its last day', async () => {
+    const trader = uuid('00000000000000000000000000000E7A');
+    const sale = (at: string, price: string) => sql`INSERT INTO chestshop_sale (occurred_at, direction, customer_uuid_bin, shop_account_id, shop_account_type, shop_firm_id, shop_owner_uuid_bin, is_admin_shop, material, item_key, item_name, item_custom, quantity, unit_price, total_price)
+      VALUES (${new Date(at)}, 'BUY', ${uuidToBin(trader)}, 1, 'PERSONAL', NULL, ${uuidToBin(ALICE)}, 0, 'APPLE', 'APPLE', 'Apple', 0, 1, ${price}, ${price})`.execute(db);
+    await sale('2024-12-31T23:59:59Z', '1.00'); // before the range
+    await sale('2025-01-01T00:00:00Z', '2.00'); // first instant of the range
+    await sale('2025-01-31T23:59:59Z', '4.00'); // last second of the range
+    await sale('2025-02-01T00:00:00Z', '8.00'); // after the range
+    resetCacheForTests();
+    const january = await getMyMarket(trader, { from: '2025-01-01', to: '2025-01-31' });
+    expect(january).toMatchObject({ spent: '6.00', buys: 2 });
+    expect(january.boughtItems.map((i) => [i.item_key, i.amount])).toEqual([['APPLE', '6.00']]);
+    expect(january.boughtFrom.map((p) => p.amount)).toEqual(['6.00']);
+    expect(await getMyMarket(trader, { from: '2025-01-01', to: '2025-02-01' })).toMatchObject({ spent: '14.00', buys: 3 });
+    expect(await getMyMarket(trader, { from: '2025-01-01', to: null })).toMatchObject({ spent: '14.00', buys: 3 });
   });
 
   it('monthly flow groups read only the requested days', async () => {

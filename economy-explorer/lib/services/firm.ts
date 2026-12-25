@@ -183,3 +183,10 @@ export async function getFirmsDirectory(state: FirmsTableState): Promise<{ rows:
   return cacheable(state) ? memo(`firms-dir:v1:${serializeTableState(state, firmsTable)}`, 60_000, fetch) : fetch();
 }
 
+
+/** A firm's accounts and their monthly statements, for the statements export. Call only after canViewFirmFinancials. */
+export async function getFirmStatements(firmId: number): Promise<{ accounts: Awaited<ReturnType<typeof listFirmAccounts>>; statements: MonthStatement[] }> {
+  const accounts = await listFirmAccounts(firmId);
+  const { statements } = await monthlyStatements(accounts.map((a) => a.account_id));
+  return { accounts, statements };
+}
