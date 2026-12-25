@@ -46,6 +46,12 @@ public interface ApiKeyService {
     List<ApiKey> listKeys(UUID ownerUuid, KeyType keyType);
 
     /**
+     * Lists the GOVERNMENT keys the player owns, plus every GOVERNMENT key of each government
+     * account the player is currently a direct authorizer of, whoever issued it (ADT-269).
+     */
+    List<ApiKey> listGovernmentKeys(UUID playerUuid);
+
+    /**
      * Lists the BUSINESS keys the player issued, plus every active BUSINESS key of each
      * firm they are currently the proprietor of, whoever issued it (ADT-234).
      */

@@ -81,6 +81,19 @@ public interface ApiKeyMapper {
     @ResultMap("apiKeyMap")
     List<ApiKey> findByOwnerAndType(@Param("ownerUuid") UUID ownerUuid, @Param("keyType") KeyType keyType);
 
+    // ---- Government keys of one account ----
+
+    @Select("""
+            SELECT key_id, key_type, account_id, firm_id, owner_uuid_bin,
+                   jwt_id, issued_at, expires_at, revoked
+              FROM api_keys
+             WHERE key_type = 'GOVERNMENT'
+               AND account_id = #{accountId}
+             ORDER BY key_id
+            """)
+    @ResultMap("apiKeyMap")
+    List<ApiKey> findGovernmentByAccount(@Param("accountId") int accountId);
+
     // ---- Business keys of the firms the player currently owns (ADT-234) ----
 
     @Select("""

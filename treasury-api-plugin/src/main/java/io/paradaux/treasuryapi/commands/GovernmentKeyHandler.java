@@ -2,6 +2,7 @@ package io.paradaux.treasuryapi.commands;
 
 import com.google.inject.Inject;
 import com.google.inject.Singleton;
+import io.paradaux.hibernia.framework.exceptions.NoPermissionException;
 import io.paradaux.hibernia.framework.i18n.Message;
 import io.paradaux.treasury.api.FeatureFlagApi;
 import io.paradaux.treasuryapi.model.economy.ApiKey;
@@ -39,7 +40,7 @@ public class GovernmentKeyHandler {
     }
 
     public void doList(Player sender) {
-        List<ApiKey> keys = apiKeyService.listKeys(sender.getUniqueId(), KeyType.GOVERNMENT);
+        List<ApiKey> keys = apiKeyService.listGovernmentKeys(sender.getUniqueId());
         if (keys.isEmpty()) {
             message.send(sender, "treasuryapi.government.list.empty");
             return;
@@ -96,11 +97,14 @@ public class GovernmentKeyHandler {
             message.send(sender, "treasuryapi.government.revoke.not-found");
             return;
         }
-        if (!key.getOwnerUuid().equals(sender.getUniqueId())) {
+        // The service decides who may revoke (owner or a current authorizer of the account)
+        // and is the authoritative check; a refusal is reported with the same message.
+        try {
+            apiKeyService.revokeKey(keyId, sender.getUniqueId());
+        } catch (NoPermissionException e) {
             message.send(sender, "treasuryapi.government.revoke.no-access");
             return;
         }
-        apiKeyService.revokeKey(keyId, sender.getUniqueId());
         message.send(sender, "treasuryapi.government.revoke.success", "keyId", String.valueOf(keyId));
     }
 
