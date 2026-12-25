@@ -252,6 +252,30 @@ class VaultEconomyAdapterTest {
     }
 
     @Test
+    void withdraw_failingWithAnUnexpectedErrorWithoutAMessage_logsTheCauseAndReportsAMessage() {
+        when(ledgerService.vaultWithdraw(any(), eq(uuid), any(), any(), any(), any(), any()))
+                .thenThrow(new org.apache.ibatis.exceptions.PersistenceException());
+        when(accountService.findRedirectedAccount(uuid)).thenReturn(Optional.empty());
+
+        var originalErr = System.err;
+        var captured = new java.io.ByteArrayOutputStream();
+        System.setErr(new java.io.PrintStream(captured, true, java.nio.charset.StandardCharsets.UTF_8));
+        EconomyResponse response;
+        try {
+            response = adapter.withdrawPlayer(player, 10.0D);
+        } finally {
+            System.setErr(originalErr);
+        }
+
+        assertThat(response.type).isEqualTo(EconomyResponse.ResponseType.FAILURE);
+        assertThat(response.errorMessage).isEqualTo("Transaction failed");
+        assertThat(captured.toString(java.nio.charset.StandardCharsets.UTF_8))
+                .contains("WARN")
+                .contains("Vault withdraw failed")
+                .contains("PersistenceException");
+    }
+
+    @Test
     void withdraw_thatTheLedgerRefuses_reportsFailureWithTheReasonAndCurrentBalance() {
         when(ledgerService.vaultWithdraw(any(), eq(uuid), any(), any(), any(), any(), any()))
                 .thenThrow(new IllegalStateException("Insufficient funds"));

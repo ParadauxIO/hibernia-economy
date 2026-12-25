@@ -108,6 +108,21 @@ class TaxApiImplTest {
     }
 
     @Test
+    void collectTax_noticeFailingAfterTheTransferCommitted_stillReportsCollected() {
+        when(ledger.transferChecked(any())).thenReturn(created(900L));
+        org.mockito.Mockito.doThrow(new IllegalStateException("notice failed"))
+                .when(notifier)
+                .notifyTaxCollected(5, "income", new BigDecimal("0.01"));
+
+        TaxResult result = api().collectTax(TaxCollection.toAccount(
+                5, 6, new BigDecimal("0.01"), "income", "desc", SYSTEM, "plugin", null));
+
+        assertThat(result).isEqualTo(new TaxResult.Collected(900L, new BigDecimal("0.01"), 6));
+        verify(registry).recordCollected(6, "income", new BigDecimal("0.01"));
+        verify(registry, never()).recordFailed();
+    }
+
+    @Test
     void collectTax_replayOfAnAlreadyCollectedTax_reportsTheOriginalTxn_withoutCountingOrNotifyingAgain() {
         // Same dedup key as a collection that already committed: the ledger collapses it
         // (created=false). The caller still learns the txn, but the cycle totals and the

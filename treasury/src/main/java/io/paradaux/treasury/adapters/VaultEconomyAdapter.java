@@ -254,7 +254,7 @@ public class VaultEconomyAdapter implements Economy {
                     null,
                     null);
         } catch (Exception e) {
-            return failure(amount, balanceForResponse(playerUuid), e.getMessage());
+            return failureFor("withdraw", pluginKey, playerUuid, amount, e);
         }
         // Committed: like a deposit, the outcome must be reported truthfully even if
         // the follow-up balance read fails.
@@ -309,7 +309,7 @@ public class VaultEconomyAdapter implements Economy {
                     null,
                     null);
         } catch (Exception e) {
-            return failure(amount, balanceForResponse(playerUuid), e.getMessage());
+            return failureFor("deposit", pluginKey, playerUuid, amount, e);
         }
 
         // Source income tax runs only after the deposit has committed and must not
@@ -334,11 +334,11 @@ public class VaultEconomyAdapter implements Economy {
             }
         } catch (Exception e) {
             log.warn(
-                    "Source income tax threw for player {} (plugin={}, amount={}) after a committed deposit: {}",
+                    "Source income tax threw for player {} (plugin={}, amount={}) after a committed deposit",
                     playerUuid,
                     pluginKey,
                     bd,
-                    e.getMessage());
+                    e);
         }
 
         // The balance read is informational. It runs after the commit, so it must not
@@ -357,10 +357,7 @@ public class VaultEconomyAdapter implements Economy {
         try {
             return getBalance(playerUuid);
         } catch (Exception e) {
-            log.warn(
-                    "Balance read failed for player {} while building a Vault response: {}",
-                    playerUuid,
-                    e.getMessage());
+            log.warn("Balance read failed for player {} while building a Vault response", playerUuid, e);
             return 0.0D;
         }
     }
@@ -487,6 +484,27 @@ public class VaultEconomyAdapter implements Economy {
 
     private static EconomyResponse success(double amount, double balance, String msg) {
         return new EconomyResponse(amount, balance, EconomyResponse.ResponseType.SUCCESS, msg);
+    }
+
+    /**
+     * Failure response for a ledger exception. An insufficient-funds refusal is an
+     * ordinary outcome and is not logged; anything else is logged at WARN with its
+     * cause. The response message is never null or blank.
+     */
+    private @NotNull EconomyResponse failureFor(
+            String operation, String pluginKey, UUID playerUuid, double amount, Exception e) {
+        String reason = e.getMessage();
+        if (!"Insufficient funds".equals(reason)) {
+            log.warn(
+                    "Vault {} failed for player {} (plugin={}, amount={})",
+                    operation,
+                    playerUuid,
+                    pluginKey,
+                    amount,
+                    e);
+        }
+        if (reason == null || reason.isBlank()) reason = "Transaction failed";
+        return failure(amount, balanceForResponse(playerUuid), reason);
     }
 
     private static EconomyResponse failure(double amount, double balance, String msg) {

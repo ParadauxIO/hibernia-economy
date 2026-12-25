@@ -323,8 +323,7 @@ public class DirectDebitServiceImpl implements DirectDebitService {
         } catch (RuntimeException e) {
             // The money has (or hasn't) already moved; the job settles the stale
             // reservation, so report the charge's real outcome rather than this error.
-            log.warn(
-                    "Direct debit: settling collection {} failed, left for recovery: {}", collectionId, e.getMessage());
+            log.warn("Direct debit: settling collection {} failed, left for recovery", collectionId, e);
         }
         notifyOnDemand(mandate, value, result.txnId() != null);
         if (result.txnId() == null) {
@@ -346,7 +345,7 @@ public class DirectDebitServiceImpl implements DirectDebitService {
             try {
                 if (recover(collectionId)) recovered++;
             } catch (RuntimeException e) {
-                log.warn("Direct debit: recovering collection {} failed: {}", collectionId, e.getMessage());
+                log.warn("Direct debit: recovering collection {} failed", collectionId, e);
             }
         }
 
@@ -376,7 +375,7 @@ public class DirectDebitServiceImpl implements DirectDebitService {
                     else failed++;
                 }
             } catch (RuntimeException e) {
-                log.warn("Direct debit: collecting mandate {} failed: {}", mandateId, e.getMessage());
+                log.warn("Direct debit: collecting mandate {} failed", mandateId, e);
             }
         }
         return new JobResult(expired, recovered, collected, failed);
@@ -468,10 +467,10 @@ public class DirectDebitServiceImpl implements DirectDebitService {
             return new Transfer(txnId, null);
         } catch (RuntimeException e) {
             log.warn(
-                    "Direct debit transfer for mandate {} (collection {}) failed: {}",
+                    "Direct debit transfer for mandate {} (collection {}) failed",
                     mandate.getMandateId(),
                     reservation.collection().getCollectionId(),
-                    e.getMessage());
+                    e);
             return new Transfer(null, e.getMessage());
         }
     }
@@ -495,7 +494,7 @@ public class DirectDebitServiceImpl implements DirectDebitService {
                         treasury.formatAmount(amount));
             }
         } catch (RuntimeException e) {
-            log.warn("Direct debit: notifying mandate {} failed: {}", mandate.getMandateId(), e.getMessage());
+            log.warn("Direct debit: notifying mandate {} failed", mandate.getMandateId(), e);
         }
     }
 

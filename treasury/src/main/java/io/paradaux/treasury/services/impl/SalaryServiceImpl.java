@@ -171,9 +171,14 @@ public class SalaryServiceImpl implements SalaryService {
                         dedupKey));
 
                 if (result.created()) {
-                    // A real payout happened — notify and count it.
-                    notifier.notifySalaryPaid(payment.player(), payment.amount());
+                    // A real payout happened — count it, then notify. The notice runs in its
+                    // own try so a delivery failure cannot make a paid salary look unpaid.
                     paid++;
+                    try {
+                        notifier.notifySalaryPaid(payment.player(), payment.amount());
+                    } catch (RuntimeException e) {
+                        log.warn("Could not send salary notice to {}", payment.player(), e);
+                    }
                 } else {
                     // Collapsed onto an existing payout for this period: no new money
                     // moved, so don't re-notify the player or inflate the paid count.
@@ -190,7 +195,7 @@ public class SalaryServiceImpl implements SalaryService {
                             runId);
                 }
             } catch (Exception e) {
-                log.warn("Salary payment to {} failed: {}", payment.player(), e.getMessage());
+                log.warn("Salary payment to {} failed", payment.player(), e);
             }
         }
         if (paid > 0) {
