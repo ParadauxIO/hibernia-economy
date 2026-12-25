@@ -13,6 +13,7 @@ import static org.mockito.Mockito.when;
 import io.paradaux.business.internal.model.Firm;
 import io.paradaux.business.internal.model.FirmPlayer;
 import io.paradaux.business.internal.model.config.FirmConfiguration;
+import io.paradaux.business.model.RolePermission;
 import io.paradaux.business.services.FirmNotificationService;
 import io.paradaux.business.services.FirmPlayerService;
 import io.paradaux.business.services.FirmPropertyService;
@@ -74,7 +75,7 @@ class FirmSalesNotificationServiceImplTest {
 
         String key = "business.sales.notify.single." + action;
         ArgumentCaptor<Object[]> values = ArgumentCaptor.forClass(Object[].class);
-        verify(notifications).notifyFirm(eq(7), eq(key), values.capture());
+        verify(notifications).notifyFirm(eq(7), eq(RolePermission.SALES_READ), eq(key), values.capture());
         assertThat(MessageText.plain(key, values.getValue())).contains(expected);
     }
 
@@ -89,7 +90,9 @@ class FirmSalesNotificationServiceImplTest {
         svc.flush();
 
         ArgumentCaptor<Object[]> captor = ArgumentCaptor.forClass(Object[].class);
-        verify(notifications).notifyFirm(eq(7), eq("business.sales.notify.digest"), captor.capture());
+        verify(notifications)
+                .notifyFirm(
+                        eq(7), eq(RolePermission.SALES_SUMMARY), eq("business.sales.notify.digest"), captor.capture());
 
         // Placeholders are flattened key,value pairs; find the ones we care about.
         Object[] ph = captor.getValue();
@@ -114,7 +117,7 @@ class FirmSalesNotificationServiceImplTest {
                 .thenReturn(Optional.of(false));
         svc.record(sale(7, "BUY", "Cobblestone", 64, "64.00"));
         svc.flush();
-        verify(notifications, never()).notifyFirm(anyInt(), any(), any());
+        verify(notifications, never()).notifyFirm(anyInt(), any(RolePermission.class), any(), any(Object[].class));
     }
 
     /**
@@ -132,13 +135,13 @@ class FirmSalesNotificationServiceImplTest {
         java.util.concurrent.atomic.AtomicLong delivered = new java.util.concurrent.atomic.AtomicLong();
         lenient()
                 .doAnswer(inv -> {
-                    Object[] ph = (Object[]) inv.getRawArguments()[2]; // the varargs array itself
+                    Object[] ph = (Object[]) inv.getRawArguments()[3]; // the varargs array itself
                     Object count = placeholder(ph, "count");
                     delivered.addAndGet(count == null ? 1L : (Long) count); // the single-line form has no count
                     return null;
                 })
                 .when(notifications)
-                .notifyFirm(anyInt(), any(), any(Object[].class));
+                .notifyFirm(anyInt(), any(RolePermission.class), any(), any(Object[].class));
 
         ChestShopSaleRecord sale = sale(7, "BUY", "Cobblestone", 1, "1.00");
         java.util.concurrent.atomic.AtomicBoolean recording = new java.util.concurrent.atomic.AtomicBoolean(true);

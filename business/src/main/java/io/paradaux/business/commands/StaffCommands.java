@@ -2,6 +2,7 @@ package io.paradaux.business.commands;
 
 import com.google.inject.Inject;
 import com.google.inject.Singleton;
+import io.paradaux.business.commands.resolvers.ExactFirmPlayer;
 import io.paradaux.business.commands.resolvers.FirmName;
 import io.paradaux.business.internal.model.Firm;
 import io.paradaux.business.internal.model.FirmEmployee;
@@ -83,8 +84,9 @@ public class StaffCommands implements CommandHandler {
     public void assign(
             @Sender Player sender,
             @Arg("firm") FirmName ref,
-            @Arg("user") FirmPlayer target,
+            @Arg("user") ExactFirmPlayer exact,
             @Arg("role") String role) {
+        FirmPlayer target = exact.player();
         var previous = actions(ref.value(), target);
         staff.assignRole(ref.value(), target.getUniqueId(), role, sender.getUniqueId());
         report(sender, ref.value(), target, previous);
@@ -128,7 +130,8 @@ public class StaffCommands implements CommandHandler {
     @Permission("business.staff.fire")
     @Async
     @Description("Fire a user from a firm you control")
-    public void fire(@Sender Player sender, @Arg("firm") FirmName firmRef, @Arg("user") FirmPlayer target) {
+    public void fire(@Sender Player sender, @Arg("firm") FirmName firmRef, @Arg("user") ExactFirmPlayer exact) {
+        FirmPlayer target = exact.player();
         String firm = firmRef.value();
         staff.fireEmployee(firm, target.getUniqueId(), sender.getUniqueId());
         message.send(sender, "business.staff.fire.sender", "target", target.getCurrentName(), "firm", firm);
@@ -175,7 +178,8 @@ public class StaffCommands implements CommandHandler {
     @Permission("business.staff.promote")
     @Async
     @Description("Promote user to next role")
-    public void promote(@Sender Player sender, @Arg("firm") FirmName firmRef, @Arg("user") FirmPlayer target) {
+    public void promote(@Sender Player sender, @Arg("firm") FirmName firmRef, @Arg("user") ExactFirmPlayer exact) {
+        FirmPlayer target = exact.player();
         String firm = firmRef.value();
         log.debug("promote: firm={} target={}", firm, target.getCurrentName());
         var previous = actions(firmRef.value(), target);
@@ -223,7 +227,8 @@ public class StaffCommands implements CommandHandler {
     @Permission("business.staff.demote") // as per spec; feels like a typo but preserving
     @Async
     @Description("Demote user to previous role")
-    public void demote(@Sender Player sender, @Arg("firm") FirmName firmRef, @Arg("user") FirmPlayer target) {
+    public void demote(@Sender Player sender, @Arg("firm") FirmName firmRef, @Arg("user") ExactFirmPlayer exact) {
+        FirmPlayer target = exact.player();
         String firm = firmRef.value();
         log.debug("demote: firm={} target={}", firm, target.getCurrentName());
         var previous = actions(firmRef.value(), target);

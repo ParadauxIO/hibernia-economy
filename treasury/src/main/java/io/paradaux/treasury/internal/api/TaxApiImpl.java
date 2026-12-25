@@ -82,9 +82,9 @@ public class TaxApiImpl implements TaxApi {
 
         int destinationId = resolveDestination(collection.destinationAccountId());
 
-        TaxResult result;
+        LedgerService.TransferResult transfer;
         try {
-            LedgerService.TransferResult transfer = ledgerService.transferChecked(new TransferRequest(
+            transfer = ledgerService.transferChecked(new TransferRequest(
                     collection.sourceAccountId(),
                     destinationId,
                     amount,
@@ -93,34 +93,45 @@ public class TaxApiImpl implements TaxApi {
                     null,
                     collection.pluginSystem(),
                     collection.dedupKey()));
-            long txnId = transfer.txnId();
-            result = new TaxResult.Collected(txnId, amount, destinationId);
-            if (!transfer.created()) {
-                // A replay of an already-collected tax (same dedup key): report the
-                // original txn, but don't count or notify it a second time (PAR-325).
-                log.debug("Tax collection deduplicated onto existing txn={}", txnId);
-                return result;
-            }
-            cycleRegistry.recordCollected(destinationId, collection.taxType(), amount);
-            notifier.notifyTaxCollected(collection.sourceAccountId(), collection.taxType(), amount);
-            log.debug(
-                    "Tax collected: type={} amount={} src={} dest={} txn={}",
-                    collection.taxType(),
-                    amount,
-                    collection.sourceAccountId(),
-                    destinationId,
-                    txnId);
         } catch (Exception e) {
             log.warn(
                     "Tax collection failed: type={} src={} amount={} reason={}",
                     collection.taxType(),
                     collection.sourceAccountId(),
                     amount,
-                    e.getMessage());
+                    e.getMessage(),
+                    e);
             cycleRegistry.recordFailed();
-            result = new TaxResult.Failed(e.getMessage() != null ? e.getMessage() : "Transfer failed");
+            return new TaxResult.Failed(e.getMessage() != null ? e.getMessage() : "Transfer failed");
         }
 
+        // The transfer has committed. Counting and notifying run outside the money
+        // try so a failure here can never turn a collected tax into a Failed result.
+        long txnId = transfer.txnId();
+        TaxResult result = new TaxResult.Collected(txnId, amount, destinationId);
+        if (!transfer.created()) {
+            // A replay of an already-collected tax (same dedup key): report the
+            // original txn, but don't count or notify it a second time (PAR-325).
+            log.debug("Tax collection deduplicated onto existing txn={}", txnId);
+            return result;
+        }
+        try {
+            cycleRegistry.recordCollected(destinationId, collection.taxType(), amount);
+        } catch (RuntimeException e) {
+            log.warn("Could not record collected tax in the cycle report: txn={}", txnId, e);
+        }
+        try {
+            notifier.notifyTaxCollected(collection.sourceAccountId(), collection.taxType(), amount);
+        } catch (RuntimeException e) {
+            log.warn("Could not send tax collected notice: txn={}", txnId, e);
+        }
+        log.debug(
+                "Tax collected: type={} amount={} src={} dest={} txn={}",
+                collection.taxType(),
+                amount,
+                collection.sourceAccountId(),
+                destinationId,
+                txnId);
         return result;
     }
 

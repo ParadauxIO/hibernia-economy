@@ -24,6 +24,7 @@ are in [Permissions and roles](../economy-explorer/docs/concepts/permissions-and
 | Firm shop signs and stock | chestshop.create, chestshop.destroy, chestshop.stock | Includes automated purchases on shop terms. No general withdrawal right |
 | Private sales report and export | sales.read, sales.summary, sales.export | Business sales commands and Explorer shop reports |
 | Sales notification settings | sales.configure | Sales toggle |
+| Receiving sale, digest and direct-debit alerts | sales.read, sales.summary, finance.read | Real-time alerts go to the proprietor and online staff holding the matching permission. In legacy mode this is decided by the same role grants as the commands, so CHESTSHOP and DEFAULT roles no longer receive sale alerts |
 | Firm subscriptions | webhook.manage | Includes transaction notifications. Check on creation and before queue delivery |
 | Business key issuance, transfer and disband | Proprietorship | A role name or proprietor-like metadata conveys no ownership |
 

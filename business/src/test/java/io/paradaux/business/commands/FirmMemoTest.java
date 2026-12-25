@@ -4,6 +4,7 @@ import static java.math.BigDecimal.TEN;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.*;
 
+import io.paradaux.business.commands.resolvers.ExactFirmPlayer;
 import io.paradaux.business.commands.resolvers.FirmName;
 import io.paradaux.business.commands.resolvers.OnlineFirmName;
 import io.paradaux.business.internal.model.Firm;
@@ -70,12 +71,12 @@ class FirmMemoTest {
         var target = new OnlineFirmName("Globex");
         String memo = " Invoice   42 ";
         misc.withdraw(sender, source, TEN, memo);
-        misc.payPlayer(sender, source, recipient, TEN, memo);
+        misc.payPlayer(sender, source, new ExactFirmPlayer(recipient), TEN, memo);
         misc.payBusiness(sender, source, target, TEN, memo);
         accounts.accountDeposit(sender, source, 42, TEN, memo);
         accounts.accountWithdraw(sender, source, 42, TEN, memo);
         accounts.accountPayInto(sender, source, 42, TEN, memo);
-        accounts.accountPayPlayer(sender, source, 42, recipient, TEN, memo);
+        accounts.accountPayPlayer(sender, source, 42, new ExactFirmPlayer(recipient), TEN, memo);
         accounts.accountPayBusiness(sender, source, 42, target, TEN, memo);
 
         var requests = ArgumentCaptor.forClass(TransferRequest.class);

@@ -215,7 +215,7 @@ Shorthand that acts on the firm's **default** account, so you don't pass an ID
 | `/business deposit <firm> <amount> [memo]` | Deposit into the default account; an optional memo is recorded on the transaction. |
 | `/business withdraw <firm> <amount> [memo]` | Withdraw from the default account. |
 | `/business pay into <firm> <amount> [memo]` | Pay your money into the default account. |
-| `/business pay player <firm> <player> <amount> [memo]` | Pay a player from the default account. |
+| `/business pay player <firm> <player> <amount> [memo]` | Pay a player from the default account. The player must be given by their full name (or UUID); a partial name is refused. |
 | `/business pay business <firm> <target> <amount> [memo]` | Pay another firm from the default account. |
 | `/business pay government <firm> <name> <amount> [memo]` | Pay a government account by name. |
 | `/business pay account <firm> <targetId> <amount> [memo]` | Pay an external Treasury account by number. |
@@ -271,8 +271,8 @@ Handing the firm to someone else is a confirmed, two-sided handshake:
 | `/business transfer begin <firm> <player>` | Start a transfer; gives you a code. |
 | `/business transfer confirm <firm> <player> <code>` | Confirm it with that code. |
 | `/business transfer complete <firm> <player>` | The new owner accepts and takes over. |
-| `/business transfer cancel <firm> <player>` | Call off a transfer you started. |
-| `/business transfer reject <firm> <player>` | Decline an incoming transfer. |
+| `/business transfer cancel <firm> <player>` | Call off a transfer you started, before or after it is confirmed. You are told if there is no open transfer. |
+| `/business transfer reject <firm> <player>` | Decline an incoming transfer, before or after it is confirmed. |
 
 ## Tax
 
@@ -292,7 +292,7 @@ firm's books, not public.
 | `/business sales <firm> [page]` | List the firm's recent ChestShop sales (paginated). |
 | `/business sales summary <firm> [days]` | Aggregate sales report — totals, top items, top customers (default 30 days). |
 | `/business sales export <firm> <days>` | Get an Economy Explorer link to the firm's sales report for the last `<days>` days (capped by `sales.max-export-days`). The command and the report require `sales.export` or ownership. Explorer also checks website access. |
-| `/business sales toggle <firm>` | Turn real-time sale notifications on/off for the firm (owner or `sales.configure`). |
+| `/business sales toggle <firm>` | Turn real-time sale notifications on/off for the firm (owner or `sales.configure`). Alerts reach the owner and online staff who can read sales (`sales.read` for a single sale, `sales.summary` for a digest). Direct-debit alerts go to those with `finance.read`. |
 
 ## Chat
 
@@ -386,7 +386,7 @@ the default account. Money forms support deposits, withdrawals and payments to a
 player, another firm, or the selected firm from your personal account.
 
 Choose an action, fill its required fields and press **Submit**. Enter ordinary decimal amounts such as `10.50`. Recipient
-names/IDs and new account names use one word per field. Actions run the existing
+names/IDs and new account names use one word per field (letters, numbers, `.`, `_` and `-` only), and an invalid entry keeps the form open. **Set default account** is chosen from a list of the firm's accounts. Actions run the existing
 commands with current server and firm-role permissions. An open menu does not
 retain permissions after they are revoked. Each menu session submits once; reopen
 `/firm menu` after an action to see updated data. **Refresh overview** reloads the

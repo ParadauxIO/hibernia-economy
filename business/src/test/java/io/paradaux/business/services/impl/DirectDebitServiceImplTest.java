@@ -27,6 +27,7 @@ import io.paradaux.business.internal.model.directdebit.DirectDebitPeriod;
 import io.paradaux.business.internal.model.directdebit.DirectDebitStatus;
 import io.paradaux.business.mappers.DirectDebitMapper;
 import io.paradaux.business.mappers.FirmAccountsMapper;
+import io.paradaux.business.model.RolePermission;
 import io.paradaux.business.services.DirectDebitService;
 import io.paradaux.business.services.FirmNotificationService;
 import io.paradaux.business.services.FirmPlayerService;
@@ -366,7 +367,16 @@ class DirectDebitServiceImplTest {
         assertThat(service.accept(7, payerId)).isSameAs(m);
 
         verify(notifications)
-                .notifyFirm(12, "business.debit.notify.accepted", "id", 7L, "payer", "Customer", "firm", "Globex");
+                .notifyFirm(
+                        12,
+                        RolePermission.FINANCE_READ,
+                        "business.debit.notify.accepted",
+                        "id",
+                        7L,
+                        "payer",
+                        "Customer",
+                        "firm",
+                        "Globex");
     }
 
     @Test
@@ -468,7 +478,16 @@ class DirectDebitServiceImplTest {
         assertThat(service.revoke(7, payerId)).isSameAs(m);
 
         verify(notifications)
-                .notifyFirm(12, "business.debit.notify.revoked", "id", 7L, "payer", "Customer", "firm", "Globex");
+                .notifyFirm(
+                        12,
+                        RolePermission.FINANCE_READ,
+                        "business.debit.notify.revoked",
+                        "id",
+                        7L,
+                        "payer",
+                        "Customer",
+                        "firm",
+                        "Globex");
     }
 
     @Test
@@ -540,7 +559,16 @@ class DirectDebitServiceImplTest {
         service.revoke(7, payerId);
 
         verify(notifications)
-                .notifyFirm(12, "business.debit.notify.revoked", "id", 7L, "payer", payerId.toString(), "firm", "#12");
+                .notifyFirm(
+                        12,
+                        RolePermission.FINANCE_READ,
+                        "business.debit.notify.revoked",
+                        "id",
+                        7L,
+                        "payer",
+                        payerId.toString(),
+                        "firm",
+                        "#12");
     }
 
     // ---- charge ----------------------------------------------------------------------
@@ -823,6 +851,7 @@ class DirectDebitServiceImplTest {
             verify(notifications)
                     .notifyFirm(
                             12,
+                            RolePermission.FINANCE_READ,
                             "business.debit.notify.firm-missed",
                             "id",
                             7L,
@@ -846,6 +875,7 @@ class DirectDebitServiceImplTest {
             verify(notifications)
                     .notifyFirm(
                             12,
+                            RolePermission.FINANCE_READ,
                             "business.debit.notify.firm-suspended",
                             "id",
                             7L,

@@ -2,6 +2,7 @@ package io.paradaux.business.commands;
 
 import com.google.inject.Inject;
 import com.google.inject.Singleton;
+import io.paradaux.business.commands.resolvers.ExactFirmPlayer;
 import io.paradaux.business.commands.resolvers.FirmName;
 import io.paradaux.business.commands.resolvers.OnlineFirmName;
 import io.paradaux.business.internal.model.Firm;
@@ -144,9 +145,9 @@ public class MiscCommands implements CommandHandler {
     public void payPlayer(
             @Sender Player sender,
             @Arg("firm") FirmName firmRef,
-            @Arg("player") FirmPlayer target,
+            @Arg("player") ExactFirmPlayer exact,
             @Arg("amount") BigDecimal amount) {
-        payPlayer(sender, firmRef, target, amount, null);
+        payPlayer(sender, firmRef, exact, amount, null);
     }
 
     @Route("pay player <firm> <player> <amount> <memo>")
@@ -156,9 +157,10 @@ public class MiscCommands implements CommandHandler {
     public void payPlayer(
             @Sender Player sender,
             @Arg("firm") FirmName firmRef,
-            @Arg("player") FirmPlayer target,
+            @Arg("player") ExactFirmPlayer exact,
             @Arg("amount") BigDecimal amount,
             @GreedyArg("memo") String memo) {
+        FirmPlayer target = exact.player();
         var resolved = firmGate.resolveNamedForFinances(sender, firmRef.value());
         if (resolved.isEmpty()) return;
         Firm f = resolved.get();

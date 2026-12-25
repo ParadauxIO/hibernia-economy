@@ -320,6 +320,28 @@ class SalaryServiceImplTest {
     }
 
     @Test
+    void payout_countsAPaymentWhoseNoticeFails() {
+        UUID a = UUID.randomUUID();
+        UUID b = UUID.randomUUID();
+        Account gov = Account.builder().accountId(7).build();
+        when(accountService.getGovernmentAccountByName("DCGovernment")).thenReturn(gov);
+        when(accountService.getOrCreatePersonalAccountId(a)).thenReturn(1);
+        when(accountService.getOrCreatePersonalAccountId(b)).thenReturn(2);
+        when(ledgerService.transferChecked(any())).thenReturn(new LedgerService.TransferResult(99L, true));
+        doThrow(new IllegalStateException("notice failed"))
+                .when(notifier)
+                .notifySalaryPaid(org.mockito.ArgumentMatchers.eq(a), any());
+
+        List<SalaryPayment> plan = new ArrayList<>();
+        plan.add(new SalaryPayment(a, "senator", new BigDecimal("65.0")));
+        plan.add(new SalaryPayment(b, "senator", new BigDecimal("65.0")));
+
+        // The committed payment is counted, and the next player is still paid.
+        assertThat(service(cfg(true, AMOUNTS), true).payout(plan)).isEqualTo(2);
+        verify(ledgerService, org.mockito.Mockito.times(2)).transferChecked(any());
+    }
+
+    @Test
     void payout_continuesWhenOneTransferFails() {
         UUID a = UUID.randomUUID();
         UUID b = UUID.randomUUID();

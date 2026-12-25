@@ -4,6 +4,7 @@ import com.google.inject.Inject;
 import com.google.inject.Singleton;
 import io.paradaux.business.internal.model.Firm;
 import io.paradaux.business.internal.model.config.FirmConfiguration;
+import io.paradaux.business.model.RolePermission;
 import io.paradaux.business.services.FirmNotificationService;
 import io.paradaux.business.services.FirmPlayerService;
 import io.paradaux.business.services.FirmPropertyService;
@@ -127,6 +128,7 @@ public class FirmSalesNotificationServiceImpl implements FirmSalesNotificationSe
         if (count == 1 && first != null) {
             notifications.notifyFirm(
                     firmId,
+                    RolePermission.SALES_READ,
                     "BUY".equals(first.direction())
                             ? "business.sales.notify.single.sold"
                             : "business.sales.notify.single.bought",
@@ -145,6 +147,7 @@ public class FirmSalesNotificationServiceImpl implements FirmSalesNotificationSe
 
         notifications.notifyFirm(
                 firmId,
+                RolePermission.SALES_SUMMARY,
                 "business.sales.notify.digest",
                 "firm",
                 firmName,

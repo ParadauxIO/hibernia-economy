@@ -216,15 +216,15 @@ public interface FirmRequestMapper {
     int confirmTransfer(@Param("firmId") int firmId, @Param("toUuid") String toUuid, @Param("token") String token);
 
     /**
-     * Reject a transfer (now modelled as CANCELLED) iff token matches, it is PENDING, and not expired.
-     * Returns 1 if flipped to CANCELLED, 0 otherwise.
+     * Reject a transfer (now modelled as CANCELLED) iff it is open (PENDING or CONFIRMED)
+     * for that target and not expired. Returns 1 if flipped to CANCELLED, 0 otherwise.
      */
     @Update("""
             UPDATE firm_transfer_requests
                SET status = 'CANCELLED'
              WHERE firm_id = #{firmId}
                AND to_uuid_bin = uuid_to_bin(#{toUuid})
-               AND status = 'PENDING'
+               AND status IN ('PENDING', 'CONFIRMED')
                AND expires_at > NOW()
             """)
     int rejectTransfer(@Param("firmId") int firmId, @Param("toUuid") String toUuid);

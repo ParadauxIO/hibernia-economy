@@ -52,4 +52,14 @@ class FirmPlayerMapperIT extends IntegrationTestBase {
         List<FirmPlayer> hits = mapper.searchByPrefix("al", 10);
         assertThat(hits).extracting(FirmPlayer::getCurrentName).containsExactlyInAnyOrder("Alice", "Alex");
     }
+
+    @Test
+    void searchByPrefix_escapedUnderscoreMatchesLiterally() throws Exception {
+        insertPlayer(UUID.randomUUID(), "Alex");
+        insertPlayer(UUID.randomUUID(), "A_ex");
+
+        assertThat(mapper.searchByPrefix("a\\_ex", 10))
+                .extracting(FirmPlayer::getCurrentName)
+                .containsExactly("A_ex");
+    }
 }

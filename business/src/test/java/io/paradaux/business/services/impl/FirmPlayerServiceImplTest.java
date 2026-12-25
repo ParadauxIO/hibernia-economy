@@ -106,6 +106,12 @@ class FirmPlayerServiceImplTest {
     }
 
     @Test
+    void searchByPrefix_escapesLikeMetacharacters() {
+        svc.searchByPrefix("A_e%x\\", 5);
+        verify(mapper).searchByPrefix("A\\_e\\%x\\\\", 5);
+    }
+
+    @Test
     void searchByPrefix_nullPrefixBecomesEmpty() {
         List<FirmPlayer> rows = List.of(new FirmPlayer());
         when(mapper.searchByPrefix("", 20)).thenReturn(rows);

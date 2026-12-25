@@ -2,6 +2,7 @@ package io.paradaux.business.services.impl;
 
 import com.google.inject.Inject;
 import com.google.inject.Singleton;
+import io.paradaux.business.model.RolePermission;
 import io.paradaux.business.services.FirmNotificationService;
 import io.paradaux.business.services.FirmStaffService;
 import io.paradaux.business.threading.BusinessMessages;
@@ -32,6 +33,22 @@ public class FirmNotificationServiceImpl implements FirmNotificationService {
     @Override
     public void notifyFirm(int firmId, String messageKey, Object... placeholders) {
         notifyFirmExcept(firmId, null, messageKey, placeholders);
+    }
+
+    @Override
+    public void notifyFirm(int firmId, RolePermission required, String messageKey, Object... placeholders) {
+        try {
+            List<Player> recipients = staff.getOnlineEmployees(firmId).stream()
+                    .filter(p -> staff.hasPermission(firmId, p.getUniqueId(), required))
+                    .toList();
+            if (recipients.isEmpty()) {
+                return;
+            }
+            message.send(recipients, messageKey, placeholders);
+        } catch (RuntimeException e) {
+            // Notifications are best-effort; never let one break the triggering action.
+            log.debug("Failed to notify firm {} ({}): {}", firmId, messageKey, e.toString());
+        }
     }
 
     @Override

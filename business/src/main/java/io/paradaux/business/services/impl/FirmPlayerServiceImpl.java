@@ -46,7 +46,12 @@ public class FirmPlayerServiceImpl implements FirmPlayerService {
     public List<FirmPlayer> searchByPrefix(String prefix, int limit) {
         int resolvedLimit = (limit <= 0 || limit > 100) ? 20 : limit;
         String p = (prefix == null) ? "" : prefix.trim();
-        return mapper.searchByPrefix(p, resolvedLimit);
+        return mapper.searchByPrefix(escapeLike(p), resolvedLimit);
+    }
+
+    /** Escapes the LIKE metacharacters so a typed prefix is matched literally. */
+    static String escapeLike(String raw) {
+        return raw.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_");
     }
 
     @Override
