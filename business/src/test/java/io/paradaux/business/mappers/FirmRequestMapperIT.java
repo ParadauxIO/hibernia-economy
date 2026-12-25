@@ -149,6 +149,22 @@ class FirmRequestMapperIT extends IntegrationTestBase {
     }
 
     @Test
+    void rejectTransfer_cancelsConfirmedTransfer() {
+        requests.createTransferRequest(firmId, invited.toString(), "tok-1", dbNow().plusMinutes(5));
+        requests.confirmTransfer(firmId, invited.toString(), "tok-1");
+        assertThat(requests.rejectTransfer(firmId, invited.toString())).isEqualTo(1);
+        assertThat(requests.acceptTransfer(firmId, invited.toString())).isZero();
+    }
+
+    @Test
+    void rejectTransfer_otherTarget_changesNothing() {
+        requests.createTransferRequest(firmId, invited.toString(), "tok-1", dbNow().plusMinutes(5));
+        requests.confirmTransfer(firmId, invited.toString(), "tok-1");
+        assertThat(requests.rejectTransfer(firmId, inviter.toString())).isZero();
+        assertThat(requests.acceptTransfer(firmId, invited.toString())).isEqualTo(1);
+    }
+
+    @Test
     void acceptTransfer_requiresConfirmedState() {
         requests.createTransferRequest(firmId, invited.toString(), "tok-1", dbNow().plusMinutes(5));
         // PENDING -> ACCEPTED should NOT update (only CONFIRMED -> ACCEPTED).

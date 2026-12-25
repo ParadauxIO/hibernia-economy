@@ -271,8 +271,8 @@ Handing the firm to someone else is a confirmed, two-sided handshake:
 | `/business transfer begin <firm> <player>` | Start a transfer; gives you a code. |
 | `/business transfer confirm <firm> <player> <code>` | Confirm it with that code. |
 | `/business transfer complete <firm> <player>` | The new owner accepts and takes over. |
-| `/business transfer cancel <firm> <player>` | Call off a transfer you started. |
-| `/business transfer reject <firm> <player>` | Decline an incoming transfer. |
+| `/business transfer cancel <firm> <player>` | Call off a transfer you started, before or after it is confirmed. You are told if there is no open transfer. |
+| `/business transfer reject <firm> <player>` | Decline an incoming transfer, before or after it is confirmed. |
 
 ## Tax
 
