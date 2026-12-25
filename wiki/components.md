@@ -666,7 +666,7 @@ as bait to sign in. Crawlers can't sign in, so `proxy.ts` treats them apart.
 **Spotting bulk generation.** Every anonymous card request is counted and logged
 (`kind: "unfurl-card"`, with `page`, `outcome`, `used`, `limit`, `ua` and `ip`).
 The Grafana row *Link unfurls* charts outcomes, clients and budget use. Alerts
-are in gitops, `apps/economy-explorer/overlays/production/prometheusrule.yaml`
+are defined in the deployment repository's Prometheus rules
 (group `economy-explorer-unfurl`, routed to Discord with `team: economy`):
 
 | Alert | Fires when |
@@ -676,11 +676,10 @@ are in gitops, `apps/economy-explorer/overlays/production/prometheusrule.yaml`
 | `EconomyExplorerUnfurlUnknownClient` | over 20 new pages' cards in an hour went to a client that isn't a known crawler |
 | `EconomyExplorerUnfurlBudgetUnavailable` | the budget couldn't be checked for 15 minutes, so every card is data-free |
 
-To find the client: production doesn't set `BLOCK_TRUST_ENVOY`, so the app's
-`ip` field is empty there. The request gateway logs the client IP for every
-request:
+To find the client: the app's `ip` field is empty unless `BLOCK_TRUST_ENVOY` is
+set. The request gateway logs the client IP for every request:
 `sum by (ip) (count_over_time({namespace="production", app="economy-explorer-request-gateway"} | json | kind="request_gateway" | path=~".*/opengraph-image" [1h]))`.
-Block an offender in gitops `scraper-block.yaml`.
+Block an offender with the request-blocking rules in the deployment configuration.
 
 ### Explorer tables, search and filter chips (PAR-534)
 
