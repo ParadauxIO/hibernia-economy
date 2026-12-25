@@ -69,6 +69,8 @@ if [[ ! "$JAVA_MAJOR" =~ ^[0-9]+$ ]] || (( JAVA_MAJOR < 25 )); then
   exit 2
 fi
 
+# Whether the caller chose the tests (before the profile fills in its own).
+USER_TEST_ARGS=${#TEST_ARGS[@]}
 case "$PROFILE" in
   core) PROFILE_ARGS=() ;;
   hopper)
@@ -175,6 +177,22 @@ case "$PROFILE" in
     ;;
   *) echo "unknown acceptance profile: $PROFILE (expected core, no-packetevents, hopper, hopper-bench, protection, restart, crash, rest-restart, tax, groups, nexo, providers, realty, webhook-failure or explorer)" >&2; exit 2 ;;
 esac
+# The gated classes a profile exists to run (ADT-292). Checked after the tests, only when
+# the default selection was used: a class that JUnit skipped (for example because a profile
+# variable is mis-spelled) fails the run instead of passing silently.
+GUARD_CLASSES=()
+if [ "$USER_TEST_ARGS" -eq 0 ]; then
+  case "$PROFILE" in
+    tax) GUARD_CLASSES=(TaxCycleLifecycleTest TaxConfigPublicationTest) ;;
+    restart|crash) GUARD_CLASSES=(ServerRestartTest TradeShutdownDrainTest) ;;
+    rest-restart) GUARD_CLASSES=(RestRestartTest) ;;
+    webhook-failure) GUARD_CLASSES=(WebhookExhaustionTest) ;;
+    groups) GUARD_CLASSES=(DerivedGroupLifecycleTest) ;;
+    protection) GUARD_CLASSES=(ProtectionIntegrationCreationTest) ;;
+    hopper) GUARD_CLASSES=(HopperStockRefreshE2ETest) ;;
+    no-packetevents) GUARD_CLASSES=(EntityPreviewFallbackTest) ;;
+  esac
+fi
 TESTS_DIR="$(cd "$TESTS_DIR" && pwd)"
 
 WORK="${IT_WORK_DIR:-$ROOT/build/integration}"
@@ -624,6 +642,10 @@ log "Running the integration tests"
     -Drcon.host=127.0.0.1 -Drcon.port="$RCON_PORT" -Drcon.password="$RCON_PASSWORD" \
     "${PROFILE_ARGS[@]}" \
     "${TEST_ARGS[@]}")
+
+if [ "${#GUARD_CLASSES[@]}" -gt 0 ]; then
+  node "$ROOT/ops/integration/profile-report.mjs" "$TESTS_DIR/tests/build/test-results/test" "${GUARD_CLASSES[@]}"
+fi
 
 if [ "$PROFILE" = explorer ] || [ "$PROFILE" = explorer-keycloak ]; then
   source "$ROOT/ops/integration/explorer.sh"

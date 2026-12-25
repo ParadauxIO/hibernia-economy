@@ -308,6 +308,23 @@ at the API and its signing secret. `WEBHOOK_RECEIVER_PORT` is the local port the
 webhook tests listen on; start the API with
 `--treasury.webhook.insecure-test-targets=127.0.0.1:<that port>` so it may deliver there.
 
+### Profile-gated classes and CI
+
+CI starts the live stack with the default (core) profile only, so a class that is enabled
+by a profile variable is skipped there. Run those with `bash ops/integration/run.sh
+--profile <name>`: `tax`, `restart` and `crash`, `rest-restart`, `webhook-failure`,
+`groups`, `protection`, `hopper` and `no-packetevents`. When a profile uses its default
+test selection, `run.sh` then runs `ops/integration/profile-report.mjs`, which fails the run
+if any of the profile's classes executed no tests or skipped any, so a mis-spelled profile
+variable cannot pass silently (`node --test ops/integration/profile-report.test.mjs`).
+
+These classes cannot run in CI by design: `RealNexoCustomItemTest`, `RealNexoDyeTest`,
+`RealUtilitiesPermissionTest` and `UtilitiesReloadTest` need supplied plugin jars (the
+`nexo` and `providers` profiles; `run.sh` refuses real Nexo in CI), `RealtyEconomyTest`
+needs supplied jars (the `realty` profile), and `HopperBenchmarkRun` is a benchmark
+(`hopper-bench`). `EntityPreviewFallbackTest` skips by assumption unless PacketEvents is
+absent (`no-packetevents`). No workflow runs the profiles above yet.
+
 ### Why JDBC for assertions, not chat scraping
 
 Most assertions go through `Ledger.personalBalance(uuid)` or similar SELECT helpers rather than parsing chat output. Two reasons:

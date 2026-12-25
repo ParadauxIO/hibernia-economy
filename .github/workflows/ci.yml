@@ -64,8 +64,8 @@ jobs:
         run: node --test economy-explorer/scripts/mint-service-token.test.mjs
       - name: Check acceptance evidence tooling
         run: python3 -m unittest discover -s ops/integration -p 'test_*.py'
-      - name: Check live-suite shard planner
-        run: node --test ops/integration/shards.test.mjs
+      - name: Check live-suite shard planner and profile report check
+        run: node --test ops/integration/shards.test.mjs ops/integration/profile-report.test.mjs
       - name: Check scratch-database guards
         run: node --test ops/integration/disposable-db.test.mjs
       - name: Check Treasury Wrapped seeding script
