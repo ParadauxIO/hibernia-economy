@@ -5,6 +5,7 @@ import static io.paradaux.treasury.services.impl.DiscordWebhooks.field;
 import static io.paradaux.treasury.services.impl.DiscordWebhooks.formatMoney;
 
 import com.google.inject.Inject;
+import io.paradaux.common.Http;
 import io.paradaux.treasury.internal.model.config.FineWebhookConfiguration;
 import io.paradaux.treasury.model.economy.Account;
 import io.paradaux.treasury.model.economy.GovernmentFine;
@@ -33,7 +34,7 @@ public class FineWebhookServiceImpl implements FineWebhookService {
         this.config = config;
         this.accountService = accountService;
         this.playerDirectory = playerDirectory;
-        this.httpClient = HttpClient.newHttpClient();
+        this.httpClient = Http.client();
     }
 
     @Override

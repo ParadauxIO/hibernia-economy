@@ -150,7 +150,7 @@ public final class EmbeddedMariaDb {
         }
     }
 
-    /** UUID -> BINARY(16) bytes, matching the production UuidTypeHandler. */
+    /** UUID -> BINARY(16) bytes, matching the production UuidBinaryTypeHandler. */
     public static byte[] uuidBytes(UUID u) {
         if (u == null) return null;
         ByteBuffer bb = ByteBuffer.wrap(new byte[16]);

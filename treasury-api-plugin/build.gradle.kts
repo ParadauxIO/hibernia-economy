@@ -114,7 +114,6 @@ pitest {
         listOf(
             "io.paradaux.treasuryapi.services.impl.ApiKeyServiceImpl*",
             "io.paradaux.treasuryapi.model.ReconciliationDiff*",
-            "io.paradaux.treasuryapi.utils.*",
         ),
     )
     // Unit tests only: the mapper ITs keep a static DataSource that PIT's

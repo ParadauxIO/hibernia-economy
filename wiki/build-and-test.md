@@ -179,6 +179,25 @@ Things worth knowing if you touch it:
 > issue. Use `-PskipIT` for fast iteration, or point the tests at a real MariaDB
 > the way CI does.
 
+### Cross-module contract tests (ADT-299)
+
+Some rules are written once per module with nothing tying the copies together.
+These tests do that, and fail with the name of the copy that drifted:
+
+- `economy-explorer/test/unit/pluginContracts.test.ts`: every `plugin_system`
+  value a Java writer uses (constants and literal arguments) is a key of
+  `PLUGIN_CATEGORIES` or listed in `DELIBERATELY_OTHER`.
+- `economy-explorer/test/unit/taxKindContract.test.ts`: each tax writer's message
+  and `plugin_system`, read from its Java source, still match the `tax_kind`
+  patterns of the newest migration that defines the column.
+- `business/.../FirmActionCatalogueIT` and
+  `economy-explorer/test/unit/firmPermissionsContract.test.ts`: the `firm_action`
+  rows equal `RolePermission` plus its bundles, and `grantSources` equals the
+  `firm_treasury_access` tiers.
+- `common/.../HttpClientUsageTest`: no production source calls
+  `HttpClient.newHttpClient()`; build clients with `io.paradaux.common.Http`,
+  which always sets a connect timeout.
+
 ## Static analysis
 
 Every JVM project runs **Error Prone** (+ **NullAway**) inside `javac` and a

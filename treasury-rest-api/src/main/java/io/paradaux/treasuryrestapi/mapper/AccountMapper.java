@@ -21,7 +21,7 @@ public interface AccountMapper {
     /**
      * Resolves a player's PERSONAL account id from their owner UUID, or null if
      * they have no non-archived personal account. UUID ↔ BINARY(16) is handled
-     * by the registered {@code UuidTypeHandler}. Used to route /transfers/to-player.
+     * by the registered {@code UuidBinaryTypeHandler}. Used to route /transfers/to-player.
      */
     @Select("SELECT account_id FROM accounts "
             + "WHERE account_type = 'PERSONAL' AND owner_uuid_bin = #{ownerUuid} AND is_archived = 0 LIMIT 1")
