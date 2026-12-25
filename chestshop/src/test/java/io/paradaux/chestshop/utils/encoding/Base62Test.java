@@ -59,4 +59,15 @@ class Base62Test {
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("Invalid Base62 character");
     }
+
+    @Test
+    void decode_rejectsACodeAboveTheLargestInt() {
+        String tooLarge = "zzzzzz"; // 62^6 > Integer.MAX_VALUE
+        assertThatThrownBy(() -> Base62.decode(tooLarge)).isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void decode_acceptsTheLargestInt() {
+        assertThat(Base62.decode(Base62.encode(Integer.MAX_VALUE))).isEqualTo(Integer.MAX_VALUE);
+    }
 }

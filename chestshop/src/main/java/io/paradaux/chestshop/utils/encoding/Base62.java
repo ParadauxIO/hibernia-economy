@@ -6,8 +6,8 @@ package io.paradaux.chestshop.utils.encoding;
  * @author Acrobot
  */
 public class Base62 {
-    private static String ALPHABET = "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ";
-    private static int BASE = ALPHABET.length();
+    private static final String ALPHABET = "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ";
+    private static final int BASE = ALPHABET.length();
 
     /**
      * Encodes a number to Base62 string
@@ -37,12 +37,12 @@ public class Base62 {
         return code.reverse().toString();
     }
 
-
     /**
      * Decodes a Base62 string
      *
      * @param code Code to decode
      * @return Decoded code
+     * @throws IllegalArgumentException for a character outside the alphabet or a value above {@link Integer#MAX_VALUE}
      */
     public static int decode(String code) {
         // ADT-137: integer Horner's method instead of accumulating
@@ -55,10 +55,12 @@ public class Base62 {
             if (digit < 0) {
                 throw new IllegalArgumentException("Invalid Base62 character '" + code.charAt(i) + "' in: " + code);
             }
-            number = number * BASE + digit;
+            try {
+                number = Math.addExact(Math.multiplyExact(number, BASE), digit);
+            } catch (ArithmeticException overflow) {
+                throw new IllegalArgumentException("Base62 code is too large: " + code, overflow);
+            }
         }
         return number;
     }
-
-
 }

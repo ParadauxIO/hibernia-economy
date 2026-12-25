@@ -3,10 +3,12 @@ package io.paradaux.chestshop.commands;
 import com.google.inject.Inject;
 import io.paradaux.chestshop.services.AccountService;
 import io.paradaux.chestshop.services.AdminBypassService;
+import io.paradaux.chestshop.services.BusinessAccountService;
 import io.paradaux.chestshop.services.MarketService;
 import io.paradaux.chestshop.services.MarketSyncService;
 import io.paradaux.chestshop.services.PreviewService;
 import io.paradaux.chestshop.services.SignService;
+import io.paradaux.chestshop.services.impl.ShopAccessCheck;
 import io.paradaux.chestshop.utils.Permissions;
 import io.paradaux.hibernia.framework.commander.annotations.Arg;
 import io.paradaux.hibernia.framework.commander.annotations.Command;
@@ -15,6 +17,8 @@ import io.paradaux.hibernia.framework.commander.annotations.Route;
 import io.paradaux.hibernia.framework.commander.annotations.Sender;
 import io.paradaux.hibernia.framework.commander.spi.CommandHandler;
 import io.paradaux.hibernia.framework.i18n.Message;
+import java.util.Set;
+import java.util.function.Consumer;
 import org.bukkit.Location;
 import org.bukkit.Tag;
 import org.bukkit.block.Block;
@@ -42,6 +46,7 @@ public final class ShopToggleCommand implements CommandHandler {
     private final AdminBypassService adminBypass;
     private final PreviewService previews;
     private final Message message;
+    private final ShopAccessCheck accessChecks;
 
     @Inject
     public ShopToggleCommand(
@@ -52,7 +57,8 @@ public final class ShopToggleCommand implements CommandHandler {
             AccountService accounts,
             AdminBypassService adminBypass,
             PreviewService previews,
-            Message message) {
+            Message message,
+            ShopAccessCheck accessChecks) {
         this.plugin = plugin;
         this.marketService = marketService;
         this.marketSync = marketSync;
@@ -61,6 +67,7 @@ public final class ShopToggleCommand implements CommandHandler {
         this.adminBypass = adminBypass;
         this.previews = previews;
         this.message = message;
+        this.accessChecks = accessChecks;
     }
 
     /**
@@ -73,16 +80,15 @@ public final class ShopToggleCommand implements CommandHandler {
         if (!(sender instanceof Player player)) {
             return;
         }
-        Sign sign = targetShopSign(player);
-        if (sign == null) {
-            return; // a reason was already sent
-        }
-        Location l = sign.getLocation();
-        whenRegistered(player, sign, () -> {
-            marketService
-                    .market()
-                    .setShopVisibility(l.getWorld().getName(), l.getBlockX(), l.getBlockY(), l.getBlockZ(), visible);
-            message.send(player, "shop.visibility-set", "value", visible ? "shown" : "hidden");
+        withTargetShop(player, sign -> {
+            Location l = sign.getLocation();
+            whenRegistered(player, sign, () -> {
+                marketService
+                        .market()
+                        .setShopVisibility(
+                                l.getWorld().getName(), l.getBlockX(), l.getBlockY(), l.getBlockZ(), visible);
+                message.send(player, "shop.visibility-set", "value", visible ? "shown" : "hidden");
+            });
         });
     }
 
@@ -96,22 +102,20 @@ public final class ShopToggleCommand implements CommandHandler {
         if (!(sender instanceof Player player)) {
             return;
         }
-        Sign sign = targetShopSign(player);
-        if (sign == null) {
-            return;
-        }
-        Location l = sign.getLocation();
-        String world = l.getWorld().getName();
-        whenRegistered(player, sign, () -> {
-            marketService.market().setShopHologram(world, l.getBlockX(), l.getBlockY(), l.getBlockZ(), visible);
-            if (visible) {
-                // Re-renders from the registry row once the flag write lands, without parsing the
-                // sign's stored item code on the server thread.
-                previews.refresh(world, l.getBlockX(), l.getBlockY(), l.getBlockZ());
-            } else {
-                previews.destroy(world, l.getBlockX(), l.getBlockY(), l.getBlockZ());
-            }
-            message.send(player, "shop.hologram-set", "value", visible ? "shown" : "hidden");
+        withTargetShop(player, sign -> {
+            Location l = sign.getLocation();
+            String world = l.getWorld().getName();
+            whenRegistered(player, sign, () -> {
+                marketService.market().setShopHologram(world, l.getBlockX(), l.getBlockY(), l.getBlockZ(), visible);
+                if (visible) {
+                    // Re-renders from the registry row once the flag write lands, without parsing the
+                    // sign's stored item code on the server thread.
+                    previews.refresh(world, l.getBlockX(), l.getBlockY(), l.getBlockZ());
+                } else {
+                    previews.destroy(world, l.getBlockX(), l.getBlockY(), l.getBlockZ());
+                }
+                message.send(player, "shop.hologram-set", "value", visible ? "shown" : "hidden");
+            });
         });
     }
 
@@ -134,24 +138,43 @@ public final class ShopToggleCommand implements CommandHandler {
         message.send(player, "shop.preview-set", "value", visible ? "shown" : "hidden");
     }
 
-    /** The valid, accessible ChestShop sign the player is looking at, or null (with a message sent). */
-    private Sign targetShopSign(Player player) {
+    /**
+     * Run {@code then} with the valid ChestShop sign the player is looking at, if they may manage it (a reason
+     * is sent otherwise). Ownership as the trade path sees it (account UUID, or firm access for a business shop)
+     * takes ledger reads, so it is answered on a worker; {@code then} runs on the server thread, once the block
+     * has been read again and found unchanged.
+     */
+    private void withTargetShop(Player player, Consumer<Sign> then) {
         Block block = player.getTargetBlockExact(5);
         if (block == null || !Tag.SIGNS.isTagged(block.getType()) || !(block.getState(false) instanceof Sign sign)) {
             message.send(player, "shop.sign-target");
-            return null;
+            return;
         }
         if (!signService.isValid(sign)) {
             message.send(player, "shop.sign-target");
-            return null;
+            return;
         }
-        // Ownership as the trade path sees it (account UUID, or firm access for a business shop) —
-        // not the raw name line, which refuses firm shops and trusts whoever now holds the name.
-        if (!accounts.isOwner(player, sign) && !adminBypass.has(player, Permissions.ADMIN)) {
-            message.send(player, "shop.sign-no-access");
-            return null;
+        String owner = SignService.getOwner(sign);
+        if (adminBypass.has(player, Permissions.ADMIN)) {
+            then.accept(sign);
+            return;
         }
-        return sign;
+        if (!SignService.isAccountToken(owner)) {
+            if (accounts.isOwner(player, sign)) then.accept(sign);
+            else message.send(player, "shop.sign-no-access");
+            return;
+        }
+        accessChecks.request(player, Set.of(owner), Set.of(BusinessAccountService.Action.STOCK), () -> {
+            if (!(block.getState(false) instanceof Sign live)
+                    || !signService.isValid(live)
+                    || !owner.equals(SignService.getOwner(live))) {
+                message.send(player, "shop.sign-target");
+            } else if (accounts.isOwner(player, live)) {
+                then.accept(live);
+            } else {
+                message.send(player, "shop.sign-no-access");
+            }
+        });
     }
 
     /**

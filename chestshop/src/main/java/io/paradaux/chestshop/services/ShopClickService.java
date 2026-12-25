@@ -24,4 +24,12 @@ public interface ShopClickService {
      * handled strictly in order, so a player's trades reach the trade queue in the order they were clicked.
      */
     void click(Player player, Block block, Sign sign, Action action);
+
+    /**
+     * Take the player's per-player click throttle slot, as {@link #click} does first. Other sign
+     * interactions that need a ledger read call this before asking for one.
+     *
+     * @return whether the interaction may go ahead; false when the player clicked too recently
+     */
+    boolean admit(Player player);
 }

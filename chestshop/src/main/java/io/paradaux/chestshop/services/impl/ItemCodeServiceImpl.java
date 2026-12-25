@@ -218,7 +218,15 @@ public class ItemCodeServiceImpl implements ItemCodeService {
     /** The {@link ItemStack} a code refers to, or {@code null} if unknown/corrupt. */
     @Override
     public ItemStack getFromCode(String code) {
-        int id = Base62.decode(code);
+        if (code == null) {
+            return null;
+        }
+        int id;
+        try {
+            id = Base62.decode(code);
+        } catch (IllegalArgumentException notACode) {
+            return null;
+        }
         ItemStack cached = stackById.get(id);
         if (cached != null) {
             return cached.clone();
@@ -291,6 +299,9 @@ public class ItemCodeServiceImpl implements ItemCodeService {
     /** The {@link ItemStack} for a canonical sign string (material + durability + #code), or {@code null}. */
     @Override
     public ItemStack decode(String itemName) {
+        if (itemName == null) {
+            return null;
+        }
         if (itemName != null && itemName.matches("#[0-9a-zA-Z]+")) {
             return getFromCode(itemName.substring(1));
         }

@@ -152,16 +152,24 @@ public class ShopClickServiceImpl implements ShopClickService {
     }
 
     @Override
-    public void click(Player player, Block block, Sign sign, Action action) {
+    public boolean admit(Player player) {
         // Throttle per player BEFORE any lookup: an auto-clicker would otherwise force a database
         // round-trip (and a worker) every tick. The old SpamClickProtector only cancelled the
         // already-built PendingTransaction, i.e. after the cost was already paid (ADT-44).
         long now = System.currentTimeMillis();
         Long last = lastClick.get(player);
         if (last != null && (now - last) < config.getShopInteractionInterval()) {
-            return;
+            return false;
         }
         lastClick.put(player, now);
+        return true;
+    }
+
+    @Override
+    public void click(Player player, Block block, Sign sign, Action action) {
+        if (!admit(player)) {
+            return;
+        }
 
         String[] lines = sign.getLines();
         Click click = new Click(

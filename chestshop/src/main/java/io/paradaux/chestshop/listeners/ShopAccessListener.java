@@ -4,8 +4,10 @@ import com.google.inject.Inject;
 import com.google.inject.Singleton;
 import io.paradaux.chestshop.model.config.ChestShopConfiguration;
 import io.paradaux.chestshop.services.BusinessAccountService.Action;
+import io.paradaux.chestshop.services.RestrictedSignService;
 import io.paradaux.chestshop.services.ShopBlockService;
 import io.paradaux.chestshop.services.SignService;
+import io.paradaux.chestshop.services.impl.RestrictedSignServiceImpl;
 import io.paradaux.chestshop.services.impl.ShopAccessCheck;
 import io.paradaux.chestshop.utils.BlockUtil;
 import java.util.ArrayList;
@@ -14,7 +16,9 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
+import java.util.function.Consumer;
 import org.bukkit.block.Block;
+import org.bukkit.block.BlockFace;
 import org.bukkit.block.Container;
 import org.bukkit.block.Sign;
 import org.bukkit.block.sign.Side;
@@ -34,17 +38,28 @@ public final class ShopAccessListener implements Listener {
     private final ShopBlockService blocks;
     private final SignService signs;
     private final ChestShopConfiguration config;
+    private final RestrictedSignService restrictedSigns;
+
+    private static final BlockFace[] SIGN_FACES = {
+        BlockFace.SOUTH, BlockFace.NORTH, BlockFace.EAST, BlockFace.WEST, BlockFace.UP
+    };
 
     @Inject
     public ShopAccessListener(
-            ShopAccessCheck checks, ShopBlockService blocks, SignService signs, ChestShopConfiguration config) {
+            ShopAccessCheck checks,
+            ShopBlockService blocks,
+            SignService signs,
+            ChestShopConfiguration config,
+            RestrictedSignService restrictedSigns) {
         this.checks = checks;
         this.blocks = blocks;
         this.signs = signs;
         this.config = config;
+        this.restrictedSigns = restrictedSigns;
     }
 
-    private boolean needsLookup(Player p, String name) {
+    /** Whether answering for {@code name} takes ledger reads that are not already in hand for this player. */
+    public boolean needsLookup(Player p, String name) {
         return SignService.isAccountToken(name) && !checks.resolving(name, p.getUniqueId());
     }
 
@@ -76,6 +91,39 @@ public final class ShopAccessListener implements Listener {
         }
     }
 
+    /**
+     * Run {@code resume} with the sign's owner already resolved for {@code player}: the ledger reads happen on a
+     * worker and {@code resume} gets the live sign back on the server thread, if nothing changed meanwhile.
+     */
+    public void deferAutofill(Player player, Block block, Sign sign, Consumer<Sign> resume) {
+        Target target = Target.capture(block, sign);
+        var hand = player.getInventory().getItemInMainHand().clone();
+        // The fill raises a sign edit, which asks for every action on the owner and on the other shop signs
+        // on the same block.
+        Set<String> names = new HashSet<>();
+        names.add(SignService.getOwner(sign));
+        for (Sign neighbour : attachedShopSigns(BlockUtil.getAttachedBlock(sign)))
+            names.add(SignService.getOwner(neighbour));
+        names.removeIf(name -> !SignService.isAccountToken(name));
+        checks.request(player, names, EnumSet.allOf(Action.class), () -> {
+            if (!target.unchanged(player) || !hand.equals(player.getInventory().getItemInMainHand())) return;
+            if (block.getState(false) instanceof Sign live) resume.accept(live);
+        });
+    }
+
+    /** Valid shop signs hanging on {@code block}. */
+    private List<Sign> attachedShopSigns(Block block) {
+        List<Sign> found = new ArrayList<>();
+        for (BlockFace face : SIGN_FACES) {
+            Block relative = block.getRelative(face);
+            if (BlockUtil.isSignType(relative.getType())
+                    && relative.getState(false) instanceof Sign sign
+                    && signs.isValid(sign)
+                    && block.equals(BlockUtil.getAttachedBlock(sign))) found.add(sign);
+        }
+        return found;
+    }
+
     public boolean deferContainer(
             PlayerInteractEvent event, Block block, Sign sign, java.util.function.Predicate<Sign> allowed) {
         Player player = event.getPlayer();
@@ -105,20 +153,39 @@ public final class ShopAccessListener implements Listener {
     public void onBreak(BlockBreakEvent event) {
         Block block = event.getBlock();
         Player player = event.getPlayer();
-        Sign sign;
+        List<Sign> shopSigns = new ArrayList<>();
         if (BlockUtil.isSignType(block.getType())) {
-            if (!(block.getState(false) instanceof Sign s) || !signs.isValid(s)) return;
-            sign = s;
-        } else if (config.isUseBuiltInProtection() && blocks.couldBeShopContainer(block)) {
-            sign = blocks.getConnectedSign(block);
-            if (sign == null) return;
-        } else return;
-        String owner = SignService.getOwner(sign);
-        if (!needsLookup(player, owner) || !nearby(player, block)) return;
+            if (block.getState(false) instanceof Sign s && signs.isValid(s)) shopSigns.add(s);
+        } else {
+            if (config.isUseBuiltInProtection() && blocks.couldBeShopContainer(block)) {
+                Sign connected = blocks.getConnectedSign(block);
+                if (connected != null) shopSigns.add(connected);
+            }
+            if (!config.isTurnOffSignProtection()) {
+                for (Sign attached : attachedShopSigns(block)) {
+                    if (shopSigns.stream().noneMatch(known -> known.getBlock().equals(attached.getBlock())))
+                        shopSigns.add(attached);
+                }
+            }
+        }
+        // A [restricted] sign is destroyed only by someone who may destroy the shop below it.
+        Sign restricted = restrictedSigns.getRestrictedSign(block.getLocation());
+        if (restricted != null) {
+            Sign associated = RestrictedSignServiceImpl.getAssociatedSign(restricted);
+            if (associated != null
+                    && signs.isValid(associated)
+                    && shopSigns.stream().noneMatch(known -> known.getBlock().equals(associated.getBlock())))
+                shopSigns.add(associated);
+        }
+        if (shopSigns.isEmpty() || !nearby(player, block)) return;
+        Set<String> owners = new HashSet<>();
+        for (Sign shop : shopSigns) owners.add(SignService.getOwner(shop));
+        owners.removeIf(name -> !needsLookup(player, name));
+        if (owners.isEmpty()) return;
         event.setCancelled(true);
-        Target target = Target.capture(block, sign);
+        Target target = Target.capture(block, shopSigns.get(0));
         var tool = player.getInventory().getItemInMainHand().clone();
-        checks.request(player, Set.of(owner), Set.of(Action.DESTROY), () -> {
+        checks.request(player, owners, Set.of(Action.DESTROY), () -> {
             if (target.unchanged(player) && tool.equals(player.getInventory().getItemInMainHand()))
                 player.breakBlock(block);
         });
@@ -132,8 +199,17 @@ public final class ShopAccessListener implements Listener {
         Set<String> names = new HashSet<>();
         if (signs.isValid(sign)) names.add(SignService.getOwner(sign));
         names.add(SignService.getOwner(event.getLines()));
-        names.removeIf(name -> !needsLookup(player, name));
-        if (names.isEmpty()) return;
+        // Creation also asks who owns the other shop signs on the same block.
+        for (Sign neighbour : attachedShopSigns(BlockUtil.getAttachedBlock(sign)))
+            names.add(SignService.getOwner(neighbour));
+        // A sign that is already [restricted] is edited only by someone who may destroy the shop below it.
+        if (RestrictedSignServiceImpl.isRestricted(sign)) {
+            Sign shop = RestrictedSignServiceImpl.getAssociatedSign(sign);
+            if (shop != null && signs.isValid(shop)) names.add(SignService.getOwner(shop));
+        }
+        // Every answer the replay may need is read together, so none falls back to a live read.
+        names.removeIf(name -> !SignService.isAccountToken(name));
+        if (names.stream().noneMatch(name -> needsLookup(player, name))) return;
         event.setCancelled(true);
         Target target = Target.capture(block, sign);
         var lines = List.copyOf(event.lines());
