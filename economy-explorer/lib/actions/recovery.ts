@@ -19,14 +19,38 @@ export type RecoveryResult = {
   error?: string;
 };
 
-async function guard(operation: 'start' | 'status' | 'finish') {
-  recoveryKeycloakConfig();
-  // Trust only the same ingress identity used by the request blocker. Without
-  // trusted ingress, all clients share one conservative bucket; never trust XFF.
-  const ip = createRequestBlocker(process.env)(await headers()).ip || 'shared';
-  await waitForRedisReady();
-  const limited = await checkAccountRateLimit(`recovery:${operation}:${ip}`, { limit: operation === 'status' ? '30' : '5' });
+const LIMITS = {
+  // Ceiling shared by every visitor starting recovery; bounds the total.
+  startShared: '60',
+  // Per trusted client address, only when the ingress address is trusted.
+  startPerAddress: '5',
+  // Per recovery cookie: the cookie is 256-bit and identifies one browser.
+  status: '30',
+  finish: '5',
+  // Ceiling over all cookies, so arbitrary well-formed cookies cannot drive unbounded lookups.
+  cookieShared: '600',
+};
+
+async function limit(key: string, max: string) {
+  const limited = await checkAccountRateLimit(key, { limit: max });
   if (limited) throw new Error(limited.status === 429 ? 'Too many attempts. Wait a minute and try again.' : 'Recovery is temporarily unavailable.');
+}
+/** Start has no cookie yet: a per-address limit when the ingress address is
+ * trusted (never X-Forwarded-For), plus a larger ceiling shared by everyone. */
+async function guardStart() {
+  recoveryKeycloakConfig();
+  const ip = createRequestBlocker(process.env)(await headers()).ip;
+  await waitForRedisReady();
+  if (ip) await limit(`recovery:start:ip:${ip}`, LIMITS.startPerAddress);
+  await limit('recovery:start:shared', LIMITS.startShared);
+}
+/** Status and finish are keyed on the hash of the caller's recovery cookie, so
+ * one visitor cannot spend another visitor's budget. */
+async function guardCookie(operation: 'status' | 'finish', secret: string) {
+  recoveryKeycloakConfig();
+  await waitForRedisReady();
+  await limit(`recovery:${operation}:${hash(secret)}`, LIMITS[operation]);
+  await limit(`recovery:${operation}:shared`, LIMITS.cookieShared);
 }
 function failure(error: unknown): RecoveryResult {
   // Only controlled messages leave this boundary; SQL and upstream details stay private.
@@ -40,7 +64,7 @@ function failure(error: unknown): RecoveryResult {
 
 export async function beginRecovery(): Promise<RecoveryResult> {
   try {
-    await guard('start');
+    await guardStart();
     const jar = await cookies();
     const previous = jar.get(COOKIE)?.value;
     const secret = randomBytes(32).toString('hex');
@@ -53,24 +77,24 @@ export async function beginRecovery(): Promise<RecoveryResult> {
 
 export async function checkRecovery(): Promise<RecoveryResult> {
   try {
-    await guard('status');
     const secret = (await cookies()).get(COOKIE)?.value;
     if (!validSecret(secret)) return { state: 'expired' };
+    await guardCookie('status', secret);
     return { state: await recoveryStatus(hash(secret)) };
   } catch (error) { return failure(error); }
 }
 
 export async function finishRecovery(form: FormData): Promise<RecoveryResult> {
   try {
-    await guard('finish');
+    const jar = await cookies();
+    const secret = jar.get(COOKIE)?.value;
+    if (!validSecret(secret)) return { state: 'expired' };
+    await guardCookie('finish', secret);
     const password = form.get('password');
     if (typeof password !== 'string' || password.length < 12 || password.length > 128
       || password !== form.get('confirmPassword')) {
       return { state: 'error', error: 'Use 12–128 characters and enter the same password twice.' };
     }
-    const jar = await cookies();
-    const secret = jar.get(COOKIE)?.value;
-    if (!validSecret(secret)) return { state: 'expired' };
     const subject = await claimRecovery(hash(secret));
     if (!subject) return { state: 'expired' };
     // Remove even when Keycloak fails: a consumed request must never be retried.

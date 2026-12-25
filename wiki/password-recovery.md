@@ -45,11 +45,13 @@ and API keys are unchanged.
    change the public `AUTH_KEYCLOAK_ID` client or give its browser a secret.
    The plugin's `keycloak.enabled` setting and service credentials only control
    account-link attribute updates; browser recovery does not use them.
-3. Configure shared Redis. Recovery fails closed without it. Start/finish are
-   each limited to five requests per minute per trusted ingress IP; status checks
-   to thirty. `BLOCK_TRUST_ENVOY=1` uses the existing authenticated ingress address
-   contract; without it, clients share one conservative bucket, never untrusted
-   `X-Forwarded-For` values.
+3. Configure shared Redis. Recovery fails closed without it. Status and
+   finish requests are limited per recovery cookie (hash of the 256-bit
+   cookie): thirty status checks and five finish attempts a minute, and a
+   request without a valid cookie spends nothing. Start requests share a
+   ceiling of sixty a minute; with `BLOCK_TRUST_ENVOY=1` they also get five a
+   minute per trusted ingress address (the existing authenticated ingress
+   address contract). Untrusted `X-Forwarded-For` values are never used.
 4. Keep the site on HTTPS and verify all prerequisites before exposing recovery.
 5. With a disposable linked account, test Java and Bedrock confirmation, password
    selection, fresh Keycloak login, expiration and replay. Never use a real
