@@ -19,9 +19,11 @@ automatically created or granted by this migration.
 Create the Explorer group and choose its roles in the existing administrator UI.
 An operator then configures a binding in `explorer_group_sync`. The group ID must
 already exist. Each group may have one Business binding and one Realty binding,
-as well as its existing LuckPerms node and manual members. Configuration is
-operator SQL in this release; the Explorer lists derived members and their source
-but does not edit these bindings.
+as well as its existing LuckPerms node and manual members. The usual path is the
+admin group page, under **Membership sources**, which needs the `groups.sync.update`
+permission (`setGroupSyncSourceAction`) and writes an audit entry. Operator SQL
+against `explorer_group_sync` remains an alternative, shown below; the Explorer
+lists derived members and their source either way.
 
 ```sql
 -- Group 12 gets the proprietor and staff with effective finance.read in firm 7.

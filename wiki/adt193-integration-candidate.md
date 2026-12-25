@@ -1,5 +1,7 @@
 # ADT-193 combined integration candidate
 
+> **Status: Historic. Records a past integration candidate built on the former `develop` branch; kept for reference only.**
+
 This isolated candidate combines the following exact reviewed sources from
 `develop` base `4339da00a441144ba6bdf1e0d72fa95d04745266`, preserving their commit
 histories through explicit merge commits:

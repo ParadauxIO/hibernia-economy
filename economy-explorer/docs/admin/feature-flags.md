@@ -51,12 +51,29 @@ before enabling either feature.
 
 | Flag | Required migrations | Before enabling |
 |---|---|---|
-| `business.direct_debits` | V54 and V57 | Deploy Business, REST and Explorer together. Review outstanding reservations and overdue agreements before resuming. |
-| `treasury.government_api_keys` | V53 and V58 | Deploy TreasuryAPI, REST and Explorer. Check issuance permissions. New keys have no default spending ceiling. |
+| `business.direct_debits` | V54 through V60 | Deploy Business, REST and Explorer together. Review outstanding reservations and overdue agreements before resuming. |
+| `treasury.government_api_keys` | V53 through V60 | Deploy TreasuryAPI, REST and Explorer. Check issuance permissions. New keys have no default spending ceiling. |
 
 Pausing hides the new activity views and blocks oversight changes. Government
 keys can still be listed and revoked. A pause preserves earlier limits and
 agreements. Government webhooks tied to keys may have queued deliveries.
+
+## Firm permissions
+
+These three flags move a firm's access from the legacy role bundles to granular
+permissions. Do not switch them one at a time without the rollout page: follow the
+repository's [firm access rollout](https://github.com/ParadauxIO/hibernia-economy/blob/main/wiki/firm-access-rollout.md),
+which gives the order, the checks between steps and the rollback boundary.
+
+| Flag | Required migration | What it does |
+|---|---|---|
+| `business.permissions.shadow` | V61 | Compares legacy grants and account tiers with the granular policy about once a minute and logs the difference. Changes no access. |
+| `business.permissions.enabled` | V61 | Enforces granular firm permissions for in-game commands, REST, webhooks and Explorer. Role changes pause and Explorer Access opens read-only until `business.role_edits` is on. |
+| `business.role_edits` | V62 | Allows firm role changes after every consumer is upgraded. Switch it off to pause edits. |
+
+Enforcement is decided by the database from the live `business.permissions.enabled`
+value, so it takes effect at once. Servers may show the old wording of a message for
+about five seconds after the change.
 
 ## Treasury Wrapped
 

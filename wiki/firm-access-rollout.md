@@ -1,5 +1,7 @@
 # PAR-575 firm access rollout
 
+> **Status: living.**
+
 [PAR-575](https://app.taskl.ie/w/paradaux/issues/PAR-575) covers Business, Treasury,
 ChestShop, TreasuryAPI, Treasury REST and Economy Explorer. Player instructions
 are in [Permissions and roles](../economy-explorer/docs/concepts/permissions-and-roles.md).

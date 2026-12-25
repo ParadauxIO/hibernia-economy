@@ -212,7 +212,8 @@ build both production images. `ci.yml` continues to run `check` on everything.
   together (`.github/dependabot.yml`).
 - JVM jobs share [`.github/actions/setup-jvm`](../.github/actions/setup-jvm/action.yml)
   after `actions/checkout`: wrapper validation, Temurin 25, `setup-gradle`.
-  Invoke the wrapper as `sh ./gradlew` — it is committed without the exec bit.
+  Invoke the wrapper as `sh ./gradlew`; the committed file is executable, and `sh`
+  also works on a checkout that loses the mode.
 - Every job has a `timeout-minutes`, and permissions are least-privilege: the
   workflow default is `contents: read`, and jobs that write (checks, PR comments,
   releases) ask for it themselves.

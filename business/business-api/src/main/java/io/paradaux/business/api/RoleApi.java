@@ -2,7 +2,6 @@ package io.paradaux.business.api;
 
 import io.paradaux.business.model.FirmRole;
 import io.paradaux.business.model.FirmRolePermission;
-
 import java.util.List;
 import java.util.UUID;
 
@@ -32,7 +31,7 @@ public interface RoleApi {
     List<FirmRolePermission> getRolePermissions(int firmId, String roleName);
 
     /**
-     * Creates a new role within a firm. Requires ADMIN permission.
+     * Creates a new role within a firm. Requires the ROLES_MANAGE firm permission.
      *
      * @param firmId    the firm ID
      * @param roleName  the new role name
@@ -42,7 +41,7 @@ public interface RoleApi {
     void createRole(int firmId, String roleName, int rankOrder, UUID actorId);
 
     /**
-     * Deletes a role from a firm. Requires ADMIN permission.
+     * Deletes a role from a firm. Requires the ROLES_MANAGE firm permission.
      *
      * @param firmId   the firm ID
      * @param roleName the role to delete
@@ -51,7 +50,7 @@ public interface RoleApi {
     void deleteRole(int firmId, String roleName, UUID actorId);
 
     /**
-     * Adds a permission to a role. Requires ADMIN permission.
+     * Adds a permission to a role. Requires the ROLES_MANAGE firm permission.
      *
      * @param firmId     the firm ID
      * @param roleName   the role name
@@ -61,7 +60,7 @@ public interface RoleApi {
     void addPermission(int firmId, String roleName, String permission, UUID actorId);
 
     /**
-     * Removes a permission from a role. Requires ADMIN permission.
+     * Removes a permission from a role. Requires the ROLES_MANAGE firm permission.
      *
      * @param firmId     the firm ID
      * @param roleName   the role name

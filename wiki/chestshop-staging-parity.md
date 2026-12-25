@@ -1,5 +1,7 @@
 # ChestShop staging parity audit
 
+> **Status: Historic. An audit from 2026-10-18; it cites scratch evidence that is not in the repository.**
+
 Audited 2026-10-18 against source commit
 `4ec5dcfa5c9a233804136845e3c6f0ae8ab7c4d8`.
 

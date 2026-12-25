@@ -100,7 +100,7 @@ public interface FirmApi {
     void disbandFirm(int firmId, UUID actorId);
 
     /**
-     * Sets the HQ region/plot for a firm. Requires ADMIN permission.
+     * Sets the HQ region/plot for a firm. Requires the PROFILE_HQ firm permission.
      *
      * @param firmId   the firm ID
      * @param plotName the plot/region name
@@ -109,7 +109,7 @@ public interface FirmApi {
     void setHq(int firmId, String plotName, UUID actorId);
 
     /**
-     * Sets the Discord URL for a firm. Requires ADMIN permission.
+     * Sets the Discord URL for a firm. Requires the PROFILE_DISCORD firm permission.
      *
      * @param firmId  the firm ID
      * @param url     the Discord invite URL

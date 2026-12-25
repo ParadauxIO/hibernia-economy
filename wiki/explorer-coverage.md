@@ -1,5 +1,7 @@
 # Explorer coverage and the Vitest 5 migration
 
+> **Status: Historic. Migration evidence for an earlier Vitest upgrade; the coverage gates themselves are enforced by CI.**
+
 The dependency updates in [PR #120](https://github.com/ParadauxIO/hibernia-economy/pull/120)
 and [PR #121](https://github.com/ParadauxIO/hibernia-economy/pull/121) must move
 `vitest` and `@vitest/coverage-v8` together. The provider at 5.0.5

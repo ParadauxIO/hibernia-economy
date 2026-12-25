@@ -40,7 +40,7 @@ resume a mandate suspended after missed payments.
 
 ## Verify before enabling
 
-Apply migrations through V60. Upgrade Business before exposing the new REST
+Apply migrations through V60 (V54 through V60 for this feature). Upgrade Business before exposing the new REST
 routes. Older jobs can mistake queued API charges for stale reservations and
 cannot resolve a government payee. Upgrade REST before Explorer. The player
 actions need Explorer’s existing Treasury service connection.

@@ -73,7 +73,9 @@ bypass existing schema/release startup checks in other consumers.
 
 Depend on the published `treasury-api` and obtain `FeatureFlagApi` from Bukkit's
 ServicesManager. Treasury owns the provider and background refresh. Business,
-ChestShop and downstream plugins must not query the flag table themselves.
+ChestShop and downstream plugins must not query the flag table themselves, with
+one exception: the firm-permission flags, which database enforcement reads live (see
+[Firm permissions](#firm-permissions-par-575)).
 
 ```java
 FeatureFlagApi flags = Bukkit.getServicesManager().load(FeatureFlagApi.class);
@@ -213,7 +215,7 @@ and Realty-specific upstream adoption are outside this initial implementation.
 ## Government API keys (PAR-521)
 
 V53 registers `treasury.government_api_keys` disabled without overwriting existing
-operator choices. Apply V58 and deploy compatible TreasuryAPI, REST and Explorer builds before enabling
+operator choices. Apply migrations through V60 and deploy compatible TreasuryAPI, REST and Explorer builds before enabling
 it through the backoffice or `node scripts/feature-flags.mjs set
 treasury.government_api_keys on PAR-521`. The separate
 `treasuryapi.government.issue` permission remains required and default-denied.
@@ -231,7 +233,7 @@ See [Government API keys](government-api-keys.md) for verification and queue che
 ## Business direct debits (PAR-557)
 
 V54 creates `direct_debit_mandate` and `direct_debit_collection` and registers
-`business.direct_debits` disabled. Apply V57 and deploy compatible Business, REST and Explorer builds
+`business.direct_debits` disabled. Apply migrations through V60 and deploy compatible Business, REST and Explorer builds
 before enabling it through the backoffice or `node scripts/feature-flags.mjs set
 business.direct_debits on PAR-557`. Explorer gates agreement views and staff actions on the same flag.
 
@@ -242,6 +244,31 @@ recurring mandate is collected once, for the current period only; missed periods
 aren't backfilled. Reservations left unsettled while disabled are settled on the
 first eligible job run afterwards. See [Business direct debits](direct-debits.md)
 for collection rules and ledger reconciliation.
+
+## Firm permissions (PAR-575)
+
+V61 registers `business.permissions.shadow` and `business.permissions.enabled`, and
+V62 registers `business.role_edits`, all disabled. They are rolled out in order,
+with checks between steps, by [firm-access-rollout.md](firm-access-rollout.md).
+
+- `business.permissions.shadow`: Business compares the legacy grants and account
+  tiers with the granular policy on each recovery pass and logs the difference.
+  It changes no access.
+- `business.permissions.enabled`: switches enforcement to granular firm
+  permissions. Role changes pause and Explorer Access opens read-only.
+- `business.role_edits`: allows role changes once every consumer is upgraded.
+
+**Enforcement reads the live row, not the cache.** The `firm_permission_mode` view
+and the V61/V62 triggers decide from the current `feature_flags` row (with
+`LOCK IN SHARE MODE` in the triggers), and the REST mappers
+(`AdminFirmOperationsMapper`, `ApiKeyMapper`, `FirmMapper`,
+`WebhookDeliveryMapper`, `WebhookSubscriptionMapper`), Business's
+`FirmRoleMapper` and Explorer's `lib/sql/firmRollout.ts` read the row directly.
+This is the one exception to the rule that consumers use the cached flag API. The
+cached `FeatureFlagApi` / `FeatureFlagService` value (refreshed about every five
+seconds) is for messages only: after a flip, a command can show legacy wording for
+a few seconds while the database already enforces the new rules. Where Business
+gates behaviour rather than text on the flag, call `FirmRoleMapper.granularEnabled()`.
 
 ## Treasury Wrapped (PAR-654)
 

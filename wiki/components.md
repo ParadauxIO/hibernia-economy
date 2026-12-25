@@ -161,8 +161,11 @@ A collection happens in three steps:
   periods retry hourly, up to 3 attempts, and a mandate is suspended after 3
   consecutive missed periods. Missed periods are never backfilled.
 
-Charging is in-game only. A REST charging endpoint would need the same
-reservation step, because `treasury-rest-api` has its own transfer engine.
+Charging is available in game and over REST
+(`POST /api/v1/direct-debits/{id}/charge`, documented in the Explorer API guide).
+The REST path has its own reservation step, because `treasury-rest-api` has its
+own transfer engine; Business then collects the reserved amount on its next job
+pass.
 
 ### Tax cycles
 
@@ -303,13 +306,13 @@ Treasury and Business so a sale can pay a player or a firm.
 
 - **Vendored fork:** DC-specific changes are expected; it's built here, not pulled
   from upstream.
-- **Single Gradle module** (`plugin/`) compiled against the **Paper 26.3** API,
+- **Single Gradle module** (`chestshop/`, sources in `chestshop/src`) compiled against the **Paper 26.3** API,
   shaded straight to **`chestshop-<version>.jar`**. (Originally ported from Maven with the
   upstream multi-version adapter matrix — a 1.13.2-baseline core + seven
   `Spigot_*`/`Paper_*` adapter modules + an `assemble` module — but since DC runs
   one modern version, those were folded into the core and the extra modules removed.)
-- **Vendored deps:** a Maven-layout `repo/` holds plugin jars not available from
-  any public repository (committed to the repo).
+- **Dependencies:** no vendored jars are committed; third-party plugin APIs are
+  resolved from the repositories declared in `chestshop/build.gradle.kts`.
 - Compiles against `treasury-api` and `business-api` (resolved as local projects in
   the build). See [build-and-test.md](build-and-test.md) for the shading details.
 - **Naming an item never writes to the item store.** `ItemCodeService.findItemCode`
@@ -430,12 +433,18 @@ Treasury and Business so a sale can pay a player or a firm.
 
 ## `economy-explorer/` — explorer + user docs (Next.js)
 
-The public, **read-only** web surface and the player/admin documentation site.
+The public web surface and the player/admin documentation site. It never writes
+the ledger, balances, accounts or firms; its direct writes are limited to its own
+`explorer_*` tables and the `feature_flags` rows (see [architecture.md](architecture.md#the-read-side)).
 
 - **Stack:** Next.js (App Router) · npm · MySQL (read) · Redis. Dockerized;
   multi-tenant by config.
 - **Layering:** Server Component pages (`app/**/page.tsx`) for reads → `lib/sql/*`
-  (Kysely query functions, pure DAL). Route handlers exist only for auth, health and metrics.
+  (Kysely query functions, pure DAL). Route handlers (`route.ts`) are limited to a few groups: auth
+(`app/api/auth`), health and metrics (`/healthz`, `/metrics`), avatar, search and
+entity previews, CSV/dataset exports (`app/api/export`, firm financials and
+government report exports), the docs helpers (`app/api/docs`), the viewer
+endpoint, and the government listing.
 - **Docs:** the user guide lives in `economy-explorer/docs/` (Markdown) and is
   served at **`/docs`** by `app/docs/[[...slug]]/page.tsx`. This is the canonical
   player/admin documentation.
@@ -481,15 +490,26 @@ listed in [documentation-coverage.md](documentation-coverage.md).
 
 ### Taxation dashboard
 
-`/economy/taxation` is a public SSR aggregate view (PAR-92). The service caches
-7/30-day results with the explorer's 60-second SWR cache. `lib/sql/taxation.ts`
-counts government posting credits using the actual writer plugin/message pairs:
-`treasury` + `Personal balance tax (` / `Income tax on deposit from `,
-`business` + `Weekly Corporate Balance Tax`, and `ChestShop` + `ChestShop sales tax (`.
-The Tax API's `taxType` is not stored in the ledger. Fine collections and refunds
-are linked through `government_fines.txn_id` and `revoke_txn_id`; each posting is
-counted once even with duplicate historical fine records. Refunds belong to their
-settlement period. The public result has no payer IDs, transaction IDs or reasons.
+`/economy/taxation` is an SSR aggregate view (PAR-92) behind sign-in and
+account link: it is not in the anonymous allow-list in
+`economy-explorer/lib/auth/routeAccess.ts` (`isPublicExplorerPath`). The anonymous
+pages are `/`, `/players`, `/firms` and `/accounts` (page 1 only), the sign-in and
+link flows, the avatar, viewer, unfurl and docs routes, and the health, metrics and
+static assets. Everything else needs a signed-in, linked viewer.
+
+The service (`lib/services/taxation.ts`) reads the daily account rollup
+(`explorer_rollup_account_day`, V43) through `lib/sql/taxation.ts`. Each row carries
+V38's `tax_kind` (personal, corporate, income or sales), or `fine` when the
+transaction is a recorded government fine or its revocation, so the query no
+longer matches writer plugin and message text. Results are cached for 5 minutes
+by `memo`, keyed by the date range and the rollup's last `updated_at`, so new
+collections show on the first request after the next rollup tick. The query
+starts from the government accounts and reads each one's primary-key range of
+days. The Tax API's `taxType` is not stored in the ledger. Fine collections and
+refunds are linked through `government_fines.txn_id` and `revoke_txn_id`; each
+posting is counted once even with duplicate historical fine records. Refunds
+belong to their settlement period. The result has no payer IDs, transaction IDs or
+reasons.
 
 Live rates use the public PAR-80 REST contract at `/api/v1/config/tax`, via
 `TREASURY_API_BASE_URL` (with or without its `/api/v1` suffix). No admin token is

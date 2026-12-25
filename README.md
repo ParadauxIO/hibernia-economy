@@ -60,8 +60,9 @@ each other's database.
 ```
 
 > \* The explorer never writes the ledger/balances/accounts, but it is not
-> strictly read-only over the whole DB — it writes a few control tables
-> (webhooks, key revocation, rate-limit overrides) directly today. See
+> strictly read-only over the whole DB — it writes its own `explorer_*` tables and
+> the `feature_flags` rows directly. Webhooks, key revocation and rate-limit
+> overrides go through the REST admin API. See
 > [`wiki/architecture.md`](wiki/architecture.md#the-read-side).
 
 The public APIs live in dedicated `*-api` subprojects (`treasury-api`,

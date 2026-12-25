@@ -1,5 +1,7 @@
 # ChestShop upstream reconciliation (ADT-217)
 
+> **Status: Historic. Records a past reconciliation with upstream ChestShop; its `develop` target no longer exists.**
+
 This selective reconciliation tracks [ADT-217](https://app.taskl.ie/w/paradaux/issues/ADT-217)
 against official ChestShop master `86156d8c99c84a3dae62cc075581448de2bbc3e5`.
 The local starting revision was `7f5c888a4146effaafa13fce11e34966389289d1`,

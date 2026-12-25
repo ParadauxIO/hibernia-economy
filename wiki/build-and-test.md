@@ -3,7 +3,7 @@
 ## One build to rule them all
 
 Every JVM project is part of a **single root Gradle build**. There is one Gradle
-wrapper (Gradle **9.8.1**) and one settings file at the repo root; the individual
+wrapper (Gradle **9.9.4**, see `gradle/wrapper/gradle-wrapper.properties`) and one settings file at the repo root; the individual
 projects have no wrapper or settings of their own.
 
 - **Group/version:** `io.paradaux` · Java toolchain **25**.
@@ -142,8 +142,8 @@ Things worth knowing if you touch it:
 - **Tests** get the provided APIs at *compile* time but only the server API on the
   *runtime* classpath — mixing two Bukkit APIs at runtime breaks Bukkit-backed
   static initializers under test.
-- **Vendored jars** live in `chestshop/repo/` (a Maven-layout local repository) and
-  are committed.
+- **No vendored jars** are committed: `chestshop/` holds `src/`, `build.gradle.kts`
+  and the licence, and its dependencies resolve from the declared repositories.
 
 ## Testing
 
@@ -314,8 +314,8 @@ runs the tests and tears everything down. Work files and logs go to
   `Await`, and before asserting that something did *not* happen use a positive barrier
   (`Barrier.sync` / `Barrier.settle`) — see the suite README.
 - **In CI:** the `Integration (live server)` jobs in `ci.yml` run the same script
-  on every push to `develop`/`main`, nightly, and on pull requests that touch a
-  plugin, the REST API, `common`, the migrations, the build files or the suite.
+  on pull requests to `main` and `stack/**`, on every push to `main`, nightly, and
+  on demand; pull requests run it only when they touch a plugin, the REST API, `common`, the migrations, the build files or the suite.
   The suite is split across parallel runners there
   ([Split suites](ci-cd.md#split-suites)).
 

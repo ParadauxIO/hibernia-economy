@@ -1,5 +1,7 @@
 # Business async Bukkit audit (ADT-70)
 
+> **Status: Historic. A point-in-time audit of Business thread boundaries (ADT-70).**
+
 The remaining scope of [ADT-70](https://app.taskl.ie/w/paradaux/issues/ADT-70)
 is the Business plugin's Bukkit access from worker threads. The creation lock,
 removed hard-delete mapper and invitation authorization fixes remain unchanged.
