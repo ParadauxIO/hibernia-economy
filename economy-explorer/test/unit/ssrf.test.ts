@@ -138,3 +138,62 @@ describe('assertPublicHttpsUrl — hostname resolution', () => {
     expect(u.hostname).toBe('good.example');
   });
 });
+
+describe('assertPublicHttpsUrl — special-purpose address literals in URL form', () => {
+  const blocked = [
+    'https://[::ffff:7f00:1]/',
+    'https://[::ffff:a9fe:a9fe]/',
+    'https://[0:0:0:0:0:ffff:7f00:1]/',
+    'https://[::ffff:127.0.0.1]/',
+    'https://[::7f00:1]/',
+    'https://[64:ff9b::7f00:1]/',
+    'https://[64:ff9b::a9fe:a9fe]/',
+    'https://[64:ff9b:1::1]/',
+    'https://[2002::1]/',
+    'https://[2002:7f00:1::]/',
+    'https://[2001::1]/',
+    'https://[2001:db8::1]/',
+    'https://[fec0::1]/',
+    'https://[fe90::1]/',
+    'https://[febf::1]/',
+    'https://[fd00::1]/',
+    'https://192.0.0.1/',
+    'https://192.0.2.1/',
+    'https://198.18.0.1/',
+    'https://198.19.255.255/',
+    'https://198.51.100.1/',
+    'https://203.0.113.1/',
+    'https://240.0.0.1/',
+    'https://255.255.255.255/',
+    'https://2130706433/',
+    'https://0x7f.1/',
+  ];
+  it.each(blocked)('rejects %s', async (url) => {
+    await expect(assertPublicHttpsUrl(url)).rejects.toThrow('public address');
+  });
+
+  const allowed = [
+    'https://[2606:4700:4700::1111]/',
+    'https://[2002:5db8:d822::1]/',
+    'https://[64:ff9b::5db8:d822]/',
+    'https://198.17.255.255/',
+    'https://198.20.0.0/',
+    'https://192.0.1.1/',
+  ];
+  it.each(allowed)('accepts %s', async (url) => {
+    await expect(assertPublicHttpsUrl(url)).resolves.toBeInstanceOf(URL);
+  });
+});
+
+describe('assertPublicHttpsUrl — port', () => {
+  it('rejects a non-default port', async () => {
+    resolveMap.set('example.com', [{ address: '93.184.216.34', family: 4 }]);
+    await expect(assertPublicHttpsUrl('https://example.com:8443/')).rejects.toThrow('port (443)');
+  });
+
+  it('accepts the default port, with or without :443', async () => {
+    resolveMap.set('example.com', [{ address: '93.184.216.34', family: 4 }]);
+    await expect(assertPublicHttpsUrl('https://example.com/')).resolves.toBeInstanceOf(URL);
+    await expect(assertPublicHttpsUrl('https://example.com:443/')).resolves.toBeInstanceOf(URL);
+  });
+});
