@@ -268,8 +268,20 @@ class DirectDebitStoreTest {
             Reservation r = reserved(1, 0);
             LocalDateTime lateEvening = DAY.plusHours(23).plusMinutes(30);
 
-            store.settleRecurring(r, null, "Insufficient funds", lateEvening);
-            verify(mapper).schedule(7L, NEXT_DAY, 0);
+            assertThat(store.settleRecurring(r, null, "Insufficient funds", lateEvening))
+                    .isEqualTo(RecurringOutcome.PERIOD_MISSED);
+            verify(mapper).schedule(7L, NEXT_DAY, 1);
+        }
+
+        @Test
+        void aRetryThatWouldLandInTheNextPeriodCountsThePeriodAsMissed() {
+            Reservation r = reserved(1, 2);
+            when(mapper.suspend(7L)).thenReturn(1);
+
+            assertThat(store.settleRecurring(
+                            r, null, "Insufficient funds", DAY.plusHours(23).plusMinutes(30)))
+                    .isEqualTo(RecurringOutcome.SUSPENDED);
+            verify(mapper).schedule(7L, NEXT_DAY, DirectDebitStore.MAX_MISSED_PERIODS);
         }
 
         @Test

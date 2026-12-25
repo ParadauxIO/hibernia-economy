@@ -165,12 +165,11 @@ public class DirectDebitStore {
         }
 
         mapper.markFailed(collection.getCollectionId(), truncate(failureReason), now);
-        if (collection.getAttempts() < MAX_ATTEMPTS_PER_PERIOD) {
-            LocalDateTime retryAt = now.plus(RETRY_DELAY);
-            mapper.schedule(
-                    mandate.getMandateId(),
-                    retryAt.isBefore(nextPeriod) ? retryAt : nextPeriod,
-                    mandate.getMissedPeriods());
+        LocalDateTime retryAt = now.plus(RETRY_DELAY);
+        // A retry that would land in the next period is not a retry: this period is over
+        // and counts as missed.
+        if (collection.getAttempts() < MAX_ATTEMPTS_PER_PERIOD && retryAt.isBefore(nextPeriod)) {
+            mapper.schedule(mandate.getMandateId(), retryAt, mandate.getMissedPeriods());
             return RecurringOutcome.RETRY_SCHEDULED;
         }
         int missed = mandate.getMissedPeriods() + 1;
