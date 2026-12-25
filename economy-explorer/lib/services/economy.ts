@@ -8,7 +8,7 @@ import { getBalanceByType, getPersonalSupply, getTopAccounts } from '@/lib/sql/l
 import { selectTypeFlows } from '@/lib/sql/moneyFlow';
 import { getBalanceDistribution, getPersonalBalances } from '@/lib/sql/stats';
 import {
-  economyDays, heatmap, rollupCoverage, typeDays, wealthSnapshots,
+  coveredPart, economyDays, heatmap, rangeCoverage, rollupCoverage, typeDays, wealthSnapshots,
   type CoverageMap, type EconomyDay, type RangeCoverage, type RollupJob, type WealthSnapshot,
 } from '@/lib/services/rollup';
 
@@ -26,29 +26,6 @@ import {
 
 /** Rollup coverage for every job, read once per request. */
 export const coverageNow = cache((): Promise<CoverageMap> => rollupCoverage());
-
-/** Coverage of `range` for one job, as lib/services/rollup.ts computes it. */
-export function jobCoverage(map: CoverageMap, job: RollupJob, range: DayRange): RangeCoverage {
-  const record = map[job];
-  if (!record) return { job, covered: false, coveredFrom: null, coveredTo: null, historyComplete: false, updatedAt: null };
-  const historyComplete = record.history_complete === 1;
-  return {
-    job,
-    covered: (historyComplete || range.from >= record.from_day) && range.to <= record.to_day,
-    coveredFrom: record.from_day,
-    coveredTo: record.to_day,
-    historyComplete,
-    updatedAt: record.updated_at,
-  };
-}
-
-/** The part of `range` a job has computed, or null if none of it is. */
-export function coveredPart(coverage: RangeCoverage, range: DayRange): DayRange | null {
-  if (!coverage.coveredFrom || !coverage.coveredTo) return null;
-  const from = coverage.historyComplete || range.from > coverage.coveredFrom ? range.from : coverage.coveredFrom;
-  const to = range.to < coverage.coveredTo ? range.to : coverage.coveredTo;
-  return from <= to ? { from, to } : null;
-}
 
 const version = (map: CoverageMap, ...jobs: RollupJob[]) => jobs.map((job) => map[job]?.updated_at ?? 'none').join(',');
 const key = (range: DayRange) => `${range.from}:${range.to}`;
@@ -119,10 +96,10 @@ export async function overviewActivity(range: DayRange, previous: DayRange): Pro
     const current = data.filter((d) => d.day >= range.from);
     const before = data.filter((d) => d.day < range.from);
     return {
-      coverage: jobCoverage(map, 'economy_day', range),
+      coverage: rangeCoverage('economy_day', map.economy_day, range),
       days: current,
       totals: totalsOf(current),
-      previous: jobCoverage(map, 'economy_day', previous).covered ? totalsOf(before) : null,
+      previous: rangeCoverage('economy_day', map.economy_day, previous).covered ? totalsOf(before) : null,
     };
   }, { persistMs: VERSIONED_KEY_PERSIST_MS });
 }
@@ -226,7 +203,7 @@ const isType = (t: string): t is AccountTypeKey => (ACCOUNT_TYPES as readonly st
 export async function moneyFlowMatrix(range: DayRange): Promise<FlowMatrix> {
   const map = await coverageNow();
   return memo(`econ:flow-matrix:v1:${key(range)}:${version(map, 'account_day')}`, ROLLUP_TTL_MS, async () => {
-    const coverage = jobCoverage(map, 'account_day', range);
+    const coverage = rangeCoverage('account_day', map.account_day, range);
     const part = coveredPart(coverage, range);
     const rows = part ? await selectTypeFlows(part.from, part.to) : [];
     const flows = rows.filter((r) => isType(r.from_type) && isType(r.to_type))

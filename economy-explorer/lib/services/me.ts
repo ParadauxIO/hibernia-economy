@@ -7,14 +7,14 @@ import type { Viewer } from '@/lib/auth/viewer';
 import { parseMoney, toDbString } from '@/lib/money';
 import { addDays, utcDay, type DayRange } from '@/lib/rollup/days';
 import type { RollupJob } from '@/lib/rollup/steps';
-import { rollupCoverage, type CoverageMap, type RangeCoverage } from '@/lib/services/rollup';
+import { coveredPart, rangeCoverage, rollupCoverage, type CoverageMap, type RangeCoverage } from '@/lib/services/rollup';
 import {
   selectAccountRelations, selectFirmRoles, selectMonthlyFlowGroups, selectPostings, selectTopCounterparties,
   type AccountRelationRow, type FirmRoleRow, type SubjectAccount, type TopCounterpartyRow,
 } from '@/lib/sql/me';
 import { govUnitsForAccounts } from '@/lib/sql/govUnits';
 import { selectAccountNetSince } from '@/lib/sql/rollup';
-import { groupAccounts, isMine, toAccounts, type AccountGroup, type MyAccount } from './meGroups';
+import { groupAccounts, personalOf, toAccounts, type AccountGroup, type MyAccount } from './meGroups';
 import {
   addMonths, changeFraction, monthFirstDay, monthOf, monthOrEmpty, summariseMonths, toFeedRow, type FeedRow, type MonthFlows,
 } from './meFlows';
@@ -65,6 +65,12 @@ export function firmRolesFor(uuid: string): Promise<FirmRoleRow[]> {
   return memo(`me-firm-roles:${uuid}`, ME_CACHE_MS, () => selectFirmRoles(uuid), { maxStaleMs: ME_MAX_STALE_MS });
 }
 
+/** Everything the player can read (`all`) and, separately, their personal accounts with ids and total balance. */
+export async function personalAccounts(viewer: Viewer, uuid: string): Promise<ReturnType<typeof personalOf> & { all: MyAccount[] }> {
+  const all = await myAccounts(viewer, uuid);
+  return { all, ...personalOf(all, uuid) };
+}
+
 /** Accounts the viewer may read on the player's behalf, with every relationship kind. */
 export async function myAccounts(viewer: Viewer, uuid: string): Promise<MyAccount[]> {
   if (!canReadAccounts(viewer)) return [];
@@ -78,35 +84,19 @@ export function subjectOf(a: MyAccount): SubjectAccount {
 // ── Rollup coverage ───────────────────────────────────────────────────────
 //
 // lib/services/rollup's helpers each read the coverage table; /me reads it once
-// per window and applies the same rule here, so a page stays inside its budget.
+// per window and applies the shared coverage rule to it, so a page stays inside its budget.
 
 /** Every rollup job's coverage, shared by all /me pages for the cache window. One small-table query. */
 export function coverageMap(): Promise<CoverageMap> {
   return memo('me-rollup-coverage', ME_CACHE_MS, rollupCoverage, { maxStaleMs: ME_MAX_STALE_MS });
 }
 
-/** The same rule as lib/services/rollup rangeCoverage. */
+/** Coverage of `range` for one job, from the map read once for the page. */
 export function coverageOf(map: CoverageMap, job: RollupJob, range: DayRange): RangeCoverage {
-  const record = map[job];
-  if (!record) return { job, covered: false, coveredFrom: null, coveredTo: null, historyComplete: false, updatedAt: null };
-  const historyComplete = record.history_complete === 1;
-  return {
-    job,
-    covered: (historyComplete || range.from >= record.from_day) && range.to <= record.to_day,
-    coveredFrom: record.from_day,
-    coveredTo: record.to_day,
-    historyComplete,
-    updatedAt: record.updated_at,
-  };
+  return rangeCoverage(job, map[job], range);
 }
 
-/** The part of `range` a job has computed, or null if none of it is. */
-export function coveredPart(c: RangeCoverage, range: DayRange): DayRange | null {
-  if (!c.coveredFrom || !c.coveredTo) return null;
-  const from = c.historyComplete || range.from > c.coveredFrom ? range.from : c.coveredFrom;
-  const to = range.to < c.coveredTo ? range.to : c.coveredTo;
-  return from <= to ? { from, to } : null;
-}
+export { coveredPart };
 
 // ── Overview ──────────────────────────────────────────────────────────────
 
@@ -169,10 +159,8 @@ async function computeOverview(viewer: Viewer, uuid: string, range: DayRange, no
   const thisMonth = monthOf(today);
   const lastMonth = addMonths(thisMonth, -1);
   const monthRange = { from: monthFirstDay(lastMonth), to: today };
-  const [map, accounts, roles] = await Promise.all([coverageMap(), myAccounts(viewer, uuid), firmRolesFor(uuid)]);
-  const personal = accounts.filter((a) => isMine(a, uuid));
-  const ids = personal.map((a) => a.id);
-  const current = personal.reduce((s, a) => s + parseMoney(a.balance), 0n);
+  const [map, mine, roles] = await Promise.all([coverageMap(), personalAccounts(viewer, uuid), firmRolesFor(uuid)]);
+  const { all: accounts, accounts: personal, ids, balance: current } = mine;
 
   const balanceCoverage = coverageOf(map, 'account_day', { from: range.from, to: range.to > today ? range.to : today });
   const flowCoverage = coverageOf(map, 'account_day', monthRange);

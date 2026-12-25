@@ -7,6 +7,7 @@ import { notFound } from 'next/navigation';
 import { PageHeader, Section } from '@democracycraft/design-system';
 import { BackLink } from '@democracycraft/design-system/next';
 import { getViewer, hasPermission } from '@/lib/auth';
+import { canGrantRole } from '@/lib/auth/delegation';
 import { buildMetadata } from '@/lib/metadata';
 import { listRolesForAdmin, listDirectRoleMembers } from '@/lib/services/role';
 import { AdminGate } from '../../_components/AdminGate';
@@ -36,7 +37,7 @@ export default async function RolePage({ params, searchParams }: { params: Promi
     <Section id="assignments" title="Direct assignments" divider>
       <FilterBar table={adminRoleMembersTable} total={members.total} />
       <RoleMembers roleKey={role.key} members={members.rows}
-        canAssign={hasPermission(viewer, 'roles.assign') && role.permissions.every(p => viewer.permissions.includes(p))} />
+        canAssign={hasPermission(viewer, 'roles.assign') && canGrantRole(viewer.permissions, role)} />
       <TablePager page={members.page} totalPages={Math.max(1, Math.ceil(members.total / state.limit))}
         hrefFor={(p) => tableHref(`/admin/roles/${role.key}`, withPage(state, p), adminRoleMembersTable)} link={RouterLink} label="Direct member pages" />
     </Section>

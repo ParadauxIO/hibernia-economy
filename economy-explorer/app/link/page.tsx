@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import { buildMetadata } from '@/lib/metadata';
+import { safeReturnPath } from '@/lib/auth/returnPath';
 import { getViewer } from '@/lib/auth/viewer';
 import { PrivacyGate } from '@/components/PrivacyGate';
 import { LinkStartForm } from './link-form';
@@ -12,7 +13,7 @@ export async function generateMetadata() {
 
 export default async function LinkPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const { callbackUrl } = await searchParams;
-  const returnTo = typeof callbackUrl === 'string' && callbackUrl.startsWith('/') && !callbackUrl.startsWith('//') && !/[\\\u0000-\u001f\u007f]/.test(callbackUrl) ? callbackUrl : '/';
+  const returnTo = safeReturnPath(callbackUrl);
   const viewer = await getViewer();
   if (!viewer.anon && viewer.identityUnavailable) {
     return <p role="alert">We can’t check your Minecraft link right now. Please try again later.</p>;
