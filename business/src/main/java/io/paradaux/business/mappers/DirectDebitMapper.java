@@ -198,6 +198,10 @@ public interface DirectDebitMapper {
             """)
     int markFailed(@Param("id") long collectionId, @Param("reason") String reason, @Param("now") LocalDateTime now);
 
+    /** The ledger transaction recorded under a dedup key (read-only), or null if none. */
+    @Select("SELECT txn_id FROM ledger_txns WHERE client_dedup_key = #{key}")
+    Long findTxnByDedupKey(@Param("key") byte[] key);
+
     @Select("SELECT collection_id FROM direct_debit_collection WHERE queued=1 ORDER BY collection_id LIMIT #{limit}")
     List<Long> queuedCharges(@Param("limit") int limit);
 

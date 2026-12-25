@@ -193,6 +193,11 @@ public class DirectDebitServiceImpl implements DirectDebitService {
     public DirectDebitMandate accept(long mandateId, UUID payerId) {
         requireEnabled();
         DirectDebitMandate mandate = requirePayer(mandateId, payerId);
+        // A disbanded firm, or one that no longer owns the receiving account, cannot
+        // take on a new agreement (ADT-304).
+        if (mandate.getStatus() == DirectDebitStatus.PENDING && !available(mandate)) {
+            throw new ConflictException("business.debit.accept.unavailable", "id", mandateId);
+        }
         LocalDateTime now = now();
         // Recurring mandates are due immediately: the first period is collected on the next job pass.
         LocalDateTime nextDue = mandate.getKind() == DirectDebitKind.RECURRING ? now : null;
@@ -358,7 +363,11 @@ public class DirectDebitServiceImpl implements DirectDebitService {
                 if (mapper.claimCharge(id, now) != 1) continue;
                 Reservation reservation = store.lockStale(id).orElseThrow();
                 var charge = reservation.collection();
-                Transfer result = transfer(reservation, UUID.fromString(charge.getInitiatorUuid()), true);
+                // The API queues charges without looking at the mandate, so a hold or a
+                // cancellation that landed since must stop the charge here (ADT-304).
+                Transfer result = reservation.mandate().getStatus() == DirectDebitStatus.ACTIVE
+                        ? transfer(reservation, UUID.fromString(charge.getInitiatorUuid()), true)
+                        : new Transfer(null, "The direct debit is held or cancelled");
                 store.settleOnDemand(id, result.txnId(), result.failure(), now());
                 if (result.txnId() == null) failed++;
                 else collected++;
@@ -398,15 +407,26 @@ public class DirectDebitServiceImpl implements DirectDebitService {
      * Settles a reservation left RESERVED by a crash. The transfer is replayed with
      * the same dedup key, so one that already happened collapses onto its txn and
      * is just recorded. The reservation was admitted while the mandate was active
-     * and within its cap, so it is completed even if the mandate ended since.
+     * and within its cap, so it is completed even if the mandate was held or
+     * cancelled since. Only the payee has to still exist: when the firm or its
+     * receiving account is gone, a transfer that already happened is recorded and
+     * anything else is failed, so no money moves to an archived account (ADT-304).
      */
     private boolean recover(long collectionId) {
         Optional<Reservation> locked = store.lockStale(collectionId);
         if (locked.isEmpty()) return false;
         Reservation reservation = locked.get();
         UUID initiator = UUID.fromString(reservation.collection().getInitiatorUuid());
-        Transfer result = transfer(reservation, initiator, false);
         DirectDebitMandate mandate = reservation.mandate();
+        Transfer result;
+        if (available(mandate)) {
+            result = transfer(reservation, initiator, false);
+        } else {
+            Long existing = mapper.findTxnByDedupKey(dedupKey(reservation));
+            result = existing != null
+                    ? new Transfer(existing, null)
+                    : new Transfer(null, "The firm or its receiving account is no longer available");
+        }
         BigDecimal amount = reservation.collection().getAmount();
         if (mandate.getKind() == DirectDebitKind.RECURRING) {
             notifyRecurring(
@@ -416,6 +436,10 @@ public class DirectDebitServiceImpl implements DirectDebitService {
             notifyOnDemand(mandate, amount, result.txnId() != null);
         }
         return true;
+    }
+
+    private static byte[] dedupKey(Reservation reservation) {
+        return Idempotency.sha256(PLUGIN_SYSTEM + ":" + reservation.collection().getCollectionId());
     }
 
     private record Transfer(Long txnId, String failure) {}
@@ -462,8 +486,7 @@ public class DirectDebitServiceImpl implements DirectDebitService {
                     // One key per collection, shared by its retries and crash recovery: a
                     // transfer that committed but was reported failed collapses instead of
                     // debiting the customer twice.
-                    Idempotency.sha256(
-                            PLUGIN_SYSTEM + ":" + reservation.collection().getCollectionId())));
+                    dedupKey(reservation)));
             return new Transfer(txnId, null);
         } catch (RuntimeException e) {
             log.warn(

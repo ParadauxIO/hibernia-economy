@@ -386,6 +386,39 @@ class DirectDebitRealTreasuryIT extends IntegrationTestBase {
     }
 
     @Test
+    void recoveryAfterTheFirmWasDisbanded_recordsAnExistingTransferAndFailsTheRest() {
+        Fixture f = fixture("Gone");
+        DirectDebitMandate m = activeOnDemand(f, "100.00");
+        var done = store.reserveOnDemand(
+                f.firm.getFirmId(),
+                m.getMandateId(),
+                f.owner.toString(),
+                new BigDecimal("30.00"),
+                null,
+                clock.utcNow());
+        long txn = treasury.transfer(transferFor(m, done.collection(), f.owner));
+        var notDone = store.reserveOnDemand(
+                f.firm.getFirmId(),
+                m.getMandateId(),
+                f.owner.toString(),
+                new BigDecimal("20.00"),
+                null,
+                clock.utcNow());
+        BigDecimal before = payerBalance(f);
+        firms.disbandFirm(f.firm.getDisplayName(), f.owner);
+
+        clock.advance(Duration.ofMinutes(10));
+        assertThat(debits.runJob().recovered()).isEqualTo(2);
+
+        var first = debitMapper.findCollection(done.collection().getCollectionId());
+        var second = debitMapper.findCollection(notDone.collection().getCollectionId());
+        assertThat(first.getStatus()).isEqualTo(CollectionStatus.COLLECTED);
+        assertThat(first.getTxnId()).isEqualTo(txn);
+        assertThat(second.getStatus()).isEqualTo(CollectionStatus.FAILED);
+        assertThat(payerBalance(f)).isEqualByComparingTo(before);
+    }
+
+    @Test
     void recoveryOfACommittedDebitWithAnEmptyBalance_preservesThePeriodCap() {
         Fixture f = fixture("FinalPayment");
         DirectDebitMandate m = activeOnDemand(f, START.toPlainString());

@@ -21,8 +21,27 @@ firm. Customer commands use `business.pay` and firm commands use
 
 A failed recurring payment can be retried hourly, up to three attempts total
 in the period. Three consecutive exhausted periods suspend the mandate.
-The customer can resume it. Cancellation stops new reservations. A previously
-reserved payment can still settle.
+The customer can resume it. Cancellation stops new reservations.
+
+### What a hold or cancellation stops
+
+- A reservation made by an in-game command while the mandate was active is
+  always completed, even if staff hold the mandate or the customer cancels it
+  before the transfer or its recovery runs. It was admitted within the cap and
+  the customer's agreement stood when it was made.
+- An API charge is only queued when it is requested. The job re-reads the
+  mandate when it picks the charge up and fails the collection, without moving
+  money, unless the mandate is still active.
+- Recovery of a reservation left by a crash does not re-check the mandate
+  status. It does require the payee: if the firm was disbanded or no longer owns
+  the receiving account, the job records a transfer that already exists under
+  the collection's key and otherwise fails the collection.
+- A customer cannot approve a pending mandate whose firm was disbanded or no
+  longer owns the receiving account.
+- A recurring retry that would fall into the next period is not scheduled; the
+  period counts as missed, so repeated late-period failures reach the
+  three-missed-periods suspension.
+- The job skips a pass while the previous one is still running.
 
 ## Explorer oversight
 

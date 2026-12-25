@@ -361,6 +361,7 @@ class DirectDebitServiceImplTest {
     @Test
     void acceptingARecurringMandateMakesItDueNowAndNotifiesTheFirm() {
         DirectDebitMandate m = mandate(DirectDebitKind.RECURRING, DirectDebitStatus.PENDING);
+        firmIsAvailable();
         when(mapper.findMandate(7)).thenReturn(m);
         when(mapper.accept(7, NOW, NOW)).thenReturn(1);
 
@@ -382,6 +383,7 @@ class DirectDebitServiceImplTest {
     @Test
     void acceptingAnOnDemandMandateSchedulesNothing() {
         DirectDebitMandate m = mandate(DirectDebitKind.ON_DEMAND, DirectDebitStatus.PENDING);
+        firmIsAvailable();
         when(mapper.findMandate(7)).thenReturn(m);
         when(mapper.accept(7, NOW, null)).thenReturn(1);
 
@@ -390,8 +392,33 @@ class DirectDebitServiceImplTest {
         verify(mapper).accept(7, NOW, null);
     }
 
+    private void firmIsAvailable() {
+        when(firms.getFirmById(12)).thenReturn(firm);
+        when(firmAccounts.isFirmAccount(12, 100)).thenReturn(true);
+    }
+
+    @Test
+    void acceptingAMandateOfADisbandedFirmOrUnlinkedAccountIsRefused() {
+        when(mapper.findMandate(7)).thenReturn(mandate(DirectDebitKind.RECURRING, DirectDebitStatus.PENDING));
+        when(firms.getFirmById(12)).thenReturn(null);
+
+        assertThatThrownBy(() -> service.accept(7, payerId))
+                .isInstanceOf(ConflictException.class)
+                .hasMessage("business.debit.accept.unavailable");
+
+        when(firms.getFirmById(12)).thenReturn(firm);
+        when(firmAccounts.isFirmAccount(12, 100)).thenReturn(false);
+
+        assertThatThrownBy(() -> service.accept(7, payerId))
+                .isInstanceOf(ConflictException.class)
+                .hasMessage("business.debit.accept.unavailable");
+
+        verify(mapper, never()).accept(anyLong(), any(), any());
+    }
+
     @Test
     void acceptingAnExpiredOrAlreadyAnsweredMandateIsAConflict() {
+        firmIsAvailable();
         when(mapper.findMandate(7)).thenReturn(mandate(DirectDebitKind.RECURRING, DirectDebitStatus.PENDING));
         when(mapper.accept(anyLong(), any(), any())).thenReturn(0);
 
@@ -914,6 +941,8 @@ class DirectDebitServiceImplTest {
             when(store.lockStale(2L)).thenReturn(Optional.empty());
             when(store.lockStale(3L)).thenThrow(new IllegalStateException("lock timeout"));
             when(store.lockStale(4L)).thenReturn(Optional.of(onDemandRes));
+            when(firms.getFirmById(12)).thenReturn(firm);
+            when(firmAccounts.isFirmAccount(12, 100)).thenReturn(true);
             when(treasury.transfer(any())).thenReturn(77L);
             when(store.settleRecurring(recurringRes, 77L, null, NOW))
                     .thenReturn(DirectDebitStore.RecurringOutcome.COLLECTED);
@@ -923,9 +952,7 @@ class DirectDebitServiceImplTest {
             verify(treasury, never()).hasFunds(anyInt(), any());
             verify(store).settleRecurring(recurringRes, 77L, null, NOW);
             verify(store).settleOnDemand(4L, 77L, null, NOW);
-            // recovery replays the transfer without re-checking the firm: it was admitted already
-            verify(firms, never()).getFirmById(anyInt());
-            verify(firmAccounts, never()).isFirmAccount(any(), any());
+            // recovery replays the transfer without re-checking the mandate status or funds
             verify(mapper, never()).end(anyLong(), anyString(), any(), anyString(), any());
             // Recovered collections are reported to the customer like any other.
             verify(message, times(2)).send(eq(payerId), eq("business.debit.notify.collected"), any(Object[].class));
@@ -938,12 +965,78 @@ class DirectDebitServiceImplTest {
             Reservation r = reservation(onDemand, BigDecimal.TEN, null);
             when(mapper.staleReservations(any(), anyInt())).thenReturn(List.of(50L));
             when(store.lockStale(50L)).thenReturn(Optional.of(r));
+            when(firms.getFirmById(12)).thenReturn(firm);
+            when(firmAccounts.isFirmAccount(12, 100)).thenReturn(true);
             when(treasury.transfer(any())).thenThrow(new IllegalStateException("Insufficient funds"));
 
             assertThat(service.runJob()).isEqualTo(new DirectDebitService.JobResult(0, 1, 0, 0));
 
             verify(store).settleOnDemand(50L, null, "Insufficient funds", NOW);
             verify(message).send(eq(payerId), eq("business.debit.notify.failed"), any(Object[].class));
+        }
+
+        private Reservation queuedCharge(DirectDebitStatus status) {
+            DirectDebitMandate m = mandate(DirectDebitKind.ON_DEMAND, status);
+            Reservation r = reservation(m, BigDecimal.TEN, null);
+            when(mapper.queuedCharges(DirectDebitServiceImpl.JOB_BATCH)).thenReturn(List.of(50L));
+            when(mapper.claimCharge(50L, NOW)).thenReturn(1);
+            when(store.lockStale(50L)).thenReturn(Optional.of(r));
+            transferWorks();
+            return r;
+        }
+
+        @Test
+        void aQueuedChargeIsFailedWhenTheMandateWasHeldOrCancelledMeanwhile() {
+            for (DirectDebitStatus status :
+                    List.of(DirectDebitStatus.HELD, DirectDebitStatus.CANCELLED, DirectDebitStatus.SUSPENDED)) {
+                queuedCharge(status);
+
+                assertThat(service.runJob()).isEqualTo(new DirectDebitService.JobResult(0, 0, 0, 1));
+
+                verify(store).settleOnDemand(50L, null, "The direct debit is held or cancelled", NOW);
+                verify(treasury, never()).transfer(any());
+                org.mockito.Mockito.clearInvocations(store, treasury);
+            }
+        }
+
+        @Test
+        void aQueuedChargeOnAnActiveMandateIsCollected() {
+            queuedCharge(DirectDebitStatus.ACTIVE);
+
+            assertThat(service.runJob()).isEqualTo(new DirectDebitService.JobResult(0, 0, 1, 0));
+
+            verify(store).settleOnDemand(50L, 99L, null, NOW);
+        }
+
+        @Test
+        void aRecoveredReservationOfADisbandedFirmIsRecordedWhenItsTransferHappened() {
+            Reservation r =
+                    reservation(mandate(DirectDebitKind.ON_DEMAND, DirectDebitStatus.ACTIVE), BigDecimal.TEN, null);
+            when(mapper.staleReservations(any(), anyInt())).thenReturn(List.of(50L));
+            when(store.lockStale(50L)).thenReturn(Optional.of(r));
+            when(firms.getFirmById(12)).thenReturn(null);
+            when(mapper.findTxnByDedupKey(Idempotency.sha256("business-direct-debit:50")))
+                    .thenReturn(321L);
+
+            assertThat(service.runJob()).isEqualTo(new DirectDebitService.JobResult(0, 1, 0, 0));
+
+            verify(store).settleOnDemand(50L, 321L, null, NOW);
+            verify(treasury, never()).transfer(any());
+        }
+
+        @Test
+        void aRecoveredReservationOfADisbandedFirmIsFailedWhenNoTransferHappened() {
+            Reservation r =
+                    reservation(mandate(DirectDebitKind.ON_DEMAND, DirectDebitStatus.ACTIVE), BigDecimal.TEN, null);
+            when(mapper.staleReservations(any(), anyInt())).thenReturn(List.of(50L));
+            when(store.lockStale(50L)).thenReturn(Optional.of(r));
+            when(firms.getFirmById(12)).thenReturn(null);
+            when(mapper.findTxnByDedupKey(any())).thenReturn(null);
+
+            assertThat(service.runJob()).isEqualTo(new DirectDebitService.JobResult(0, 1, 0, 0));
+
+            verify(store).settleOnDemand(50L, null, "The firm or its receiving account is no longer available", NOW);
+            verify(treasury, never()).transfer(any());
         }
     }
 }
