@@ -62,6 +62,11 @@ public class FirmTransactionServiceImpl implements FirmTransactionService {
         this.players = players;
     }
 
+    /** Row offset for a 1-based page, computed in {@code long} and clamped so it never goes negative. */
+    static int offsetOf(int page, int pageSize) {
+        return (int) Math.min((long) (page - 1) * pageSize, Integer.MAX_VALUE);
+    }
+
     @Override
     public BigDecimal getFirmBalance(Integer firmId) {
         int accountId = resolveAccountId(firmId);
@@ -79,7 +84,7 @@ public class FirmTransactionServiceImpl implements FirmTransactionService {
         if (page < 1) page = 1;
         if (pageSize < 1) pageSize = 10;
         int accountId = resolveAccountId(firmId);
-        int offset = (page - 1) * pageSize;
+        int offset = offsetOf(page, pageSize);
         return treasury.getTransactionHistory(accountId, offset, pageSize);
     }
 
@@ -274,7 +279,7 @@ public class FirmTransactionServiceImpl implements FirmTransactionService {
         // spanning totalCount, replacing the old fetch-page*pageSize-from-every-
         // account, concat, in-memory-sort, sublist (which also reported only the
         // fetched window as the total). Empty account list yields an empty page.
-        int offset = (page - 1) * pageSize;
+        int offset = offsetOf(page, pageSize);
         return treasury.getTransactionHistory(accountIds, offset, pageSize);
     }
 
@@ -344,7 +349,7 @@ public class FirmTransactionServiceImpl implements FirmTransactionService {
         validateAccountBelongsToFirm(firmId, accountId);
         if (page < 1) page = 1;
         if (pageSize < 1) pageSize = 10;
-        int offset = (page - 1) * pageSize;
+        int offset = offsetOf(page, pageSize);
         return treasury.getTransactionHistory(accountId, offset, pageSize);
     }
 

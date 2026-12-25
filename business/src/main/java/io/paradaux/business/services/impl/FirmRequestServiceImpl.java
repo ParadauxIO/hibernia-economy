@@ -357,6 +357,9 @@ public class FirmRequestServiceImpl implements FirmRequestService {
         // Captured before updateProprietor so the returned value is unambiguous.
         UUID previousProprietor = UUID.fromString(firm.getProprietorUuid());
 
+        // The incoming proprietor is held to the same ownership cap as firm creation.
+        firms.requireOwnedFirmCapacity(newProprietorId);
+
         // Gate on a CONFIRMED transfer: acceptTransfer only flips a CONFIRMED,
         // non-expired request to ACCEPTED and returns 1. If there is none for
         // this new proprietor, refuse — otherwise updateProprietor would hand

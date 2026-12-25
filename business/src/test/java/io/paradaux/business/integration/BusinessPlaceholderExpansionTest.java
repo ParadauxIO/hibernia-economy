@@ -92,6 +92,17 @@ class BusinessPlaceholderExpansionTest {
     }
 
     @Test
+    void differentSpellingsOfOneNameShareOneCacheEntry() {
+        when(firms.getFirmByName("Acme")).thenReturn(firm(false));
+        when(firms.getTotalBalance(42)).thenReturn(BigDecimal.ONE, BigDecimal.TEN);
+
+        assertThat(expansion.onRequest(null, "firm_balance_Acme")).isEqualTo("1");
+        assertThat(expansion.onRequest(null, "firm_balance_ACME")).isEqualTo("1");
+        assertThat(expansion.onRequest(null, "firm_balance_acme")).isEqualTo("1");
+        verify(firms, times(1)).getTotalBalance(42);
+    }
+
+    @Test
     void offThreadMissLoadsInlineAndCaches() {
         when(firms.getFirmByName("Acme")).thenReturn(firm(false));
         when(firms.getTotalBalance(42)).thenReturn(BigDecimal.ONE, BigDecimal.TEN);

@@ -63,7 +63,7 @@ class FirmMenuTest {
             RconClient.send("lp user " + owner + " permission set business.finance false");
             Await.until("finance denied", () -> Perms.check(owner, "business.finance"), r -> r.contains("has=false"), TIMEOUT);
             var before = Ledger.personalBalance(player.getUuid()).orElseThrow();
-            Dialogs.click(player, money, "Submit", Map.of("operation", "DEPOSIT", "target", "", "amount", "1.00"));
+            Dialogs.click(player, money, "Submit", Map.of("operation", "WITHDRAW", "target", "", "amount", "1.00"));
             player.awaitMessageContaining("permission", TIMEOUT);
             Barrier.settle();
             assertThat(Ledger.personalBalance(player.getUuid()).orElseThrow()).isEqualByComparingTo(before);

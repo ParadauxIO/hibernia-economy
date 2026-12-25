@@ -14,7 +14,6 @@ import io.paradaux.business.internal.model.config.BalanceTaxConfiguration;
 import io.paradaux.business.services.FirmAccountService;
 import io.paradaux.business.services.FirmPropertyService;
 import io.paradaux.business.services.FirmService;
-import io.paradaux.business.services.FirmTransactionService;
 import io.paradaux.hibernia.testsupport.properties.FixedSeedInCi;
 import io.paradaux.treasury.api.TaxApi;
 import io.paradaux.treasury.api.TreasuryApi;
@@ -88,13 +87,11 @@ class FirmBalanceTaxAllocationProperties {
     }
 
     @Property(tries = 200)
-    void estimateMatchesCollection_whenEveryAccountIsInCredit(
-            @ForAll("positiveBalances") List<BigDecimal> balances, @ForAll("rates") BigDecimal rate) {
+    void estimateMatchesCollection_evenWhenAccountsAreOverdrawn(
+            @ForAll("balances") List<BigDecimal> balances, @ForAll("rates") BigDecimal rate) {
         Map<Integer, BigDecimal> byAccount = byAccountId(balances);
-        BigDecimal total = byAccount.values().stream().reduce(BigDecimal.ZERO, BigDecimal::add);
 
         Mocks m = mocks(byAccount, rate);
-        when(m.transactions.getAggregateBalance(FIRM_ID)).thenReturn(total);
         BigDecimal estimate = m.service().estimateWeeklyTax(FIRM_ID).estimatedTax();
 
         BigDecimal collected =
@@ -165,14 +162,13 @@ class FirmBalanceTaxAllocationProperties {
         final FirmService firms = mock(FirmService.class);
         final FirmPropertyService properties = mock(FirmPropertyService.class);
         final FirmAccountService accounts = mock(FirmAccountService.class);
-        final FirmTransactionService transactions = mock(FirmTransactionService.class);
         final TreasuryApi treasury = mock(TreasuryApi.class);
         final Business plugin = mock(Business.class);
         final TaxCycleEvent event = mock(TaxCycleEvent.class);
         final TaxApi taxApi = mock(TaxApi.class);
 
         FirmBalanceTaxServiceImpl service() {
-            return new FirmBalanceTaxServiceImpl(config, firms, properties, accounts, transactions, treasury, plugin);
+            return new FirmBalanceTaxServiceImpl(config, firms, properties, accounts, treasury, plugin);
         }
     }
 

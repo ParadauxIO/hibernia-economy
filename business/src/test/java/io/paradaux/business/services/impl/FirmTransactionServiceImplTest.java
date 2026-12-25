@@ -485,6 +485,29 @@ class FirmTransactionServiceImplTest {
         assertThat(p.items()).isEmpty();
     }
 
+    @Test
+    void getAggregateTransactions_hugePageKeepsTheOffsetNonNegative() {
+        when(firmAccounts.listAccountsByFirm(1)).thenReturn(List.of(new FirmAccount(1, 10, null)));
+        Page<TransactionEntry> empty = new Page<>(List.of(), 1, Integer.MAX_VALUE, 10);
+        when(treasury.getTransactionHistory(List.of(10), Integer.MAX_VALUE, 10)).thenReturn(empty);
+        assertThat(svc.getAggregateTransactions(1, Integer.MAX_VALUE, 10)).isSameAs(empty);
+    }
+
+    @Test
+    void getTransactions_hugePageKeepsTheOffsetNonNegative() {
+        when(firms.getFirmById(1)).thenReturn(firm(1, 100));
+        Page<TransactionEntry> empty = new Page<>(List.of(), 0, Integer.MAX_VALUE, 10);
+        when(treasury.getTransactionHistory(100, Integer.MAX_VALUE, 10)).thenReturn(empty);
+        assertThat(svc.getTransactions(1, Integer.MAX_VALUE, 10)).isSameAs(empty);
+    }
+
+    @Test
+    void getAccountTransactions_hugePageKeepsTheOffsetNonNegative() {
+        // Same clamp as the aggregate path.
+        assertThat(FirmTransactionServiceImpl.offsetOf(Integer.MAX_VALUE, 10)).isEqualTo(Integer.MAX_VALUE);
+        assertThat(FirmTransactionServiceImpl.offsetOf(3, 10)).isEqualTo(20);
+    }
+
     // ---------- firm balance leaderboard (/firm baltop) ----------
 
     @Test

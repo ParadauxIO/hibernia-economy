@@ -65,17 +65,12 @@ public final class DatabaseModule extends AbstractModule {
     @Singleton
     DataSource provideDataSource() {
         String host = databaseConfig.getHost();
-        int port = Integer.parseInt(databaseConfig.getPort());
+        int port = parsePort(databaseConfig.getPort());
         String db = databaseConfig.getDatabase();
         String user = databaseConfig.getUsername();
         String pass = databaseConfig.getPassword();
-        // Fail fast instead of silently booting against the shared money DB with the
-        // documented default password — the guard treasury-api-plugin already has,
-        // back-ported here so all writers to the shared DB behave the same (ADT-187).
-        if ("password".equals(pass)) {
-            throw new IllegalStateException("Refusing to start: the database password is still the insecure default. "
-                    + "Set database.password in config.yml.");
-        }
+        // The placeholder-password guard runs once, in Business.onEnable, before this
+        // provider is reached.
         // READ COMMITTED (MariaDB default is REPEATABLE READ). Firm-account creation
         // reads firm_accounts, then calls treasury.createAccount() — a separate plugin
         // that commits on its own connection mid-transaction — then writes firm_accounts.
@@ -86,5 +81,14 @@ public final class DatabaseModule extends AbstractModule {
                 .transactionIsolation("TRANSACTION_READ_COMMITTED")
                 .build()
                 .get();
+    }
+
+    private static int parsePort(String port) {
+        try {
+            return Integer.parseInt(port.trim());
+        } catch (RuntimeException e) {
+            throw new IllegalStateException(
+                    "Refusing to start: database.port must be a number in config.yml, but was '" + port + "'.", e);
+        }
     }
 }

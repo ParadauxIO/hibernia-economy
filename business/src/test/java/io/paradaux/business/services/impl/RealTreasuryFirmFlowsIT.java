@@ -430,6 +430,6 @@ class RealTreasuryFirmFlowsIT extends IntegrationTestBase {
         when(accounts.listAccountIds(firm.getFirmId())).thenReturn(accountIds);
         Business plugin = mock(Business.class);
         when(plugin.getLogger()).thenReturn(Logger.getLogger("real-treasury-it"));
-        return new FirmBalanceTaxServiceImpl(config, firmService, properties, accounts, transactions, treasury, plugin);
+        return new FirmBalanceTaxServiceImpl(config, firmService, properties, accounts, treasury, plugin);
     }
 }

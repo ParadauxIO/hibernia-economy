@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
@@ -141,6 +142,49 @@ class FirmAccountServiceImplTest {
         verify(firmAccounts, never()).insertFirmAccount(anyInt(), anyInt());
     }
 
+    @Test
+    void createAccount_archivedFirm_throws() {
+        Firm archived = firm(1);
+        archived.setArchived(true);
+        when(firms.getFirmById(1)).thenReturn(archived);
+        assertThatThrownBy(() -> svc.createAccount(1, "Sub", actor)).isInstanceOf(BadCommandException.class);
+        verify(treasury, never()).createAccount(any(), any(), any());
+    }
+
+    @Test
+    void createAccount_memberSyncFails_archivesTheNewTreasuryAccount() {
+        when(firms.getFirmById(1)).thenReturn(firm(1));
+        when(firmService.isProprietor(1, actor)).thenReturn(true);
+        Account acc = Account.builder().accountId(99).build();
+        when(treasury.createAccount(eq(AccountType.BUSINESS), eq(owner), eq("Sub")))
+                .thenReturn(acc);
+        when(firmAccounts.isFirmAccount(1, 99)).thenReturn(true);
+        doThrow(new IllegalStateException("member sync failed")).when(treasury).addMember(99, owner, owner);
+
+        assertThatThrownBy(() -> svc.createAccount(1, "Sub", actor))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessage("member sync failed");
+
+        verify(treasury).archiveAccount(99);
+    }
+
+    @Test
+    void createAccount_insertFails_archivesNewAccountAndKeepsOriginalFailure() {
+        when(firms.getFirmById(1)).thenReturn(firm(1));
+        when(firmService.isProprietor(1, actor)).thenReturn(true);
+        Account acc = Account.builder().accountId(99).build();
+        when(treasury.createAccount(eq(AccountType.BUSINESS), eq(owner), eq("Sub")))
+                .thenReturn(acc);
+        doThrow(new IllegalStateException("insert failed")).when(firmAccounts).insertFirmAccount(1, 99);
+        doThrow(new IllegalArgumentException("archive failed")).when(treasury).archiveAccount(99);
+
+        assertThatThrownBy(() -> svc.createAccount(1, "Sub", actor))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessage("insert failed")
+                .satisfies(e -> assertThat(e.getSuppressed()).hasSize(1));
+        verify(treasury).archiveAccount(99);
+    }
+
     // ---------- listAccounts ----------
 
     @Test
@@ -161,6 +205,15 @@ class FirmAccountServiceImplTest {
     void setDefaultAccount_unknownFirm_throws() {
         when(firms.getFirmById(1)).thenReturn(null);
         assertThatThrownBy(() -> svc.setDefaultAccount(1, 10, actor)).isInstanceOf(BadCommandException.class);
+    }
+
+    @Test
+    void setDefaultAccount_archivedFirm_throwsAndChangesNothing() {
+        Firm archived = firm(1);
+        archived.setArchived(true);
+        when(firms.getFirmById(1)).thenReturn(archived);
+        assertThatThrownBy(() -> svc.setDefaultAccount(1, 10, actor)).isInstanceOf(BadCommandException.class);
+        verify(firms, never()).updateFirm(any());
     }
 
     @Test
@@ -276,6 +329,15 @@ class FirmAccountServiceImplTest {
     void archiveAccount_unknownFirm_throws() {
         when(firms.getFirmById(1)).thenReturn(null);
         assertThatThrownBy(() -> svc.archiveAccount(1, 10, actor)).isInstanceOf(BadCommandException.class);
+    }
+
+    @Test
+    void archiveAccount_archivedFirm_throwsAndMovesNothing() {
+        Firm archived = firm(1);
+        archived.setArchived(true);
+        when(firms.getFirmById(1)).thenReturn(archived);
+        assertThatThrownBy(() -> svc.archiveAccount(1, 10, actor)).isInstanceOf(BadCommandException.class);
+        verify(treasury, never()).archiveAccount(anyInt());
     }
 
     @Test

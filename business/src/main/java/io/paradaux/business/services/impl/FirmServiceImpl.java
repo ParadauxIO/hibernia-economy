@@ -133,10 +133,7 @@ public class FirmServiceImpl implements FirmService {
             throw new ExceedsLimitException("The name '" + name + "' is already taken");
         }
 
-        if (firmConfig.hasOwnedFirmLimit()
-                && firms.getFirmsOwnedByCount(actorId.toString()) >= firmConfig.getOwnedFirmLimit()) {
-            throw new ExceedsLimitException("User exceeds firm ownership limit of " + firmConfig.getOwnedFirmLimit());
-        }
+        requireOwnedFirmCapacity(actorId);
 
         // Throttle rapid firm creation (incl. create/disband cycling) per player (PAR-25).
         if (firmConfig.hasCreateCooldown()) {
@@ -227,6 +224,14 @@ public class FirmServiceImpl implements FirmService {
                     "Failed to archive orphaned Treasury account " + accountId
                             + " after firm creation rolled back; manual cleanup required.",
                     cleanupFailure);
+        }
+    }
+
+    @Override
+    public void requireOwnedFirmCapacity(UUID playerId) {
+        if (firmConfig.hasOwnedFirmLimit()
+                && firms.getFirmsOwnedByCount(playerId.toString()) >= firmConfig.getOwnedFirmLimit()) {
+            throw new ExceedsLimitException("User exceeds firm ownership limit of " + firmConfig.getOwnedFirmLimit());
         }
     }
 
@@ -622,6 +627,11 @@ public class FirmServiceImpl implements FirmService {
     @Override
     public boolean isProprietor(Integer firmId, UUID playerId) {
         return firms.isProprietorByFirmId(firmId, playerId.toString());
+    }
+
+    @Override
+    public boolean isActiveProprietor(Integer firmId, UUID playerId) {
+        return firms.isActiveProprietorByFirmId(firmId, playerId.toString());
     }
 
     @Override

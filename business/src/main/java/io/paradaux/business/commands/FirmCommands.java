@@ -21,10 +21,8 @@ import io.paradaux.business.threading.MainThreadAccess;
 import io.paradaux.business.utils.NameValidator;
 import io.paradaux.hibernia.framework.commander.annotations.*;
 import io.paradaux.hibernia.framework.commander.spi.CommandHandler;
-import io.paradaux.hibernia.framework.exceptions.InternalException;
 import io.paradaux.treasury.model.Page;
 import java.util.List;
-import java.util.Optional;
 import org.bukkit.OfflinePlayer;
 import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
@@ -286,16 +284,14 @@ public class FirmCommands implements CommandHandler {
             return;
         }
 
-        Optional<FirmPlayer> proprietor = players.findByUuid(f.getProprietorUuid());
-        if (proprietor.isEmpty()) {
-            throw new InternalException("Failed to get the proprietor of this firm.");
-        }
-
-        String proprietorName = proprietor.get().getCurrentName();
+        // Imported firms can have a proprietor with no player row yet: show the UUID.
+        String proprietorName = players.findByUuid(f.getProprietorUuid())
+                .map(FirmPlayer::getCurrentName)
+                .orElse(f.getProprietorUuid());
         String balanceFmt = transactions.getFormattedAggregateBalance(f.getFirmId());
         String hq = f.getHqRegion() == null ? "N/A" : f.getHqRegion();
         String discord = f.getDiscordUrl() == null ? "N/A" : f.getDiscordUrl();
-        String status = f.getArchived() ? "(Defunct)" : "";
+        String status = Boolean.TRUE.equals(f.getArchived()) ? "(Defunct)" : "";
         message.send(
                 sender,
                 "business.firm.info",
@@ -522,7 +518,8 @@ public class FirmCommands implements CommandHandler {
         for (int i = 0; i < list.size(); i++) {
             Firm f = list.get(i);
             String name = f.getDisplayName();
-            String status = f.getArchived() ? "Defunct" : f.getFirmId().toString();
+            boolean archived = Boolean.TRUE.equals(f.getArchived());
+            String status = archived ? "Defunct" : f.getFirmId().toString();
             // economy_players is populated on join (by Treasury) — proprietors who haven't
             // logged in to the new server (e.g. legacy firms imported via
             // TreasuryIngest) have no row yet. Fall back to the raw UUID rather
@@ -532,7 +529,7 @@ public class FirmCommands implements CommandHandler {
                     .orElse(f.getProprietorUuid());
             message.send(
                     sender,
-                    f.getArchived() ? "business.firm.list.defunct-line" : "business.firm.list.line",
+                    archived ? "business.firm.list.defunct-line" : "business.firm.list.line",
                     "ordinal",
                     i + 1,
                     "firm",

@@ -9,7 +9,6 @@ import io.paradaux.business.services.FirmAccountService;
 import io.paradaux.business.services.FirmBalanceTaxService;
 import io.paradaux.business.services.FirmPropertyService;
 import io.paradaux.business.services.FirmService;
-import io.paradaux.business.services.FirmTransactionService;
 import io.paradaux.treasury.api.TreasuryApi;
 import io.paradaux.treasury.event.TaxCycleEvent;
 import io.paradaux.treasury.model.economy.Account;
@@ -38,7 +37,6 @@ public class FirmBalanceTaxServiceImpl implements FirmBalanceTaxService {
     private final FirmService firmService;
     private final FirmPropertyService firmPropertyService;
     private final FirmAccountService firmAccountService;
-    private final FirmTransactionService firmTransactionService;
     private final TreasuryApi treasuryApi;
     private final Logger logger;
 
@@ -48,21 +46,25 @@ public class FirmBalanceTaxServiceImpl implements FirmBalanceTaxService {
             FirmService firmService,
             FirmPropertyService firmPropertyService,
             FirmAccountService firmAccountService,
-            FirmTransactionService firmTransactionService,
             TreasuryApi treasuryApi,
             Business plugin) {
         this.config = config;
         this.firmService = firmService;
         this.firmPropertyService = firmPropertyService;
         this.firmAccountService = firmAccountService;
-        this.firmTransactionService = firmTransactionService;
         this.treasuryApi = treasuryApi;
         this.logger = plugin.getLogger();
     }
 
     @Override
     public WeeklyTaxEstimate estimateWeeklyTax(Integer firmId) {
-        BigDecimal totalBalance = firmTransactionService.getAggregateBalance(firmId);
+        // Positive balances only, as the collection path taxes: an overdrawn account
+        // does not reduce the taxable total.
+        BigDecimal totalBalance = BigDecimal.ZERO;
+        List<Integer> accountIds = firmAccountService.listAccountIds(firmId);
+        for (BigDecimal balance : treasuryApi.getBalancesByIds(accountIds).values()) {
+            if (balance.signum() > 0) totalBalance = totalBalance.add(balance);
+        }
         BigDecimal rate = config.getWeeklyRate(totalBalance);
         // Same 2dp HALF_UP rounding the live collection path settles at, so the
         // estimate matches what would actually be collected (plugin-architecture/0006).

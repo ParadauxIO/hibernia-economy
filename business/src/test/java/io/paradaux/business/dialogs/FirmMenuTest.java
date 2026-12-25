@@ -56,7 +56,19 @@ class FirmMenuTest {
         verify(player, never()).performCommand(anyString());
         assertThat(menu.money(flow).inputs().getFirst().options())
                 .extracting(o -> o.id())
-                .containsExactly("PAY_INTO");
+                .containsExactly("DEPOSIT", "PAY_INTO");
+    }
+
+    @Test
+    void depositFollowsThePayPermissionRatherThanTheFinancePermission() {
+        when(player.hasPermission("business.pay")).thenReturn(false);
+        assertThat(menu.money(flow).inputs().getFirst().options())
+                .extracting(o -> o.id())
+                .doesNotContain("DEPOSIT", "PAY_INTO")
+                .contains("WITHDRAW");
+        assertThatThrownBy(() -> menu.submit("DEPOSIT", "", null, "10", null, state, flow))
+                .isInstanceOf(NoPermissionException.class);
+        verify(player, never()).performCommand(anyString());
     }
 
     @Test

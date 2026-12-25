@@ -2,6 +2,11 @@ package io.paradaux.business.model;
 
 import java.util.Locale;
 
+/**
+ * Permissions a firm role can hold. {@link #getNode()} is the stored identity: role
+ * permissions are persisted as these node strings, so renaming or removing a constant
+ * changes what existing roles hold. Add constants freely; keep existing names stable.
+ */
 public enum RolePermission {
     STAFF_INVITE,
     STAFF_RESCIND,

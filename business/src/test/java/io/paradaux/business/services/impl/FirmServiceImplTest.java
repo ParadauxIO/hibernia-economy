@@ -300,6 +300,23 @@ class FirmServiceImplTest {
     }
 
     @Test
+    void requireOwnedFirmCapacity_atLimit_throws() {
+        UUID player = UUID.randomUUID();
+        when(firms.getFirmsOwnedByCount(player.toString())).thenReturn(3);
+        assertThatThrownBy(() -> svc.requireOwnedFirmCapacity(player)).isInstanceOf(ExceedsLimitException.class);
+    }
+
+    @Test
+    void requireOwnedFirmCapacity_belowLimitOrUnlimited_passes() {
+        UUID player = UUID.randomUUID();
+        when(firms.getFirmsOwnedByCount(player.toString())).thenReturn(2);
+        svc.requireOwnedFirmCapacity(player);
+
+        when(firmConfig.hasOwnedFirmLimit()).thenReturn(false);
+        svc.requireOwnedFirmCapacity(player);
+    }
+
+    @Test
     void createFirm_withinCooldown_throws() {
         UUID actor = UUID.randomUUID();
         when(firms.getFirmsByNameCount("Acme")).thenReturn(0);

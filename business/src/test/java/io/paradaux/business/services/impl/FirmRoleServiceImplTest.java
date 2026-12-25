@@ -269,6 +269,25 @@ class FirmRoleServiceImplTest {
     }
 
     @Test
+    void addRolePermission_roleNameWithSurroundingWhitespace_resolvesTheRole() {
+        when(firms.getFirmByNameOrId("Acme")).thenReturn(firm(1));
+        when(staffService.hasPermission(1, actor, RolePermission.ROLES_MANAGE)).thenReturn(true);
+        when(roles.listRolesByFirm(1)).thenReturn(List.of(new FirmRole(1, "Lead", 3)));
+
+        svc.addRolePermission("Acme", " Lead ", "FINANCIAL", actor);
+
+        verify(roles)
+                .changeRole(
+                        1,
+                        actor.toString(),
+                        "ADD",
+                        "Lead",
+                        null,
+                        null,
+                        "finance.read,money.spend,sales.export,sales.read,sales.summary,webhook.manage");
+    }
+
+    @Test
     void addRolePermission_dupMappedToConflict() {
         when(firms.getFirmByNameOrId("Acme")).thenReturn(firm(1));
         when(staffService.hasPermission(1, actor, RolePermission.ROLES_MANAGE)).thenReturn(true);

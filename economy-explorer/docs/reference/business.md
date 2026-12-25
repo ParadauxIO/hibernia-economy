@@ -330,8 +330,8 @@ in-firm role.
 | `/business disband` | `business.disband` | owner only |
 | `/business info` | `business.info` | — |
 | `/business list` · `list <player>` · `list all` | `business.list` · `business.list.other` · `business.list.all` | — |
-| `/business deposit` · `balance` · `withdraw` · `pay player` · `pay business` · `pay government` · `pay account` · `send` · `transactions` | `business.finance` | `finance.history` for history, `money.spend` to spend |
-| `/business pay` (into a firm) | `business.pay` | — |
+| `/business balance` · `withdraw` · `pay player` · `pay business` · `pay government` · `pay account` · `send` · `transactions` | `business.finance` | `finance.history` for history, `money.spend` to spend |
+| `/business pay` (into a firm) · `deposit` | `business.pay` | — |
 | `/business offer` / `hire` · `offer rescind` | `business.staff.offer` · `business.staff.offer.rescind` | `staff.invite`, `staff.rescind` |
 | `/business offer accept` · `reject` | `business.staff.offer.accept` · `business.staff.offer.reject` | — (the invitee) |
 | `/business fire` | `business.staff.fire` | `staff.remove` |
@@ -382,7 +382,7 @@ hover over a firm to see its ID, owner and headquarters (when set). Use `/firm m
 its aggregate balance and opens paginated staff and account lists. Money actions
 and the **Manage** button on each list open Usher input dialogs. Staff forms
 send employment offers or fire employees; account forms create accounts or change
-the default account. Money forms support deposits, withdrawals and payments to a
+the default account. Money forms support deposits (`business.pay`), withdrawals and payments to a
 player, another firm, or the selected firm from your personal account.
 
 Choose an action, fill its required fields and press **Submit**. Enter ordinary decimal amounts such as `10.50`. Recipient

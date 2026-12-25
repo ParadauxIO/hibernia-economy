@@ -351,8 +351,11 @@ public class FirmStaffServiceImpl implements FirmStaffService {
     }
 
     public boolean hasPermission(Integer firmId, UUID playerId, RolePermission permission) {
-        if (firms.isProprietor(firmId, playerId)) return true;
+        // Permissions apply to active firms only.
+        if (firms.isActiveProprietor(firmId, playerId)) return true;
         if (!isEmployedBy(firmId, playerId)) return false;
+        Firm firm = firms.getAnyFirmById(firmId);
+        if (firm == null || Boolean.TRUE.equals(firm.getArchived())) return false;
 
         String roleName = getCurrentRole(firmId, playerId);
         if (roleName == null || roleName.isBlank()) return false;
