@@ -65,6 +65,7 @@ const ROUTES: { path: string; viewers: Viewer[] }[] = [
   { path: '/admin/firms?q=a', viewers: ['admin'] },
   { path: '/admin/firms/1', viewers: ['admin'] },
   { path: '/admin/groups', viewers: ['admin'] },
+  { path: '/admin/names', viewers: ['admin'] },
   { path: '/admin/groups/1', viewers: ['admin'] },
   { path: '/admin/players', viewers: ['admin'] },
   { path: '/admin/players/00000000-0000-0000-0000-00000000a1ce', viewers: ['admin'] },
