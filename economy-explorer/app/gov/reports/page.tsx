@@ -5,7 +5,7 @@ import { buildMetadata } from '@/lib/metadata';
 import { getMonthlyReport, reportMonths } from '@/lib/services/government';
 import type { FlowLine } from '@/lib/services/governmentModel';
 import { movementColumns } from '../columns';
-import { Freshness, ScopeNote, govPage, isGate, type SearchParams } from '../shared';
+import { Freshness, ScopeNote, govPage, isGate, unitOptions, type SearchParams } from '../shared';
 import { UnitSelect } from '../UnitSelect';
 import { PrintButton } from './PrintButton';
 
@@ -32,17 +32,12 @@ export default async function GovReportsPage({ searchParams }: { searchParams: P
   const r = await getMonthlyReport(page.scope, page.selection.ids, month);
   const b = r.flows.breakdown;
   const unitParam = page.selection.key !== 'all' ? `&unit=${encodeURIComponent(page.selection.key)}` : '';
-  const options = [
-    { value: 'all', label: 'All units', depth: 0 },
-    ...page.scope.units.map((u) => ({ value: u.slug, label: u.name, depth: u.depth })),
-    ...(page.scope.unassigned.length ? [{ value: 'unassigned', label: 'Unassigned', depth: 0 }] : []),
-  ];
 
   return <div className="gov-report">
     <PageHeader title={`${monthName(month)} report`} subtitle={`${page.selection.label} · internal to the government workspace`} />
     <div className="gov-report-head">
       <div className="gov-controls">
-        <UnitSelect value={page.selection.key} options={options} />
+        <UnitSelect value={page.selection.key} options={unitOptions(page.scope)} />
         <nav aria-label="Report month" className="gov-inline-actions">
           {months.slice(0, 6).map((m) => <Link key={m} href={`/gov/reports?month=${m.slice(0, 7)}${unitParam}`} prefetch={false}
             className="btn btn-quiet" aria-current={m === month ? 'page' : undefined}>{monthName(m)}</Link>)}

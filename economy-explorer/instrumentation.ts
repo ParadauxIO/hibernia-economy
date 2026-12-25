@@ -5,6 +5,8 @@ import type { Instrumentation } from 'next';
 // to wrap and no place for a background worker.
 export async function register(): Promise<void> {
   if (process.env.NEXT_RUNTIME !== 'nodejs') return;
+  const { assertE2eShimIsSafe } = await import('./lib/auth/e2eGuard');
+  assertE2eShimIsSafe();
   const { metrics } = await import('./lib/metrics');
   const { installRequestTiming } = await import('./lib/requestTiming');
   metrics(); // create the registry now so process metrics start at boot

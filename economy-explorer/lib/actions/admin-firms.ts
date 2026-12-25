@@ -9,6 +9,7 @@ import { changeFirmProprietor, releaseFirmName, setFirmTaxExempt, syncFirmAccoun
 import { getFirmOperationState, findFirmById, getFirmHeader } from '@/lib/sql/firm';
 import { firmSnapshot } from '@/lib/actions/firm-snapshot';
 import { isId } from '@/lib/util/ids';
+import { actionError } from '@/lib/actionError';
 
 // An action receives whatever its caller posts, so each one checks the firm id
 // before it reads or changes anything.
@@ -42,7 +43,7 @@ export async function disbandFirmAction(
     revalidatePath('/admin/firms');
     return { ok: true, result };
   } catch (e) {
-    return { ok: false, error: e instanceof Error ? e.message : String(e) };
+    return { ok: false, error: actionError(e) };
   }
 }
 
@@ -67,7 +68,7 @@ export async function renameFirmAction(
     revalidatePath('/admin/firms');
     return { ok: true, result };
   } catch (e) {
-    return { ok: false, error: e instanceof Error ? e.message : String(e) };
+    return { ok: false, error: actionError(e) };
   }
 }
 
@@ -91,7 +92,7 @@ export async function updateFirmDetailsAction(
     revalidatePath('/admin/firms');
     return { ok: true, result };
   } catch (e) {
-    return { ok: false, error: e instanceof Error ? e.message : String(e) };
+    return { ok: false, error: actionError(e) };
   }
 }
 
@@ -133,5 +134,5 @@ export async function operateFirmAction(firmId: number, raw: unknown): Promise<{
     revalidatePath(`/admin/firms/${firmId}`);
     revalidatePath('/admin/accounts');
     return { ok: true, result };
-  } catch (e) { return { ok: false, error: e instanceof Error ? e.message : String(e) }; }
+  } catch (e) { return { ok: false, error: actionError(e) }; }
 }

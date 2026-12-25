@@ -13,6 +13,7 @@ import { change, type PeriodTotals } from '@/lib/services/account';
 import type { FirmPublic } from '@/lib/services/firm';
 import type { FirmAccountRow } from '@/lib/sql/firm';
 import { FirmHeader, loadFirm } from './shared';
+import { decodeParam } from '@/lib/util/decodeParam';
 
 export const dynamic = 'force-dynamic';
 
@@ -20,7 +21,7 @@ type Params = Promise<{ firmName: string }>;
 
 export async function generateMetadata({ params }: { params: Params }) {
   const { firmName } = await params;
-  const name = decodeURIComponent(firmName);
+  const name = decodeParam(firmName);
   return entityMetadata({ title: name, description: `${name}, a firm on {server}: accounts, staff and activity.`, path: `/firms/${encodeURIComponent(name)}` }, `${name}, firm summary`);
 }
 
@@ -28,7 +29,7 @@ export async function generateMetadata({ params }: { params: Params }) {
 export default async function FirmPage({ params, searchParams }: { params: Params; searchParams: Promise<{ tab?: string }> }) {
   const { firmName } = await params;
   const { tab } = await searchParams;
-  if (tab === 'financials' || tab === 'members') redirect(`/firms/${encodeURIComponent(decodeURIComponent(firmName))}/${tab}`);
+  if (tab === 'financials' || tab === 'members') redirect(`/firms/${encodeURIComponent(decodeParam(firmName))}/${tab}`);
   const loaded = await loadFirm(firmName, 'overview');
   const { pub } = loaded;
   const open = pub.accounts.filter((a) => !a.archived);

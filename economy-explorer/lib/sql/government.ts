@@ -69,24 +69,6 @@ export async function getGovernmentAccounts(scope: { all: true } | { playerUuid:
   return r.rows.map(({ owner_uuid_bin, ...row }) => ({ ...row, account_id: Number(row.account_id), owner_uuid: bin(owner_uuid_bin) }));
 }
 
-// ── txn windows ───────────────────────────────────────────────────────────
-
-/**
- * The first transaction settled at or after `at` (a UTC 'YYYY-MM-DD HH:MM:SS'),
- * or null when none has been yet. One index probe on idx_ledger_settle_time.
- * Transaction ids are assigned in settlement order, so [txnIdAt(from),
- * txnIdAt(to)) is the window's id range; ledger_postings has no time column,
- * and this is what lets a per-account read stay on (account_id, txn_id).
- */
-export async function txnIdAt(at: string): Promise<number | null> {
-  const r = await sql<{ txn_id: number | string }>`
-    SELECT txn_id FROM ledger_txns WHERE settlement_time >= ${at}
-    ORDER BY settlement_time, txn_id LIMIT 1
-  `.execute(db);
-  const row = r.rows[0];
-  return row ? Number(row.txn_id) : null;
-}
-
 /** An inclusive txn_id window; `hi` null means "to the newest". */
 export interface TxnWindow { lo: number; hi: number | null }
 

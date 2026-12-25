@@ -25,6 +25,7 @@ import {
 import { findAdminApiKey, findRateLimitOverride } from '@/lib/sql/admin';
 import { requirePermission } from '@/lib/auth/access';
 import { isId, isUuid } from '@/lib/util/ids';
+import { actionError } from '@/lib/actionError';
 
 // Every action records an audit row with the values before and after the change
 // (lib/audit.ts auditMutation). The before value is read just before the write;
@@ -33,7 +34,7 @@ import { isId, isUuid } from '@/lib/util/ids';
 type ActionResult = { ok: boolean; error?: string };
 
 function failure(e: unknown): ActionResult {
-  return { ok: false, error: e instanceof Error ? e.message : String(e) };
+  return { ok: false, error: actionError(e) };
 }
 
 // An action receives whatever its caller posts, so each one checks the ids it was
@@ -235,7 +236,7 @@ export async function rotateApiKeyAction(keyId: number): Promise<{ ok: boolean; 
     revalidatePath('/admin/api-keys');
     return { ok: true, expiresAt };
   } catch (e) {
-    return { ok: false, error: e instanceof Error ? e.message : String(e) };
+    return { ok: false, error: actionError(e) };
   }
 }
 

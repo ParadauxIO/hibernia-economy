@@ -44,7 +44,7 @@ export function isGate(page: GovPage | { gate: ReactNode }): page is { gate: Rea
   return 'gate' in page;
 }
 
-function unitOptions(scope: GovScope): UnitOption[] {
+export function unitOptions(scope: GovScope): UnitOption[] {
   return [
     { value: 'all', label: 'All units', depth: 0 },
     ...scope.units.map((u) => ({ value: u.slug, label: u.partial ? `${u.name} (partial)` : u.name, depth: u.depth })),

@@ -2,7 +2,6 @@ import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CsvButton } from '@/components/CsvButton';
-import { JsonButton } from '@/components/JsonButton';
 import { setViewer, type TestRole } from './viewer';
 
 interface Download {
@@ -55,14 +54,8 @@ describe.each<[TestRole, boolean]>([
 ])('export buttons for %s', (role, visible) => {
   it(`${visible ? 'are' : 'are not'} rendered`, () => {
     setViewer(role);
-    render(
-      <>
-        <CsvButton filename="x.csv" headers={['a']} rows={[['1']]} />
-        <JsonButton filename="x.json" data={{ a: 1 }} />
-      </>,
-    );
+    render(<CsvButton filename="x.csv" headers={['a']} rows={[['1']]} />);
     expect(screen.queryByRole('button', { name: 'CSV' }) !== null).toBe(visible);
-    expect(screen.queryByRole('button', { name: 'JSON' }) !== null).toBe(visible);
   });
 });
 
@@ -121,20 +114,5 @@ describe('CsvButton', () => {
     render(<CsvButton filename="x.csv" headers={['=1+1']} rows={[[1]]} />);
     await userEvent.click(screen.getByRole('button', { name: 'CSV' }));
     expect((await onlyDownload()).text).toBe("﻿'=1+1\n1");
-  });
-});
-
-describe('JsonButton', () => {
-  beforeEach(() => setViewer('player'));
-
-  it('downloads pretty-printed JSON of the given data', async () => {
-    const data = [{ account_id: 10, balance: '1234.56' }];
-    render(<JsonButton filename="my-accounts.json" data={data} />);
-    await userEvent.click(screen.getByRole('button', { name: 'JSON' }));
-    const d = await onlyDownload();
-    expect(d.filename).toBe('my-accounts.json');
-    expect(d.type).toBe('application/json;charset=utf-8');
-    expect(d.text).toBe(JSON.stringify(data, null, 2));
-    expect(JSON.parse(d.text)).toEqual(data);
   });
 });

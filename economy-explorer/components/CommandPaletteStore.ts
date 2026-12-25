@@ -89,11 +89,3 @@ export function rememberRecent(item: RecentItem): void {
     /* storage disabled or full: recents are a convenience */
   }
 }
-
-export function clearRecent(): void {
-  try {
-    window.localStorage.removeItem(RECENT_KEY);
-  } catch {
-    /* ignore */
-  }
-}

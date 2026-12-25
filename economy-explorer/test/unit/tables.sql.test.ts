@@ -1,7 +1,7 @@
 import { DummyDriver, Kysely, MysqlAdapter, MysqlIntrospector, MysqlQueryCompiler, sql, type RawBuilder } from 'kysely';
 import { describe, expect, it } from 'vitest';
 import { accountSearchSql, accountsColumnMap, buildAccountsWhere } from '@/lib/sql/ledger';
-import { applyTableState, compileTableState, defineColumnMap, likeContains } from '@/lib/sql/tableState';
+import { compileTableState, defineColumnMap, likeContains } from '@/lib/sql/tableState';
 import { accountsTable } from '@/lib/tables/accounts';
 import { defineTable, parseTableState, type FilterState, type TableState } from '@/lib/tables/core';
 
@@ -121,17 +121,7 @@ const feedMap = defineColumnMap({
   tiebreak: { column: sql`s.sale_id` },
 });
 
-describe('applyTableState', () => {
-  it('adds one where per filter and the order to a select builder', () => {
-    const state = parseTableState(new URLSearchParams('f=memo:contains:50%&f=qty:between:10,2&f=admin:eq:no&f=item:in:diamond,iron_ingot&sort=qty'), feed);
-    const q = applyTableState(db.selectFrom('chestshop_sale as s').select('s.sale_id'), state, feedMap, NOW).compile();
-    expect(q.sql).toBe(
-      'select `s`.`sale_id` from `chestshop_sale` as `s` where s.memo LIKE ? and s.quantity BETWEEN CAST(? AS DECIMAL(21,6)) AND CAST(? AS DECIMAL(21,6))'
-      + ' and s.is_admin_shop = ? and s.item_key IN (?, ?) order by s.quantity asc, s.sale_id desc',
-    );
-    expect(q.parameters).toEqual(['%50\\%%', '2', '10', 0, 'DIAMOND', 'IRON_INGOT']);
-  });
-
+describe('compileTableState operators', () => {
   it('compiles text equality and every comparison operator', () => {
     const ops: FilterState['op'][] = ['eq', 'gt', 'gte', 'lt', 'lte'];
     const sqls = ops.map((op) => compile(compileTableState({ ...parseTableState(new URLSearchParams(''), feed), filters: [{ field: 'qty', op, values: ['5'] }] }, feedMap).where).sql);

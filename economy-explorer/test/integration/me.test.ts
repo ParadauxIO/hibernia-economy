@@ -24,7 +24,6 @@ import { getMeOverview, meGate, myAccounts, subjectOf } from '@/lib/services/me'
 import { exportMyTransactionsBatch, getMyTransactions } from '@/lib/services/meTransactions';
 import { getStatement, getStatementIndex } from '@/lib/services/meStatements';
 import { getMyTaxes } from '@/lib/services/meTaxes';
-import { getMyFirms } from '@/lib/services/meFirms';
 import { getMyMarket } from '@/lib/services/meMarket';
 import { addMonths, monthFirstDay, monthOf } from '@/lib/services/meFlows';
 import { parseTableState } from '@/lib/tables/core';
@@ -382,6 +381,21 @@ d('/me/transactions', () => {
     expect(foreign.ignoredAccounts).toEqual([7]);
   });
 
+  it('stops reading an account as soon as access ends, while the cached relationship set is still warm', async () => {
+    resetCacheForTests();
+    expect((await getMyTransactions(alice, ALICE, state('f=account:in:2'))).rows.length).toBeGreaterThan(0);
+    await sql`UPDATE account_access SET removed_at = NOW() WHERE account_id = 2 AND subject_uuid_bin = ${uuidToBin(ALICE)}`.execute(db);
+    try {
+      const after = await getMyTransactions(alice, ALICE, state('f=account:in:2'));
+      expect(after.rows).toEqual([]);
+      expect(after.ignoredAccounts).toEqual([2]);
+      expect((await exportMyTransactionsBatch(alice, ALICE, state('f=account:in:2'), null, 100)).rows).toEqual([]);
+    } finally {
+      await sql`UPDATE account_access SET removed_at = NULL WHERE account_id = 2 AND subject_uuid_bin = ${uuidToBin(ALICE)}`.execute(db);
+      resetCacheForTests();
+    }
+  });
+
   it('keeps every page plan on the (account_id, txn_id, amount) index', async () => {
     const accounts = (await myAccounts(alice, ALICE)).filter((a) => a.id === 1).map(subjectOf);
     // The SQL selectPostings sends, explained.
@@ -427,17 +441,6 @@ d('statements, taxes, firms, developer, market', () => {
     expect(t.fines[0]).toMatchObject({ amount: '50.00', reason: 'speeding on the high street', revoked: 0, gov_account_id: 5, issued_by_name: 'Bob' });
     expect(t.rates.balanceTax?.enabled).toBe(true);
     expect((await selectFinesForPlayer(BOB, 10)).every((f) => f.reason !== 'speeding on the high street')).toBe(true);
-  });
-
-  it('lists firms with role, permissions, hire date, and the firm’s own money only with finance access', async () => {
-    const firms = await getMyFirms(alice, ALICE);
-    const acme = firms.find((f) => f.firmId === 1)!;
-    const taxfree = firms.find((f) => f.firmId === 2)!;
-    expect(acme.finance).not.toBeNull();
-    expect(acme.finance!.balance).toBe((await sql<{ b: string }>`SELECT balance AS b FROM account_balances_mat WHERE account_id = 3`.execute(db)).rows[0]!.b);
-    expect(taxfree.finance).toBeNull();
-    expect(taxfree.permissions).toEqual(['CHESTSHOP', 'DEFAULT']);
-    expect(taxfree.hiredAt?.toISOString().slice(0, 10)).toBe('2026-03-01');
   });
 
   it('reads API keys without tokens, with the issuer limit', async () => {

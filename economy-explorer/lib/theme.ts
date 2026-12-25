@@ -18,15 +18,3 @@ export async function resolveTheme(): Promise<'blue' | 'red'> {
  * know the OS preference, so SSR falls back to dark for it. Default: dark
  * (unchanged for cookie-less visitors — 'system' is opt-in via the toggle). */
 export type ModeChoice = 'system' | 'dark' | 'light';
-
-export async function resolveModeChoice(): Promise<ModeChoice> {
-  const c = await cookies();
-  const v = c.get('mode')?.value.toLowerCase().trim();
-  return v === 'light' || v === 'system' ? v : 'dark';
-}
-
-/** Concrete surface mode for the SSR `data-mode` attribute. 'system' resolves
- * to dark on the server; the client script corrects it before first paint. */
-export async function resolveMode(): Promise<'dark' | 'light'> {
-  return (await resolveModeChoice()) === 'light' ? 'light' : 'dark';
-}

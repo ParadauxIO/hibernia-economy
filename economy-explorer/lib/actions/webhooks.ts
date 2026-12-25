@@ -20,6 +20,7 @@ import {
   setWebhookSecret,
   deleteWebhook,
 } from '@/lib/treasury';
+import { actionError } from '@/lib/actionError';
 
 export type WebhookActionResult = { ok: boolean; error?: string; secret?: string };
 
@@ -89,7 +90,7 @@ export async function createWebhookAction(args: {
     revalidatePath('/me/developer/webhooks');
     return { ok: true, secret };
   } catch (e) {
-    return { ok: false, error: e instanceof Error ? e.message : String(e) };
+    return { ok: false, error: actionError(e) };
   }
 }
 
@@ -105,7 +106,7 @@ export async function setWebhookActiveAction(id: number, active: boolean): Promi
     revalidatePath(`/me/developer/webhooks/${id}`);
     return { ok: true };
   } catch (e) {
-    return { ok: false, error: e instanceof Error ? e.message : String(e) };
+    return { ok: false, error: actionError(e) };
   }
 }
 
@@ -122,7 +123,7 @@ export async function setWebhookUrlAction(id: number, url: string): Promise<Webh
     revalidatePath(`/me/developer/webhooks/${id}`);
     return { ok: true };
   } catch (e) {
-    return { ok: false, error: e instanceof Error ? e.message : String(e) };
+    return { ok: false, error: actionError(e) };
   }
 }
 
@@ -138,7 +139,7 @@ export async function rotateWebhookSecretAction(id: number): Promise<WebhookActi
     revalidatePath(`/me/developer/webhooks/${id}`);
     return { ok: true, secret };
   } catch (e) {
-    return { ok: false, error: e instanceof Error ? e.message : String(e) };
+    return { ok: false, error: actionError(e) };
   }
 }
 
@@ -153,7 +154,7 @@ export async function deleteWebhookAction(id: number): Promise<WebhookActionResu
     revalidatePath('/me/developer/webhooks');
     return { ok: true };
   } catch (e) {
-    return { ok: false, error: e instanceof Error ? e.message : String(e) };
+    return { ok: false, error: actionError(e) };
   }
 }
 
@@ -204,7 +205,7 @@ export async function adminCreateWebhookAction(args: { accountId: number; url: s
     revalidatePath('/admin/webhooks');
     return { ok: true, secret };
   } catch (e) {
-    return { ok: false, error: e instanceof Error ? e.message : String(e) };
+    return { ok: false, error: actionError(e) };
   }
 }
 
@@ -223,7 +224,7 @@ export async function adminSetWebhookActiveAction(id: number, active: boolean): 
     revalidatePath('/admin/webhooks');
     return { ok: true };
   } catch (e) {
-    return { ok: false, error: e instanceof Error ? e.message : String(e) };
+    return { ok: false, error: actionError(e) };
   }
 }
 
@@ -239,7 +240,7 @@ export async function adminDeleteWebhookAction(id: number): Promise<WebhookActio
     revalidatePath('/admin/webhooks');
     return { ok: true };
   } catch (e) {
-    return { ok: false, error: e instanceof Error ? e.message : String(e) };
+    return { ok: false, error: actionError(e) };
   }
 }
 
@@ -259,7 +260,7 @@ export async function adminSetWebhookUrlAction(id: number, url: string): Promise
     revalidatePath('/admin/webhooks');
     revalidatePath(`/admin/webhooks/${id}`);
     return { ok: true };
-  } catch (e) { return { ok: false, error: e instanceof Error ? e.message : String(e) }; }
+  } catch (e) { return { ok: false, error: actionError(e) }; }
 }
 
 export async function adminRotateWebhookSecretAction(id: number): Promise<WebhookActionResult> {
@@ -276,5 +277,5 @@ export async function adminRotateWebhookSecretAction(id: number): Promise<Webhoo
     });
     revalidatePath(`/admin/webhooks/${id}`);
     return { ok: true, secret };
-  } catch (e) { return { ok: false, error: e instanceof Error ? e.message : String(e) }; }
+  } catch (e) { return { ok: false, error: actionError(e) }; }
 }

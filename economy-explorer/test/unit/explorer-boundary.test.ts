@@ -92,3 +92,14 @@ for (const directory of ['/accounts', '/players', '/firms']) {
     expect(response?.headers.get('x-middleware-next')).toBeNull();
   });
 }
+it('ignores the e2e_viewer cookie when E2E_TEST_AUTH is unset', async () => {
+  const response = await proxy(request('/market', null, { cookie: 'e2e_viewer=admin' }), event);
+  expect(response?.status).toBe(307);
+  expect(response?.headers.get('location')).toContain('/access?callbackUrl=');
+});
+it('keeps the proxy matcher from skipping routes that merely start with an excluded name', async () => {
+  const { config } = await import('@/proxy');
+  const source = new RegExp(`^${config.matcher[0]!}$`);
+  for (const path of ['/healthz', '/metrics', '/robots.txt', '/favicon.ico', '/_next/static/a.js']) expect(source.test(path), path).toBe(false);
+  for (const path of ['/metrics-admin', '/healthz-x', '/robots.txt.d', '/faviconXico', '/market']) expect(source.test(path), path).toBe(true);
+});

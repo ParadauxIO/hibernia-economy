@@ -15,10 +15,15 @@ import rehypeStringify from 'rehype-stringify';
 import { visit } from 'unist-util-visit';
 import { rehypeLiveBlocks } from '@/lib/docsLive';
 
+// gray-matter evaluates `---js` front matter by default. Documents are data, so only YAML is read.
+const refuseJs = () => { throw new Error('js front matter disabled'); };
+export const MATTER_OPTIONS = { engines: { js: refuseJs, javascript: refuseJs } };
+
 // ── Player documentation: build-time Markdown → static HTML ──────────────────
 // Content lives in `docs/` at the repo root. Pages are statically generated
-// (see app/docs/[...slug]/page.tsx and app/docs/page.tsx), so every fs read here happens at build
-// time — nothing in this module runs in the deployed standalone server.
+// (see app/docs/[...slug]/page.tsx and app/docs/page.tsx), so most reads happen
+// at build time. The admin pages are rendered per request, and the image ships
+// docs/ for them, so the server also reads this tree; getDocBySlug caches each page.
 
 const DOCS_DIR = path.join(process.cwd(), 'docs');
 
@@ -114,12 +119,30 @@ function collectHeadings(headings: DocHeading[]) {
   };
 }
 
-/** Read + render one doc page. Returns null when the slug has no file. */
-export async function getDocBySlug(slug: string[]): Promise<DocPage | null> {
+const pageCache = new Map<string, Promise<DocPage | null>>();
+
+/**
+ * Read + render one doc page. Returns null when the slug has no file. The
+ * content is fixed once the image is built, so a production process renders each
+ * page once (the metadata and the page both ask for it); development re-reads.
+ */
+export function getDocBySlug(slug: string[]): Promise<DocPage | null> {
+  if (process.env.NODE_ENV !== 'production') return renderDoc(slug);
+  const key = slug.join('/');
+  let page = pageCache.get(key);
+  if (!page) {
+    page = renderDoc(slug);
+    page.catch(() => pageCache.delete(key));
+    pageCache.set(key, page);
+  }
+  return page;
+}
+
+async function renderDoc(slug: string[]): Promise<DocPage | null> {
   const file = await resolveDocFile(slug);
   if (!file) return null;
   const raw = await fs.readFile(file, 'utf8');
-  const { content, data } = matter(raw);
+  const { content, data } = matter(raw, MATTER_OPTIONS);
   const fm = data as FrontMatter;
   const headings: DocHeading[] = [];
 
@@ -148,7 +171,7 @@ export async function getDocBySlug(slug: string[]): Promise<DocPage | null> {
 
 async function readFrontMatter(abs: string): Promise<FrontMatter> {
   try {
-    return matter(await fs.readFile(abs, 'utf8')).data as FrontMatter;
+    return matter(await fs.readFile(abs, 'utf8'), MATTER_OPTIONS).data as FrontMatter;
   } catch {
     return {};
   }

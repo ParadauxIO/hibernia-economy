@@ -1,4 +1,5 @@
 import { NextResponse, type NextRequest } from 'next/server';
+import { getViewer } from '@/lib/auth/viewer';
 import { suggest } from '@/lib/services/search';
 import type { ItemSearchResult, SearchResult } from '@/lib/sql/search';
 
@@ -18,6 +19,9 @@ export interface SearchPreviewResponse {
 }
 
 export async function GET(request: NextRequest) {
+  const viewer = await getViewer();
+  if (viewer.anon) return NextResponse.json({ error: 'unauthorized' }, { status: 401, headers: { 'Cache-Control': 'private, no-store' } });
+  if (!viewer.linked || !viewer.minecraftUuid) return NextResponse.json({ error: 'Linked Minecraft account required.' }, { status: 403, headers: { 'Cache-Control': 'private, no-store' } });
   const sp = request.nextUrl.searchParams;
   const q = sp.get('q') ?? '';
   const limit = Math.min(Math.max(1, Number(sp.get('limit')) || 4), 8);

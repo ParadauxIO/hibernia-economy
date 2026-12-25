@@ -46,35 +46,6 @@ export interface MarketSaleRow {
   customer_name?: string | null;
 }
 
-/**
- * A sale as seen from one player's perspective (/me/market). `player_role` says
- * which side of the trade the viewer was on, so the page can flip the buy/sell
- * sense and choose the right counterparty (the shop, or the customer).
- */
-export interface PlayerSaleRow extends MarketSaleRow {
-  player_role: 'customer' | 'owner';
-}
-
-export interface MarketSellerRow {
-  admin_shop: number;
-  shop_account_type: string | null;
-  shop_firm_id: number | null;
-  shop_owner_uuid: string | null;
-  shop_account_id: number | null;
-  owner_name: string | null;
-  sale_count: number;
-  total_quantity: number;
-  total_volume: string;
-}
-
-export interface MarketCustomerRow {
-  customer_uuid: string | null;
-  customer_name: string | null;
-  sale_count: number;
-  total_quantity: number;
-  total_volume: string;
-}
-
 export interface MarketFirmRow {
   firm_id: number;
   display_name: string | null;
@@ -82,16 +53,6 @@ export interface MarketFirmRow {
   total_quantity: number;
   total_volume: string;
 }
-
-export interface MarketDayPriceRow {
-  day: string;
-  sales: number;
-  total_quantity: number;
-  total_volume: string;
-  avg_unit_price: string;
-}
-
-export interface VolumeDayPoint { date: string; sales: number; total_volume: string }
 
 export interface MarketShopRow {
   shop_id: number;
@@ -118,39 +79,6 @@ export interface MarketShopRow {
   active: number;
 }
 
-// ── Global stats ────────────────────────────────────────────────────────────
-
-export async function countSales(): Promise<number> {
-  const r = await sql<{ c: string | number }>`SELECT COUNT(*) AS c FROM chestshop_sale`.execute(db);
-  return Number(r.rows[0]?.c ?? 0);
-}
-export async function sumVolume(): Promise<string> {
-  const r = await sql<{ v: string }>`SELECT COALESCE(SUM(total_price),0.00) AS v FROM chestshop_sale`.execute(db);
-  return r.rows[0]?.v ?? '0.00';
-}
-export async function countDistinctItems(days?: number): Promise<number> {
-  // The window needs the time range, not a scan of the entire item index.
-  const r = await sql<{ c: string | number }>`SELECT COUNT(DISTINCT item_key) AS c FROM chestshop_sale ${days == null ? sql`` : sql`FORCE INDEX (idx_cs_time) WHERE occurred_at >= NOW() - INTERVAL ${days} DAY`}`.execute(db);
-  return Number(r.rows[0]?.c ?? 0);
-}
-
-export async function volumeByDay(days: number): Promise<VolumeDayPoint[]> {
-  const r = await sql<{ txn_date: string; txn_count: string | number; total_volume: string }>`
-    SELECT DATE_FORMAT(DATE(occurred_at),'%Y-%m-%d') AS txn_date,
-           COUNT(*) AS txn_count,
-           COALESCE(SUM(total_price),0.00) AS total_volume
-    FROM chestshop_sale FORCE INDEX (idx_cs_time)
-    WHERE occurred_at >= NOW() - INTERVAL ${days} DAY
-    GROUP BY DATE(occurred_at)
-    ORDER BY txn_date ASC
-  `.execute(db);
-  return r.rows.map((row) => ({
-    date: row.txn_date,
-    sales: Number(row.txn_count),
-    total_volume: row.total_volume,
-  }));
-}
-
 // ── Items ────────────────────────────────────────────────────────────────
 
 export async function topItems(days: number, limit: number): Promise<MarketItemRow[]> {
@@ -163,102 +91,6 @@ export async function topItems(days: number, limit: number): Promise<MarketItemR
     GROUP BY item_key ORDER BY trade_count DESC LIMIT ${limit}
   `.execute(db);
   return r.rows.map(toMarketItemRow);
-}
-
-/** Search one representative metadata row per key, rather than every trade.
- * idx_cs_item supplies distinct keys and the latest observation for each key.
- * This bounds name/material matching to the catalogue size, not sale history. */
-function catalogueKeys(search: string | null) {
-  if (!search) return sql`SELECT DISTINCT item_key FROM chestshop_sale`;
-  return sql`
-    SELECT keys_by_item.item_key
-    FROM (SELECT DISTINCT item_key FROM chestshop_sale) keys_by_item
-    JOIN chestshop_sale sample ON sample.sale_id = (
-      SELECT recent.sale_id FROM chestshop_sale recent
-      WHERE recent.item_key = keys_by_item.item_key
-      ORDER BY recent.occurred_at DESC, recent.sale_id DESC LIMIT 1
-    )
-    WHERE sample.item_name LIKE ${'%' + search + '%'}
-       OR sample.material LIKE ${'%' + search + '%'}
-       OR keys_by_item.item_key LIKE ${'%' + search + '%'}
-  `;
-}
-
-export async function listItems(args: { search: string | null; limit: number; offset: number }): Promise<MarketItemRow[]> {
-  const r = await sql<RawMarketItem>`
-    SELECT cs.item_key, MAX(cs.material) AS material, MAX(cs.item_name) AS item_name,
-           MAX(cs.item_custom) AS item_custom, COUNT(*) AS trade_count,
-           COALESCE(SUM(cs.quantity),0) AS total_quantity,
-           COALESCE(SUM(cs.total_price),0.00) AS total_volume
-    FROM (
-      ${catalogueKeys(args.search)} ORDER BY item_key LIMIT ${args.limit} OFFSET ${args.offset}
-    ) page
-    JOIN chestshop_sale cs ON cs.item_key = page.item_key
-    GROUP BY cs.item_key ORDER BY cs.item_key
-  `.execute(db);
-  return r.rows.map(toMarketItemRow);
-}
-
-export async function countItems(search: string | null): Promise<number> {
-  const r = await sql<{ c: string | number }>`SELECT COUNT(*) AS c FROM (${catalogueKeys(search)}) catalogue`.execute(db);
-  return Number(r.rows[0]?.c ?? 0);
-}
-
-export interface ItemWithSeries extends MarketItemRow {
-  series: { day: string; price: number }[];
-  current_price: number | null;
-  price_change_pct: number | null;
-}
-
-/**
- * Top items by trade count in the window, each with its daily quantity-weighted
- * average unit-price series — for the market overview sparkline cards. Two
- * queries: the ranked items, then one grouped pass over their daily prices.
- */
-export async function topItemsWithSeries(days: number, limit: number): Promise<ItemWithSeries[]> {
-  const items = await topItems(days, limit);
-  if (items.length === 0) return [];
-  const keys = items.map((i) => i.item_key);
-
-  const r = await sql<{ item_key: string; day: string; qty: string | number; vol: string }>`
-    SELECT item_key, DATE_FORMAT(DATE(occurred_at), '%Y-%m-%d') AS day,
-           COALESCE(SUM(quantity), 0) AS qty, COALESCE(SUM(total_price), 0.00) AS vol
-    FROM chestshop_sale
-    WHERE occurred_at >= NOW() - INTERVAL ${days} DAY
-      AND item_key IN (${sql.join(keys)})
-    GROUP BY item_key, DATE(occurred_at)
-    ORDER BY item_key, day ASC
-  `.execute(db);
-
-  const byKey = new Map<string, { day: string; price: number }[]>();
-  for (const row of r.rows) {
-    const q = Number(row.qty);
-    const v = parseFloat(row.vol);
-    const price = q > 0 ? v / q : 0;
-    const arr = byKey.get(row.item_key) ?? [];
-    arr.push({ day: row.day, price });
-    byKey.set(row.item_key, arr);
-  }
-
-  return items.map((i) => {
-    const series = byKey.get(i.item_key) ?? [];
-    const current = series.at(-1)?.price ?? null;
-    const first = series.at(0)?.price ?? null;
-    const change = first && first > 0 && current != null ? (current - first) / first : null;
-    return { ...i, series, current_price: current, price_change_pct: change };
-  });
-}
-
-// ── Per-item ────────────────────────────────────────────────────────────
-
-/** Header identity without loading the permission-gated sale feed and joins. */
-export async function findItemIdentity(itemKey: string) {
-  const r = await sql<{ item_name: string | null; material: string | null; item_custom: number }>`
-    SELECT item_name, material, item_custom FROM chestshop_sale
-    WHERE item_key = ${itemKey}
-    ORDER BY occurred_at DESC, sale_id DESC LIMIT 1
-  `.execute(db);
-  return r.rows[0] ?? null;
 }
 
 export async function listItemSales(itemKey: string, limit: number, offset: number): Promise<MarketSaleRow[]> {
@@ -276,109 +108,6 @@ export async function listItemSales(itemKey: string, limit: number, offset: numb
     ORDER BY cs.occurred_at DESC, cs.sale_id DESC LIMIT ${limit} OFFSET ${offset}
   `.execute(db);
   return r.rows.map(toSaleRow);
-}
-
-export async function countItemSales(itemKey: string): Promise<number> {
-  const r = await sql<{ c: string | number }>`SELECT COUNT(*) AS c FROM chestshop_sale WHERE item_key = ${itemKey}`.execute(db);
-  return Number(r.rows[0]?.c ?? 0);
-}
-
-export async function itemPriceByDay(itemKey: string, days: number): Promise<MarketDayPriceRow[]> {
-  const r = await sql<{
-    day: string;
-    sales: string | number;
-    total_quantity: string | number;
-    total_volume: string;
-    avg_unit_price: string;
-  }>`
-    SELECT DATE_FORMAT(DATE(occurred_at),'%Y-%m-%d') AS day, COUNT(*) AS sales,
-           COALESCE(SUM(quantity),0) AS total_quantity,
-           COALESCE(SUM(total_price),0.00) AS total_volume,
-           CASE WHEN SUM(quantity) > 0 THEN SUM(total_price)/SUM(quantity) ELSE 0 END AS avg_unit_price
-    FROM chestshop_sale
-    WHERE item_key = ${itemKey} AND occurred_at >= NOW() - INTERVAL ${days} DAY
-    GROUP BY DATE(occurred_at) ORDER BY day ASC
-  `.execute(db);
-  return r.rows.map((row) => ({
-    day: row.day,
-    sales: Number(row.sales),
-    total_quantity: Number(row.total_quantity),
-    total_volume: row.total_volume,
-    avg_unit_price: row.avg_unit_price,
-  }));
-}
-
-export async function listItemSellers(itemKey: string, limit: number, offset: number): Promise<MarketSellerRow[]> {
-  const r = await sql<RawSeller>`
-    SELECT cs.is_admin_shop AS admin_shop, cs.shop_account_type, cs.shop_firm_id,
-           cs.shop_owner_uuid_bin, cs.shop_account_id, MAX(COALESCE(f.display_name, fp.current_name, a.display_name)) AS owner_name,
-           COUNT(*) AS sale_count, COALESCE(SUM(cs.quantity),0) AS total_quantity,
-           COALESCE(SUM(cs.total_price),0.00) AS total_volume
-    FROM chestshop_sale cs
-    LEFT JOIN firm f ON f.firm_id = cs.shop_firm_id
-    LEFT JOIN accounts a ON a.account_id = cs.shop_account_id
-    LEFT JOIN economy_players fp ON fp.player_uuid_bin = cs.shop_owner_uuid_bin
-    WHERE cs.item_key = ${itemKey}
-    GROUP BY cs.is_admin_shop, cs.shop_account_type, cs.shop_firm_id, cs.shop_owner_uuid_bin, cs.shop_account_id
-    ORDER BY sale_count DESC LIMIT ${limit} OFFSET ${offset}
-  `.execute(db);
-  return r.rows.map(toSellerRow);
-}
-
-export async function countItemSellers(itemKey: string): Promise<number> {
-  const r = await sql<{ c: string | number }>`
-    SELECT COUNT(*) AS c FROM (
-      SELECT 1 FROM chestshop_sale cs WHERE cs.item_key = ${itemKey}
-      GROUP BY cs.is_admin_shop, cs.shop_account_type, cs.shop_firm_id, cs.shop_owner_uuid_bin, cs.shop_account_id
-    ) t
-  `.execute(db);
-  return Number(r.rows[0]?.c ?? 0);
-}
-
-// NOTE: topSellers/topBuyers expose per-seller money + quantity. They are
-// currently unused. Do NOT wire either into a public page without the appropriate market permission
-// gate (see the financial-privacy model) — per-entity figures are staff-only.
-export async function topSellers(days: number, limit: number): Promise<MarketSellerRow[]> {
-  const r = await sql<RawSeller>`
-    SELECT cs.is_admin_shop AS admin_shop, cs.shop_account_type, cs.shop_firm_id,
-           cs.shop_owner_uuid_bin, cs.shop_account_id, MAX(COALESCE(f.display_name, fp.current_name, a.display_name)) AS owner_name,
-           COUNT(*) AS sale_count, COALESCE(SUM(cs.quantity),0) AS total_quantity,
-           COALESCE(SUM(cs.total_price),0.00) AS total_volume
-    FROM chestshop_sale cs
-    LEFT JOIN firm f ON f.firm_id = cs.shop_firm_id
-    LEFT JOIN accounts a ON a.account_id = cs.shop_account_id
-    LEFT JOIN economy_players fp ON fp.player_uuid_bin = cs.shop_owner_uuid_bin
-    WHERE cs.occurred_at >= NOW() - INTERVAL ${days} DAY
-    GROUP BY cs.is_admin_shop, cs.shop_account_type, cs.shop_firm_id, cs.shop_owner_uuid_bin, cs.shop_account_id
-    ORDER BY total_volume DESC LIMIT ${limit}
-  `.execute(db);
-  return r.rows.map(toSellerRow);
-}
-
-export async function topBuyers(days: number, limit: number): Promise<MarketCustomerRow[]> {
-  const r = await sql<{
-    customer_uuid_bin: Buffer | null;
-    customer_name: string | null;
-    sale_count: string | number;
-    total_quantity: string | number;
-    total_volume: string;
-  }>`
-    SELECT cs.customer_uuid_bin, MAX(COALESCE(ca.display_name, cfp.current_name)) AS customer_name,
-           COUNT(*) AS sale_count, COALESCE(SUM(cs.quantity),0) AS total_quantity,
-           COALESCE(SUM(cs.total_price),0.00) AS total_volume
-    FROM chestshop_sale cs
-    LEFT JOIN accounts ca ON ca.owner_uuid_bin = cs.customer_uuid_bin AND ca.account_type='PERSONAL'
-    LEFT JOIN economy_players cfp ON cfp.player_uuid_bin = cs.customer_uuid_bin
-    WHERE cs.occurred_at >= NOW() - INTERVAL ${days} DAY
-    GROUP BY cs.customer_uuid_bin ORDER BY total_volume DESC LIMIT ${limit}
-  `.execute(db);
-  return r.rows.map((row) => ({
-    customer_uuid: row.customer_uuid_bin ? binToUuid(row.customer_uuid_bin) : null,
-    customer_name: row.customer_name,
-    sale_count: Number(row.sale_count),
-    total_quantity: Number(row.total_quantity),
-    total_volume: row.total_volume,
-  }));
 }
 
 // ── Market firms ─────────────────────────────────────────────────────────
@@ -469,55 +198,6 @@ export async function listFirmMarketItems(
     GROUP BY item_key ORDER BY trade_count DESC, item_name ASC LIMIT ${limit} OFFSET ${offset}
   `.execute(db);
   return r.rows.map(toMarketItemRow);
-}
-
-// ── Per-trade samples (for OHLC bucketing) ───────────────────────────────
-
-export interface MarketSampleRow {
-  occurred_at: Date;
-  item_key: string;
-  item_name: string | null;
-  material: string | null;
-  unit_price: string;
-  quantity: number;
-  total_price: string;
-}
-
-/** Mirrors MarketReadMapper.listSamplesInRange (line 132-145). */
-export async function listSamplesInRange(args: {
-  itemKey: string | null;
-  from: Date;
-  to: Date;
-  maxRows: number;
-}): Promise<MarketSampleRow[]> {
-  const itemFilter = args.itemKey ? sql`AND item_key = ${args.itemKey}` : sql``;
-  const r = await sql<{
-    occurred_at: Date;
-    item_key: string;
-    item_name: string | null;
-    material: string | null;
-    unit_price: string;
-    quantity: string | number;
-    total_price: string;
-  }>`
-    SELECT occurred_at, item_key, item_name, material, unit_price, quantity, total_price
-    FROM chestshop_sale
-    WHERE occurred_at BETWEEN ${args.from} AND ${args.to}
-    ${itemFilter}
-    ORDER BY occurred_at DESC, sale_id DESC LIMIT ${args.maxRows}
-  `.execute(db);
-  // Fetched newest-first so the cap keeps the most RECENT trades (not the
-  // oldest), then reversed to ascending — bucketSamples derives open/close from
-  // first/last sample and needs time-ascending order.
-  return r.rows.reverse().map((row) => ({
-    occurred_at: row.occurred_at,
-    item_key: row.item_key,
-    item_name: row.item_name,
-    material: row.material,
-    unit_price: row.unit_price,
-    quantity: Number(row.quantity),
-    total_price: row.total_price,
-  }));
 }
 
 // ── Sales feed (/chestshop/sales, market.sales.read) ─────────────────────
@@ -636,52 +316,6 @@ export async function findFirstSaleAtOrAfter(at: Date): Promise<{ sale_id: numbe
   `.execute(db);
   const row = r.rows[0];
   return row ? { sale_id: Number(row.sale_id), occurred_at: row.occurred_at } : null;
-}
-
-// ── Player market activity ───────────────────────────────────────────────
-
-/**
- * The viewer's own ChestShop trades for /me/market, BOTH sides of the book:
- *   • rows where they were the customer (clicked someone else's sign), and
- *   • rows where a customer traded at a PERSONAL shop they own.
- * Without the owner side, a player who runs shops sees none of their sales —
- * those rows carry the player as shop_owner, not customer. `player_role` lets
- * the page flip the buy/sell perspective and pick the counterparty.
- *
- * Firm/business shops are intentionally excluded — the owner side is gated on
- * shop_account_type = 'PERSONAL', so a firm's books stay on the access-gated
- * firm pages, not a personal dashboard (even if the plugin happens to stamp an
- * owner UUID on a business shop row).
- *
- * `days = null` means all-time; otherwise the trailing N-day window.
- */
-export async function listPlayerSales(playerUuid: string, days: number | null): Promise<PlayerSaleRow[]> {
-  const bin = uuidToBin(playerUuid);
-  const windowCond = days != null ? sql`AND cs.occurred_at >= NOW() - INTERVAL ${days} DAY` : sql``;
-  const r = await sql<RawSale & { customer_uuid_bin: Buffer | null; customer_name: string | null; player_role: 'customer' | 'owner' }>`
-    SELECT cs.sale_id, cs.txn_id, cs.occurred_at, cs.direction, cs.quantity, cs.unit_price,
-           cs.total_price, cs.tax_amount, cs.material, cs.item_key, cs.item_name, cs.item_custom,
-           cs.is_admin_shop AS admin_shop, cs.shop_account_type, cs.shop_firm_id, cs.shop_owner_uuid_bin,
-           COALESCE(f.display_name, fp.current_name, a.display_name) AS owner_name,
-           cs.world, cs.sign_x, cs.sign_y, cs.sign_z, cs.shop_stock,
-           cs.customer_uuid_bin, cfp.current_name AS customer_name,
-           CASE WHEN cs.customer_uuid_bin = ${bin} THEN 'customer' ELSE 'owner' END AS player_role
-    FROM chestshop_sale cs
-    LEFT JOIN firm f ON f.firm_id = cs.shop_firm_id
-    LEFT JOIN accounts a ON a.account_id = cs.shop_account_id
-    LEFT JOIN economy_players fp ON fp.player_uuid_bin = cs.shop_owner_uuid_bin
-    LEFT JOIN economy_players cfp ON cfp.player_uuid_bin = cs.customer_uuid_bin
-    WHERE (cs.customer_uuid_bin = ${bin}
-           OR (cs.shop_owner_uuid_bin = ${bin} AND cs.shop_account_type = 'PERSONAL'))
-      ${windowCond}
-    ORDER BY cs.occurred_at ASC
-  `.execute(db);
-  return r.rows.map((row) => ({
-    ...toSaleRow(row),
-    customer_uuid: row.customer_uuid_bin ? binToUuid(row.customer_uuid_bin) : null,
-    customer_name: row.customer_name,
-    player_role: row.player_role,
-  }));
 }
 
 // ── Live shops ────────────────────────────────────────────────────────────
@@ -828,31 +462,6 @@ function toSaleRow(r: RawSale): MarketSaleRow {
     sign_y: r.sign_y,
     sign_z: r.sign_z,
     shop_stock: r.shop_stock,
-  };
-}
-
-interface RawSeller {
-  admin_shop: number;
-  shop_account_type: string | null;
-  shop_firm_id: number | null;
-  shop_owner_uuid_bin: Buffer | null;
-  shop_account_id: number | null;
-  owner_name: string | null;
-  sale_count: string | number;
-  total_quantity: string | number;
-  total_volume: string;
-}
-function toSellerRow(r: RawSeller): MarketSellerRow {
-  return {
-    admin_shop: r.admin_shop,
-    shop_account_type: r.shop_account_type,
-    shop_firm_id: r.shop_firm_id,
-    shop_owner_uuid: r.shop_owner_uuid_bin ? binToUuid(r.shop_owner_uuid_bin) : null,
-    shop_account_id: r.shop_account_id,
-    owner_name: r.owner_name,
-    sale_count: Number(r.sale_count),
-    total_quantity: Number(r.total_quantity),
-    total_volume: r.total_volume,
   };
 }
 

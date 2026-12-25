@@ -311,21 +311,6 @@ export async function findReadableAccountIds(accountIds: readonly number[], view
   return result.rows.map((r) => Number(r.account_id));
 }
 
-// ── Activity calendars ────────────────────────────────────────────────────
-
-/** Mirrors LedgerExplorerMapper.getEconomyActivityCalendar (line 586-592). */
-export async function getEconomyActivityCalendar(days: number): Promise<CalendarDayRow[]> {
-  const result = await sql<{ date: string; count: string | number }>`
-    SELECT DATE_FORMAT(DATE(settlement_time), '%Y-%m-%d') AS date,
-           COUNT(*) AS count
-    FROM ledger_txns
-    WHERE settlement_time >= NOW() - INTERVAL ${days} DAY
-    GROUP BY DATE(settlement_time)
-    ORDER BY date ASC
-  `.execute(db);
-  return result.rows.map((r) => ({ date: r.date, count: Number(r.count) }));
-}
-
 // ── Transaction explorer (/transactions, spec §9.4) ───────────────────────
 //
 // Keyset pages over 9.3M ledger_txns with no COUNT(*) and no OFFSET. Each query
@@ -830,7 +815,6 @@ export async function countTxnsByPlugin(plugins: readonly (string | null)[], sin
   return new Map(r.rows.map((row) => [row.plugin_system, Number(row.c)]));
 }
 
-
 /** Minimal resource identifiers for authorization before loading transaction details. */
 export async function findTransactionAccountIds(txnId: number): Promise<number[]> {
   const result = await sql<{ account_id: number }>`
@@ -854,38 +838,6 @@ export async function findTransaction(txnId: number): Promise<ExplorerTxnRow | n
   return row ? toExplorerTxnRow(row) : null;
 }
 
-/** Mirrors LedgerExplorerMapper.findPostingsByTxnId (line 177-181). */
-export async function findPostingsByTxnId(txnId: number): Promise<ExplorerPostingRow[]> {
-  const result = await sql<{
-    posting_id: number;
-    txn_id: number;
-    account_id: number;
-    display_name: string | null;
-    owner_name: string | null;
-    owner_uuid_bin: Buffer | null;
-    amount: string;
-    memo: string | null;
-  }>`
-    SELECT lp.posting_id, lp.txn_id, lp.account_id, a.display_name,
-           fp.current_name AS owner_name, a.owner_uuid_bin, lp.amount, lp.memo
-    FROM ledger_postings lp
-    LEFT JOIN accounts a ON a.account_id = lp.account_id
-    LEFT JOIN economy_players fp ON fp.player_uuid_bin = a.owner_uuid_bin
-    WHERE lp.txn_id = ${txnId}
-    ORDER BY lp.posting_id
-  `.execute(db);
-  return result.rows.map((r) => ({
-    posting_id: r.posting_id,
-    txn_id: r.txn_id,
-    account_id: r.account_id,
-    display_name: r.display_name,
-    owner_name: r.owner_name,
-    owner_uuid: r.owner_uuid_bin ? binToUuid(r.owner_uuid_bin) : null,
-    amount: r.amount,
-    memo: r.memo,
-  }));
-}
-
 // ── Economy stats ─────────────────────────────────────────────────────────
 
 export interface EconomyStats {
@@ -896,43 +848,6 @@ export interface EconomyStats {
   totalTransactions: number;
   byType: BalanceByTypeRow[];
   topAccounts: TopAccountRow[];
-}
-
-/** Every transaction ever (the economy overview's headline; it caches the result). */
-async function countAllTransactions(): Promise<number> {
-  const result = await sql<{ c: string | number }>`SELECT COUNT(*) AS c FROM ledger_txns`.execute(db);
-  return Number(result.rows[0]?.c ?? 0);
-}
-
-export async function getEconomyStats(): Promise<EconomyStats> {
-  const [active, archived, supply, personal, txnTotal, byType, top] = await Promise.all([
-    countActiveAccounts(),
-    countArchivedAccounts(),
-    getTotalSupply(),
-    getPersonalSupply(),
-    countAllTransactions(),
-    getBalanceByType(),
-    getTopAccounts(10),
-  ]);
-  return {
-    totalAccounts: active,
-    archivedAccounts: archived,
-    totalSupply: supply,
-    personalSupply: personal,
-    totalTransactions: txnTotal,
-    byType,
-    topAccounts: top,
-  };
-}
-
-export async function countActiveAccounts(): Promise<number> {
-  const r = await sql<{ c: string | number }>`SELECT COUNT(*) AS c FROM accounts WHERE is_archived = 0`.execute(db);
-  return Number(r.rows[0]?.c ?? 0);
-}
-
-export async function countArchivedAccounts(): Promise<number> {
-  const r = await sql<{ c: string | number }>`SELECT COUNT(*) AS c FROM accounts WHERE is_archived = 1`.execute(db);
-  return Number(r.rows[0]?.c ?? 0);
 }
 
 export async function getTotalSupply(): Promise<string> {
@@ -1000,7 +915,6 @@ export async function getTopAccounts(limit: number): Promise<TopAccountRow[]> {
 }
 
 // ── Internal builders + row converters ────────────────────────────────────
-
 
 interface RawAccountRow {
   account_id: number;

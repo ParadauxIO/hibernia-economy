@@ -35,7 +35,7 @@ if (await canViewAccount(accountId, viewer)) {
 requirePermission(viewer, 'account.rename'); // throws 401/403
 ```
 
-Use `canViewFirmInternals`, `canViewFirmFinancials`, `requireAccountRead`, or
+Use `canViewFirmInternals`, `canViewFirmFinancials`, `canViewAccount`, or
 `requirePlayerRead` for resource-scoped decisions. A permission check alone is
 insufficient for account or firm reads. Gates name the action, not a role. The displayed `viewer.role` is only
 the highest-priority label; `capabilities` contains every effective role grant.

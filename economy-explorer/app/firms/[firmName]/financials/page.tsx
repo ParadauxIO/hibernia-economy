@@ -20,6 +20,7 @@ import { FirmHeader, loadFirm } from '../shared';
 import { exportHrefs } from '@/lib/export/href';
 import { firmTxnsExportTable } from '@/lib/tables/accountTxns';
 import { parseTableState } from '@/lib/tables/core';
+import { decodeParam } from '@/lib/util/decodeParam';
 
 export const dynamic = 'force-dynamic';
 
@@ -28,7 +29,7 @@ type SearchParams = Promise<Record<string, string | string[] | undefined>>;
 
 export async function generateMetadata({ params }: { params: Params }) {
   const { firmName } = await params;
-  const name = decodeURIComponent(firmName);
+  const name = decodeParam(firmName);
   return buildMetadata({ title: `${name} financials`, description: `Revenue, costs and monthly statements for ${name}.`, path: `/firms/${encodeURIComponent(name)}/financials` });
 }
 

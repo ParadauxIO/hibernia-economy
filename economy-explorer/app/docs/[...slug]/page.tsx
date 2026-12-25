@@ -8,8 +8,8 @@ import { DocTopNote } from '@/components/docs/DocTopNote';
 import { DocsToc } from '@/components/docs/DocsToc';
 
 // Statically generated from the docs/ tree at build time; unknown slugs 404
-// instead of hitting the filesystem at runtime (keeps the standalone server
-// free of any docs/ dependency).
+// instead of hitting the filesystem at runtime. The admin pages are the exception:
+// they are gated per request, and rendered only for a viewer who may read them.
 export const dynamicParams = false;
 
 export async function generateStaticParams() {
@@ -22,12 +22,13 @@ export async function generateMetadata({
   params: Promise<{ slug?: string[] }>;
 }): Promise<Metadata> {
   const { slug } = await params;
+  // Admin docs are gated and must never be indexed. Their title is not shown to
+  // anonymous visitors, and the page is not rendered for them.
+  if (isAdminDoc(slug ?? [])) {
+    return { title: { absolute: 'Admin documentation · Economy Explorer Docs' }, robots: { index: false, follow: false } };
+  }
   const doc = await getDocBySlug(slug ?? []);
   if (!doc) return {};
-  // Admin docs are gated and must never be indexed.
-  if (isAdminDoc(slug ?? [])) {
-    return { title: { absolute: `${doc.title} · Economy Explorer Docs` }, robots: { index: false, follow: false } };
-  }
   const title = `${doc.title} · Economy Explorer Docs`;
   const description = doc.description ?? undefined;
   // Docs are statically generated and shared across both server deployments,
@@ -51,12 +52,9 @@ export default async function DocPage({
 }) {
   const { slug } = await params;
   const safeSlug = slug ?? [];
-  const doc = await getDocBySlug(safeSlug);
-  if (!doc) notFound();
-
   // Admin section: gate on the viewer's role at request time (reading the viewer
   // makes only these pages dynamic; the rest of /docs stays static). Non-admins
-  // get a gate instead of the content.
+  // get a gate, and the page is not rendered for them.
   if (isAdminDoc(safeSlug)) {
     const viewer = await getViewer();
     if (!hasPermission(viewer, 'docs.admin.read')) {
@@ -72,6 +70,9 @@ export default async function DocPage({
       );
     }
   }
+
+  const doc = await getDocBySlug(safeSlug);
+  if (!doc) notFound();
 
   return (
     <>

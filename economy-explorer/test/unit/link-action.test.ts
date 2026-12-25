@@ -61,3 +61,24 @@ describe('linkStart', () => {
     expect(mocks.insert).toHaveBeenCalledWith(expect.objectContaining({ webUsername: null }));
   });
 });
+
+describe('linkStart storage failures', () => {
+  it('returns a fixed message and does not echo the database error after repeated insert failures', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    mocks.insert.mockRejectedValue(new Error("Duplicate entry 'X' for key 'PRIMARY' (explorer_link_code)"));
+    const result = await linkStart();
+    expect(result).toEqual({ ok: false, error: 'Failed to generate a code.' });
+    expect(mocks.insert).toHaveBeenCalledTimes(5);
+  });
+
+  it.each([
+    [{ anon: true }, /signed in/],
+    [{ anon: false, identityUnavailable: true }, /unavailable/],
+    [{ anon: false, linked: true }, undefined],
+  ])('returns early for %j without creating a code', async (viewer, error) => {
+    mocks.viewer.mockResolvedValue({ keycloakSub: 'sub-1', ...viewer });
+    const result = await linkStart();
+    if (error) expect(result.error).toMatch(error); else expect(result.alreadyLinked).toBe(true);
+    expect(mocks.insert).not.toHaveBeenCalled();
+  });
+});

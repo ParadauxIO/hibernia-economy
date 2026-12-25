@@ -129,37 +129,67 @@ function flag(value: unknown): Segment {
   return new Segment(String(value));
 }
 
+/** How long one admin request may take before it is given up. */
+const REQUEST_TIMEOUT_MS = 15_000;
+
+/** Longer limit for calls that lock rows and work through several accounts in one transaction. */
+const LONG_REQUEST_TIMEOUT_MS = 60_000;
+
+/** Runs a request or the read of its body, saying so when the time limit passes. */
+async function guardTimeout<T>(method: string, run: () => Promise<T>): Promise<T> {
+  try {
+    return await run();
+  } catch (error) {
+    if (error instanceof Error && (error.name === 'TimeoutError' || error.name === 'AbortError')) {
+      throw new Error(method === 'GET'
+        ? 'The Treasury API did not answer in time. Try again.'
+        : 'The Treasury API did not answer in time. The change may have been applied: check before retrying.');
+    }
+    throw error;
+  }
+}
+
 /** One admin request. Throws with the API's `message` (or `error`) on a non-2xx. */
-async function request(path: AdminPath, method: string, body?: unknown, headers: Record<string, string> = {}): Promise<Response> {
+async function request(path: AdminPath, method: string, body?: unknown, headers: Record<string, string> = {}, timeoutMs = REQUEST_TIMEOUT_MS): Promise<Response> {
   if (!BASE || !TOKEN) {
     throw new Error('Treasury admin API is not configured (TREASURY_API_BASE_URL / TREASURY_ADMIN_TOKEN).');
   }
-  const res = await fetch(`${BASE}${path}`, {
+  const res = await guardTimeout(method, async () => fetch(`${BASE}${path}`, {
     method,
     headers: { ...await adminHeaders(), ...headers },
     ...(body !== undefined && { body: JSON.stringify(body) }),
     cache: 'no-store',
-  });
+    signal: AbortSignal.timeout(timeoutMs),
+  }));
   if (!res.ok) {
     const text = await res.text().catch(() => '');
-    // The API returns { "error": "CODE", "message": "..." }; surface the message.
-    let message = text;
+    // The API answers a request it refused with { "error": "CODE", "message": "..." },
+    // whatever the status; that message is written for people. A body without that
+    // shape (a proxy page, a Tomcat error page) is not, so only the status goes on.
+    const json = (res.headers.get('content-type') ?? '').toLowerCase().includes('json');
+    let message = `Treasury API request failed (${res.status}).`;
     let code: string | null = null;
-    try {
-      const parsed = JSON.parse(text);
-      if (parsed && typeof parsed.error === 'string') code = parsed.error;
-      if (parsed && typeof parsed.message === 'string') message = parsed.message;
-      else if (parsed && typeof parsed.error === 'string') message = parsed.error;
-    } catch {
-      /* not JSON — keep raw text */
+    if (json) {
+      try {
+        const parsed = JSON.parse(text);
+        if (parsed && typeof parsed.error === 'string' && typeof parsed.message === 'string') {
+          code = parsed.error;
+          if (parsed.message) message = parsed.message;
+        } else if (parsed && typeof parsed.error === 'string' && res.status < 500) {
+          code = parsed.error;
+          message = parsed.error || message;
+        }
+      } catch {
+        /* not JSON after all */
+      }
     }
-    throw new TreasuryApiError(message || `Treasury API request failed (${res.status}).`, res.status, code);
+    throw new TreasuryApiError(message, res.status, code);
   }
   return res;
 }
 
-async function call<T>(path: AdminPath, method: string, body?: unknown, headers?: Record<string, string>): Promise<T> {
-  return (await (await request(path, method, body, headers)).json()) as T;
+async function call<T>(path: AdminPath, method: string, body?: unknown, headers?: Record<string, string>, timeoutMs?: number): Promise<T> {
+  return guardTimeout(method, async () => (await (await request(path, method, body, headers, timeoutMs)).json()) as T);
 }
 
 /** Like {@link call} but for 204 No Content responses (no body to parse). */
@@ -184,7 +214,7 @@ export interface AccountResult {
 
 /** Disband a firm: sweep balances → archive accounts → soft-delete links → archive firm. */
 export const disbandFirm = async (firmId: number) =>
-  call<DisbandResult>(adminPath`/api/v1/admin/firms/${id(firmId)}/disband`, 'POST');
+  call<DisbandResult>(adminPath`/api/v1/admin/firms/${id(firmId)}/disband`, 'POST', undefined, undefined, LONG_REQUEST_TIMEOUT_MS);
 
 /**
  * Rename a firm (backend applies the in-game name rules + uniqueness).
@@ -320,7 +350,7 @@ export const releaseFirmName = async (firmId: number) =>
 export const setFirmTaxExempt = async (firmId: number, exempt: boolean) =>
   call<FirmOperationResult>(adminPath`/api/v1/admin/firms/${id(firmId)}/tax-exemption`, 'PATCH', { exempt });
 export const syncFirmAccounts = async (firmId: number) =>
-  call<FirmOperationResult>(adminPath`/api/v1/admin/firms/${id(firmId)}/sync-accounts`, 'POST');
+  call<FirmOperationResult>(adminPath`/api/v1/admin/firms/${id(firmId)}/sync-accounts`, 'POST', undefined, undefined, LONG_REQUEST_TIMEOUT_MS);
 
 export const interveneDebit = async (mandateId: string, expected: string, next: string, reason: string) =>
   callVoid(adminPath`/api/v1/admin/direct-debits/${decimalId(mandateId)}`, 'POST', { expected, next, reason });

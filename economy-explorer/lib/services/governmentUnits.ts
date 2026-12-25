@@ -19,10 +19,6 @@ async function manager(): Promise<Extract<Viewer, { anon: false }> | null> {
   return !viewer.anon && hasPermission(viewer, 'gov_units.manage') ? viewer : null;
 }
 
-export async function canManageGovUnits(): Promise<boolean> {
-  return (await manager()) !== null;
-}
-
 export interface GovUnitsAdmin {
   units: (GovUnitRow & { accounts: number; parent_name: string | null })[];
   accounts: AssignableAccountRow[];

@@ -16,11 +16,6 @@ function toCents(s: string | number): Cents | null {
   return Number.isFinite(s) ? BigInt(Math.round(s * 100)) : null;
 }
 
-export function fmtAmt(s: string | number): string {
-  const cents = toCents(s);
-  return cents === null ? '—' : formatMoney(cents, { compact: true });
-}
-
 export function fmtAmtFull(s: string | number): string {
   const cents = toCents(s);
   return cents === null ? '—' : formatMoney(cents);
@@ -47,10 +42,6 @@ export function fmtTs(ts: string | Date | null, timeZone = 'UTC'): string {
 
 export function shortenUuid(uuid: string | null): string {
   return uuid ? uuid.slice(0, 8) + '…' : '—';
-}
-
-export function fmtPct(n: number, digits = 1): string {
-  return (n * 100).toFixed(digits) + '%';
 }
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;

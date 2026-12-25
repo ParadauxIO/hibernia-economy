@@ -13,6 +13,7 @@ import { retireLinkedPlayerName } from '@/lib/services/name-retire';
 import { planFixes, resolveSelection } from '@/lib/services/name-fixes';
 import { getFirmHeader, getFirmOperationState } from '@/lib/sql/firm';
 import { TreasuryApiError, releaseFirmName, renameFirm, treasuryAdminConfigured } from '@/lib/treasury';
+import { actionError } from '@/lib/actionError';
 
 // Fix name clashes from /admin/names (PAR-501): a dry run that changes nothing,
 // then an apply that re-plans on the server and only does what was previewed.
@@ -88,7 +89,7 @@ export async function previewNameFixesAction(rawSelection: unknown): Promise<Pre
     };
   } catch (e) {
     rethrowAccess(e);
-    return { ok: false, error: e instanceof Error ? e.message : String(e) };
+    return { ok: false, error: actionError(e) };
   }
 }
 
@@ -138,7 +139,7 @@ async function applyOne(viewer: Awaited<ReturnType<typeof requireLinkedViewer>>,
     return {
       ...base,
       status: 'failed',
-      error: e instanceof Error ? e.message : String(e),
+      error: actionError(e),
       httpStatus: e instanceof TreasuryApiError ? e.status : null,
       code: e instanceof TreasuryApiError ? e.code : null,
     };
@@ -165,7 +166,7 @@ async function applyOne(viewer: Awaited<ReturnType<typeof requireLinkedViewer>>,
       });
     }
   } catch (e) {
-    warning = `The change was made but could not be recorded in the audit log: ${e instanceof Error ? e.message : String(e)}`;
+    warning = `The change was made but could not be recorded in the audit log: ${actionError(e)}`;
   }
   return { ...base, status: 'applied', ...(labels && { labels }), ...(warning && { warning }) };
 }
@@ -208,7 +209,7 @@ export async function applyNameFixesAction(raw: unknown): Promise<ApplyResult> {
     fresh = await planFixes(clashes, resolved.requests);
   } catch (e) {
     rethrowAccess(e);
-    return { ok: false, error: e instanceof Error ? e.message : String(e) };
+    return { ok: false, error: actionError(e) };
   }
 
   const results: FixResult[] = [];
@@ -271,6 +272,6 @@ export async function retirePlayerNameAction(raw: unknown): Promise<RetireNameRe
     return { ok: true, ...(warning && { warning }) };
   } catch (e) {
     rethrowAccess(e);
-    return { ok: false, error: e instanceof Error ? e.message : String(e) };
+    return { ok: false, error: actionError(e) };
   }
 }

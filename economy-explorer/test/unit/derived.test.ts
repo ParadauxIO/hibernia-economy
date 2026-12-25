@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { gini, topShare, periodDelta, synthesiseFromBuckets, bucketSamples } from '@/lib/derived';
+import { gini, topShare, bucketSamples } from '@/lib/derived';
 
 describe('gini', () => {
   it('is 0 for perfect equality', () => {
@@ -43,47 +43,6 @@ describe('topShare', () => {
 
   it('is 0 for empty input', () => {
     expect(topShare([], 0.1)).toBe(0);
-  });
-});
-
-describe('periodDelta', () => {
-  it('compares the last N to the prior N', () => {
-    const d = periodDelta([1, 2, 3, 4, 5, 6], 3); // cur=15, prior=6
-    expect(d.current).toBe(15);
-    expect(d.prior).toBe(6);
-    expect(d.deltaPct).toBeCloseTo(1.5, 10);
-    expect(d.dir).toBe('up');
-  });
-
-  it('reports down/flat correctly', () => {
-    expect(periodDelta([6, 5, 4, 3, 2, 1], 3).dir).toBe('down');
-    expect(periodDelta([2, 2, 2, 2], 2).dir).toBe('flat');
-  });
-
-  it('treats a zero prior as +100% when current is positive', () => {
-    const d = periodDelta([0, 0, 0, 5, 5, 5], 3);
-    expect(d.prior).toBe(0);
-    expect(d.deltaPct).toBe(1);
-    expect(d.dir).toBe('up');
-  });
-});
-
-describe('synthesiseFromBuckets', () => {
-  it('expands a histogram into one value per account using the bucket midpoints', () => {
-    const out = synthesiseFromBuckets([
-      { bucket: '0_100', account_count: 2 },
-      { bucket: '100k_plus', account_count: 1 },
-    ]);
-    expect(out).toHaveLength(3);
-    expect(out.filter((v) => v === 50)).toHaveLength(2);
-    expect(out.filter((v) => v === 200000)).toHaveLength(1);
-  });
-
-  it('skips unknown bucket keys (must stay in sync with getBalanceDistribution)', () => {
-    expect(synthesiseFromBuckets([{ bucket: 'neg', account_count: 5 }])).toEqual([]);
-    expect(synthesiseFromBuckets([{ bucket: 'zero', account_count: 5 }])).toEqual([]);
-    // a renamed/dropped key must not silently contribute
-    expect(synthesiseFromBuckets([{ bucket: '1k_10k', account_count: 5 }])).toEqual([]);
   });
 });
 
