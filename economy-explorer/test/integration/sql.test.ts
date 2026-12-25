@@ -1,4 +1,4 @@
-import { listRoleGrants } from '@/lib/sql/role-grants';
+import { countRoleGrants, listRoleGrants } from '@/lib/sql/role-grants';
 import { sql } from 'kysely';
 import { db, uuidToBin } from '@/lib/db';
 import { getViewer } from '@/lib/auth/viewer';
@@ -931,6 +931,10 @@ d('role provenance', () => {
     expect((await listRoleGrants({ q: 'Second', source: 'luckperms', role: 'moderator' })).rows).toHaveLength(1);
     expect((await listRoleGrants({ q: "' OR 1=1 --" })).rows).toEqual([]);
     expect((await listRoleGrants({ q: PROVENANCE_USER, source: 'baseline' })).rows).toHaveLength(1);
+    // The baseline rows are listed only for an explicit Source filter plus a search.
+    expect((await listRoleGrants({ source: 'baseline' })).rows).toEqual([]);
+    expect(await countRoleGrants({ source: 'baseline' })).toBe(0);
+    expect((await listRoleGrants({ q: PROVENANCE_USER })).rows.some((r) => r.source === 'baseline')).toBe(false);
     for (const id of ids) await sql`DELETE FROM explorer_group WHERE group_id = ${id}`.execute(db);
     await sql`DELETE FROM explorer_role WHERE player_uuid_bin = ${uuidToBin(PROVENANCE_USER)} AND role = 'moderator'`.execute(db);
   });

@@ -38,10 +38,10 @@ export default async function MarketPage() {
     <CoverageNote coverage={overview.coverage} />
 
     <div className="entity-pair">
-      <Section title="Rising" description="Average price, this week against last week">
+      <Section title="Rising" description="Average price customers paid, this week against last week">
         <Movers id="gainers" rows={overview.gainers} empty="No item rose in price this week." />
       </Section>
-      <Section title="Falling" description="Average price, this week against last week">
+      <Section title="Falling" description="Average price customers paid, this week against last week">
         <Movers id="losers" rows={overview.losers} empty="No item fell in price this week." />
       </Section>
     </div>

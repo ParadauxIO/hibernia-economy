@@ -18,8 +18,25 @@ export type GrantFilters = {
 };
 export const GRANT_PAGE_SIZE = 50;
 
-/** One row per role source per user: direct grants, group memberships and the player baseline. */
-const GRANTS = sql`(
+const BASELINE_ARM = sql`
+  UNION ALL
+  SELECT users.player_uuid_bin, d.role_key, d.name, NULL, NULL, 'baseline', NULL, 1, NULL, NULL, NULL
+  FROM (SELECT player_uuid_bin FROM economy_players UNION SELECT player_uuid_bin FROM explorer_identity
+    UNION SELECT player_uuid_bin FROM explorer_role UNION SELECT player_uuid_bin FROM explorer_group_member) users
+  JOIN explorer_role_definition d ON d.role_key = 'player'`;
+
+/**
+ * The player baseline is one row per known user and says only that everyone
+ * has the player role, so it is listed when the Source filter asks for it and
+ * a search narrows the users. Without both, it is left out of the query.
+ */
+export function includesBaseline(filters: GrantFilters): boolean {
+  const sources = filters.sources?.length ? filters.sources : filters.source ? [filters.source] : [];
+  return sources.includes('baseline') && (filters.q ?? '').trim() !== '';
+}
+
+/** One row per role source per user: direct grants, group memberships and, when asked for, the player baseline. */
+const grantsOf = (filters: GrantFilters) => sql`(
   SELECT r.player_uuid_bin, d.role_key, d.name AS role_name, NULL AS group_id,
     NULL AS group_name, 'direct' AS source, NULL AS selector, 1 AS active,
     NULL AS synced_at, r.granted_at AS added_at, r.granted_by_uuid_bin AS added_by
@@ -31,11 +48,7 @@ const GRANTS = sql`(
   FROM explorer_group_member gm JOIN explorer_group g ON g.group_id = gm.group_id
   JOIN explorer_group_capability gc ON gc.group_id = g.group_id
   JOIN explorer_role_definition d ON d.role_key = gc.capability
-  UNION ALL
-  SELECT users.player_uuid_bin, d.role_key, d.name, NULL, NULL, 'baseline', NULL, 1, NULL, NULL, NULL
-  FROM (SELECT player_uuid_bin FROM economy_players UNION SELECT player_uuid_bin FROM explorer_identity
-    UNION SELECT player_uuid_bin FROM explorer_role UNION SELECT player_uuid_bin FROM explorer_group_member) users
-  JOIN explorer_role_definition d ON d.role_key = 'player'
+  ${includesBaseline(filters) ? BASELINE_ARM : sql``}
 ) grants LEFT JOIN economy_players p ON p.player_uuid_bin = grants.player_uuid_bin`;
 
 function grantWhere(filters: GrantFilters) {
@@ -68,7 +81,7 @@ export async function listRoleGrants(filters: GrantFilters = {}) {
     group_id: number | null; group_name: string | null; source: string;
     selector: string | null; active: number; synced_at: Date | null; added_at: Date | null; added_by: Buffer | null;
   }>`
-    SELECT grants.*, p.current_name AS name FROM ${GRANTS}
+    SELECT grants.*, p.current_name AS name FROM ${grantsOf(filters)}
     WHERE ${grantWhere(filters)}
     ORDER BY ${grantOrder(filters)}
     LIMIT ${size + 1} OFFSET ${(page - 1) * size}
@@ -82,6 +95,6 @@ export async function listRoleGrants(filters: GrantFilters = {}) {
 
 /** Matching grant rows, for the table's page count. */
 export async function countRoleGrants(filters: GrantFilters = {}): Promise<number> {
-  const r = await sql<{ c: string | number }>`SELECT COUNT(*) AS c FROM ${GRANTS} WHERE ${grantWhere(filters)}`.execute(db);
+  const r = await sql<{ c: string | number }>`SELECT COUNT(*) AS c FROM ${grantsOf(filters)} WHERE ${grantWhere(filters)}`.execute(db);
   return Number(r.rows[0]?.c ?? 0);
 }

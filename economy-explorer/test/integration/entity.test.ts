@@ -344,6 +344,24 @@ d('market', () => {
     expect((await selectMarketDays(D2, D2))[0]).toMatchObject({ trades: 6, items: 2 });
   });
 
+  it('ranks movers on BUY-side prices, so a shift between BUY and SELL volume is not a move', async () => {
+    const item = 'MIX_ITEM';
+    const row = (day: string, direction: 'BUY' | 'SELL', qty: number, unit: string) => sql`INSERT INTO explorer_rollup_item_day
+      (item_key, day, direction, qty, volume, trades, min_unit_price, max_unit_price, open_unit_price, close_unit_price)
+      VALUES (${item}, ${day}, ${direction}, ${qty}, ${qty * Number(unit)}, 5, ${unit}, ${unit}, ${unit}, ${unit})`.execute(db);
+    try {
+      // BUY stays at 2.00 and SELL at 10.00 throughout; the mix moves from mostly BUY to mostly SELL.
+      await row(addDays(TODAY, -9), 'BUY', 90, '2.0000');
+      await row(addDays(TODAY, -9), 'SELL', 10, '10.0000');
+      await row(addDays(TODAY, -2), 'BUY', 10, '2.0000');
+      await row(addDays(TODAY, -2), 'SELL', 90, '10.0000');
+      const movers = await selectItemMovers(addDays(TODAY, -13), addDays(TODAY, -7), addDays(TODAY, -6), TODAY, 5);
+      expect(movers.find((m) => m.item_key === item)).toMatchObject({ before_price: '2.0000', after_price: '2.0000' });
+    } finally {
+      await sql`DELETE FROM explorer_rollup_item_day WHERE item_key = ${item}`.execute(db);
+    }
+  });
+
   it('names items from their latest sale', async () => {
     expect(await findItemIdentities(['DIAMOND', 'NOPE'])).toEqual([
       expect.objectContaining({ item_key: 'DIAMOND', item_name: 'Diamond' }),

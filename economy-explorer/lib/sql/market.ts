@@ -547,9 +547,11 @@ export interface ItemMoverRow {
 }
 
 /**
- * Average unit price in [prevFrom, prevTo] against [from, to] for items traded
- * at least `minTrades` times in each window. Ranked by the size of the move
- * by the caller; the database only aggregates.
+ * Average BUY-side unit price (what customers paid) in [prevFrom, prevTo]
+ * against [from, to] for items bought at least `minTrades` times in each
+ * window. SELL rows are left out so a change in the mix of the two sides is not
+ * read as a price move. Ranked by the size of the move by the caller; the
+ * database only aggregates.
  */
 export async function selectItemMovers(prevFrom: string, prevTo: string, from: string, to: string, minTrades: number): Promise<ItemMoverRow[]> {
   const r = await sql<{ item_key: string; trades: number | string; volume: string; before_price: string; after_price: string }>`
@@ -559,7 +561,7 @@ export async function selectItemMovers(prevFrom: string, prevTo: string, from: s
            CAST(SUM(CASE WHEN day <= ${prevTo} THEN volume ELSE 0 END) / NULLIF(SUM(CASE WHEN day <= ${prevTo} THEN qty ELSE 0 END), 0) AS DECIMAL(19,4)) AS before_price,
            CAST(SUM(CASE WHEN day >= ${from} THEN volume ELSE 0 END) / NULLIF(SUM(CASE WHEN day >= ${from} THEN qty ELSE 0 END), 0) AS DECIMAL(19,4)) AS after_price
     FROM explorer_rollup_item_day
-    WHERE day BETWEEN ${prevFrom} AND ${to}
+    WHERE day BETWEEN ${prevFrom} AND ${to} AND direction = 'BUY'
     GROUP BY item_key
     HAVING SUM(CASE WHEN day <= ${prevTo} THEN trades ELSE 0 END) >= ${minTrades}
        AND SUM(CASE WHEN day >= ${from} THEN trades ELSE 0 END) >= ${minTrades}

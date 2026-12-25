@@ -1,6 +1,6 @@
 import 'server-only';
 import { sql, type Kysely, type RawBuilder } from 'kysely';
-import { addDays, dayStart, monthEnd, monthStart } from './days';
+import { addDays, dayStart, monthEnd, monthStart, utcDay } from './days';
 
 // One recompute step per rollup table. Each rebuilds a single UTC day inside the
 // caller's transaction: DELETE the day's rows, then one INSERT ... SELECT ...
@@ -18,6 +18,13 @@ export const ROLLUP_JOBS = ['account_day', 'pair_month', 'economy_day', 'type_da
 export type DayJob = (typeof ROLLUP_JOBS)[number];
 /** Wealth is a point-in-time snapshot, taken for the current day only. */
 export type RollupJob = DayJob | 'wealth';
+
+/**
+ * Coverage row (job name only; the table's job column is free text) holding the
+ * moment today's account_day rows were last read from the ledger. Readers pair
+ * the live balance with these rows by subtracting what settled after it.
+ */
+export const ACCOUNT_DAY_MARK_JOB = 'account_day_today';
 
 interface Bounds { day: string; start: string; end: string }
 
@@ -44,6 +51,16 @@ async function run(trx: Executor, query: RawBuilder<unknown>): Promise<number> {
 // attribute through the windows was ~2x slower at 35k transactions a day.)
 async function accountDay(trx: Executor, b: Bounds): Promise<number> {
   await sql`DELETE FROM explorer_rollup_account_day WHERE day = ${b.day}`.execute(trx);
+  // Only today's rebuild moves the mark (nightly, retry and backfill passes
+  // rebuild older days). It is taken immediately before the INSERT ... SELECT
+  // that reads the ledger and commits with the day's rows.
+  if (b.day === utcDay()) {
+    await sql`
+      INSERT INTO explorer_rollup_coverage (job, from_day, to_day, updated_at)
+      VALUES (${ACCOUNT_DAY_MARK_JOB}, ${b.day}, ${b.day}, NOW(3))
+      ON DUPLICATE KEY UPDATE from_day = VALUES(from_day), to_day = VALUES(to_day), updated_at = VALUES(updated_at)
+    `.execute(trx);
+  }
   return run(trx, sql`
     INSERT INTO explorer_rollup_account_day
       (account_id, day, plugin_key, tax_kind, counterparty_type, is_internal, inflow, outflow, txn_count)

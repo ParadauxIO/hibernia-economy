@@ -131,6 +131,12 @@ export async function monthlyStatements(accountIds: readonly number[], months = 
   return { statements, coverage };
 }
 
+/** Largest payment first; equal amounts by name, then uuid, so the order is stable. */
+export function comparePayroll(a: { amount: bigint; name: string | null; uuid: string }, b: { amount: bigint; name: string | null; uuid: string }): number {
+  if (a.amount !== b.amount) return b.amount > a.amount ? 1 : -1;
+  return (a.name ?? '').localeCompare(b.name ?? '') || a.uuid.localeCompare(b.uuid);
+}
+
 /** Financials for a range. Call only after canViewFirmFinancials. Cached per firm and range. */
 export function getFirmFinancials(firmId: number, accountIds: readonly number[], range: DayRange): Promise<FirmFinancials> {
   return memo(`firm-financials:v1:${firmId}:${range.from}:${range.to}`, FIVE_MINUTES, async () => {
@@ -157,7 +163,7 @@ export function getFirmFinancials(firmId: number, accountIds: readonly number[],
     }
     return {
       range: history,
-      payroll: [...payroll.values()].sort((a, b) => (b.amount > a.amount ? 1 : -1)).map((p) => ({ ...p, amount: toDbString(p.amount) })),
+      payroll: [...payroll.values()].sort(comparePayroll).map((p) => ({ ...p, amount: toDbString(p.amount) })),
       payrollCoverage: cps.coverage,
       shopItems,
       statements: statements.statements,
