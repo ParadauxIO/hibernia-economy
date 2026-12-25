@@ -17,6 +17,7 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.nio.ByteBuffer;
 import java.time.Duration;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
@@ -27,9 +28,15 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.Callable;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionStage;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.Flow;
 import java.util.concurrent.ThreadFactory;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -53,6 +60,15 @@ import tools.jackson.databind.ObjectMapper;
 public class WebhookDispatcherService {
 
     private static final Logger log = LoggerFactory.getLogger(WebhookDispatcherService.class);
+
+    /** No new send starts once a tick has run this long; shorter than the dispatcher lease. */
+    private static final Duration TICK_BUDGET = Duration.ofSeconds(20);
+
+    /** Margin on top of the request timeout for the overall bound on one send. */
+    private static final long SEND_GRACE_MS = 1000;
+
+    /** Response bytes read before a send stops reading the body. */
+    private static final long MAX_RESPONSE_BYTES = 64 * 1024;
 
     private final LedgerMapper ledgerMapper;
     private final FeatureFlagService flags;
@@ -230,21 +246,93 @@ public class WebhookDispatcherService {
                     .computeIfAbsent(d.getSubscriptionId(), k -> new ArrayList<>())
                     .add(d);
         }
-        if (deliveryExecutor == null || bySubscription.size() == 1) {
-            bySubscription.values().forEach(this::sendInOrder);
+        // No send starts after the tick budget; whatever is left stays PENDING and is
+        // picked up by the next tick. Every send is itself bounded (see sendBounded), so the
+        // timed invokeAll below is only a backstop (ADT-270).
+        long deadline = System.nanoTime() + TICK_BUDGET.toNanos();
+        if (deliveryExecutor == null) {
+            bySubscription.values().forEach(group -> sendInOrder(group, deadline));
             return;
         }
         List<Callable<Void>> tasks = new ArrayList<>(bySubscription.size());
         for (List<DueDelivery> group : bySubscription.values()) {
             tasks.add(() -> {
-                sendInOrder(group);
+                sendInOrder(group, deadline);
                 return null;
             });
         }
+        long backstopMs = TICK_BUDGET.toMillis() + sendDeadlineMs() + 2000;
         try {
-            deliveryExecutor.invokeAll(tasks);
+            deliveryExecutor.invokeAll(tasks, backstopMs, TimeUnit.MILLISECONDS);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
+        }
+    }
+
+    /** Upper bound on one send: the request timeout (connect, write, headers) plus a margin, covering the body. */
+    private long sendDeadlineMs() {
+        return httpTimeoutMs + SEND_GRACE_MS;
+    }
+
+    /**
+     * Sends with every phase bounded: connect ({@code connectTimeout}), write and response
+     * headers ({@link HttpRequest#timeout}), then the body, which is read only up to
+     * {@link #MAX_RESPONSE_BYTES} and must finish within the overall send deadline. The
+     * request timeout covers the exchange up to the response headers; the overall deadline
+     * covers the body as well (ADT-270).
+     */
+    private HttpResponse<Void> sendBounded(HttpRequest req) throws Exception {
+        CompletableFuture<HttpResponse<Void>> future = httpClient.sendAsync(req, new BoundedDiscard());
+        try {
+            return future.get(sendDeadlineMs(), TimeUnit.MILLISECONDS);
+        } catch (TimeoutException | InterruptedException e) {
+            future.cancel(true);
+            throw e;
+        } catch (ExecutionException e) {
+            future.cancel(true);
+            throw e.getCause() instanceof Exception cause ? cause : e;
+        }
+    }
+
+    /** Discards the response body and stops reading it after {@link #MAX_RESPONSE_BYTES}. */
+    private static final class BoundedDiscard implements HttpResponse.BodyHandler<Void> {
+        @Override
+        public HttpResponse.BodySubscriber<Void> apply(HttpResponse.ResponseInfo info) {
+            return new HttpResponse.BodySubscriber<>() {
+                private final CompletableFuture<Void> result = new CompletableFuture<>();
+                private Flow.Subscription subscription;
+                private long seen;
+
+                @Override
+                public CompletionStage<Void> getBody() {
+                    return result;
+                }
+
+                @Override
+                public void onSubscribe(Flow.Subscription s) {
+                    subscription = s;
+                    s.request(Long.MAX_VALUE);
+                }
+
+                @Override
+                public void onNext(List<ByteBuffer> item) {
+                    for (ByteBuffer b : item) seen += b.remaining();
+                    if (seen > MAX_RESPONSE_BYTES && !result.isDone()) {
+                        subscription.cancel();
+                        result.complete(null);
+                    }
+                }
+
+                @Override
+                public void onError(Throwable t) {
+                    result.completeExceptionally(t);
+                }
+
+                @Override
+                public void onComplete() {
+                    result.complete(null);
+                }
+            };
         }
     }
 
@@ -253,8 +341,9 @@ public class WebhookDispatcherService {
      * slow down, the rest of its queue (including deliveries not in this batch) moves
      * back by the requested wait and are left untouched otherwise: no attempt used.
      */
-    private void sendInOrder(List<DueDelivery> group) {
+    private void sendInOrder(List<DueDelivery> group, long deadlineNanos) {
         for (DueDelivery d : group) {
+            if (System.nanoTime() - deadlineNanos > 0) return; // tick budget spent; the rest stays PENDING
             // A tick can outlast the lease (each webhook's queue is sent one at a
             // time), and another replica takes over once it expires. Renew before
             // every send and stop the moment we no longer hold it, so two replicas
@@ -326,7 +415,7 @@ public class WebhookDispatcherService {
             }
             HttpRequest req = builder.build();
 
-            HttpResponse<Void> resp = httpClient.send(req, HttpResponse.BodyHandlers.discarding());
+            HttpResponse<Void> resp = sendBounded(req);
             int sc = resp.statusCode();
             if (sc == 429) {
                 // Rate limited: not the endpoint's fault, so no attempt and no failure

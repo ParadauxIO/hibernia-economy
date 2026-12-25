@@ -15,12 +15,14 @@ import { myAccounts, subjectOf } from './me';
 // read, newest first, keyset-paged by txn_id.
 //
 // Bounded plans. Each page is one UNION ALL of per-account ranges on the
-// (account_id, txn_id, amount) index, LIMITed per account, so it reads at most
-// `limit` postings per account when only index filters are set (account, date,
-// direction, amount). Category, counterparty and memo text are checked row by
-// row, so with any of them the search covers one 31-day window per page (spec
-// §11): if the window holds fewer matches than a page, the page ends early and
-// "Older" continues from the window's start.
+// (account_id, txn_id, amount) index, LIMITed per account. With no filter, or only
+// an account or a date range that is itself a txn_id range, a branch stops after
+// `limit` postings. Any other condition (category, counterparty, memo text,
+// direction, amount) is checked on each posting the branch walks, which for a rare
+// match reads the whole history back to `limit` matches. So with any of them the
+// search covers one 31-day window per page (spec §11): if the window holds fewer
+// matches than a page, the page ends early and "Older" continues from the window's
+// start (ADT-271).
 
 export const SEARCH_WINDOW_DAYS = 31;
 const DAY_MS = 86_400_000;
@@ -62,7 +64,7 @@ export async function getMyTransactions(viewer: Viewer, uuid: string, state: MeT
   const counterpartyIds = valuesOf(state, 'counterparty').map(Number);
   const categories = valuesOf(state, 'category') as Category[];
   const texts = [state.q, ...valuesOf(state, 'memo')].filter((t) => t.length > 0);
-  const rowByRow = categories.length > 0 || counterpartyIds.length > 0 || texts.length > 0;
+  const rowByRow = categories.length > 0 || counterpartyIds.length > 0 || texts.length > 0 || state.filters.some((f) => f.field === 'amount' || f.field === 'direction');
 
   const dateFilter = state.filters.find((f) => f.field === 'date');
   const { from: dateFrom, to: dateTo } = dateFilter ? dateBounds(dateFilter, now) : { from: null, to: null };

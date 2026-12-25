@@ -13,6 +13,7 @@ import {
   listAccountMovements,
   listExplorerTransactions,
   listLedgerPlugins,
+  txnIdRangeForWindow,
   txnPageMode,
   type AccountMovementRow,
   type AccountTypeValue,
@@ -125,6 +126,13 @@ export async function resolveTxnQuery(state: TransactionsTableState, now: Date =
   const categoryFilter = filter(state, 'category');
   const category = categoryFilter ? categoryPlugins(categoryFilter.values, await ledgerPlugins()) : null;
 
+  // The account and player drivers walk txn_id, so the window is also given to them
+  // as an id range that bounds the walk.
+  const idDriven = txnId === null && ((accounts?.length ?? 0) > 0 || (players?.length ?? 0) > 0);
+  const idRange = idDriven && (window.from || window.to)
+    ? await txnIdRangeForWindow(window.from, window.to)
+    : { txnIdFrom: null, txnIdBefore: null };
+
   return {
     query: {
       txnId,
@@ -133,6 +141,7 @@ export async function resolveTxnQuery(state: TransactionsTableState, now: Date =
       players,
       from: window.from,
       to: window.to,
+      ...idRange,
       amount,
       fromTypes,
       toTypes,

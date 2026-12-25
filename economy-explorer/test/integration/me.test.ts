@@ -339,6 +339,33 @@ d('/me/transactions', () => {
     expect(acme.rows.length).toBeGreaterThanOrEqual(3);
   });
 
+  it('searches amount and direction filters one window at a time, reaching the same rows as the full history', async () => {
+    const all = await getMyTransactions(alice, ALICE, state('limit=100'));
+    const cases: [string, (r: (typeof all.rows)[number]) => boolean][] = [
+      ['f=amount:gte:60', (r) => Math.abs(Number(r.amount)) >= 60],
+      ['f=direction:in:out', (r) => Number(r.amount) < 0],
+      ['f=direction:in:in&f=amount:gte:60', (r) => Number(r.amount) >= 60],
+      ['f=amount:gte:99999', () => false],
+    ];
+    for (const [qs, keep] of cases) {
+      const first = await getMyTransactions(alice, ALICE, state(`limit=2&${qs}`));
+      expect(first.window, qs).not.toBeNull();
+      const seen: number[] = [];
+      let page = first;
+      for (let i = 0; i < 200; i++) {
+        seen.push(...page.rows.map((r) => r.postingId));
+        if (!page.nextCursor) break;
+        page = await getMyTransactions(alice, ALICE, state(`limit=2&${qs}&cursor=${page.nextCursor}`));
+      }
+      expect(page.nextCursor, qs).toBeNull();
+      expect(seen, qs).toEqual(all.rows.filter(keep).map((r) => r.postingId));
+    }
+    // A filter that matches nothing still ends the page with a cursor into older history.
+    const none = await getMyTransactions(alice, ALICE, state('f=amount:gte:99999'));
+    expect(none.rows).toEqual([]);
+    expect(none.window).not.toBeNull();
+  });
+
   it('export batches step past empty search windows and end with the history', async () => {
     const first = await exportMyTransactionsBatch(alice, ALICE, state('f=category:in:shop_sales'), null, 100);
     expect(first.rows.map((r) => r.amount)).toEqual(['100.00']);
