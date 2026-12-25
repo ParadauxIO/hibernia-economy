@@ -37,6 +37,18 @@ public final class Dialogs {
         player.clickDialogAction(action.getString("id"), payload.build());
     }
 
+    /** Plain text of each body element, in order. A lone element may arrive bare, without a list. */
+    public static List<String> body(NbtMap dialog) {
+        Object body = dialog.get("body");
+        List<?> elements = body instanceof List<?> list ? list : body == null ? List.of() : List.of(body);
+        return elements.stream().map(element -> text(((Map<?, ?>) element).get("contents"))).toList();
+    }
+
+    /** The labels of the action buttons, in order. */
+    public static List<String> labels(NbtMap dialog) {
+        return buttons(dialog).stream().map(button -> text(button.get("label"))).toList();
+    }
+
     /** Plain text of a protocol chat component; ignores styling and click/hover metadata. */
     public static String text(Object value) {
         if (value instanceof String s) return s;

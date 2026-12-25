@@ -1,17 +1,19 @@
 package io.paradaux.chestshop.listeners;
 
-import io.paradaux.chestshop.services.ShopBlockService;
 import com.google.inject.Inject;
 import io.paradaux.chestshop.model.config.ChestShopConfiguration;
-import io.paradaux.chestshop.utils.Permissions;
 import io.paradaux.chestshop.services.AccountService;
+import io.paradaux.chestshop.services.ShopBlockService;
+import io.paradaux.chestshop.utils.Permissions;
 import io.paradaux.hibernia.framework.i18n.Message;
+import java.util.List;
 import org.bukkit.block.Block;
 import org.bukkit.block.Sign;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
 import org.bukkit.event.block.BlockBreakEvent;
+import org.bukkit.event.block.BlockExplodeEvent;
 import org.bukkit.event.entity.EntityChangeBlockEvent;
 import org.bukkit.event.entity.EntityExplodeEvent;
 
@@ -26,7 +28,11 @@ public class ChestBreakListener implements Listener {
     private final ShopBlockService shopBlockService;
 
     @Inject
-    public ChestBreakListener(Message message, AccountService accounts, ChestShopConfiguration config, ShopBlockService shopBlockService) {
+    public ChestBreakListener(
+            Message message,
+            AccountService accounts,
+            ChestShopConfiguration config,
+            ShopBlockService shopBlockService) {
         this.message = message;
         this.accounts = accounts;
         this.config = config;
@@ -43,16 +49,21 @@ public class ChestBreakListener implements Listener {
 
     @EventHandler(ignoreCancelled = true)
     public void onExplosion(EntityExplodeEvent event) {
-        if (event.blockList() == null || !config.isUseBuiltInProtection()) {
+        removeProtectedBlocks(event.blockList());
+    }
+
+    @EventHandler(ignoreCancelled = true)
+    public void onBlockExplosion(BlockExplodeEvent event) {
+        removeProtectedBlocks(event.blockList());
+    }
+
+    /** Keeps protected shop containers out of an explosion while the rest of the blast proceeds. */
+    private void removeProtectedBlocks(List<Block> blocks) {
+        if (blocks == null || !config.isUseBuiltInProtection()) {
             return;
         }
 
-        for (Block block : event.blockList()) {
-            if (!canBeBroken(block, null)) {
-                event.setCancelled(true);
-                return;
-            }
-        }
+        blocks.removeIf(block -> !canBeBroken(block, null));
     }
 
     @EventHandler(ignoreCancelled = true)

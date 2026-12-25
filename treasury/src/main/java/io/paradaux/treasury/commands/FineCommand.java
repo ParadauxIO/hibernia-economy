@@ -1,6 +1,7 @@
 package io.paradaux.treasury.commands;
 
 import com.google.inject.Inject;
+import io.paradaux.common.OverdraftPolicy;
 import io.paradaux.hibernia.framework.commander.annotations.*;
 import io.paradaux.hibernia.framework.commander.spi.CommandHandler;
 import io.paradaux.hibernia.framework.i18n.Message;
@@ -15,6 +16,7 @@ import io.paradaux.treasury.services.GovService;
 import io.paradaux.treasury.services.MembershipService;
 import io.paradaux.treasury.services.PlayerDirectoryService;
 import io.paradaux.treasury.services.exceptions.FineAlreadyRevokedException;
+import io.paradaux.treasury.services.exceptions.FineDebtorNotAllowedException;
 import io.paradaux.treasury.services.exceptions.FineNotFoundException;
 import io.paradaux.treasury.services.exceptions.GovAccountNotFoundException;
 import io.paradaux.treasury.services.exceptions.InsufficientFineFundsException;
@@ -120,6 +122,9 @@ public class FineCommand implements CommandHandler {
         GovernmentFine fine;
         try {
             fine = govService.issueFine(targetUuid, account.getAccountId(), amount, reason, sender.getUniqueId());
+        } catch (FineDebtorNotAllowedException e) {
+            message.send(sender, "treasury.gov.no-access");
+            return;
         } catch (InsufficientFineFundsException e) {
             message.send(sender, "treasury.fine.insufficient", "player", targetName);
             return;
@@ -180,6 +185,9 @@ public class FineCommand implements CommandHandler {
         try {
             fine = govService.issueFine(
                     business.getAccountId(), govAccount.getAccountId(), amount, reason, sender.getUniqueId());
+        } catch (FineDebtorNotAllowedException e) {
+            message.send(sender, "treasury.gov.no-access");
+            return;
         } catch (InsufficientFineFundsException e) {
             message.send(sender, "treasury.fine.firm.insufficient", "firm", business.getDisplayName());
             return;
@@ -227,9 +235,17 @@ public class FineCommand implements CommandHandler {
             message.send(sender, "treasury.account.target.not-found", "id", String.valueOf(debtorAccountId));
             return;
         }
-        // SYSTEM sources can mint money. Department membership must not grant
-        // the equivalent of /eco give through an involuntary fine.
-        if (debtor.getAccountType() == AccountType.SYSTEM && !sender.hasPermission("treasury.gov.admin")) {
+        // A source with no balance floor can mint money, and a GOVERNMENT source is
+        // another department's budget. Department membership must not grant the
+        // equivalent of /eco give, or a debit of another department, through an
+        // involuntary fine. The service enforces the same rule under a lock; this
+        // check gives the early message.
+        boolean governmentAdmin = sender.hasPermission("treasury.gov.admin");
+        AccountType debtorType = debtor.getAccountType();
+        boolean adminOnlyDebtor = debtorType == AccountType.GOVERNMENT
+                || OverdraftPolicy.isUnlimited(
+                        debtor.isAllowOverdraft(), debtor.getCreditLimit(), debtorType == AccountType.SYSTEM);
+        if (adminOnlyDebtor && !governmentAdmin) {
             message.send(sender, "treasury.gov.no-access");
             return;
         }
@@ -241,7 +257,10 @@ public class FineCommand implements CommandHandler {
         GovernmentFine fine;
         try {
             fine = govService.issueFine(
-                    debtorAccountId, government.getAccountId(), amount, reason, sender.getUniqueId());
+                    debtorAccountId, government.getAccountId(), amount, reason, sender.getUniqueId(), governmentAdmin);
+        } catch (FineDebtorNotAllowedException e) {
+            message.send(sender, "treasury.gov.no-access");
+            return;
         } catch (InsufficientFineFundsException e) {
             message.send(sender, "treasury.fine.account.insufficient", "account", debtor.getDisplayName());
             return;

@@ -7,19 +7,23 @@ import java.math.BigDecimal;
 import java.sql.DriverManager;
 import java.sql.SQLException;
 import java.time.Duration;
+import java.util.Map;
+import java.util.UUID;
 import java.util.regex.Pattern;
 import net.democracycraft.inttests.support.ApiTokens;
 import net.democracycraft.inttests.support.Await;
 import net.democracycraft.inttests.support.BusinessLedger;
 import net.democracycraft.inttests.support.DevServer;
+import net.democracycraft.inttests.support.Dialogs;
 import net.democracycraft.inttests.support.Ledger;
 import net.democracycraft.inttests.support.Ops;
 import net.democracycraft.inttests.support.Perms;
 import net.democracycraft.inttests.support.RestApi;
 import net.democracycraft.inttests.support.Usernames;
+import org.cloudburstmc.nbt.NbtMap;
 import org.junit.jupiter.api.Test;
 
-/** Exercise both consumers of the disposable server's release flags through real player commands. */
+/** Exercise every consumer of the disposable server's release flags through real player commands. */
 class ReleaseFlagsTest {
     private static final Duration TIMEOUT = Duration.ofSeconds(15);
 
@@ -169,6 +173,123 @@ class ReleaseFlagsTest {
                 assertThat(ApiTokens.keyById(key.keyId()).revoked()).isTrue();
             } finally {
                 Perms.revoke(issuer, permission);
+            }
+        }
+    }
+
+    /**
+     * Treasury reads its own flag for /treasury wrapped. The recap is stored the way the operator
+     * script stores it; the plugin only has to show it, mark it opened and remind its owner.
+     */
+    @Test
+    void wrappedStaysOffUntilItsFlagIsEnabledThenShowsTheStoredRecap() throws SQLException {
+        String returning = Usernames.fresh("Back");
+        String disabled = "Wrapped isn't available right now";
+        String none = "no Wrapped for you";
+        UUID readerUuid = null;
+        UUID returningUuid = null;
+        try (MockPlayer reader = MockPlayer.connectLocal(Usernames.fresh("Wrap"))) {
+            readerUuid = reader.getUuid();
+            Ledger.waitForPersonalBalance(readerUuid, TIMEOUT);
+            int account = Ledger.personalAccountId(readerUuid).orElseThrow();
+            // Seeded before release, as it will be in production: nothing reads it while the flag is off.
+            storeRecap(readerUuid, account, reader.getUsername());
+            command(reader, "/treasury wrapped", disabled);
+            assertThat(recapOpened(readerUuid)).isFalse();
+
+            try (var flag = enable("treasury.wrapped")) {
+                // A player with no row answers in chat either way, so they show when Treasury has seen the switch.
+                try (MockPlayer visitor = MockPlayer.connectLocal(returning)) {
+                    // Bypass only GP's login cooldown for this fixture identity, which reconnects below.
+                    Perms.grant(returning, "griefprevention.spam");
+                    returningUuid = visitor.getUuid();
+                    Ledger.waitForPersonalBalance(returningUuid, TIMEOUT);
+                    awaitSwitch(visitor, "/treasury wrapped", disabled, none);
+                    storeRecap(returningUuid, Ledger.personalAccountId(returningUuid).orElseThrow(), returning);
+                }
+
+                NbtMap first = Dialogs.await(reader, () -> reader.chatCommand("/treasury wrapped"), d -> true);
+                assertThat(Dialogs.title(first)).isEqualTo("Your 2026 Wrapped");
+                // The firm name is stored text and must arrive as text, not as a red word.
+                assertThat(Dialogs.body(first)).containsExactly(
+                        "Here is your season on the ledger, " + reader.getUsername() + ".",
+                        "You paid the most to <red>Acme.",
+                        "1 of 2");
+                assertThat(Dialogs.labels(first)).containsExactly("Next");
+                UUID opened = readerUuid;
+                Await.untilTrue("the recap to be marked opened", () -> recapOpened(opened), TIMEOUT);
+
+                NbtMap second = Dialogs.await(reader, () -> Dialogs.click(reader, first, "Next", Map.of()),
+                        d -> Dialogs.title(d).equals("Model Employee"));
+                assertThat(Dialogs.body(second)).containsExactly("Your 2026 persona", "Clocked in and paid on time.", "2 of 2");
+                assertThat(Dialogs.labels(second)).containsExactly("Back");
+                NbtMap again = Dialogs.await(reader, () -> Dialogs.click(reader, second, "Back", Map.of()),
+                        d -> Dialogs.title(d).equals("Your 2026 Wrapped"));
+                assertThat(Dialogs.labels(again)).containsExactly("Next");
+
+                // The other player comes back to a recap they have not opened, and is told about it.
+                Await.until("server observes disconnect", () -> Perms.check(returning, "treasury.pay"),
+                        "offline"::equals, TIMEOUT);
+                try (MockPlayer visitor = MockPlayer.connectLocal(returning)) {
+                    assertThat(visitor.awaitMessageContaining("Wrapped is ready", TIMEOUT)).contains("2026", "/treasury wrapped");
+                    assertThat(recapOpened(returningUuid)).isFalse();
+                }
+
+                // Without a row the command answers in chat again, which is what shows the flag going off.
+                removeRecaps(readerUuid, returningUuid);
+                command(reader, "/treasury wrapped", none);
+            }
+            awaitSwitch(reader, "/treasury wrapped", none, disabled);
+        } finally {
+            removeRecaps(readerUuid, returningUuid);
+        }
+    }
+
+    /** One player's recap, in the format ops/wrapped writes: two screens of styled text segments. */
+    private static void storeRecap(UUID player, int account, String name) throws SQLException {
+        String recap = """
+                {"v":1,"screens":[
+                  {"title":"Your 2026 Wrapped","lines":[
+                    [{"t":"Here is your season on the ledger, "},{"t":"%s","s":"hl"},{"t":"."}],
+                    [{"t":"You paid the most to "},{"t":"<red>Acme","s":"hl"},{"t":"."}]]},
+                  {"title":"Model Employee","lines":[
+                    [{"t":"Your 2026 persona","s":"muted"}],
+                    [{"t":"Clocked in and paid on time.","s":"strong"}]]}]}
+                """.formatted(name);
+        try (var db = DriverManager.getConnection(DevServer.DB_URL, DevServer.DB_USER, DevServer.DB_PASSWORD);
+             var insert = db.prepareStatement("""
+                     INSERT INTO treasury_wrapped (player_uuid_bin, edition, account_id, facts, recap)
+                     VALUES (UNHEX(REPLACE(?, '-', '')), 2026, ?, '{}', ?)
+                     """)) {
+            insert.setString(1, player.toString());
+            insert.setInt(2, account);
+            insert.setString(3, recap);
+            assertThat(insert.executeUpdate()).isOne();
+        }
+    }
+
+    private static boolean recapOpened(UUID player) {
+        try (var db = DriverManager.getConnection(DevServer.DB_URL, DevServer.DB_USER, DevServer.DB_PASSWORD);
+             var query = db.prepareStatement(
+                     "SELECT opened_at IS NOT NULL FROM treasury_wrapped WHERE player_uuid_bin = UNHEX(REPLACE(?, '-', ''))")) {
+            query.setString(1, player.toString());
+            try (var rows = query.executeQuery()) {
+                assertThat(rows.next()).as("a stored recap for %s", player).isTrue();
+                return rows.getBoolean(1);
+            }
+        } catch (SQLException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    private static void removeRecaps(UUID... players) throws SQLException {
+        try (var db = DriverManager.getConnection(DevServer.DB_URL, DevServer.DB_USER, DevServer.DB_PASSWORD);
+             var delete = db.prepareStatement(
+                     "DELETE FROM treasury_wrapped WHERE player_uuid_bin = UNHEX(REPLACE(?, '-', ''))")) {
+            for (UUID player : players) {
+                if (player == null) continue;
+                delete.setString(1, player.toString());
+                delete.executeUpdate();
             }
         }
     }

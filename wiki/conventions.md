@@ -56,6 +56,16 @@ persistence holds no business logic.
 - **Next.js** (`economy-explorer`): Server Component page / route → service →
   `lib/sql/*` DAL (Kysely; pure queries, no business logic). It's **read-only**
   against the economy.
+  - A server action receives whatever its caller posts, so the TypeScript type
+    of a parameter proves nothing at run time. Check every id first: `isId`,
+    `isDecimalId` and `isUuid` in `lib/util/ids.ts`, or a zod schema for a whole
+    input object. Do it after the permission check and before any query or
+    request. Add the action to `test/unit/server-action-permissions.test.ts`,
+    which posts malformed ids to each one.
+  - `lib/treasury.ts` builds an admin URL only with ``adminPath`…` ``, whose
+    interpolations must come from that file's checks (`id`, `decimalId`, `uuid`,
+    `flag`). A new client function follows the same form and gets a row in
+    `test/unit/treasuryAdminPaths.test.ts`.
 
 When a project's actual layout and this list disagree, the project wins — but it's
 expected to match. New code that skips a layer (a command hitting a mapper, a page
