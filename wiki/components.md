@@ -363,9 +363,11 @@ Treasury and Business so a sale can pay a player or a firm.
   A trade belongs to the session that clicked (`LiveSession`): if that player left and came back
   before the goods were taken, the trade ends without trading. Goods already held are placed
   with whoever is online for that player when they are due, in the inventory they hold then. If
-  nobody is, goods owed to the player are written to `trade_recovery` for staff (an offline
-  player's saved inventory is never written to), while goods owed to the shop go back to its
-  container as usual. On disable,
+  nobody is, or the player is dead at that moment, goods owed to the player are written to
+  `trade_recovery` for staff (an offline player's saved inventory is never written to, and a dead
+  player's inventory does not outlast the respawn), while goods owed to the shop go back to its
+  container as usual. A player who is dead when their trade reaches the goods stage is told it
+  failed, and nothing moves. On disable,
   `TransactionService.shutdown` refuses new trades and waits (bounded) for those in flight,
   running their main-thread stages on the disabling thread because the Bukkit scheduler is
   gone, so a trade that is waiting for its final stage delivers or returns its held goods there.

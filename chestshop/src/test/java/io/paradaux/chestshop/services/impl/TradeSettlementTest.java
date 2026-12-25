@@ -199,6 +199,32 @@ class TradeSettlementTest {
     }
 
     @Test
+    void execute_holdsTheGoodsForReview_whenSettlingThrows() {
+        Player client = player("Notch", UUID.randomUUID());
+        Account owner = new Account("Alice", "Alice", UUID.randomUUID());
+        Transaction event = txn(
+                BUY,
+                false,
+                sign(location(mock(World.class))),
+                client,
+                owner,
+                mock(Inventory.class),
+                mock(Inventory.class),
+                new ItemStack[] {item(Material.STONE, 1)},
+                new BigDecimal("5.00"));
+        ItemStack[] held = {item(Material.STONE, 1)};
+        when(goodsTransfer.take(event)).thenReturn(held);
+        economy.settleFailure = new IllegalStateException("thrown past the ledger call");
+
+        settlement.execute(event);
+
+        assertThat(event.isCancelled()).isTrue();
+        verify(goodsTransfer).retainForReview(event, held);
+        verify(goodsTransfer, never()).deliver(any(), any());
+        verify(goodsTransfer, never()).giveBack(any(), any());
+    }
+
+    @Test
     void execute_cancelsOnShortfall_whenGoodsDoNotMove() {
         Player client = player("Notch", UUID.randomUUID());
         Account owner = new Account("Alice", "Alice", UUID.randomUUID());
@@ -284,6 +310,7 @@ class TradeSettlementTest {
         io.paradaux.chestshop.services.EconomyService.SettleResult settleResult =
                 io.paradaux.chestshop.services.EconomyService.SettleResult.SETTLED;
         int settleCalls = 0;
+        RuntimeException settleFailure;
 
         @Override
         public void bind(
@@ -335,6 +362,9 @@ class TradeSettlementTest {
                 java.util.UUID partner,
                 io.paradaux.chestshop.model.Transaction txn) {
             settleCalls++;
+            if (settleFailure != null) {
+                throw settleFailure;
+            }
             return settleResult;
         }
 

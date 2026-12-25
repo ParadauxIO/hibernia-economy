@@ -500,6 +500,85 @@ class GoodsTransferTest extends ServerTest {
         assertThat(count(clicked.getInventory(), Material.DIAMOND)).isEqualTo(10);
     }
 
+    // ── a client who is dead cannot hold goods ─────────────────────────────────────────────────
+
+    private org.mockbukkit.mockbukkit.entity.PlayerMock dead(String name) {
+        org.mockbukkit.mockbukkit.entity.PlayerMock player = server.addPlayer(name);
+        player.setHealth(0);
+        assertThat(player.isDead()).isTrue();
+        assertThat(player.isOnline()).isTrue();
+        return player;
+    }
+
+    @Test
+    void deliver_buy_toAClientWhoIsDeadRecordsEveryItemForThem() {
+        org.mockbukkit.mockbukkit.entity.PlayerMock buyer = dead("DeadBuyer");
+        Transaction event = txn(BUY, false, chest(27), buyer.getInventory(), item(Material.DIAMOND, 5));
+        when(event.getClient()).thenReturn(buyer);
+
+        Placement placement = transfer.deliver(event, new ItemStack[] {item(Material.DIAMOND, 5)});
+
+        assertThat(placement).isEqualTo(new Placement(0, 5)); // nothing is dropped where they died
+        assertThat(count(buyer.getInventory(), Material.DIAMOND)).isZero();
+        ArgumentCaptor<ItemStack[]> items = ArgumentCaptor.forClass(ItemStack[].class);
+        Mockito.verify(recovery)
+                .recordOutstanding(
+                        Mockito.eq(event),
+                        Mockito.eq(TradeRecoveryService.REASON_NOT_DELIVERED),
+                        Mockito.eq(SettleResult.SETTLED),
+                        Mockito.eq(Owed.CLIENT),
+                        items.capture(),
+                        Mockito.isNull());
+        assertThat(total(items.getValue(), Material.DIAMOND)).isEqualTo(5);
+    }
+
+    @Test
+    void giveBack_sell_toAClientWhoIsDeadRecordsEverythingForThem() {
+        org.mockbukkit.mockbukkit.entity.PlayerMock seller = dead("DeadSeller");
+        Transaction event = txn(SELL, false, chest(27), seller.getInventory(), item(Material.DIAMOND, 5));
+        when(event.getClient()).thenReturn(seller);
+
+        assertThat(transfer.giveBack(event, new ItemStack[] {item(Material.DIAMOND, 5)}))
+                .isEqualTo(new Placement(0, 5));
+
+        assertThat(count(seller.getInventory(), Material.DIAMOND)).isZero();
+        Mockito.verify(recovery)
+                .recordOutstanding(
+                        Mockito.eq(event),
+                        Mockito.eq(TradeRecoveryService.REASON_NOT_RETURNED),
+                        Mockito.eq(SettleResult.REFUSED),
+                        Mockito.eq(Owed.CLIENT),
+                        Mockito.any(),
+                        Mockito.isNull());
+    }
+
+    @Test
+    void take_sell_fromAClientWhoIsDeadTakesNothing() {
+        org.mockbukkit.mockbukkit.entity.PlayerMock seller = dead("DeadTaker");
+        // Whatever the dead player's inventory still shows is not taken.
+        seller.getInventory().addItem(item(Material.DIAMOND, 10));
+        Transaction event = txn(SELL, false, chest(27), seller.getInventory(), item(Material.DIAMOND, 4));
+        when(event.getClient()).thenReturn(seller);
+
+        assertThat(transfer.take(event)).isNull();
+
+        assertThat(count(seller.getInventory(), Material.DIAMOND)).isEqualTo(10);
+    }
+
+    @Test
+    void take_restoresTheSourceAndRethrows_whenTheRemovalFailsWithAnError() {
+        ItemStack[] contents = {item(Material.DIAMOND, 8)};
+        Inventory owner = Mockito.mock(Inventory.class);
+        when(owner.getContents()).thenReturn(contents);
+        when(owner.removeItem(Mockito.any())).thenThrow(new StackOverflowError("boom"));
+        Transaction event = txn(BUY, false, owner, chest(27), item(Material.DIAMOND, 8));
+
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> transfer.take(event))
+                .isInstanceOf(StackOverflowError.class);
+
+        Mockito.verify(owner).setContents(Mockito.any(ItemStack[].class));
+    }
+
     // ── giveBack: the money was refused ────────────────────────────────────────────────────────
 
     @Test

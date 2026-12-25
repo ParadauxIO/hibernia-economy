@@ -386,6 +386,13 @@ public class TransactionServiceImpl implements TransactionService {
                 finish(flight, false);
                 return;
             }
+            if (pending.getClient().isDead()) {
+                // Died while the ledger was being read: nothing has moved, and a dead player holds
+                // nothing to trade with or to receive goods into.
+                message.send(pending.getClient(), "chestshop.TRADE_FAILED");
+                finish(flight, false);
+                return;
+            }
             validator.validateWorld(pending, false);
             if (pending.isCancelled()) {
                 validator.reject(pending);

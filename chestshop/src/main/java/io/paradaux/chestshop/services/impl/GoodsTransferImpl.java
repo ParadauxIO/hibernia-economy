@@ -31,7 +31,8 @@ import org.bukkit.inventory.PlayerInventory;
  * then places them according to the ledger's answer, returning what it can and never destroying
  * what it cannot: goods owed to an online client are dropped at the client, anything else is written
  * to the recovery log. The client's side is always the inventory the player holds now, which after a
- * respawn or a rejoin is not the one the trade was prepared with.
+ * respawn or a rejoin is not the one the trade was prepared with. A client who is dead holds nothing
+ * that outlasts the respawn, so they are treated like one who is offline.
  */
 @Singleton
 @Slf4j
@@ -68,9 +69,9 @@ public class GoodsTransferImpl implements GoodsTransfer {
             return cloneAll(event.getStock());
         }
         // A buy takes from the shop's container; a sell (also at an unlimited admin shop) from the client.
-        Inventory source = buy ? event.getOwnerInventory() : clientInventory(event, LiveSession.of(event.getClient()));
+        Inventory source = buy ? event.getOwnerInventory() : clientInventory(event, holder(event.getClient()));
         if (source == null) {
-            return null; // the client has left: there is nothing to take the goods from
+            return null; // the client has left or died: there is nothing to take the goods from
         }
         ItemStack[] before = cloneContents(source);
         try {
@@ -85,7 +86,8 @@ public class GoodsTransferImpl implements GoodsTransfer {
             ItemStack[] held = removedFrom(before, source.getContents());
             refresh(source.getHolder());
             return held;
-        } catch (RuntimeException failure) {
+        } catch (Throwable failure) {
+            // Whatever stopped the removal, an Error included, the source gets back what it held.
             source.setContents(before);
             throw failure;
         }
@@ -139,8 +141,9 @@ public class GoodsTransferImpl implements GoodsTransfer {
             Transaction event, ItemStack[] held, Destination destination, String reason, SettleResult settlement) {
         List<ItemStack> remainder = new ArrayList<>();
         Throwable failure = null;
-        // The client as they are now, or null if the goods are not theirs to get or they are offline.
-        Player client = destination == Destination.CLIENT ? LiveSession.of(event.getClient()) : null;
+        // The client as they are now, or null if the goods are not theirs to get or they cannot hold
+        // them (offline or dead).
+        Player client = destination == Destination.CLIENT ? holder(event.getClient()) : null;
         Inventory target =
                 destination == Destination.CLIENT ? clientInventory(event, client) : liveShopInventory(event);
         for (ItemStack item : held) {
@@ -191,9 +194,19 @@ public class GoodsTransferImpl implements GoodsTransfer {
     }
 
     /**
-     * The inventory {@code client} holds now, or {@code null} if they are offline ({@code client} is
-     * null). A trade prepared with the player's own inventory uses the one they hold now; one prepared
-     * with another inventory keeps it.
+     * The player as they are now if they can hold goods, or {@code null} if they are offline or dead.
+     * What is put into a dead player's inventory is not there after the respawn unless the world
+     * keeps inventories, so goods owed to them go to the recovery log like an offline player's.
+     */
+    private static Player holder(Player clicked) {
+        Player now = LiveSession.of(clicked);
+        return now == null || now.isDead() ? null : now;
+    }
+
+    /**
+     * The inventory {@code client} holds now, or {@code null} if they cannot hold goods ({@code
+     * client} is null). A trade prepared with the player's own inventory uses the one they hold now;
+     * one prepared with another inventory keeps it.
      */
     private static Inventory clientInventory(Transaction event, Player client) {
         if (client == null) {

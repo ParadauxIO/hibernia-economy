@@ -36,7 +36,16 @@ public class TradeSettlementImpl implements TradeSettlement {
         if (held == null) {
             return;
         }
-        switch (settleMoney(event)) {
+        SettleResult outcome;
+        try {
+            outcome = settleMoney(event);
+        } catch (RuntimeException failure) {
+            // The ledger call reports a failure by its result; anything thrown past it says nothing
+            // about whether the money moved, so the goods are neither delivered nor returned.
+            log.error("ChestShop trade failed while settling the money", failure);
+            outcome = SettleResult.UNKNOWN;
+        }
+        switch (outcome) {
             case SETTLED -> deliverGoods(event, held);
             case REFUSED -> returnGoods(event, held);
             default -> holdForReview(event, held);

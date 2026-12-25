@@ -49,9 +49,11 @@ public interface MarketSyncService {
     MarketService.Owner resolveOwner(PendingTransaction trade);
 
     /**
-     * Assemble what {@link #recordSale} and {@link #publishShop} will write, from the trade as it
-     * stands after the goods moved. <b>Main thread only.</b> Returns {@code null} when there is
-     * nothing to record (market off, no owner, no stock).
+     * Assemble what {@link #recordSale} and {@link #publishShop} will write. Called once the goods
+     * have left their source and before they reach their destination; the stock and capacity
+     * captured are the shop's after the trade, so the goods of a sale to the shop are counted as
+     * delivered. <b>Main thread only.</b> Returns {@code null} when there is nothing to record
+     * (market off, no owner, no stock).
      */
     SaleCapture captureSale(Transaction trade, MarketService.Owner owner);
 

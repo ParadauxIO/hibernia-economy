@@ -480,6 +480,49 @@ class StagedTradeTest extends ServerTest {
     }
 
     @Test
+    void aSettledPurchaseForABuyerWhoDiedMeanwhileIsRecordedForThemNotLost() {
+        CompletableFuture<Boolean> result = transactions.submit(buy());
+        worker();
+        tick();
+        buyer.setHealth(0);
+        assertThat(buyer.isDead()).isTrue();
+        worker();
+        tick();
+
+        assertThat(result).isCompletedWithValue(true);
+        var owed = org.mockito.ArgumentCaptor.forClass(ItemStack[].class);
+        verify(recovery)
+                .recordOutstanding(
+                        any(Transaction.class),
+                        eq(TradeRecoveryService.REASON_NOT_DELIVERED),
+                        eq(EconomyService.SettleResult.SETTLED),
+                        eq(TradeRecoveryService.Owed.CLIENT),
+                        owed.capture(),
+                        org.mockito.ArgumentMatchers.isNull());
+        assertThat(owed.getValue()).hasSize(1);
+        assertThat(owed.getValue()[0].isSimilar(can)).isTrue();
+        assertThat(owed.getValue()[0].getAmount()).isEqualTo(2);
+        assertThat(count(buyer.getInventory(), can)).isZero();
+        assertThat(count(chest, can)).isEqualTo(3);
+        verify(message).send(eq((CommandSender) buyer), eq("chestshop.TRADE_GOODS_RECORDED"));
+    }
+
+    @Test
+    void aTradeWhoseClientDiedWhileTheLedgerWasReadMovesNothingAndTellsThem() {
+        CompletableFuture<Boolean> result = transactions.submit(buy());
+        buyer.setHealth(0);
+        assertThat(buyer.isDead()).isTrue();
+        worker();
+        tick();
+
+        assertThat(result).isCompletedWithValue(false);
+        assertThat(count(chest, can)).isEqualTo(5);
+        assertThat(calls).noneMatch(call -> call.startsWith("settle"));
+        verify(message).send(eq((CommandSender) buyer), eq("chestshop.TRADE_FAILED"));
+        verify(recovery, never()).recordOutstanding(any(), anyString(), any(), any(), any(), any());
+    }
+
+    @Test
     void aSettledSaleIntoAShopThatFilledUpRecordsTheRemainderForTheShopOwner() {
         buyer.getInventory().addItem(can.clone());
         CompletableFuture<Boolean> result = transactions.submit(sell());
