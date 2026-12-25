@@ -4,6 +4,7 @@ import com.google.inject.Inject;
 import io.paradaux.chestshop.model.ShopAttribute;
 import io.paradaux.chestshop.model.ShopType;
 import io.paradaux.chestshop.model.SortDirection;
+import io.paradaux.chestshop.services.FindSearchLimiter;
 import io.paradaux.chestshop.services.ShopFinderService;
 import io.paradaux.hibernia.framework.i18n.Message;
 import io.paradaux.hibernia.framework.usher.ButtonSpec;
@@ -43,6 +44,7 @@ public final class FindDialog implements DialogHandler {
     private final io.paradaux.hibernia.framework.curator.MenuManager menus;
     private final BedrockSupport bedrock;
     private final JavaPlugin plugin;
+    private final FindSearchLimiter limiter;
 
     @Inject
     public FindDialog(
@@ -50,7 +52,9 @@ public final class FindDialog implements DialogHandler {
             Message message,
             io.paradaux.hibernia.framework.curator.MenuManager menus,
             BedrockSupport bedrock,
-            JavaPlugin plugin) {
+            JavaPlugin plugin,
+            FindSearchLimiter limiter) {
+        this.limiter = limiter;
         this.finder = finder;
         this.message = message;
         this.menus = menus;
@@ -122,16 +126,40 @@ public final class FindDialog implements DialogHandler {
             flow.close();
             return;
         }
-        // Checked on each search rather than trusting a flag captured earlier.
-        if (bedrock.isBedrock(flow.player())) {
-            searchInChat(state, flow);
+        if (!limiter.tryStart(flow.player().getUniqueId())) {
+            message.send(flow.player(), "find.too-fast");
+            flow.close();
             return;
         }
-        flow.await(finder.find(state), Text.key("find.querying"), (results, f) -> {
-            Player player = f.player();
-            f.close();
-            showResults(player, state, results);
-        });
+        try {
+            // Checked on each search rather than trusting a flag captured earlier.
+            if (bedrock.isBedrock(flow.player())) {
+                searchInChat(state, flow);
+                return;
+            }
+            flow.await(search(state, flow.player().getUniqueId()), Text.key("find.querying"), (results, f) -> {
+                Player player = f.player();
+                f.close();
+                showResults(player, state, results);
+            });
+        } catch (RuntimeException e) {
+            limiter.finish(flow.player().getUniqueId()); // a failure before the search runs must not hold the slot
+            throw e;
+        }
+    }
+
+    /** Start the search and free the player's slot once it ends, whatever the outcome. */
+    private java.util.concurrent.CompletableFuture<List<io.paradaux.chestshop.model.FoundShop>> search(
+            FindState state, java.util.UUID player) {
+        java.util.concurrent.CompletableFuture<List<io.paradaux.chestshop.model.FoundShop>> future;
+        try {
+            future = finder.find(state);
+        } catch (RuntimeException e) {
+            limiter.finish(player);
+            throw e;
+        }
+        var unused = future.whenComplete((r, e) -> limiter.finish(player));
+        return future;
     }
 
     /** Close the dialog first and report progress in chat, so no form is left waiting. */
@@ -139,7 +167,7 @@ public final class FindDialog implements DialogHandler {
         Player player = flow.player();
         flow.close();
         message.send(player, "find.querying-chat");
-        var unused = finder.find(state)
+        var unused = search(state, player.getUniqueId())
                 .whenComplete((results, error) -> plugin.getServer()
                         .getScheduler()
                         .runTask(plugin, () -> {

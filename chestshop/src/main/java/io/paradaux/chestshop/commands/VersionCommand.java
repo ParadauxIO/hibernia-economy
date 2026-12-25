@@ -38,8 +38,12 @@ public class VersionCommand implements CommandHandler {
     public void reload(@Sender CommandSender sender) {
         // Was the ChestShopReloadEvent fan-out: reload the config and the item
         // aliases (ItemAliasModule). Both run directly now.
-        ChestShop.getPlugin().loadConfig();
+        var failed = ChestShop.getPlugin().loadConfig();
         items.reloadAliases();
-        message.send(sender, "chestshop.CONFIG_RELOADED");
+        if (failed.isEmpty()) {
+            message.send(sender, "chestshop.CONFIG_RELOADED");
+        } else {
+            message.send(sender, "chestshop.CONFIG_RELOAD_FAILED", "steps", String.join(", ", failed));
+        }
     }
 }

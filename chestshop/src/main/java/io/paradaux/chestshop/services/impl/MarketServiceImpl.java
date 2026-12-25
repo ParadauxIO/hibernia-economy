@@ -134,6 +134,11 @@ public class MarketServiceImpl implements MarketService {
     }
 
     @Override
+    public boolean awaitWrites(long timeoutMillis) {
+        return !(market instanceof OrderedMarketWriter writer) || writer.awaitWrites(timeoutMillis);
+    }
+
+    @Override
     public void close() {
         if (market instanceof OrderedMarketWriter writer) writer.close();
     }

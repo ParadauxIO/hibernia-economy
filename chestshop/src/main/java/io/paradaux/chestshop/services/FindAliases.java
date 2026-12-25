@@ -13,6 +13,7 @@ import java.util.Map;
 import org.bukkit.configuration.file.YamlConfiguration;
 
 /** Search-only aliases, independent of sign/item identity and the Nexo alias store. */
+@lombok.extern.slf4j.Slf4j
 @Singleton
 public final class FindAliases {
     private final File folder;
@@ -24,7 +25,11 @@ public final class FindAliases {
         reload();
     }
 
-    public void reload() {
+    /**
+     * Re-read the alias files. A file that cannot be read or has a conflict is logged and the previous
+     * aliases stay. Returns whether the aliases were loaded.
+     */
+    public boolean reload() {
         File target = new File(folder, "find-aliases.yml");
         File source = target.exists()
                 ? target
@@ -59,9 +64,11 @@ public final class FindAliases {
                 config.save(target);
             }
         } catch (IOException | org.bukkit.configuration.InvalidConfigurationException | IllegalArgumentException e) {
-            throw new IllegalStateException("Cannot load finder aliases; original files preserved", e);
+            log.error("Cannot load finder aliases; keeping the previous aliases and leaving the files untouched", e);
+            return false;
         }
         aliases = Map.copyOf(loaded);
+        return true;
     }
 
     public String normalize(String code) {

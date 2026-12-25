@@ -7,7 +7,6 @@ import com.google.inject.name.Named;
 import java.io.File;
 import java.nio.file.Files;
 import java.util.UUID;
-import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import org.bukkit.command.CommandSender;
 import org.bukkit.plugin.java.JavaPlugin;
@@ -71,17 +70,10 @@ public final class LegacyPreferenceImportService {
             String text;
             while ((text = reader.readLine()) != null) {
                 line++;
+                if (text.isBlank()) continue;
                 Preference row = Preference.parse(text);
-                var task = plugin.getServer().getScheduler().callSyncMethod(plugin, () -> {
-                    market.market().importPreviewPreference(row.player(), row.visible());
-                    return null;
-                });
-                try {
-                    task.get(60, TimeUnit.SECONDS);
-                } catch (Exception e) {
-                    task.cancel(false);
-                    throw e;
-                }
+                // This runs on an asynchronous thread and the writer is built for such callers.
+                market.market().importPreviewPreference(row.player(), row.visible());
                 accepted++;
             }
         } catch (Exception e) {

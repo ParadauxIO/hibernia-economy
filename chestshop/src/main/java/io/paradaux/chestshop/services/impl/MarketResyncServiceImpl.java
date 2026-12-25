@@ -242,6 +242,7 @@ public class MarketResyncServiceImpl implements MarketResyncService {
         new BukkitRunnable() {
             int processed = 0;
             int deactivated = 0;
+            int failed;
             int ticks;
 
             @Override
@@ -249,23 +250,38 @@ public class MarketResyncServiceImpl implements MarketResyncService {
                 ticks++;
                 for (int i = 0; i < perTick && !queue.isEmpty() && hasBudget(); i++) {
                     Chunk chunk = queue.element();
-                    if (chunk.isLoaded() && (manualScan == null || !manualScan.unloaded)) {
-                        if (manualScan == null) manualScan = new ChunkScan(chunk, knownByChunk);
-                        if (!manualScan.advance(upserted)) break;
+                    try {
+                        if (chunk.isLoaded() && (manualScan == null || !manualScan.unloaded)) {
+                            if (manualScan == null) manualScan = new ChunkScan(chunk, knownByChunk);
+                            if (!manualScan.advance(upserted)) break;
+                        }
+                        if (manualScan != null) deactivated += manualScan.deactivated;
+                    } catch (RuntimeException e) {
+                        // One chunk that cannot be scanned must not stall the rest of the scan.
+                        failed++;
+                        log.warn("Could not scan chunk {} during resync; skipping it", describe(chunk), e);
                     }
-                    if (manualScan != null) deactivated += manualScan.deactivated;
                     manualScan = null;
                     queue.remove();
                     processed++;
                 }
                 if (queue.isEmpty()) {
                     cancel();
+                    if (failed > 0) log.warn("Shop resync skipped {} chunks that could not be scanned", failed);
                     finish(initiator, upserted, deactivated);
                 } else if (ticks % 200 == 0) {
                     message.send(initiator, "chestshop.resync.progress", "done", processed, "total", total);
                 }
             }
         }.runTaskTimer(plugin, 1L, 1L);
+    }
+
+    private static String describe(Chunk chunk) {
+        try {
+            return chunk.getWorld().getName() + " (" + chunk.getX() + ", " + chunk.getZ() + ")";
+        } catch (RuntimeException e) {
+            return "(unknown)";
+        }
     }
 
     /** Report once every registration this scan queued has been written (or skipped). */

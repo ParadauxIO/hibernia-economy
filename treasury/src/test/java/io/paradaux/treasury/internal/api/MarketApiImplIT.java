@@ -262,8 +262,8 @@ class MarketApiImplIT extends IntegrationTestBase {
     }
 
     @Test
-    void recordSale_failsSoft_onConstraintViolation() {
-        // material is NOT NULL — passing null triggers a DB error that must be swallowed.
+    void recordSale_propagatesConstraintViolation() {
+        // material is NOT NULL — passing null triggers a DB error that reaches the caller.
         ChestShopSaleRecord bad = new ChestShopSaleRecord(
                 null,
                 "BUY",
@@ -287,7 +287,7 @@ class MarketApiImplIT extends IntegrationTestBase {
                 0,
                 0,
                 null);
-        assertDoesNotThrow(() -> market.recordSale(bad));
+        org.junit.jupiter.api.Assertions.assertThrows(RuntimeException.class, () -> market.recordSale(bad));
         assertEquals(0, query("SELECT * FROM chestshop_sale").size());
     }
 

@@ -34,7 +34,7 @@ class FindPresentationTest extends ServerTest {
         var text = PlainTextComponentSerializer.plainText().serialize(presentation.details(shop(), displays));
         assertThat(text).contains("Quantity 16 Capacity 27").contains("<red>Owner");
         Files.writeString(root.resolve("ChestShop/find.yml"), "shop-preview-scale: 0.7\n");
-        presentation.reload();
+        assertThat(presentation.reload()).isTrue();
         assertThat(presentation.previewScale()).isEqualTo(0.7f);
     }
 
@@ -75,6 +75,20 @@ class FindPresentationTest extends ServerTest {
         presentation.navigate(player, shop(), true);
         presentation.navigate(player, shop(), false);
         verify(player).performCommand("find -3");
+    }
+
+    @Test
+    void unreadableSettingsKeepThePreviousValuesAndTheFile() throws Exception {
+        Files.createDirectories(root.resolve("ChestShop"));
+        Path file = root.resolve("ChestShop/find.yml");
+        Files.writeString(file, "shop-preview-scale: 2\n");
+        var presentation = new FindPresentation(file.getParent().toFile());
+        Files.writeString(file, "shop-preview-scale: [unterminated");
+        assertThat(presentation.reload()).isFalse(); // logs the error and reports it instead of throwing
+        assertThat(presentation.previewScale()).isEqualTo(2f);
+        assertThat(Files.readString(file)).isEqualTo("shop-preview-scale: [unterminated");
+        assertThat(new FindPresentation(file.getParent().toFile()).previewScale())
+                .isEqualTo(0.5f); // defaults when there is nothing earlier to keep
     }
 
     @Test
