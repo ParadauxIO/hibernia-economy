@@ -59,6 +59,7 @@ vi.mock('@/lib/util/ssrf', () => boundary.ssrf);
 vi.mock('next/cache', () => boundary.cache);
 vi.mock('next/navigation', () => ({
   redirect: (url: string) => { throw new Error(`NEXT_REDIRECT:${url}`); },
+  unstable_rethrow: (e: unknown) => { if (e instanceof Error && e.message.startsWith('NEXT_REDIRECT')) throw e; },
 }));
 
 const uuid = '00000000-0000-0000-0000-00000000a1ce';

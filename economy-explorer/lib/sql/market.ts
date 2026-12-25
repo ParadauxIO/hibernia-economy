@@ -328,7 +328,6 @@ export async function listShops(args: {
   buyable: boolean;
   direction?: 'buy' | 'sell';
   inStock: boolean;
-  search: string | null;
   limit: number;
   offset: number;
 }): Promise<MarketShopRow[]> {
@@ -340,9 +339,6 @@ export async function listShops(args: {
   if (args.direction === 'sell') conds.push(sql`s.sell_price IS NOT NULL`);
   else if (args.buyable || args.direction === 'buy') conds.push(sql`s.buy_price IS NOT NULL`);
   if (args.inStock) conds.push(sql`(s.is_admin_shop = 1 OR s.current_stock >= GREATEST(s.batch_qty, 1))`);
-  if (args.search) {
-    conds.push(sql`(s.item_name LIKE CONCAT('%', ${args.search}, '%') OR s.material LIKE CONCAT('%', ${args.search}, '%'))`);
-  }
   const where = sql`WHERE ${sql.join(conds, sql` AND `)}`;
 
   const r = await sql<RawShop>`
@@ -373,7 +369,6 @@ export async function countShops(args: {
   buyable: boolean;
   direction?: 'buy' | 'sell';
   inStock: boolean;
-  search: string | null;
 }): Promise<number> {
   const conds: ReturnType<typeof sql>[] = [sql`s.active = 1`];
   if (args.itemKey) conds.push(sql`s.item_key = ${args.itemKey}`);
@@ -383,9 +378,6 @@ export async function countShops(args: {
   if (args.direction === 'sell') conds.push(sql`s.sell_price IS NOT NULL`);
   else if (args.buyable || args.direction === 'buy') conds.push(sql`s.buy_price IS NOT NULL`);
   if (args.inStock) conds.push(sql`(s.is_admin_shop = 1 OR s.current_stock >= GREATEST(s.batch_qty, 1))`);
-  if (args.search) {
-    conds.push(sql`(s.item_name LIKE CONCAT('%', ${args.search}, '%') OR s.material LIKE CONCAT('%', ${args.search}, '%'))`);
-  }
   const where = sql`WHERE ${sql.join(conds, sql` AND `)}`;
   const r = await sql<{ c: string | number }>`SELECT COUNT(*) AS c FROM chestshop_shop s ${where}`.execute(db);
   return Number(r.rows[0]?.c ?? 0);

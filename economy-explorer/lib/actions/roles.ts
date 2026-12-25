@@ -1,5 +1,6 @@
 'use server';
 import { revalidatePath } from 'next/cache';
+import { unstable_rethrow } from 'next/navigation';
 import { requireLinkedViewer } from '@/lib/auth/linked';
 import { requirePermission } from '@/lib/auth/access';
 import { createRole, updateRole, deleteRole, setDirectRoleMember, type RoleInput } from '@/lib/services/role';
@@ -13,7 +14,10 @@ async function run(permission: Permission, operation: () => Promise<void>) {
     await operation();
     revalidatePath('/admin', 'layout');
     return { ok: true };
-  } catch (error) { return { ok: false, error: actionError(error, 'Role update failed.') }; }
+  } catch (error) {
+    // The guard's redirect() is Next control flow, not a failure to report.
+    unstable_rethrow(error);
+    return { ok: false, error: actionError(error, 'Role update failed.') }; }
 }
 export async function createRoleAction(input: RoleInput) { return run('roles.create', () => createRole(input)); }
 export async function updateRoleAction(input: RoleInput, revision: number) { return run('roles.update', () => updateRole(input, revision)); }

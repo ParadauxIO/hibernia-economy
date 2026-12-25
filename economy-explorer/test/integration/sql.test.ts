@@ -157,6 +157,14 @@ d('firm financial-access tiers', () => {
     expect(await names(DAVE)).toEqual(['TaxFree Co']); // proprietor, no employee row
   });
 
+  it('searchFirmsByName treats % and _ as literal characters', async () => {
+    const { searchFirmsByName } = await import('@/lib/sql/firm');
+    expect((await searchFirmsByName('Acme')).map((f) => f.display_name)).toEqual(['Acme Corp']);
+    expect(await searchFirmsByName('%')).toEqual([]);
+    expect(await searchFirmsByName('Acme_Corp')).toEqual([]);
+    expect(await searchFirmsByName('A%p')).toEqual([]);
+  });
+
   it('surfaces balance-tax exemption, ignoring soft-deleted flags', async () => {
     const exempt = await findFirmByDisplayName('TaxFree Co');
     expect(exempt?.exempt).toBe(true);
@@ -657,7 +665,7 @@ d('government fine browsing', () => {
 d('shop offer comparisons', () => {
   it('orders by unit price and selected direction, with consistent stock filtering', async () => {
     const { listShops, countShops } = await import('@/lib/sql/market');
-    const args = { itemKey: 'audit-offer', material: null, firmId: null, ownerUuid: null, buyable: false, inStock: false, search: null, limit: 10, offset: 0 };
+    const args = { itemKey: 'audit-offer', material: null, firmId: null, ownerUuid: null, buyable: false, inStock: false, limit: 10, offset: 0 };
     try {
       await sql`INSERT INTO chestshop_shop (world, sign_x, sign_y, sign_z, material, item_key, item_name, buy_price, sell_price, batch_qty, current_stock)
         VALUES ('audit', 1, 1, 1, 'STONE', 'audit-offer', 'Stone', 16, 8, 64, 64),

@@ -201,7 +201,7 @@ export async function getItemOffers(itemKey: string): Promise<{ buy: MarketShopR
 /** getItemOffers without the viewer check. Unfurl cards only. */
 export function unguardedItemOffers(itemKey: string): Promise<{ buy: MarketShopRow[]; sell: MarketShopRow[]; buyCount: number; sellCount: number }> {
   return memo(`item-offers:v1:${itemKey}`, 60_000, async () => {
-    const base = { itemKey, material: null, firmId: null, ownerUuid: null, buyable: false, inStock: false, search: null } as const;
+    const base = { itemKey, material: null, firmId: null, ownerUuid: null, buyable: false, inStock: false } as const;
     const [buy, sell, buyCount, sellCount] = await Promise.all([
       listShops({ ...base, direction: 'buy', limit: 10, offset: 0 }),
       listShops({ ...base, direction: 'sell', limit: 10, offset: 0 }),

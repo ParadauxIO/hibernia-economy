@@ -118,7 +118,7 @@ export async function searchFirmsByName(q: string, limit = 25): Promise<AdminFir
               LEFT JOIN account_balances_mat abm ON abm.account_id = fa.account_id
              WHERE fa.firm_id = f.firm_id AND fa.removed_at IS NULL) AS total_balance
     FROM firm f
-    WHERE f.display_name LIKE ${'%' + q + '%'}
+    WHERE f.display_name LIKE ${likeContains(q)}
     ORDER BY f.is_archived, f.display_name
     LIMIT ${limit}
   `.execute(db);
