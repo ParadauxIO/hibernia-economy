@@ -80,6 +80,10 @@ class SystemWalletPreparationIT extends IntegrationTestBase {
                     for (String step : steps) statement.execute(step);
                     assertWallet(connection, "FixturePlugin");
                 }
+                // The wrapper stops before writing until the session names its database.
+                assertThatThrownBy(() -> executeSteps(connection, wrapperSteps()))
+                        .hasMessageContaining("Subquery returns more than 1 row");
+                statement.execute("SET @confirm_db = DATABASE()");
                 executeSteps(connection, wrapperSteps());
                 statement.execute("UPDATE accounts SET display_name='Temporary wallet label' WHERE account_id=901");
                 for (String step : steps) statement.execute(step);
