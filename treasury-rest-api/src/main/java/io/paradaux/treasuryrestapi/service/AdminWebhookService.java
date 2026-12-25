@@ -6,14 +6,12 @@ import io.paradaux.treasuryrestapi.mapper.WebhookSubscriptionMapper;
 import io.paradaux.treasuryrestapi.model.WebhookSubscription;
 import io.paradaux.treasuryrestapi.security.AdminScope;
 import io.paradaux.treasuryrestapi.security.VerifiedToken;
+import java.util.Set;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-
-import java.util.Set;
-import java.util.UUID;
 
 /**
  * SERVICE-scoped admin management of webhook subscriptions (ADT-14). The
@@ -21,10 +19,10 @@ import java.util.UUID;
  * owner self-service and fleet-wide admin) — those writes now route through here,
  * so the table has one writer and the SSRF check lives on the authoritative side.
  *
- * <p>{@code ownerUuid} is the optional owner scope: when present the mutator only
- * affects a row owned by that UUID (player self-service); when null it's an admin
- * fleet operation by id. All mutators return the rows affected so the caller can
- * detect a not-found / not-owned subscription.
+ * <p>Each mutator takes a {@link WebhookOwnerScope}: with an owner it only affects a row owned
+ * by that UUID (player self-service); with any-owner it is an admin fleet operation by id. All
+ * mutators return the rows affected, so a subscription that is missing and one that belongs to
+ * another owner look the same to the caller.
  */
 @Service
 public class AdminWebhookService {
@@ -67,44 +65,64 @@ public class AdminWebhookService {
         sub.setTargetUrl(req.targetUrl().trim());
         sub.setSecret(req.secret());
         mapper.insert(sub);
-        log.info("Admin created webhook id={} for owner={} by keyId={}",
-                sub.getSubscriptionId(), req.ownerUuid(), verified.keyId());
+        log.info(
+                "Admin created webhook id={} for owner={} by keyId={}",
+                sub.getSubscriptionId(),
+                req.ownerUuid(),
+                verified.keyId());
         return sub.getSubscriptionId();
     }
 
-    public int setActive(VerifiedToken verified, long id, UUID ownerUuid, boolean active) {
+    public int setActive(VerifiedToken verified, long id, WebhookOwnerScope scope, boolean active) {
         AdminScope.require(verified);
-        return mapper.setActiveScoped(id, ownerUuid, active);
+        return switch (scope) {
+            case WebhookOwnerScope.Owner o -> mapper.setActiveForOwner(id, o.ownerUuid(), active);
+            case WebhookOwnerScope.AnyOwner a -> mapper.setActiveAnyOwner(id, active);
+        };
     }
 
-    public int setUrl(VerifiedToken verified, long id, UUID ownerUuid, String targetUrl) {
+    public int setUrl(VerifiedToken verified, long id, WebhookOwnerScope scope, String targetUrl) {
         AdminScope.require(verified);
         targetPolicy.validate(targetUrl);
-        return mapper.setUrlScoped(id, ownerUuid, targetUrl.trim());
+        String url = targetUrl.trim();
+        return switch (scope) {
+            case WebhookOwnerScope.Owner o -> mapper.setUrlForOwner(id, o.ownerUuid(), url);
+            case WebhookOwnerScope.AnyOwner a -> mapper.setUrlAnyOwner(id, url);
+        };
     }
 
-    public int setSecret(VerifiedToken verified, long id, UUID ownerUuid, String secret) {
+    public int setSecret(VerifiedToken verified, long id, WebhookOwnerScope scope, String secret) {
         AdminScope.require(verified);
         validateSecret(secret);
-        return mapper.setSecretScoped(id, ownerUuid, secret);
+        return switch (scope) {
+            case WebhookOwnerScope.Owner o -> mapper.setSecretForOwner(id, o.ownerUuid(), secret);
+            case WebhookOwnerScope.AnyOwner a -> mapper.setSecretAnyOwner(id, secret);
+        };
     }
 
     private static void validateSecret(String secret) {
         if (secret != null && secret.length() > MAX_SECRET_LENGTH) {
-            throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_BODY",
+            throw new ApiException(
+                    HttpStatus.BAD_REQUEST,
+                    "INVALID_BODY",
                     "Field 'secret' must be at most " + MAX_SECRET_LENGTH + " characters.");
         }
     }
 
     private static void validateKeyType(String keyType) {
         if (keyType == null || !VALID_KEY_TYPES.contains(keyType)) {
-            throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_BODY",
+            throw new ApiException(
+                    HttpStatus.BAD_REQUEST,
+                    "INVALID_BODY",
                     "Field 'keyType' must be one of PERSONAL, BUSINESS, GOVERNMENT.");
         }
     }
 
-    public int delete(VerifiedToken verified, long id, UUID ownerUuid) {
+    public int delete(VerifiedToken verified, long id, WebhookOwnerScope scope) {
         AdminScope.require(verified);
-        return mapper.deleteScoped(id, ownerUuid);
+        return switch (scope) {
+            case WebhookOwnerScope.Owner o -> mapper.deleteForOwner(id, o.ownerUuid());
+            case WebhookOwnerScope.AnyOwner a -> mapper.deleteAnyOwner(id);
+        };
     }
 }

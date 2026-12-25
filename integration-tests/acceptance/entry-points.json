@@ -4699,21 +4699,21 @@
     {
       "kind": "http",
       "source": "treasury-rest-api/src/main/java/io/paradaux/treasuryrestapi/controller/AdminWebhookController.java",
-      "line": 56,
+      "line": 60,
       "method": "PATCH",
       "path": "/api/v1/admin/webhooks/{id}/url"
     },
     {
       "kind": "http",
       "source": "treasury-rest-api/src/main/java/io/paradaux/treasuryrestapi/controller/AdminWebhookController.java",
-      "line": 64,
+      "line": 72,
       "method": "PATCH",
       "path": "/api/v1/admin/webhooks/{id}/secret"
     },
     {
       "kind": "http",
       "source": "treasury-rest-api/src/main/java/io/paradaux/treasuryrestapi/controller/AdminWebhookController.java",
-      "line": 72,
+      "line": 84,
       "method": "DELETE",
       "path": "/api/v1/admin/webhooks/{id}"
     },

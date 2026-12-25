@@ -85,11 +85,11 @@ class WebhookRetryTest {
             assertThat(row(delivery).futureAttempt()).isTrue();
             String secret = "c".repeat(64);
             String base = "/admin/webhooks/" + id;
-            var target = RestApi.call("PATCH", base + "/url", service,
+            var target = RestApi.call("PATCH", base + "/url?anyOwner=true", service,
                     "{\"targetUrl\":\"" + receiver.url(newPath) + "\"}");
             assertThat(target.status()).as("%s", target.body()).isEqualTo(200);
             assertThat(target.json().path("affected").asInt()).isEqualTo(1);
-            var changed = RestApi.call("PATCH", base + "/secret", service, "{\"secret\":\"" + secret + "\"}");
+            var changed = RestApi.call("PATCH", base + "/secret?anyOwner=true", service, "{\"secret\":\"" + secret + "\"}");
             assertThat(changed.status()).as("%s", changed.body()).isEqualTo(200);
             assertThat(changed.json().path("affected").asInt()).isEqualTo(1);
             Await.until("queued delivery reaches updated endpoint", () -> row(delivery),
@@ -203,11 +203,11 @@ class WebhookRetryTest {
             assertThat(row(delivery).futureAttempt()).isTrue();
             long remainingMillis = remainingRetryMillis(delivery);
             assertThat(remainingMillis).isBetween(1L, 30000L);
-            var deleted = RestApi.call("DELETE", "/admin/webhooks/" + id, service, null);
+            var deleted = RestApi.call("DELETE", "/admin/webhooks/" + id + "?anyOwner=true", service, null);
             assertThat(deleted.status()).as(deleted.body()).isEqualTo(200);
             assertThat(deleted.json().path("affected").asInt()).isEqualTo(1);
             assertThat(row(delivery)).as("subscription deletion cascades to queued delivery").isNull();
-            var repeated = RestApi.call("DELETE", "/admin/webhooks/" + id, service, null);
+            var repeated = RestApi.call("DELETE", "/admin/webhooks/" + id + "?anyOwner=true", service, null);
             assertThat(repeated.status()).isEqualTo(200);
             assertThat(repeated.json().path("affected").asInt()).isZero();
             // Preserve the original due-time boundary without altering queue timestamps.
@@ -245,7 +245,7 @@ class WebhookRetryTest {
     }
 
     private static void setActive(String service, long id, boolean active) {
-        var response = RestApi.call("PATCH", "/admin/webhooks/" + id + "/active", service,
+        var response = RestApi.call("PATCH", "/admin/webhooks/" + id + "/active?anyOwner=true", service,
                 "{\"active\":" + active + "}");
         assertThat(response.status()).as(response.body()).isEqualTo(200);
         assertThat(response.json().path("affected").asInt()).isEqualTo(1);

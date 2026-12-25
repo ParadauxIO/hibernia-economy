@@ -36,6 +36,7 @@ class AdminWebhookDeliveryTest {
             long control = controlResponse.json().path("id").asLong();
             String base = "/admin/webhooks/" + subscription;
             String wrongOwner = "?ownerUuid=" + peer.getUuid();
+            String rightOwner = "?ownerUuid=" + owner.getUuid();
             affected(RestApi.call("PATCH", base + "/url" + wrongOwner, service,
                     "{\"targetUrl\":\"" + receiver.url(nextPath) + "\"}"), 0);
             affected(RestApi.call("PATCH", base + "/secret" + wrongOwner, service,
@@ -44,21 +45,21 @@ class AdminWebhookDeliveryTest {
             affected(RestApi.call("DELETE", base + wrongOwner, service, null), 0);
             long first = pay(key.token(), peerKey.accountId());
             delivery(subscription, first, key.accountId(), peerKey.accountId(), firstPath, firstSecret);
-            affected(RestApi.call("PATCH", base + "/url", service,
+            affected(RestApi.call("PATCH", base + "/url" + rightOwner, service,
                     "{\"targetUrl\":\"" + receiver.url(nextPath) + "\"}"), 1);
-            affected(RestApi.call("PATCH", base + "/secret", service,
+            affected(RestApi.call("PATCH", base + "/secret" + rightOwner, service,
                     "{\"secret\":\"" + nextSecret + "\"}"), 1);
             long second = pay(key.token(), peerKey.accountId());
             delivery(subscription, second, key.accountId(), peerKey.accountId(), nextPath, nextSecret);
-            affected(RestApi.call("PATCH", base + "/active", service, "{\"active\":false}"), 1);
+            affected(RestApi.call("PATCH", base + "/active" + rightOwner, service, "{\"active\":false}"), 1);
             long paused = pay(key.token(), peerKey.accountId());
             await(control, paused);
             assertThat(receiver.forSubscription(subscription).stream().filter(d -> txn(d) == paused).toList()).isEmpty();
-            affected(RestApi.call("PATCH", base + "/active", service, "{\"active\":true}"), 1);
+            affected(RestApi.call("PATCH", base + "/active?anyOwner=true", service, "{\"active\":true}"), 1);
             long resumed = pay(key.token(), peerKey.accountId());
             delivery(subscription, resumed, key.accountId(), peerKey.accountId(), nextPath, nextSecret);
-            affected(RestApi.call("DELETE", base, service, null), 1);
-            affected(RestApi.call("DELETE", base, service, null), 0);
+            affected(RestApi.call("DELETE", base + rightOwner, service, null), 1);
+            affected(RestApi.call("DELETE", base + "?anyOwner=true", service, null), 0);
             long deleted = pay(key.token(), peerKey.accountId());
             await(control, deleted);
             assertThat(receiver.forSubscription(subscription).stream().filter(d -> txn(d) == deleted).toList()).isEmpty();

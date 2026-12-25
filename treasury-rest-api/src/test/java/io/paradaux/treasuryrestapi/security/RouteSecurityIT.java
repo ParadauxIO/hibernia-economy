@@ -446,6 +446,7 @@ class RouteSecurityIT extends EmbeddedDbIT {
         MockHttpServletRequestBuilder req = request(r.method(), r.path());
         if (r.path().equals("/api/v1/government/report"))
             req.param("from", "2026-01-01").param("until", "2026-02-01");
+        if (r.path().startsWith("/api/v1/admin/webhooks/")) req.param("anyOwner", "true");
         if (r.path().startsWith("/api/v1/webhooks/") && r.path().endsWith("/direct-debits"))
             req.param("enabled", "true");
         if (r.path().startsWith("/api/v1/government/") || r.path().startsWith("/api/v1/direct-debits")) {

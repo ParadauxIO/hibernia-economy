@@ -100,31 +100,38 @@ public interface WebhookSubscriptionMapper {
     @Delete("DELETE FROM webhook_subscription WHERE subscription_id = #{id}")
     int delete(@Param("id") long id);
 
-    // ── ADT-14: owner-optional admin mutators (replace the explorer's direct
-    //    owner-scoped writes). When ownerUuid is non-null the row must also match
-    //    the owner (self-service); when null it's a fleet-wide admin op. ──
+    // ── ADT-14 / ADT-230: admin mutators. Each has an owner-scoped statement, which changes the row
+    //    only if that owner has it, and a fleet statement, which takes no owner. ──
 
-    @Update("<script>UPDATE webhook_subscription "
-            + "SET active = #{active}, "
-            + "    consecutive_failures = IF(#{active}, 0, consecutive_failures), "
-            + "    disabled_at = IF(#{active}, NULL, disabled_at) "
-            + "WHERE subscription_id = #{id}"
-            + "<if test='ownerUuid != null'> AND owner_uuid_bin = #{ownerUuid}</if></script>")
-    int setActiveScoped(@Param("id") long id, @Param("ownerUuid") UUID ownerUuid, @Param("active") boolean active);
+    @Update("UPDATE webhook_subscription SET active = #{active}, consecutive_failures = IF(#{active}, "
+            + "0, consecutive_failures), disabled_at = IF(#{active}, NULL, disabled_at) WHERE "
+            + "subscription_id = #{id} AND owner_uuid_bin = #{ownerUuid}")
+    int setActiveForOwner(@Param("id") long id, @Param("ownerUuid") UUID ownerUuid, @Param("active") boolean active);
 
-    @Update("<script>UPDATE webhook_subscription SET target_url = #{targetUrl} "
-            + "WHERE subscription_id = #{id}"
-            + "<if test='ownerUuid != null'> AND owner_uuid_bin = #{ownerUuid}</if></script>")
-    int setUrlScoped(@Param("id") long id, @Param("ownerUuid") UUID ownerUuid, @Param("targetUrl") String targetUrl);
+    @Update("UPDATE webhook_subscription SET active = #{active}, consecutive_failures = IF(#{active}, "
+            + "0, consecutive_failures), disabled_at = IF(#{active}, NULL, disabled_at) WHERE "
+            + "subscription_id = #{id}")
+    int setActiveAnyOwner(@Param("id") long id, @Param("active") boolean active);
 
-    @Update("<script>UPDATE webhook_subscription SET secret = #{secret} "
-            + "WHERE subscription_id = #{id}"
-            + "<if test='ownerUuid != null'> AND owner_uuid_bin = #{ownerUuid}</if></script>")
-    int setSecretScoped(@Param("id") long id, @Param("ownerUuid") UUID ownerUuid, @Param("secret") String secret);
+    @Update("UPDATE webhook_subscription SET target_url = #{targetUrl} WHERE subscription_id = #{id} "
+            + "AND owner_uuid_bin = #{ownerUuid}")
+    int setUrlForOwner(@Param("id") long id, @Param("ownerUuid") UUID ownerUuid, @Param("targetUrl") String targetUrl);
 
-    @Delete("<script>DELETE FROM webhook_subscription WHERE subscription_id = #{id}"
-            + "<if test='ownerUuid != null'> AND owner_uuid_bin = #{ownerUuid}</if></script>")
-    int deleteScoped(@Param("id") long id, @Param("ownerUuid") UUID ownerUuid);
+    @Update("UPDATE webhook_subscription SET target_url = #{targetUrl} WHERE subscription_id = #{id}")
+    int setUrlAnyOwner(@Param("id") long id, @Param("targetUrl") String targetUrl);
+
+    @Update("UPDATE webhook_subscription SET secret = #{secret} WHERE subscription_id = #{id} AND "
+            + "owner_uuid_bin = #{ownerUuid}")
+    int setSecretForOwner(@Param("id") long id, @Param("ownerUuid") UUID ownerUuid, @Param("secret") String secret);
+
+    @Update("UPDATE webhook_subscription SET secret = #{secret} WHERE subscription_id = #{id}")
+    int setSecretAnyOwner(@Param("id") long id, @Param("secret") String secret);
+
+    @Delete("DELETE FROM webhook_subscription WHERE subscription_id = #{id} AND owner_uuid_bin = " + "#{ownerUuid}")
+    int deleteForOwner(@Param("id") long id, @Param("ownerUuid") UUID ownerUuid);
+
+    @Delete("DELETE FROM webhook_subscription WHERE subscription_id = #{id}")
+    int deleteAnyOwner(@Param("id") long id);
 
     // ── Dispatcher: match new transactions' accounts to active subscriptions ──
 

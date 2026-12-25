@@ -155,22 +155,42 @@ class WebhookServiceTest {
         }
 
         @Override
-        public int setActiveScoped(long id, java.util.UUID ownerUuid, boolean active) {
+        public int setActiveForOwner(long id, java.util.UUID ownerUuid, boolean active) {
             return 0;
         }
 
         @Override
-        public int setUrlScoped(long id, java.util.UUID ownerUuid, String targetUrl) {
+        public int setActiveAnyOwner(long id, boolean active) {
             return 0;
         }
 
         @Override
-        public int setSecretScoped(long id, java.util.UUID ownerUuid, String secret) {
+        public int setUrlForOwner(long id, java.util.UUID ownerUuid, String targetUrl) {
             return 0;
         }
 
         @Override
-        public int deleteScoped(long id, java.util.UUID ownerUuid) {
+        public int setUrlAnyOwner(long id, String targetUrl) {
+            return 0;
+        }
+
+        @Override
+        public int setSecretForOwner(long id, java.util.UUID ownerUuid, String secret) {
+            return 0;
+        }
+
+        @Override
+        public int setSecretAnyOwner(long id, String secret) {
+            return 0;
+        }
+
+        @Override
+        public int deleteForOwner(long id, java.util.UUID ownerUuid) {
+            return 0;
+        }
+
+        @Override
+        public int deleteAnyOwner(long id) {
             return 0;
         }
 
