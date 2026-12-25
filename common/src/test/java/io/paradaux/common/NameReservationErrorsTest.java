@@ -65,4 +65,76 @@ class NameReservationErrorsTest {
         assertTrue(NameReservationErrors.userMessage(new RuntimeException(withinLimit))
                 .isEmpty());
     }
+
+    private static SQLException refusal(String text) {
+        return new SQLException(text, "45000", 1644);
+    }
+
+    @Test
+    void namesTheHolderKindInTheSentence() {
+        assertEquals(
+                "That name is a player's name. Choose another name or ask an administrator.",
+                NameReservationErrors.userMessage(
+                                refusal("GLOBAL_NAME_CONFLICT: name held by PLAYER 0123456789ABCDEF0123456789ABCDEF"))
+                        .orElseThrow());
+        assertEquals(
+                "That name is a firm's name. Choose another name or ask an administrator.",
+                NameReservationErrors.userMessage(refusal("GLOBAL_NAME_CONFLICT: name held by FIRM 42"))
+                        .orElseThrow());
+        assertEquals(
+                "That name is a government account's name. Choose another name or ask an administrator.",
+                NameReservationErrors.userMessage(refusal("GLOBAL_NAME_CONFLICT: name held by GOVERNMENT 7"))
+                        .orElseThrow());
+    }
+
+    @Test
+    void givesTheReasonAloneThroughNestedCauses() {
+        var error =
+                new RuntimeException(new IllegalStateException(refusal("GLOBAL_NAME_CONFLICT: name held by FIRM 42")));
+        assertEquals(
+                "That name is a firm's name.",
+                NameReservationErrors.conflictReason(error).orElseThrow());
+        assertTrue(NameReservationErrors.isConflict(error));
+    }
+
+    @Test
+    void legacyAndUnparsedConflictsKeepTheOldSentence() {
+        for (String text : new String[] {
+            "GLOBAL_NAME_CONFLICT:",
+            "GLOBAL_NAME_CONFLICT: name held by ROBOT 1",
+            "GLOBAL_NAME_CONFLICT: name held by FIRMAMENT 1",
+            "GLOBAL_NAME_CONFLICT: something"
+        }) {
+            var error = refusal(text);
+            assertTrue(NameReservationErrors.isConflict(error), text);
+            assertEquals(
+                    "That name is reserved by another identity. Choose another name or ask an administrator.",
+                    NameReservationErrors.userMessage(error).orElseThrow(),
+                    text);
+            assertEquals(
+                    "That name is reserved by another identity.",
+                    NameReservationErrors.conflictReason(error).orElseThrow(),
+                    text);
+        }
+        var duplicate = new SQLException("Duplicate key uq_firm_shop_alias", "23000", 1062);
+        assertTrue(NameReservationErrors.isConflict(duplicate));
+        assertEquals(
+                "That name is reserved by another identity.",
+                NameReservationErrors.conflictReason(duplicate).orElseThrow());
+    }
+
+    @Test
+    void invalidNamesAndUnrelatedErrorsAreNotConflicts() {
+        var invalid = refusal("GLOBAL_NAME_INVALID: blank");
+        assertFalse(NameReservationErrors.isConflict(invalid));
+        assertTrue(NameReservationErrors.conflictReason(invalid).isEmpty());
+        assertEquals(
+                "Choose a nonblank name.",
+                NameReservationErrors.userMessage(invalid).orElseThrow());
+        var unrelated = new SQLException("deadlock", "40001", 1213);
+        assertFalse(NameReservationErrors.isConflict(unrelated));
+        assertTrue(NameReservationErrors.conflictReason(unrelated).isEmpty());
+        assertTrue(NameReservationErrors.userMessage(unrelated).isEmpty());
+        assertFalse(NameReservationErrors.isConflict(new SQLException("Duplicate key other", "23000", 1062)));
+    }
 }

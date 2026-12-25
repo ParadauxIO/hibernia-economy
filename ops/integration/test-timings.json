@@ -29,6 +29,7 @@
   "net.democracycraft.inttests.business.FirmListPaginationTest": 56.7,
   "net.democracycraft.inttests.business.FirmMenuTest": 5.8,
   "net.democracycraft.inttests.business.FirmNameAttacksTest": 22.4,
+  "net.democracycraft.inttests.business.FirmNameEnforcementTest": 48.2,
   "net.democracycraft.inttests.business.FirmNameReleaseTest": 17.6,
   "net.democracycraft.inttests.business.FirmReadCommandsTest": 41.3,
   "net.democracycraft.inttests.business.FirmRenameLifecycleTest": 19.1,

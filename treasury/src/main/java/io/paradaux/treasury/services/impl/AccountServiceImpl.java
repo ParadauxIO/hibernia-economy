@@ -2,7 +2,9 @@ package io.paradaux.treasury.services.impl;
 
 import com.google.inject.Inject;
 import io.paradaux.common.NameReservationErrors;
+import io.paradaux.common.flags.NameNamespaceFlags;
 import io.paradaux.hibernia.framework.exceptions.ConflictException;
+import io.paradaux.treasury.api.FeatureFlagApi;
 import io.paradaux.treasury.internal.model.config.EconomyConfiguration;
 import io.paradaux.treasury.mappers.AccountMapper;
 import io.paradaux.treasury.mappers.MembershipMapper;
@@ -39,6 +41,7 @@ public class AccountServiceImpl implements AccountService {
     private final AccountRedirectCache redirectCache;
     private final PersonalAccountCache personalAccountCache;
     private final EconomyConfiguration economyConfig;
+    private final FeatureFlagApi flags;
     // DecimalFormat is not thread-safe; use a ThreadLocal so each thread gets its own instance.
     // Rebuilt when the configured pattern changes so `economy.format` reloads live via
     // /treasury reload, consistent with currency-name reload (ADT format-pattern-not-reloaded).
@@ -51,12 +54,14 @@ public class AccountServiceImpl implements AccountService {
             MembershipMapper membershipMapper,
             AccountRedirectCache redirectCache,
             PersonalAccountCache personalAccountCache,
-            EconomyConfiguration economyConfig) {
+            EconomyConfiguration economyConfig,
+            FeatureFlagApi flags) {
         this.accountMapper = accountMapper;
         this.membershipMapper = membershipMapper;
         this.redirectCache = redirectCache;
         this.personalAccountCache = personalAccountCache;
         this.economyConfig = economyConfig;
+        this.flags = flags;
         this.formatterPattern = economyConfig.getEconomyFormat();
         this.formatter = newFormatter(this.formatterPattern);
     }
@@ -374,6 +379,24 @@ public class AccountServiceImpl implements AccountService {
 
     @Override
     @Transactional
+    public void renameAccount(int accountId, String displayName) {
+        Objects.requireNonNull(displayName, "displayName");
+        String trimmed = displayName.replaceAll("^ +| +$", "");
+        try {
+            if (accountMapper.updateDisplayName(accountId, trimmed) == 0 && accountMapper.findById(accountId) == null) {
+                throw new IllegalArgumentException("Account not found: " + accountId);
+            }
+        } catch (RuntimeException e) {
+            NameReservationErrors.userMessage(e).ifPresent(message -> {
+                // Preserve the JDBC cause so other plugin classloaders can classify the signal.
+                throw new ConflictException(message, e);
+            });
+            throw e;
+        }
+    }
+
+    @Override
+    @Transactional
     public void reassignOwner(int accountId, UUID newOwnerUuid) {
         Objects.requireNonNull(newOwnerUuid, "newOwnerUuid");
         Account account = accountMapper.findById(accountId);
@@ -434,6 +457,32 @@ public class AccountServiceImpl implements AccountService {
     @Transactional
     public Account getBusinessAccountByName(String name) {
         return accountMapper.findBusinessAccountByName(name);
+    }
+
+    /**
+     * When the name namespace is enforced, a bare label or "<label> Corporate Account" resolves only
+     * if exactly one active BUSINESS account carries it. Otherwise the pick between duplicates would be
+     * arbitrary. The firm lookup (step 1) is unchanged, and so is everything while not enforcing.
+     *
+     * <p>Deliberately not {@code @Transactional}: the interface's default method never was. Each
+     * lookup keeps its own short transaction, and no Treasury connection is held while the Business
+     * plugin answers step 1.
+     */
+    @Override
+    public Account resolveBusinessAccountByToken(String token) {
+        if (!NameNamespaceFlags.isEnforcing(flags::isEnabled)) {
+            return AccountService.super.resolveBusinessAccountByToken(token);
+        }
+        java.util.OptionalInt firmAccountId = findFirmDefaultAccountId(token);
+        if (firmAccountId.isPresent()) {
+            return activeAccountOrNull(firmAccountId.getAsInt());
+        }
+        // An ambiguous label stops the lookup: falling through to the next form would still be a guess.
+        List<Account> plain = accountMapper.findActiveBusinessAccountsByName(token);
+        if (plain.size() > 1) return null;
+        if (plain.size() == 1) return plain.get(0);
+        List<Account> corporate = accountMapper.findActiveBusinessAccountsByName(token + " Corporate Account");
+        return corporate.size() == 1 ? corporate.get(0) : null;
     }
 
     @Override

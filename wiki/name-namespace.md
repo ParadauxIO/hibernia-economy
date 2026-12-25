@@ -116,14 +116,82 @@ every claim is checked against its holder's own row before it counts.
 
 ## Enforcing
 
-Leave `economy.name_namespace` off. The database side is complete, but the
-plugins and the REST API do not yet report the refusal clearly on every path,
-and nothing renames a firm when a player takes its name. A later change
-finishes that work and says when the flag can be turned on.
+Enforcing means both `economy.name_claims` and `economy.name_namespace` are
+on. The database reads the two flags on every write that changes a name, so
+refusals start with the next write. Treasury and Business read them from the
+flag snapshot that they refresh every five seconds, so the plugin behaviour
+below follows within that time. The REST API reads neither flag. It reports
+what the database refuses.
 
-Turning it on does not need the existing clashes to be fixed first: holders
-that already share a name are never stopped. They do keep the bare name
-ambiguous until staff fix them.
+What changes when enforcing:
+
+- **Refusals.** A firm or government account that asks for a held name is
+  refused. The player sees `That name is a player's name.`,
+  `That name is a firm's name.` or `That name is a government account's name.`,
+  followed by `Choose another name or ask an administrator.` The REST API
+  answers 409 `NAME_RESERVED` with the same sentence. A refused firm creation
+  leaves no firm and no account behind. One case keeps its older wording:
+  `/gov account create` with a player's name is stopped by a check in Treasury
+  that runs whatever the flags say, and it answers
+  `A government account named <name> already exists.`
+- **A player takes a firm's name.** The player is never refused. The firm keeps
+  the name until Business renames it, which it does within about a minute.
+  The new name is `<name>-Firm`, or `<name>-Firm-<firm id>` if the first is
+  held by a player, a firm or a government account. If both are held, Business
+  logs one warning for that firm per server start and leaves it for staff.
+- **A disbanded firm** that holds the name has its name released, if the disband
+  finished (no linked accounts). A disband that did not finish is left for
+  staff, with one warning in the log per server start.
+- **The proprietor is told.** Online members of the firm get a message when the
+  rename happens. The proprietor gets it again each time they join, for seven
+  days after the player took the name.
+- **Corporate account labels follow the firm.** A firm's first account is
+  labelled `<name> Corporate Account`, or `<name> Corporate Account (<firm id>)`.
+  A rename, by `/firm admin rename` or by the sweep, relabels those two forms to
+  the new name. A label anyone chose themselves is left alone. If the relabel
+  fails, the rename stands and Business logs a warning. For a firm the sweep
+  renamed, a later run repairs the label, until the displacement is 30 days
+  old.
+- **Label lookups stop guessing.** A bare name, or `<name> Corporate Account`,
+  used to point at a business account now resolves only if exactly one active
+  business account has that label. With two, the lookup finds nothing.
+- **Government accounts Treasury creates itself.** Treasury creates a few
+  government accounts when they are missing: starting balances, tax income and
+  fines at start-up, and others on first use. An account that already exists
+  is not affected. A missing one whose configured name is held by a player or a
+  firm cannot be created. At start-up the server then stops, as it does for any
+  start-up failure. On first use the operation fails. Both log
+  `Cannot create government account '<name>': ...`. Change the name in the
+  configuration, or rename the holder.
+
+### What is not renamed automatically
+
+- Clashes that existed before enforcement was switched on. The sweep handles
+  only displacements logged after the switch-on and within the last 30 days.
+  Staff fix the rest with the admin Names page.
+- A government account and a player that share a name. The account keeps the
+  claim (`KEPT`). The bare name stays ambiguous until staff decide.
+- A firm whose disband is incomplete, and a firm for which both replacement
+  names are held.
+
+### Order of switching on
+
+1. Run the plugins from this change on every server, and deploy the REST API.
+2. Turn on `economy.name_claims`. Check `name_claim_events` as under
+   [Recording](#recording).
+3. Fix the clashes that already exist, with the admin Names page.
+4. Turn on `economy.name_namespace`.
+
+Step 4 does not depend on step 3. Holders that already share a name are never
+stopped, and the sweep leaves them alone. Until staff fix them, their bare name
+stays ambiguous, which is the thing this work exists to end.
+
+### Turning it off
+
+Set either flag off. The database stops refusing on the next write. The plugins
+return to today's behaviour within the flags' five-second refresh: no sweep, no
+relabel, no notice, and label lookups pick as they did before. Firms that were
+already renamed keep their new names.
 
 ## Operating notes
 

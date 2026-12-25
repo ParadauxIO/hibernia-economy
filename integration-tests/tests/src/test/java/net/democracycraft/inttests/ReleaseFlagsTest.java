@@ -18,6 +18,7 @@ import net.democracycraft.inttests.support.Dialogs;
 import net.democracycraft.inttests.support.Ledger;
 import net.democracycraft.inttests.support.Ops;
 import net.democracycraft.inttests.support.Perms;
+import net.democracycraft.inttests.support.ReleaseFlags;
 import net.democracycraft.inttests.support.RestApi;
 import net.democracycraft.inttests.support.Usernames;
 import org.cloudburstmc.nbt.NbtMap;
@@ -44,7 +45,7 @@ class ReleaseFlagsTest {
             BigDecimal opening = BusinessLedger.firmDefaultBalance(firmId).orElseThrow();
             String disabled = "aren't available yet";
             command(payer, "/business debits", disabled);
-            try (var flag = enable("business.direct_debits")) {
+            try (var flag = ReleaseFlags.enable("business.direct_debits")) {
                 awaitSwitch(payer, "/business debits", disabled, "No open direct debits");
                 String propose = "/business debit propose ondemand " + firm + " " + customer + " monthly 20 Club dues";
                 String declined = propose(seller, payer, propose);
@@ -106,7 +107,7 @@ class ReleaseFlagsTest {
                 assertThat(ApiTokens.latestKeyFor(player.getUuid(), "GOVERNMENT")).isNull();
                 ApiTokens.IssuedKey key;
                 String rotated;
-                try (var flag = enable("treasury.government_api_keys")) {
+                try (var flag = ReleaseFlags.enable("treasury.government_api_keys")) {
                     awaitSwitch(player, "/treasuryapi government issue " + personal, disabled,
                             "Choose an active government account");
                     assertThat(ApiTokens.latestKeyFor(player.getUuid(), "GOVERNMENT")).isNull();
@@ -197,7 +198,7 @@ class ReleaseFlagsTest {
             command(reader, "/treasury wrapped", disabled);
             assertThat(recapOpened(readerUuid)).isFalse();
 
-            try (var flag = enable("treasury.wrapped")) {
+            try (var flag = ReleaseFlags.enable("treasury.wrapped")) {
                 // A player with no row answers in chat either way, so they show when Treasury has seen the switch.
                 try (MockPlayer visitor = MockPlayer.connectLocal(returning)) {
                     // Bypass only GP's login cooldown for this fixture identity, which reconnects below.
@@ -318,27 +319,5 @@ class ReleaseFlagsTest {
             return player.awaitMessageAfter(() -> player.chatCommand(command),
                     line -> line.contains(before) || line.contains(after), TIMEOUT).contains(after);
         }, TIMEOUT);
-    }
-
-    private record Flag(String name) implements AutoCloseable {
-        void set(boolean enabled) throws SQLException {
-            try (var db = DriverManager.getConnection(DevServer.DB_URL, DevServer.DB_USER, DevServer.DB_PASSWORD);
-                 var update = db.prepareStatement("UPDATE feature_flags SET enabled=? WHERE name=? AND enabled=?")) {
-                update.setBoolean(1, enabled);
-                update.setString(2, name);
-                update.setBoolean(3, !enabled);
-                assertThat(update.executeUpdate()).as(name).isOne();
-            }
-        }
-
-        public void close() throws SQLException {
-            set(false);
-        }
-    }
-
-    private static Flag enable(String name) throws SQLException {
-        Flag flag = new Flag(name);
-        flag.set(true);
-        return flag;
     }
 }

@@ -99,6 +99,8 @@ class RealTreasuryFirmFlowsIT extends IntegrationTestBase {
                     protected void configure() {
                         bind(DataSource.class).toInstance(dataSource);
                         bind(TreasuryApi.class).toInstance(treasury);
+                        bind(io.paradaux.treasury.api.FeatureFlagApi.class)
+                                .toInstance(io.paradaux.treasury.api.FeatureFlagApi.DISABLED);
                         bind(io.paradaux.business.services.FirmService.class).to(FirmServiceImpl.class);
                         bind(FirmConfiguration.class).toInstance(firmConfig);
                         bind(FirmStaffService.class).toInstance(mock(FirmStaffService.class));

@@ -28,6 +28,7 @@ import io.paradaux.business.services.FirmStaffService;
 import io.paradaux.business.testsupport.IntegrationTestBase;
 import io.paradaux.business.threading.MainThreadAccess;
 import io.paradaux.hibernia.framework.exceptions.BadCommandException;
+import io.paradaux.treasury.api.FeatureFlagApi;
 import io.paradaux.treasury.api.TreasuryApi;
 import io.paradaux.treasury.internal.api.TreasuryApiImpl;
 import io.paradaux.treasury.model.economy.AccountMember;
@@ -82,6 +83,7 @@ class FirmProprietorEmploymentIT extends IntegrationTestBase {
                     protected void configure() {
                         bind(DataSource.class).toInstance(dataSource);
                         bind(TreasuryApi.class).toInstance(treasury);
+                        bind(FeatureFlagApi.class).toInstance(FeatureFlagApi.DISABLED);
                         bind(FirmService.class).to(FirmServiceImpl.class);
                         bind(FirmConfiguration.class).toInstance(mock(FirmConfiguration.class));
                         bind(FirmStaffService.class).to(FirmStaffServiceImpl.class);

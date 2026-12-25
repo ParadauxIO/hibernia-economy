@@ -286,7 +286,11 @@ public class TaxApiImpl implements TaxApi {
 
         // Primitive GOVERNMENT account: overdraft on, -1 = unlimited credit (faucet/sink).
         Account account = AccountFactory.primitiveGovernment(accountName);
-        account = account.withAccountId(accountMapper.insertAccount(account));
+        try {
+            account = account.withAccountId(accountMapper.insertAccount(account));
+        } catch (RuntimeException e) {
+            throw AccountFactory.insertFailure(accountName, e);
+        }
         accountMapper.seedBalance(account.getAccountId());
         log.warn(
                 "Default tax-collection account '{}' was missing — created on demand. "

@@ -300,6 +300,14 @@ public interface AccountMapper {
             """)
     int updateAccount(Account account);
 
+    /** Changes only the label. Never touches the archive, authorization or overdraft columns. */
+    @Update("""
+            UPDATE accounts
+               SET display_name = #{displayName}
+             WHERE account_id = #{accountId}
+            """)
+    int updateDisplayName(@Param("accountId") int accountId, @Param("displayName") String displayName);
+
     /**
      * Reassigns an account's owner. Kept separate from {@link #updateAccount}
      * so a general field update can never accidentally move ownership. Used to
@@ -376,4 +384,21 @@ public interface AccountMapper {
         """)
     @ResultMap("accountMap")
     Account findBusinessAccountByName(@Param("name") String name);
+
+    /**
+     * Up to two active BUSINESS accounts with this label, enough to tell one from several. Labels
+     * are not unique, so {@link #findBusinessAccountByName} picks arbitrarily between duplicates.
+     */
+    @Select("""
+        SELECT account_id, account_type, owner_uuid_bin, display_name,
+               requires_authorization, is_archived, allow_overdraft, credit_limit
+          FROM accounts
+         WHERE account_type = 'BUSINESS'
+           AND display_name = #{name}
+           AND is_archived = 0
+         ORDER BY account_id
+         LIMIT 2
+        """)
+    @ResultMap("accountMap")
+    List<Account> findActiveBusinessAccountsByName(@Param("name") String name);
 }

@@ -1,5 +1,6 @@
 package io.paradaux.treasury.internal.utils;
 
+import io.paradaux.common.NameReservationErrors;
 import io.paradaux.treasury.model.economy.Account;
 import io.paradaux.treasury.model.economy.AccountType;
 import java.math.BigDecimal;
@@ -11,6 +12,20 @@ public final class AccountFactory {
     private static final BigDecimal UNLIMITED_CREDIT = BigDecimal.valueOf(-1);
 
     private AccountFactory() {}
+
+    /**
+     * What to throw when inserting a primitive GOVERNMENT account failed. A refused name becomes an
+     * {@link IllegalStateException} that names the account and the reason, so the startup log says why
+     * rather than showing a bare SQL error; anything else is returned unchanged.
+     */
+    public static RuntimeException insertFailure(String displayName, RuntimeException failure) {
+        return NameReservationErrors.conflictReason(failure)
+                .map(reason -> (RuntimeException) new IllegalStateException(
+                        "Cannot create government account '" + displayName + "': " + reason
+                                + " Change the configured account name or rename the holder.",
+                        failure))
+                .orElse(failure);
+    }
 
     /**
      * Builds a primitive GOVERNMENT account — owned by the virtual treasury owner,

@@ -1,5 +1,6 @@
 package io.paradaux.business.mappers;
 
+import io.paradaux.business.internal.model.DisplacedFirm;
 import io.paradaux.business.internal.model.Firm;
 import java.util.List;
 import org.apache.ibatis.annotations.*;
@@ -240,4 +241,98 @@ public interface FirmMapper {
             ORDER BY firm_id
             """)
     List<Firm> listAllActive();
+
+    // ---- Name namespace (PAR-501) ----
+
+    /**
+     * Renames an active firm only if it still has the name the caller read. Two servers, or a
+     * proprietor-side rename racing the sweep, cannot both act: the loser updates zero rows.
+     * Deliberately skips the user-facing name validation; the caller only adds a fixed suffix.
+     */
+    @Update("""
+            UPDATE firm
+               SET display_name = #{newName}, updated_at = CURRENT_TIMESTAMP
+             WHERE firm_id = #{firmId} AND is_archived = 0 AND display_name = #{expectedName}
+            """)
+    int renameFirmIfUnchanged(
+            @Param("firmId") int firmId, @Param("expectedName") String expectedName, @Param("newName") String newName);
+
+    /**
+     * Firms that sit on a name a player has taken, to be renamed (active) or released (disbanded).
+     * Only displacements logged inside the last 30 days and since enforcement was last switched on
+     * count; clashes older than that are staff work. The firm must still reserve the name the
+     * player holds now, so a firm already renamed, or a player who has moved on, drops out.
+     */
+    @Select("""
+            SELECT DISTINCT f.firm_id                      AS firmId,
+                            f.display_name                 AS displayName,
+                            f.is_archived                  AS archived,
+                            f.name_released                AS nameReleased,
+                            bin_to_uuid(p.player_uuid_bin) AS playerUuid,
+                            p.current_name                 AS playerName
+              FROM name_claim_events e
+              JOIN firm f ON f.firm_id = CAST(e.holder_ref AS UNSIGNED)
+              JOIN economy_players p ON p.player_uuid_bin = UNHEX(e.claimant_ref)
+             WHERE e.outcome = 'DISPLACED' AND e.holder_kind = 'FIRM' AND e.claimant_kind = 'PLAYER'
+               AND e.created_at >= NOW() - INTERVAL 30 DAY
+               AND e.created_at >= (SELECT DATE_FORMAT(MAX(updated_at), '%Y-%m-%d %H:%i:%s')
+                                      FROM feature_flags WHERE name IN (#{claimsFlag}, #{namespaceFlag}))
+               AND f.reserved_display_name = p.current_name
+               AND p.current_name <> HEX(p.player_uuid_bin)
+             ORDER BY f.firm_id
+             LIMIT 50
+            """)
+    List<DisplacedFirm> listDisplacedFirms(
+            @Param("claimsFlag") String claimsFlag, @Param("namespaceFlag") String namespaceFlag);
+
+    /**
+     * Active firms in the same window that have a different name now than the event recorded.
+     * The sweep uses it to relabel corporate accounts after a rename whose relabel did not finish.
+     */
+    @Select("""
+            SELECT DISTINCT f.firm_id AS firmId, f.display_name AS displayName, e.name_key AS eventName
+              FROM name_claim_events e
+              JOIN firm f ON f.firm_id = CAST(e.holder_ref AS UNSIGNED)
+             WHERE e.outcome = 'DISPLACED' AND e.holder_kind = 'FIRM' AND e.claimant_kind = 'PLAYER'
+               AND e.created_at >= NOW() - INTERVAL 30 DAY
+               AND e.created_at >= (SELECT DATE_FORMAT(MAX(updated_at), '%Y-%m-%d %H:%i:%s')
+                                      FROM feature_flags WHERE name IN (#{claimsFlag}, #{namespaceFlag}))
+               AND f.is_archived = 0
+               AND f.display_name <> e.name_key
+               AND EXISTS (SELECT 1 FROM firm_accounts fa JOIN accounts a ON a.account_id = fa.account_id
+                            WHERE fa.firm_id = f.firm_id AND fa.removed_at IS NULL
+                              AND a.account_type = 'BUSINESS'
+                              AND (a.display_name = CONCAT(e.name_key, ' Corporate Account')
+                                   OR a.display_name = CONCAT(e.name_key, ' Corporate Account (', f.firm_id, ')')))
+             ORDER BY f.firm_id, e.event_id
+             LIMIT 50
+            """)
+    List<DisplacedFirm> listFirmsWithStaleAccountLabels(
+            @Param("claimsFlag") String claimsFlag, @Param("namespaceFlag") String namespaceFlag);
+
+    /**
+     * What to tell a proprietor who has just joined: their active firms that a player displaced in
+     * the last 7 days and whose name is not the one the event recorded. One row per firm, newest event.
+     * The event records the name as the player spelled it when they took it, so that is the player's
+     * name to show; the name the player has today may be a different one.
+     */
+    @Select("""
+            SELECT f.firm_id AS firmId, f.display_name AS displayName, e.name_key AS eventName,
+                   e.name_key AS playerName
+              FROM name_claim_events e
+              JOIN firm f ON f.firm_id = CAST(e.holder_ref AS UNSIGNED)
+             WHERE e.outcome = 'DISPLACED' AND e.holder_kind = 'FIRM' AND e.claimant_kind = 'PLAYER'
+               AND e.created_at >= NOW() - INTERVAL 7 DAY
+               AND f.proprietor_uuid_bin = uuid_to_bin(#{proprietorUuid})
+               AND f.is_archived = 0
+               AND f.display_name <> e.name_key
+               AND e.event_id = (SELECT MAX(e2.event_id) FROM name_claim_events e2
+                                  WHERE e2.outcome = 'DISPLACED' AND e2.holder_kind = 'FIRM'
+                                    AND e2.holder_ref = e.holder_ref
+                                    AND e2.created_at >= NOW() - INTERVAL 7 DAY
+                                    AND e2.name_key <> f.display_name)
+             ORDER BY f.firm_id
+             LIMIT 20
+            """)
+    List<DisplacedFirm> listRenamedForProprietor(@Param("proprietorUuid") String proprietorUuid);
 }

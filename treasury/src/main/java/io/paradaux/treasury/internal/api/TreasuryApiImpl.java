@@ -162,6 +162,11 @@ public class TreasuryApiImpl implements TreasuryApi {
     }
 
     @Override
+    public void renameAccount(int accountId, String displayName) {
+        accountService.renameAccount(accountId, displayName);
+    }
+
+    @Override
     public void reassignOwner(int accountId, UUID newOwnerUuid) {
         accountService.reassignOwner(accountId, newOwnerUuid);
     }

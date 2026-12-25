@@ -97,6 +97,13 @@ public interface AccountService {
     void updateAccount(Account account);
 
     /**
+     * Changes only {@code display_name}. Unlike {@link #updateAccount} it never writes the
+     * archive, authorization or overdraft columns, so it cannot undo a concurrent change to them.
+     * A refused name surfaces as a {@code ConflictException} with the JDBC cause preserved.
+     */
+    void renameAccount(int accountId, String displayName);
+
+    /**
      * Reassigns the owner of an existing account. Owner is part of access
      * control ({@code canAccessAccount} grants the owner unconditionally), so
      * this is the lever for transferring a BUSINESS firm account to a new
@@ -132,22 +139,37 @@ public interface AccountService {
      * without knowing the suffix. Returns null if neither matches.
      */
     default Account resolveBusinessAccountByToken(String token) {
-        if (org.bukkit.Bukkit.getServer() != null) {
-            var lookup =
-                    org.bukkit.Bukkit.getServicesManager().load(io.paradaux.treasury.api.BusinessAccountLookup.class);
-            if (lookup != null) {
-                Integer accountId = lookup.findDefaultAccount(token);
-                if (accountId != null) {
-                    Account resolved = getAccountById(accountId);
-                    return resolved != null && !resolved.isArchived() ? resolved : null;
-                }
-            }
+        java.util.OptionalInt firmAccountId = findFirmDefaultAccountId(token);
+        if (firmAccountId.isPresent()) {
+            return activeAccountOrNull(firmAccountId.getAsInt());
         }
         Account account = getBusinessAccountByName(token);
         if (account == null) {
             account = getBusinessAccountByName(token + " Corporate Account");
         }
         return account;
+    }
+
+    /**
+     * Step 1 of {@link #resolveBusinessAccountByToken}: the default account the Business plugin
+     * assigns to the firm named {@code token}, or empty when Business is absent or does not know it.
+     */
+    default java.util.OptionalInt findFirmDefaultAccountId(String token) {
+        if (org.bukkit.Bukkit.getServer() != null) {
+            var lookup =
+                    org.bukkit.Bukkit.getServicesManager().load(io.paradaux.treasury.api.BusinessAccountLookup.class);
+            if (lookup != null) {
+                Integer accountId = lookup.findDefaultAccount(token);
+                if (accountId != null) return java.util.OptionalInt.of(accountId);
+            }
+        }
+        return java.util.OptionalInt.empty();
+    }
+
+    /** The account with this id unless it is missing or archived. */
+    default Account activeAccountOrNull(int accountId) {
+        Account resolved = getAccountById(accountId);
+        return resolved != null && !resolved.isArchived() ? resolved : null;
     }
 
     /** Returns all non-archived GOVERNMENT accounts sorted by display name. */

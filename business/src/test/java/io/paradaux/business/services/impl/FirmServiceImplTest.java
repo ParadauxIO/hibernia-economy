@@ -88,17 +88,7 @@ class FirmServiceImplTest {
 
     @BeforeEach
     void setUp() {
-        svc = new FirmServiceImpl(
-                firms,
-                new FirmOwnershipService(firms, staffMapper, requests),
-                treasury,
-                accounts,
-                roles,
-                () -> staffService,
-                () -> firmAccountService,
-                firmConfig,
-                areas,
-                () -> chat);
+        svc = serviceWith(io.paradaux.treasury.api.FeatureFlagApi.DISABLED);
         bukkit = org.mockito.Mockito.mockStatic(Bukkit.class);
         // Default to the production limit of 3 (lenient — not every test reaches the check).
         org.mockito.Mockito.lenient().when(firmConfig.hasOwnedFirmLimit()).thenReturn(true);
@@ -108,6 +98,21 @@ class FirmServiceImplTest {
     @AfterEach
     void tearDown() {
         bukkit.close();
+    }
+
+    private FirmServiceImpl serviceWith(io.paradaux.treasury.api.FeatureFlagApi flags) {
+        return new FirmServiceImpl(
+                firms,
+                new FirmOwnershipService(firms, staffMapper, requests),
+                treasury,
+                accounts,
+                roles,
+                () -> staffService,
+                () -> firmAccountService,
+                firmConfig,
+                areas,
+                () -> chat,
+                flags);
     }
 
     private void stubOfflinePlayer(UUID id, String name) {
@@ -784,6 +789,81 @@ class FirmServiceImplTest {
         // A self-rename must not be rejected as a collision with itself.
         verify(firms, never()).getFirmsByNameCount(org.mockito.ArgumentMatchers.anyString());
         verify(firms).updateFirm(org.mockito.ArgumentMatchers.any());
+    }
+
+    // ---- PAR-501: a rename takes the corporate account label with it, only while enforcing ----
+
+    private Firm acmeAboutToBecomeGlobex() {
+        Firm firm = new Firm();
+        firm.setFirmId(1);
+        firm.setDisplayName("Acme");
+        when(firms.getFirmByName("Acme")).thenReturn(firm);
+        when(firms.getFirmsByNameCount("Globex")).thenReturn(0);
+        return firm;
+    }
+
+    @Test
+    void renameFirm_whileTheNamespaceIsEnforced_relabelsTheCorporateAccount() {
+        acmeAboutToBecomeGlobex();
+        when(accounts.listAccountsByFirm(1)).thenReturn(List.of(new FirmAccount(1, 10, null)));
+        when(treasury.getAccountById(10))
+                .thenReturn(Account.builder()
+                        .accountId(10)
+                        .displayName("Acme Corporate Account")
+                        .build());
+
+        Firm result = serviceWith(key -> true).renameFirm("Acme", "Globex");
+
+        assertThat(result.getDisplayName()).isEqualTo("Globex");
+        InOrder order = inOrder(firms, treasury);
+        order.verify(firms).updateFirm(any());
+        order.verify(treasury).renameAccount(10, "Globex Corporate Account");
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"", "economy.name_claims", "economy.name_namespace"})
+    void renameFirm_unlessBothNameFlagsAreOn_leavesAccountLabelsAlone(String theOnlyFlagOn) {
+        acmeAboutToBecomeGlobex();
+
+        Firm result = serviceWith(theOnlyFlagOn::equals).renameFirm("Acme", "Globex");
+
+        assertThat(result.getDisplayName()).isEqualTo("Globex");
+        verify(firms).updateFirm(any());
+        verify(accounts, never()).listAccountsByFirm(anyInt());
+        verify(treasury, never()).renameAccount(anyInt(), anyString());
+    }
+
+    @Test
+    void renameFirm_whileTheNamespaceIsEnforced_aFailedRelabelDoesNotFailTheRename() {
+        acmeAboutToBecomeGlobex();
+        when(accounts.listAccountsByFirm(1)).thenThrow(new IllegalStateException("db down"));
+
+        Firm result = serviceWith(key -> true).renameFirm("Acme", "Globex");
+
+        assertThat(result.getDisplayName()).isEqualTo("Globex");
+        verify(firms).updateFirm(any());
+    }
+
+    @Test
+    void renameFirm_aNameTheNamespaceRefuses_tellsTheCallerWhoseNameItIs() {
+        acmeAboutToBecomeGlobex();
+        org.mockito.Mockito.doThrow(new RuntimeException(
+                        new java.sql.SQLException("GLOBAL_NAME_CONFLICT: name held by PLAYER 0B0E", "45000", 1644)))
+                .when(firms)
+                .updateFirm(any());
+
+        assertThatThrownBy(() -> svc.renameFirm("Acme", "Globex"))
+                .isInstanceOf(BadCommandException.class)
+                .hasMessage("That name is a player's name. Choose another name or ask an administrator.");
+    }
+
+    @Test
+    void renameFirm_anyOtherFailure_isThrownAsItIs() {
+        acmeAboutToBecomeGlobex();
+        IllegalStateException failure = new IllegalStateException("db down");
+        org.mockito.Mockito.doThrow(failure).when(firms).updateFirm(any());
+
+        assertThatThrownBy(() -> svc.renameFirm("Acme", "Globex")).isSameAs(failure);
     }
 
     @Test

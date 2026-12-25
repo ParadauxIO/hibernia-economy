@@ -553,7 +553,11 @@ public class LedgerServiceImpl implements LedgerService {
         // Primitive GOVERNMENT accounts (starting-balances, tax-income, fines, Eco)
         // are system faucets/sinks; the -1 sentinel disables the credit-limit check.
         Account account = AccountFactory.primitiveGovernment(name);
-        account = account.withAccountId(accountMapper.insertAccount(account));
+        try {
+            account = account.withAccountId(accountMapper.insertAccount(account));
+        } catch (RuntimeException e) {
+            throw AccountFactory.insertFailure(name, e);
+        }
         accountMapper.seedBalance(account.getAccountId());
         log.info("Created GOVERNMENT account '{}' (id={})", name, account.getAccountId());
         return account;
