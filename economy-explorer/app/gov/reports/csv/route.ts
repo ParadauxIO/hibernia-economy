@@ -1,6 +1,6 @@
 import type { NextRequest } from 'next/server';
 import { getMonthlyReport, reportCsv, reportMonths } from '@/lib/services/government';
-import { auditGovRead, govScopeOrNull, govSelection } from '@/lib/services/governmentScope';
+import { auditGovExport, govScopeOrNull, govSelection } from '@/lib/services/governmentScope';
 import { csv, csvResponse } from '../../csv';
 
 // The monthly report as CSV. Internal: the same scope check as the page.
@@ -15,6 +15,6 @@ export async function GET(req: NextRequest) {
   const month = months.includes(requested) ? requested : months[1] ?? months[0]!;
   const selection = govSelection(scope, params.get('unit') ?? undefined);
   const report = await getMonthlyReport(scope, selection.ids, month);
-  await auditGovRead(scope, '/gov/reports/csv', selection.ids);
+  await auditGovExport(scope, '/gov/reports/csv', 'gov-report');
   return csvResponse(csv(reportCsv(report, selection.label)), `gov-report-${selection.key}-${month.slice(0, 7)}.csv`);
 }

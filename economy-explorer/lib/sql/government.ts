@@ -715,7 +715,9 @@ export const govViewsColumnMap = defineColumnMap({
 
 /**
  * explorer_audit rows about in-scope data: account views of the scope's
- * accounts, and /gov workspace pages (which only ever show in-scope data).
+ * accounts, /gov workspace pages (which only ever show in-scope data) and the
+ * government dataset exports. The compliance team's own activity under
+ * /gov/compliance is not part of what an official sees.
  * Bounded by idx_audit_at to [fromTs, toTs); newest first after a keyset
  * cursor on audit_id.
  */
@@ -726,8 +728,10 @@ export async function selectGovViews(accountIds: readonly number[], fromTs: stri
     SELECT e.audit_id, e.at, e.actor_uuid_bin, e.actor_name, e.actor_role, e.method, e.path, e.target_type, e.target_id, e.outcome
     FROM explorer_audit e
     WHERE e.at >= ${fromTs} AND e.at < ${toTs}
+      AND e.path NOT LIKE '/gov/compliance%'
       AND ((e.target_type = 'account' AND e.target_id IN (${sql.join(accountIds.map(String))}))
-        OR (e.target_type = 'global' AND (e.path = '/gov' OR e.path LIKE '/gov/%')))
+        OR (e.target_type = 'global' AND (e.path = '/gov' OR e.path LIKE '/gov/%'))
+        OR (e.action = 'export' AND e.target_type = 'global' AND e.target_id IN ('fines', 'gov-transactions')))
       ${cursor ? sql`AND e.audit_id < ${cursor.id}` : sql``}
       ${compiled.conditions.length ? sql`AND ${sql.join(compiled.conditions, sql` AND `)}` : sql``}
     ORDER BY e.audit_id DESC

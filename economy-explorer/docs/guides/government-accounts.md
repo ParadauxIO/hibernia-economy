@@ -139,7 +139,8 @@ and a date range. The pages are:
 - **Reports**: a monthly report per unit to print or download as CSV. Reports stay
   inside the workspace and are not published anywhere.
 - **Audit** (if your role includes it): who moved money in and out, and who viewed
-  your accounts on the explorer.
+  your accounts on the explorer, including exports of fines, the ledger and the
+  monthly report. Compliance team activity is not listed.
 
 Totals are the ledger as it is. Accounts that created money, such as the mint, hold
 negative balances, and those balances are counted. If a unit contains accounts you
