@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import mysql from 'mysql2/promise';
 import { submitReload, visit } from './helpers';
 import { testDbOptions } from '../integration/db';
+import { assertDisposableDb } from '../integration/disposableDb';
 
 // The audit log, group sources and the admin workspace shell (PAR-542). Uses the
 // role shim (E2E_TEST_AUTH=1): the shim viewer is Alice, and policy mutations
@@ -17,7 +18,7 @@ async function loginAs(context: BrowserContext, role: string) {
 }
 
 test('an admin change shows up in the audit log with its before and after values', async ({ page, context }, testInfo) => {
-  if (!/test/i.test(process.env.DB_NAME ?? '')) throw new Error('Disposable test database required');
+  assertDisposableDb();
   const conn = await mysql.createConnection(testDbOptions());
   const name = `Audit ${randomUUID().slice(0, 8)}`;
   try {

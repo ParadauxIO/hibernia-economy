@@ -23,12 +23,17 @@
 --                            legitimately negative (they issue money) and are
 --                            excluded.
 --
--- PERFORMANCE: this full-scans + groups ledger_postings (millions of rows), so
--- it's a heavy read. Run it daily / off-peak, or against a replica/backup
--- restore — NOT every minute. At ~5.4M postings it's seconds-to-low-minutes.
+-- PERFORMANCE: this full-scans + groups ledger_postings (tens of millions of
+-- rows on a mature tenant), so it's a heavy read that can run for minutes.
+-- Run it against a replica or a backup restore; on a live primary only
+-- off-peak, with a time limit so a slow run is cancelled instead of holding the
+-- server (a server-side limit, not part of this file):
+--     mariadb --init-command="SET SESSION max_statement_time=600" ... < ops/money-invariants.sql
+-- NOT every minute. It does not detect a transaction without postings or a
+-- zero-amount posting.
 --
--- Baseline (verified 2026-06-23 against the live tenant): status OK,
--- global_sum 0.00, all counters 0, ~5.36M postings / 117k accounts. The three
+-- Baseline (verified 2026-06-23 against the live tenant, when it held ~5.36M
+-- postings / 117k accounts): status OK, global_sum 0.00, all counters 0. The three
 -- negative balances in prod are all GOVERNMENT faucets (credit_limit = -1) and
 -- are expected — their negative sum mirrors all positive balances, hence
 -- global_sum = 0.

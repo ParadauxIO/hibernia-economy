@@ -277,7 +277,13 @@ runs the tests and tears everything down. Work files and logs go to
 
 - **Needs:** JDK 25, `curl`, and either a local `mariadbd` (a scratch
   instance is started on port 33306) or `IT_DB_EXTERNAL=1` plus `IT_DB_*` pointing at
-  a running server whose `IT_DB_NAME` database may be dropped.
+  a running server whose `IT_DB_NAME` database (default `economy_it`) may be dropped.
+  The host must be loopback and the name must contain an `it`, `test`, `upgrade` or
+  `scratch` word; otherwise `run.sh` exits before doing anything
+  (`ops/integration/disposable-db.sh`, tested by `disposable-db.test.mjs`).
+  Test harnesses that clean or truncate a database from `*_TEST_JDBC_URL` or
+  `DB_*` (test-support, Explorer integration and e2e) apply the same kind of check:
+  loopback host and a name containing `test`.
 - **Ports:** 25565 (game), 25575 (RCON), 8080 (REST) and 8099 (the tests' webhook
   receiver) by default; override with `IT_MC_PORT`, `IT_RCON_PORT`, `IT_REST_PORT`,
   `IT_WEBHOOK_PORT`, `IT_BYTEBIN_PORT`, `IT_DB_PORT` to run several stacks side by side, each

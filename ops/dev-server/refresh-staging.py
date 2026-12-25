@@ -202,9 +202,41 @@ def import_dump(connection, schema, path, defaults):
                 p.terminate()
 
 
-def sanitize(connection):
+# Tables sanitize() empties or rewrites; the rest of the economy schema is copied as is.
+CLEARED_TABLES = frozenset((
+    "webhook_delivery", "webhook_subscription", "explorer_link_code", "explorer_identity",
+    "explorer_identity_review", "explorer_identity_backup_v63", "explorer_password_recovery",
+    "api_keys", "firm_transfer_requests", "webhook_cursor", "explorer_audit"))
+# Reviewed as holding no credentials, webhook targets or personal identifiers beyond what the
+# ledger itself carries. A table that is in neither set stops the refresh until it is reviewed
+# and added to one of them (ADT-289).
+COPIED_TABLES = frozenset("""
+account_access account_balances_mat account_group_access account_redirects accounts
+chestshop_preview_preference chestshop_sale chestshop_shop direct_debit_collection
+direct_debit_intervention direct_debit_mandate economy_config economy_players explorer_gov_unit
+explorer_gov_unit_account explorer_group explorer_group_capability explorer_group_member
+explorer_group_sync explorer_lp_group_member explorer_role explorer_role_definition
+explorer_role_permission explorer_rollup_account_day explorer_rollup_coverage
+explorer_rollup_economy_day explorer_rollup_gov_recipient_day explorer_rollup_hour_heatmap
+explorer_rollup_item_day explorer_rollup_pair_day explorer_rollup_pair_month explorer_rollup_run
+explorer_rollup_tax_bracket_day explorer_rollup_type_day explorer_snapshot_wealth_day
+explorer_watchlist feature_flags firm firm_access_cutover firm_access_history
+firm_access_migration firm_accounts firm_action firm_creation_lock firm_employee firm_invites
+firm_node_grant firm_properties firm_role firm_role_permission firm_shop_alias_reservations
+government_fines government_key_event government_key_limit_change government_key_payment
+government_key_policy government_payroll government_payroll_payment ledger_postings ledger_txn_volume
+ledger_txns name_claim_events name_claims api_rate_limit_override treasury_wrapped
+""".split())
+
+
+def sanitize(connection, extra_known=frozenset()):
     schema = SCHEMAS[0]
-    tables = set(query(connection, "SHOW TABLES", schema).splitlines())
+    tables = set(query(connection, "SELECT table_name FROM information_schema.tables "
+                                   "WHERE table_schema = DATABASE() AND table_type = 'BASE TABLE'", schema).splitlines())
+    unknown = sorted(tables - CLEARED_TABLES - COPIED_TABLES - set(extra_known) - {"flyway_schema_history"})
+    if unknown:
+        raise ValueError("Tables not reviewed for the staging copy (add them to COPIED_TABLES or "
+                         "CLEARED_TABLES in refresh-staging.py): " + ", ".join(unknown))
     statements = []
     for table in ("webhook_delivery", "webhook_subscription", "explorer_link_code", "explorer_identity",
                   "explorer_identity_review", "explorer_identity_backup_v63", "explorer_password_recovery"):
@@ -217,6 +249,8 @@ def sanitize(connection):
         statements.append("UPDATE firm_transfer_requests SET token=SHA2(UUID(),256);")
     if "webhook_cursor" in tables:
         statements.append("UPDATE webhook_cursor SET last_dispatched_txn_id=(SELECT COALESCE(MAX(txn_id),0) FROM ledger_txns);")
+    if "explorer_audit" in tables:
+        statements.append("UPDATE explorer_audit SET source_ip = NULL;")
     query(connection, "START TRANSACTION;\n" + "\n".join(statements) + "\nCOMMIT;", schema)
 
 
@@ -309,7 +343,10 @@ def restore(args, resources):
         raise ValueError("Rollback requires the plugin commit recorded with that snapshot")
     lock_path = server / ".sandbox/staging-refresh.lock"
     with lock_path.open("w") as lock:
-        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            raise ValueError("Another staging refresh is running") from None
         backup = args.backup_dir.resolve()
         saved = snapshot(backup, dict.fromkeys(SCHEMAS, connection), "rollback")
         saved["deployed_commit"] = deployed

@@ -87,3 +87,12 @@ tasks.named<ProcessResources>("processResources") {
         into("io/paradaux/hibernia/testsupport/db")
     }
 }
+
+// Unit tests for the harness's own guards (db.DisposableDatabase).
+dependencies {
+    testRuntimeOnly(libs.junit.platform.launcher)
+}
+
+tasks.test {
+    useJUnitPlatform()
+}

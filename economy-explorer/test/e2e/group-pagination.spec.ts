@@ -5,9 +5,10 @@ import { randomUUID } from 'node:crypto';
 import mysql from 'mysql2/promise';
 import { testDbOptions } from '../integration/db';
 import { visit, submitReload } from './helpers';
+import { assertDisposableDb } from '../integration/disposableDb';
 
 test('large synced groups page, search and retain manual member controls (PAR-545)', async ({ page, context }) => {
-  if (!/test/i.test(process.env.DB_NAME ?? '')) throw new Error('Disposable test database required');
+  assertDisposableDb();
   const conn = await mysql.createConnection(testDbOptions());
   const prefix = randomUUID().replaceAll('-', '').slice(0, 16);
   const admin = randomUUID();

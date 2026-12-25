@@ -19,7 +19,9 @@
 # Database: by default a scratch mariadbd is started on IT_DB_PORT (needs
 # `mariadbd` + `mariadb-install-db` installed). Set IT_DB_EXTERNAL=1 to use an
 # already-running server instead (CI service container) — the database named by
-# IT_DB_NAME is DROPPED and recreated.
+# IT_DB_NAME (default economy_it) is DROPPED and recreated. The host must be
+# loopback and the name must look disposable (disposable-db.sh); anything else
+# is refused before the first statement.
 #
 # Requires: JDK 25 on PATH/JAVA_HOME, curl and a mariadb/mysql client.
 set -euo pipefail
@@ -67,6 +69,8 @@ if [[ ! "$JAVA_MAJOR" =~ ^[0-9]+$ ]] || (( JAVA_MAJOR < 25 )); then
   exit 2
 fi
 
+# Whether the caller chose the tests (before the profile fills in its own).
+USER_TEST_ARGS=${#TEST_ARGS[@]}
 case "$PROFILE" in
   core) PROFILE_ARGS=() ;;
   hopper)
@@ -173,6 +177,22 @@ case "$PROFILE" in
     ;;
   *) echo "unknown acceptance profile: $PROFILE (expected core, no-packetevents, hopper, hopper-bench, protection, restart, crash, rest-restart, tax, groups, nexo, providers, realty, webhook-failure or explorer)" >&2; exit 2 ;;
 esac
+# The gated classes a profile exists to run (ADT-292). Checked after the tests, only when
+# the default selection was used: a class that JUnit skipped (for example because a profile
+# variable is mis-spelled) fails the run instead of passing silently.
+GUARD_CLASSES=()
+if [ "$USER_TEST_ARGS" -eq 0 ]; then
+  case "$PROFILE" in
+    tax) GUARD_CLASSES=(TaxCycleLifecycleTest TaxConfigPublicationTest) ;;
+    restart|crash) GUARD_CLASSES=(ServerRestartTest TradeShutdownDrainTest) ;;
+    rest-restart) GUARD_CLASSES=(RestRestartTest) ;;
+    webhook-failure) GUARD_CLASSES=(WebhookExhaustionTest) ;;
+    groups) GUARD_CLASSES=(DerivedGroupLifecycleTest) ;;
+    protection) GUARD_CLASSES=(ProtectionIntegrationCreationTest) ;;
+    hopper) GUARD_CLASSES=(HopperStockRefreshE2ETest) ;;
+    no-packetevents) GUARD_CLASSES=(EntityPreviewFallbackTest) ;;
+  esac
+fi
 TESTS_DIR="$(cd "$TESTS_DIR" && pwd)"
 
 WORK="${IT_WORK_DIR:-$ROOT/build/integration}"
@@ -194,9 +214,13 @@ if [ "$PROFILE" = realty ] && [ "$DB_EXTERNAL" = 1 ]; then
 fi
 DB_HOST="${IT_DB_HOST:-127.0.0.1}"
 DB_PORT="${IT_DB_PORT:-33306}"
-DB_NAME="${IT_DB_NAME:-economy}"
+DB_NAME="${IT_DB_NAME:-economy_it}"
 DB_USER="${IT_DB_USER:-root}"
 DB_PASSWORD="${IT_DB_PASSWORD:-dev}"
+# Fail closed before anything is downloaded or built: this script drops DB_NAME.
+# shellcheck source=ops/integration/disposable-db.sh
+. "$(dirname "${BASH_SOURCE[0]}")/disposable-db.sh"
+require_disposable_db "$DB_HOST" "$DB_NAME" "drop and recreate" || exit 2
 # The tests forge tokens with this exact secret (support/JwtForge.java).
 JWT_SECRET="${IT_JWT_SECRET:-dev-jwt-secret-change-in-production-please-use-32-plus-random-bytes}"
 
@@ -331,7 +355,7 @@ log "Building DcDiag, Nexo stub and tests from $TESTS_DIR"
 # ── Database ─────────────────────────────────────────────────────────────────
 # GitHub's hosted runners ship the client as `mysql`, Debian/MariaDB as `mariadb`.
 SQL_CLIENT="$(command -v mariadb || command -v mysql)"
-sql() { "$SQL_CLIENT" --protocol=tcp -h "$DB_HOST" -P "$DB_PORT" -u "$DB_USER" -p"$DB_PASSWORD" "$@"; }
+sql() { MYSQL_PWD="$DB_PASSWORD" "$SQL_CLIENT" --protocol=tcp -h "$DB_HOST" -P "$DB_PORT" -u "$DB_USER" "$@"; }
 
 if [ "$DB_EXTERNAL" != 1 ]; then
   log "Starting a scratch MariaDB on :$DB_PORT"
@@ -618,6 +642,10 @@ log "Running the integration tests"
     -Drcon.host=127.0.0.1 -Drcon.port="$RCON_PORT" -Drcon.password="$RCON_PASSWORD" \
     "${PROFILE_ARGS[@]}" \
     "${TEST_ARGS[@]}")
+
+if [ "${#GUARD_CLASSES[@]}" -gt 0 ]; then
+  node "$ROOT/ops/integration/profile-report.mjs" "$TESTS_DIR/tests/build/test-results/test" "${GUARD_CLASSES[@]}"
+fi
 
 if [ "$PROFILE" = explorer ] || [ "$PROFILE" = explorer-keycloak ]; then
   source "$ROOT/ops/integration/explorer.sh"

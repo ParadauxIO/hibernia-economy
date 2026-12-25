@@ -38,9 +38,12 @@ file contains only routing metadata, never secret values. Set `cli` to the
 absolute Infisical executable path when it is outside the service PATH. Set
 `STAGING_INFISICAL_CONFIG` to use a different metadata file.
 
-Install `infisical_secrets.py`, `sftp.sh`, `schema-guard.mjs`, and `agent.mjs`
-into `dev-deploy/`.
-Install the four scripts in `host/` into the clone root. Those scripts are now
+Install `infisical_secrets.py`, `sftp.sh`, `schema-guard.mjs`, `manifest.mjs`, and
+`agent.mjs` into `dev-deploy/`.
+Install the scripts in `host/` (including `backup-dir.mjs`, which `sandbox-config.mjs`
+imports) into the clone root. The production copies of scrubbed configs are kept in
+`.sandbox-prod-config/` beside the clone, outside the sandbox; the first scrub moves
+any earlier `.sandbox/prod-config/` there. Those scripts are now
 versioned here so a fresh installation has the same secret handling. Preserve
 any additional host-specific agent behavior when updating an existing install.
 New installations can use `hibernia-dev-server.service`, followed by

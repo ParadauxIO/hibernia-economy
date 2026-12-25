@@ -3,6 +3,7 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import { encode } from 'next-auth/jwt';
 import { GOV_OFFICIAL, GOV_OFFICIAL_NAME, seedGovFixtures } from './gov-fixtures';
 import { resetDb } from '../integration/db';
+import { assertDisposableDb } from '../integration/disposableDb';
 
 // Managed e2e runs (see playwright.config.ts) start from the same deterministic
 // schema + seed as the SQL integration suite, plus the government workspace
@@ -10,12 +11,13 @@ import { resetDb } from '../integration/db';
 // refuse anything that doesn't look like a throwaway database.
 export default async function globalSetup(): Promise<void> {
   const name = process.env.DB_NAME ?? '';
-  if (!process.env.DB_HOST || !/test/i.test(name)) {
+  if (!process.env.DB_HOST) {
     throw new Error(
       `e2e needs a disposable database: set DB_HOST/DB_PORT/DB_USERNAME/DB_PASSWORD and a DB_NAME ` +
         `containing "test" (got "${name}"). Its tables are dropped and reseeded.`,
     );
   }
+  assertDisposableDb();
   await resetDb();
   await seedGovFixtures();
   await seedLink('e2e-linked-visitor', '00000000-0000-0000-0000-00000000f001', 'Visitor');

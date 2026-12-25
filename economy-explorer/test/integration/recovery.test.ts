@@ -11,12 +11,13 @@ import { createHash } from 'node:crypto';
 import { HAS_DB, resetDb, testDbOptions, BEDROCK } from './db';
 import { db } from '@/lib/db';
 import { startRecovery, recoveryStatus, claimRecovery } from '@/lib/sql/recovery';
+import { assertDisposableDb } from './disposableDb';
 const hash = (s: string) => createHash('sha256').update(s).digest('hex');
 const uuid = Buffer.from(BEDROCK.replaceAll('-', ''), 'hex');
 const suite = HAS_DB ? describe : describe.skip;
 suite('browser recovery against migrated MariaDB', () => {
   beforeAll(async () => {
-    if (!/test/i.test(process.env.DB_NAME ?? '')) throw new Error('Requires disposable test database');
+    assertDisposableDb();
     const options = testDbOptions(); delete options.database;
     const connection = await mysql.createConnection(options);
     await connection.query(`CREATE DATABASE IF NOT EXISTS \`${process.env.DB_NAME}\``);

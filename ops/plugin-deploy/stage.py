@@ -77,8 +77,23 @@ def stage(directory, version, sha, update_dir, transfer, current=is_current):
     for name in ordered:
         target = update_dir + '/' + names[name]
         commands += [f'-rm {quote(target)}', f'rename {quote(remote_stage + "/" + name)} {quote(target)}']
-    commands += [f'rmdir {quote(remote_stage)}']
-    transfer(commands)
+    # A failed rmdir must not undo a promotion whose renames all succeeded.
+    commands += [f'-rmdir {quote(remote_stage)}']
+    try:
+        transfer(commands)
+    except BaseException:
+        # A dropped session can leave a mix of old and new jars in the update folder,
+        # which Treasury refuses to start with. Empty it so the next restart keeps the
+        # installed set; the staging folder is left for inspection.
+        try:
+            transfer([f'-rm {quote(update_dir + "/" + target_name)}' for target_name in names.values()])
+        except BaseException as cleanup:
+            print(f'::error::Cleanup of the update folder failed ({type(cleanup).__name__}); '
+                  f'remove {", ".join(sorted(names.values()))} from {update_dir} by hand before the next restart.')
+        else:
+            print(f'::error::Promotion of {version} failed part-way; the update folder was emptied. '
+                  'Re-run the release job to stage it again.')
+        raise
     print(f'Staged {version} ({sha}); activation awaits the next server restart.')
     return True
 
@@ -120,8 +135,10 @@ def main():
                             '-oGlobalKnownHostsFile=/dev/null']
         child_env = {k: v for k, v in os.environ.items() if not k.startswith('SFTP_')}
         if os.environ.get('SFTP_PRIVATE_KEY'):
-            key.write_text(os.environ['SFTP_PRIVATE_KEY'] + '\n')
-            key.chmod(0o600)
+            # Created private from the start, not written and then restricted.
+            fd = os.open(key, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+            with os.fdopen(fd, 'w') as handle:
+                handle.write(os.environ['SFTP_PRIVATE_KEY'] + '\n')
             auth = ['-oBatchMode=yes', '-i', str(key), '-oIdentitiesOnly=yes']
         elif os.environ.get('SFTP_PASS'):
             # The existing production SFTP connections use passwords. Askpass

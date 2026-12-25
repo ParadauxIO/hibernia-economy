@@ -28,7 +28,8 @@ optional `ops/system-wallet-routing/prepare-v42.sql` wrapper remains available f
 a maintenance workflow that needs to capture keys before normal migration. It
 sources the unchanged V42 SQL and verifies wallet identity and balances without
 changing Flyway history. Run it from the repository root with all writers stopped
-and a verified restore point. Later Flyway execution safely repeats V42.
+and a verified restore point. It stops unless the session confirms the database
+name: `mariadb --database=<db> --init-command="SET @confirm_db='<db>'" < ops/system-wallet-routing/prepare-v42.sql`. Later Flyway execution safely repeats V42.
 
 Preparation includes implicitly committed DDL. Completed statements can be
 replayed, preserving non-NULL keys; it does not rename labels or infer original

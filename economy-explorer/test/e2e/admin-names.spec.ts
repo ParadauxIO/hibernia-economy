@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import mysql from 'mysql2/promise';
 import { visit } from './helpers';
 import { testDbOptions } from '../integration/db';
+import { assertDisposableDb } from '../integration/disposableDb';
 
 // Admin → Names (PAR-501): the name-clash list and its fix controls. Uses the
 // role shim (E2E_TEST_AUTH=1); the shim's admin holds the permissions the page
@@ -26,7 +27,7 @@ async function loginAs(context: BrowserContext, role: string) {
 }
 
 test('an admin sees a clashing firm and player with the recommended rename', async ({ page, context }) => {
-  if (!/test/i.test(process.env.DB_NAME ?? '')) throw new Error('Disposable test database required');
+  assertDisposableDb();
   const conn = await mysql.createConnection(testDbOptions());
   const suffix = randomUUID().slice(0, 8);
   const name = `Clash${suffix}`;
@@ -65,7 +66,7 @@ test('an admin sees a clashing firm and player with the recommended rename', asy
 });
 
 test('with no Treasury API configured, every fix control is disabled and says why', async ({ page, context }) => {
-  if (!/test/i.test(process.env.DB_NAME ?? '')) throw new Error('Disposable test database required');
+  assertDisposableDb();
   const conn = await mysql.createConnection(testDbOptions());
   const suffix = randomUUID().slice(0, 8);
   const active = `Fixa${suffix}`;

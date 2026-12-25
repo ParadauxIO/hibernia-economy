@@ -37,6 +37,7 @@ import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import readline from 'node:readline';
+import { parseManifest, sameBuild, verifyDownloadedJars } from './manifest.mjs';
 import { parseGuard, loadGuard, approvedBundle, verifyBundleDirectory, verifyInstalled, PROVIDERS } from './schema-guard.mjs';
 
 const SERVER_DIR = process.env.SERVER_DIR ?? path.join(os.homedir(), 'democracycraft-clone');
@@ -95,12 +96,13 @@ function assertPausedMaintenance() {
 // ---------------------------------------------------------------- processes
 
 // Runs a command to completion, collecting its output (or passing it through
-// when `inherit` is set). Never rejects; check `code`.
-function run(cmd, args, { cwd, env, input, inherit = false } = {}) {
+// when `inherit` is set). Never rejects; check `code`. The child gets our
+// environment plus `env`, or only `env` when `replaceEnv` is set.
+function run(cmd, args, { cwd, env, input, inherit = false, replaceEnv = false } = {}) {
   return new Promise((resolve) => {
     const child = spawn(cmd, args, {
       cwd,
-      env: { ...process.env, ...env },
+      env: replaceEnv ? { ...env } : { ...process.env, ...env },
       stdio: [input === undefined ? 'ignore' : 'pipe', inherit ? 'inherit' : 'pipe', inherit ? 'inherit' : 'pipe'],
     });
     let stdout = '';
@@ -248,9 +250,21 @@ async function installedJarsFor(names) {
   return found;
 }
 
+// Copies into plugins/.incoming first, so a failed copy leaves plugins/ as it was,
+// then swaps the jars in with renames.
 async function installJars(fromDir, jars, replacingNames) {
-  for (const file of await installedJarsFor(replacingNames)) fs.rmSync(path.join(PLUGINS_DIR, file));
-  for (const jar of jars) fs.copyFileSync(path.join(fromDir, jar), path.join(PLUGINS_DIR, jar));
+  const incoming = path.join(PLUGINS_DIR, '.incoming');
+  fs.rmSync(incoming, { recursive: true, force: true });
+  fs.mkdirSync(incoming, { recursive: true });
+  try {
+    for (const jar of jars) fs.copyFileSync(path.join(fromDir, jar), path.join(incoming, jar));
+    const staged = fs.readdirSync(incoming).sort();
+    if (JSON.stringify(staged) !== JSON.stringify([...jars].sort())) throw new Error('staged jars do not match the bundle');
+    for (const file of await installedJarsFor(replacingNames)) fs.rmSync(path.join(PLUGINS_DIR, file));
+    for (const jar of jars) fs.renameSync(path.join(incoming, jar), path.join(PLUGINS_DIR, jar));
+  } finally {
+    fs.rmSync(incoming, { recursive: true, force: true });
+  }
 }
 
 function pruneHistory(keep) {
@@ -316,7 +330,11 @@ async function migrate(sha) {
       `-PflywayUrl=jdbc:mysql://127.0.0.1:${DB_PORT}/${schema}`, `-PflywaySchema=${schema}`,
     ], {
       cwd: CHECKOUT_DIR,
+      // Only what Gradle and Flyway need: the checkout being built is not ours to trust
+      // with the staging secrets in this process's environment.
+      replaceEnv: true,
       env: {
+        HOME: os.homedir(),
         JAVA_HOME: FLYWAY_JAVA_HOME,
         PATH: `${FLYWAY_JAVA_HOME}/bin:${process.env.PATH}`,
         FLYWAY_USER: 'sandbox',
@@ -331,19 +349,28 @@ async function migrate(sha) {
 }
 
 async function deploy(manifest) {
-  const { sha, jars } = manifest;
+  const { sha, jars } = manifest; // already through parseManifest in check()
   const short = sha.slice(0, 7);
   log(`deploying ${short}: ${jars.join(', ')}`);
 
   const dir = path.join(HISTORY_DIR, sha);
   fs.rmSync(dir, { recursive: true, force: true });
   fs.mkdirSync(dir, { recursive: true });
-  await mustRun('gh', ['release', 'download', RELEASE_TAG, '-R', REPO, '-D', dir, '-p', '*.jar', '-p', 'manifest.json']);
+  await mustRun('gh', ['release', 'download', RELEASE_TAG, '-R', REPO, '-D', dir,
+    ...jars.flatMap((j) => ['-p', j]), '-p', 'manifest.json']);
   // The release is recreated on every push; make sure these files all came
-  // from the build we meant to deploy.
-  const downloaded = JSON.parse(fs.readFileSync(path.join(dir, 'manifest.json'), 'utf8'));
-  if (downloaded.sha !== sha || !jars.every((j) => fs.existsSync(path.join(dir, j)))) {
+  // from the build we meant to deploy, and are the bytes the manifest names.
+  let downloaded;
+  try { downloaded = parseManifest(JSON.parse(fs.readFileSync(path.join(dir, 'manifest.json'), 'utf8'))); }
+  catch (error) { log(`downloaded manifest rejected: ${error.message}`); fs.rmSync(dir, { recursive: true }); return; }
+  if (!sameBuild(downloaded, manifest)) {
     log('release changed while downloading; trying again on the next poll');
+    fs.rmSync(dir, { recursive: true });
+    return;
+  }
+  try { verifyDownloadedJars(downloaded, dir); }
+  catch (error) {
+    log(`downloaded jars rejected: ${error.message}`);
     fs.rmSync(dir, { recursive: true });
     return;
   }
@@ -359,10 +386,21 @@ async function deploy(manifest) {
     previous = { dir: path.join(HISTORY_DIR, state.deployed.sha), jars: state.deployed.jars };
   } else {
     const preDir = path.join(HISTORY_DIR, 'pre-agent');
-    fs.mkdirSync(preDir, { recursive: true });
-    const existing = await installedJarsFor(names);
-    for (const file of existing) fs.copyFileSync(path.join(PLUGINS_DIR, file), path.join(preDir, file));
-    previous = { dir: preDir, jars: existing };
+    const kept = fs.existsSync(preDir) ? fs.readdirSync(preDir).filter((f) => f.endsWith('.jar')) : [];
+    if (kept.length && !state.deployed) {
+      // Saved before the first deploy and nothing has been deployed since: those are
+      // the original jars. Do not overwrite them with whatever is installed now.
+      previous = { dir: preDir, jars: kept };
+    } else {
+      // The first deploy keeps the original jars in pre-agent. A later deploy whose
+      // history entry is missing saves the installed (last deployed) jars under that
+      // entry instead, so the original jars are left as they were.
+      const saveDir = state.deployed ? path.join(HISTORY_DIR, state.deployed.sha) : preDir;
+      fs.mkdirSync(saveDir, { recursive: true });
+      const existing = await installedJarsFor(names);
+      for (const file of existing) fs.copyFileSync(path.join(PLUGINS_DIR, file), path.join(saveDir, file));
+      previous = { dir: saveDir, jars: existing };
+    }
   }
 
   const guard = schemaGuard();
@@ -379,7 +417,17 @@ async function deploy(manifest) {
     return;
   }
 
-  await installJars(dir, jars, names);
+  try {
+    await installJars(dir, jars, names);
+    verifyDownloadedJars(downloaded, PLUGINS_DIR);
+  } catch (err) {
+    // Mark the build failed so the next poll does not repeat the whole deploy.
+    log(`installing ${short} failed: ${err.message}`);
+    state.failed = sha;
+    saveState();
+    await restorePrevious({ previous, names, guard, deploymentId, reason: `installing the jars failed: ${err.message}` });
+    return;
+  }
   const result = await startServerChecked(names, jars);
   if (result.ok) {
     log(`deployed ${short}`);
@@ -394,6 +442,11 @@ async function deploy(manifest) {
   log(`deploy of ${short} is unhealthy (${result.reason}); restoring the previous plugins`);
   state.failed = sha;
   saveState();
+  await restorePrevious({ previous, names, guard, deploymentId, reason: result.reason });
+}
+
+// Puts the previous jars back and starts the server on them, checking that it came up.
+async function restorePrevious({ previous, names, guard, deploymentId, reason }) {
   await stopServer();
   if (guard) {
     try { verifyBundleDirectory(approvedBundle(guard, state.deployed?.sha, previous.jars), previous.dir); }
@@ -404,19 +457,40 @@ async function deploy(manifest) {
       return;
     }
   }
-  await installJars(previous.dir, previous.jars, names);
-  startServer();
-  await reportDeployment(deploymentId, 'failure', `Rolled back: ${result.reason}`);
+  try {
+    await installJars(previous.dir, previous.jars, names);
+  } catch (error) {
+    log(`restoring the previous plugins failed: ${error.message}; pausing`);
+    state.paused = true;
+    saveState();
+    await reportDeployment(deploymentId, 'failure', `Rollback failed (${error.message}); paused`);
+    return;
+  }
+  const back = await startServerChecked(names, previous.jars);
+  if (!back.ok) log(`the previous plugins did not start cleanly either: ${back.reason}`);
+  await reportDeployment(deploymentId, 'failure',
+    back.ok ? `Rolled back: ${reason}` : `Rolled back, but the previous plugins are unhealthy: ${back.reason}`);
 }
 
 let busy = false;
+let lastRejected = null;
 
 async function check({ force = false } = {}) {
   if (busy || state.paused) return;
   busy = true;
   try {
-    const manifest = await fetchManifest();
-    if (!manifest) return;
+    const raw = await fetchManifest();
+    if (!raw) return;
+    let manifest;
+    try { manifest = parseManifest(raw); }
+    catch (error) {
+      // Nothing from an unvalidated manifest reaches a path, a ref or a command.
+      const message = `dev-latest manifest rejected: ${error.message}`;
+      if (message !== lastRejected) log(message);
+      lastRejected = message;
+      return;
+    }
+    lastRejected = null;
     if (!force && (manifest.sha === state.deployed?.sha || manifest.sha === state.failed)) return;
     const guard = schemaGuard();
     if (guard) {
@@ -435,7 +509,12 @@ async function check({ force = false } = {}) {
 // ---------------------------------------------------------------- control
 
 async function handleControl(line) {
-  const [command, ...rest] = line.trim().split(' ');
+  // `argument` keeps the text after the command whole, for paths with spaces.
+  const text = line.trim();
+  const space = text.indexOf(' ');
+  const command = space < 0 ? text : text.slice(0, space);
+  const argument = space < 0 ? '' : text.slice(space + 1).trim();
+  const rest = argument ? argument.split(' ') : [];
   switch (command) {
     case 'status':
       return JSON.stringify({ ...state, serverRunning: Boolean(server), busy }, null, 2);
@@ -467,7 +546,7 @@ async function handleControl(line) {
     case 'maintenance-arm': {
       assertPausedMaintenance();
       if (server) throw new Error('Stop the server before arming schema maintenance');
-      const guard = parseGuard(fs.readFileSync(rest[0], 'utf8'));
+      const guard = parseGuard(fs.readFileSync(argument, 'utf8'));
       // Persist the requirement first: a crash before the marker is written fails closed.
       state.schemaGuardRequired = true;
       saveState();
@@ -544,7 +623,7 @@ function listenForControl() {
       try { socket.end((await handleControl(line)) + '\n'); }
       catch (error) { log(`control rejected: ${error.message}`); socket.end(`ERROR: ${error.message}\n`); }
     });
-  }).listen(CONTROL_SOCKET);
+  }).listen(CONTROL_SOCKET, () => fs.chmodSync(CONTROL_SOCKET, 0o600)); // the console is typed into through it
 }
 
 function sendControl(args) {

@@ -5,7 +5,7 @@
 //
 //   node economy-flyway/scripts/check-migrations.mjs <base-ref>
 //
-// <base-ref> is what the migrations are compared against: origin/develop for a
+// <base-ref> is what the migrations are compared against: origin/main for a
 // pull request, the previous commit for a push. The working tree is the "head"
 // side, so the same command works locally before committing.
 //

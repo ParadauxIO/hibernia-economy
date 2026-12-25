@@ -41,6 +41,7 @@ EXCLUDES=(
   '/clone.sh'
   '/start-local.sh'
   '/sandbox-config.mjs'
+  '/backup-dir.mjs'
   '/sandbox-schemas/**'
   '/hibernia-economy-previous/**'
   '/.sandbox/**'
@@ -48,7 +49,7 @@ EXCLUDES=(
   '/dev-deploy/**'
   '/sandbox-discord.mjs'
   # Edited here for local testing (whitelist on, no proxy forwarding); the
-  # production copies are kept in .sandbox/prod-config/.
+  # production copies are kept beside the clone in .sandbox-prod-config/.
   '/server.properties'
   '/config/paper-global.yml'
   '/whitelist.json'

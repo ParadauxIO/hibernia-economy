@@ -5,9 +5,10 @@ import { randomUUID } from 'node:crypto';
 import mysql from 'mysql2/promise';
 import { testDbOptions } from '../integration/db';
 import { visit } from './helpers';
+import { assertDisposableDb } from '../integration/disposableDb';
 
 test('provenance gates live read access and filters active and expired group grants', async ({ page, context }, testInfo) => {
-  if (!/test/i.test(process.env.DB_NAME ?? '')) throw new Error('Disposable test database required');
+  assertDisposableDb();
   const conn = await mysql.createConnection(testDbOptions());
   const user = randomUUID(), key = `prov_${randomUUID().slice(0, 8)}`;
   const bin = Buffer.from(user.replaceAll('-', ''), 'hex');

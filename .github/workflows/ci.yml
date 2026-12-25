@@ -59,15 +59,23 @@ jobs:
       - name: Check release metadata tooling
         run: node --test .github/scripts/*.test.mjs
       - name: Check schema compatibility guard
-        run: node --test ops/dev-server/schema-guard.test.mjs
+        run: node --test ops/dev-server/schema-guard.test.mjs ops/dev-server/host/backup-dir.test.mjs
       - name: Check SERVICE token signing
         run: node --test economy-explorer/scripts/mint-service-token.test.mjs
       - name: Check acceptance evidence tooling
         run: python3 -m unittest discover -s ops/integration -p 'test_*.py'
-      - name: Check live-suite shard planner
-        run: node --test ops/integration/shards.test.mjs
+      - name: Check live-suite shard planner and profile report check
+        run: node --test ops/integration/shards.test.mjs ops/integration/profile-report.test.mjs
+      - name: Check scratch-database guards
+        run: node --test ops/integration/disposable-db.test.mjs
       - name: Check Treasury Wrapped seeding script
         run: node --test ops/wrapped/test/*.test.mjs
+      # Database-backed cases skip themselves without MARIADB_HOME.
+      - name: Check dev-server, backfill and plugin-staging tooling
+        run: |
+          python3 -m unittest discover -s ops/dev-server -p 'test_*.py'
+          python3 -m unittest discover -s ops/sale-ledger-backfill -p 'test_*.py'
+          python3 -m unittest discover -s ops/plugin-deploy -p 'test_*.py'
 
   # Decides what this run needs: which expensive suites, and how the live suite is
   # split. The split is planned here rather than in a job of its own so the shards

@@ -6,6 +6,7 @@ import base64
 import hashlib
 import hmac
 import os
+import shutil
 from pathlib import Path
 import subprocess
 import tempfile
@@ -31,6 +32,20 @@ def service_token(expired=False):
 
 
 class Guards(unittest.TestCase):
+    def test_every_table_the_migrations_create_is_classified(self):
+        import re
+        migrations = Path(__file__).resolve().parents[2] / 'economy-flyway/src/main/resources/db/migration'
+        tables = set()
+        for path in sorted(migrations.glob('V*__*.sql'), key=lambda p: int(re.match(r'V(\d+)__', p.name).group(1))):
+            sql = re.sub(r'--[^\n]*', '', path.read_text())
+            tables |= set(re.findall(r'CREATE\s+(?:TEMPORARY\s+)?TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?`?(\w+)`?', sql, re.I))
+            tables -= set(re.findall(r'DROP\s+TABLE\s+(?:IF\s+EXISTS\s+)?`?(\w+)`?', sql, re.I))
+            for old, new in re.findall(r'RENAME\s+TABLE\s+`?(\w+)`?\s+TO\s+`?(\w+)`?', sql, re.I):
+                tables.discard(old)
+                tables.add(new)
+        self.assertGreater(len(tables), 50)
+        self.assertEqual(sorted(tables - refresh.COPIED_TABLES - refresh.CLEARED_TABLES), [])
+
     def test_service_identity_rejects_wrong_secret_and_expiry(self):
         token, secret = service_token()
         with self.assertRaisesRegex(ValueError, 'SERVICE token'):
@@ -50,6 +65,7 @@ class Guards(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, 'differs from Infisical'):
                     refresh.load_service_identity(Path('/unused'), 'test')
 
+    @unittest.skipUnless(shutil.which("mariadb-dump"), "needs the MariaDB client")
     def test_source_options_are_accepted_by_dump_client(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
@@ -70,6 +86,7 @@ class Guards(unittest.TestCase):
                     subprocess.run(['mariadb-dump', f'--defaults-file=/proc/self/fd/{connection}', '--version'],
                                    check=True, capture_output=True, pass_fds=(connection,))
 
+    @unittest.skipUnless(shutil.which("mariadb") and shutil.which("mariadb-dump"), "needs the MariaDB client")
     def test_client_credentials_are_anonymous_and_closed_after_failure(self):
         password = 'test secret#with"quotes\\and-slashes'
         with self.assertRaisesRegex(RuntimeError, 'simulated failure'):
@@ -205,7 +222,10 @@ INSERT INTO firm_transfer_requests VALUES ('PENDING', 'pending-token'), ('ACCEPT
             self.assertEqual(refresh.query(self.connection, 'CALL item_count()', schema), '1')
             refresh.query(self.connection, "INSERT INTO items VALUES (2, 'new')", schema)
             self.assertEqual(refresh.query(self.connection, 'SELECT n FROM tally', schema), '2')
-        refresh.sanitize(self.connection)
+        with self.assertRaisesRegex(ValueError, 'not reviewed.*items, tally'):
+            refresh.sanitize(self.connection)
+        self.assertEqual(refresh.query(self.connection, 'SELECT COUNT(*) FROM webhook_subscription', economy), '1')
+        refresh.sanitize(self.connection, extra_known={'tally', 'items'})
         self.assertEqual(refresh.query(self.connection, "SELECT COUNT(*) FROM api_keys", economy), '0')
         token, secret = service_token()
         refresh.query(self.connection, refresh.service_identity_sql(token, secret), economy)

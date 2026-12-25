@@ -15,16 +15,23 @@
 //   - services with production credentials or side effects are switched off
 //     or their keys removed (RULES below): the store, website sync, the
 //     resource pack bucket, Keycloak, cross-server Redis, GitHub, bStats
-// A file's production version is saved under .sandbox/prod-config/ before it
-// is first changed. The sandbox has no route to production anyway; this is
-// the second layer, so the configs themselves cannot reach it either.
+// A file's production version is saved in a directory beside this one, outside
+// what the sandbox can see (see backup-dir.mjs), before it is first changed.
+// The sandbox's network has no route to production, apart from the relays
+// start-local.sh lists; this is the second layer, so the configs themselves
+// cannot reach it either.
 
 import fs from 'node:fs';
 import path from 'node:path';
 import { enforceDiscordStaging } from './sandbox-discord.mjs';
+import { adoptLegacyBackups, backupDir } from './backup-dir.mjs';
 
 const ROOT = process.env.SERVER_DIR ?? path.dirname(new URL(import.meta.url).pathname);
-const BACKUP_DIR = path.join(ROOT, '.sandbox', 'prod-config');
+// Outside ROOT: the sandbox mounts ROOT read-write (backup-dir.mjs).
+const BACKUP_DIR = backupDir(ROOT);
+// Holds the production values the scrub removes: readable by this user only.
+fs.mkdirSync(BACKUP_DIR, { recursive: true, mode: 0o700 });
+adoptLegacyBackups(ROOT, BACKUP_DIR);
 const CHECK_ONLY = process.argv.includes('--check');
 enforceDiscordStaging(ROOT, CHECK_ONLY);
 const DISCORD_STAGING_TOKEN = localSecret('discordsrv-staging-token');

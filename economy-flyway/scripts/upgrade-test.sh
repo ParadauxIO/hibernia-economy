@@ -34,8 +34,8 @@
 # Runs check-migrations.mjs first: it rejects edits to already-merged scripts,
 # which this test would otherwise report as a checksum mismatch in step 2.
 #
-# Connection: DB_HOST (127.0.0.1), DB_PORT (3306), DB_USER (root), DB_PASSWORD,
-# DB_NAME (economy_upgrade). Needs Node 22, JDK 25 and a mariadb/mysql client on
+# Connection: DB_HOST (loopback only), DB_PORT (3306), DB_USER (root), DB_PASSWORD,
+# DB_NAME (economy_upgrade; must look disposable, see ops/integration/disposable-db.sh). Needs Node 22, JDK 25 and a mariadb/mysql client on
 # PATH. CI runs this in the `migrations` job of .github/workflows/ci.yml.
 # =============================================================================
 set -euo pipefail
@@ -45,6 +45,23 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 MIGRATIONS="economy-flyway/src/main/resources/db/migration"
 FIXTURES="economy-flyway/scripts/fixtures"
 SEED="$FIXTURES/dirty-data/seed.sql"
+
+DB_HOST="${DB_HOST:-127.0.0.1}"
+DB_PORT="${DB_PORT:-3306}"
+DB_USER="${DB_USER:-root}"
+DB_PASSWORD="${DB_PASSWORD:?set DB_PASSWORD}"
+DB_NAME="${DB_NAME:-economy_upgrade}"
+DIRTY_DB="${DB_NAME}_dirty"
+SEED_DB="${DB_NAME}_seed"
+
+# This script drops all three databases: refuse anything that is not a scratch
+# database on this machine (the Explorer reads the same DB_* names, so a shell
+# prepared for it must not reach this far).
+# shellcheck source=ops/integration/disposable-db.sh
+. "$ROOT/ops/integration/disposable-db.sh"
+for db in "$DB_NAME" "$DIRTY_DB" "$SEED_DB"; do
+  require_disposable_db "$DB_HOST" "$db" "drop and recreate" || exit 2
+done
 
 # Check before touching the database. The guard owns the exact historical
 # exception and fails closed if any migration differs from the permitted blobs.
@@ -56,16 +73,8 @@ if [ -n "$BASE_TARGET" ]; then
   BASE_TARGET_ARGS=("-Dflyway.target=$BASE_TARGET")
 fi
 
-DB_HOST="${DB_HOST:-127.0.0.1}"
-DB_PORT="${DB_PORT:-3306}"
-DB_USER="${DB_USER:-root}"
-DB_PASSWORD="${DB_PASSWORD:?set DB_PASSWORD}"
-DB_NAME="${DB_NAME:-economy_upgrade}"
-DIRTY_DB="${DB_NAME}_dirty"
-SEED_DB="${DB_NAME}_seed"
-
 SQL_CLIENT="$(command -v mariadb || command -v mysql)"
-sql() { "$SQL_CLIENT" --protocol=tcp -h "$DB_HOST" -P "$DB_PORT" -u "$DB_USER" -p"$DB_PASSWORD" "$@"; }
+sql() { MYSQL_PWD="$DB_PASSWORD" "$SQL_CLIENT" --protocol=tcp -h "$DB_HOST" -P "$DB_PORT" -u "$DB_USER" "$@"; }
 
 export FLYWAY_USER="$DB_USER" FLYWAY_PASSWORD="$DB_PASSWORD"
 # flyway_on <database> <task> [gradle args…]

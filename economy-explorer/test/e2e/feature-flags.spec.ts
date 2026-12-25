@@ -4,6 +4,7 @@ import { encode } from 'next-auth/jwt';
 import { randomUUID } from 'node:crypto';
 import mysql, { type RowDataPacket } from 'mysql2/promise';
 import { testDbOptions } from '../integration/db';
+import { assertDisposableDb } from '../integration/disposableDb';
 
 const secret = process.env.E2E_AUTH_SECRET;
 const baseURL = process.env.E2E_BASE_URL ?? 'http://127.0.0.1:3100';
@@ -18,7 +19,7 @@ async function signIn(context: BrowserContext, uuid: string) {
 }
 
 test('operator toggles persist, stale saves fail, and read-only access cannot toggle', async ({ page, context, browser }) => {
-  if (!/test/i.test(process.env.DB_NAME ?? '')) throw new Error('Requires disposable test DB');
+  assertDisposableDb();
   const conn = await mysql.createConnection(testDbOptions());
   const admin = randomUUID(), reader = randomUUID();
   const key = `test.flag_${randomUUID().replaceAll('-', '')}`;

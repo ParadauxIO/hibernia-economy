@@ -12,8 +12,8 @@ PACKAGE = 'net.democracycraft.inttests'
 # by both. Lifecycle tests cross runtime boundaries.
 MODULE_GROUPS = {
     'treasury-rest-api': {'restapi', 'treasury', 'lifecycle'},
-    'treasury-api-plugin': {'restapi', 'treasury', 'lifecycle'},
-    'chestshop': {'chestshop', 'restapi', 'treasury', 'lifecycle'},
+    'treasury-api-plugin': {'business', 'restapi', 'treasury', 'lifecycle'},
+    'chestshop': {'business', 'chestshop', 'restapi', 'treasury', 'lifecycle'},
 }
 GROUPS = {'business', 'chestshop', 'restapi', 'treasury', 'lifecycle', 'diag', 'support'}
 
