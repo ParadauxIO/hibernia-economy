@@ -55,6 +55,8 @@ const key = (range: DayRange) => `${range.from}:${range.to}`;
 
 /** Rollup reads are a few hundred rows; five minutes matches the worker's tick. */
 const ROLLUP_TTL_MS = 5 * 60_000;
+/** Keys embed the rollup version, so a new tick mints new keys: Redis drops the old ones soon after. */
+const VERSIONED_KEY_PERSIST_MS = 30 * 60_000;
 
 /**
  * Longest range the money-flow matrix reads. It sums account_day rows (about
@@ -122,7 +124,7 @@ export async function overviewActivity(range: DayRange, previous: DayRange): Pro
       totals: totalsOf(current),
       previous: jobCoverage(map, 'economy_day', previous).covered ? totalsOf(before) : null,
     };
-  });
+  }, { persistMs: VERSIONED_KEY_PERSIST_MS });
 }
 
 /** Player-held money right now: the sum of active PERSONAL balances. */
@@ -139,7 +141,7 @@ export async function overviewHeatmap(range: DayRange): Promise<HeatmapData> {
   return memo(`econ:heatmap:v1:${key(range)}:${version(map, 'hour_heatmap')}`, ROLLUP_TTL_MS, async () => {
     const { data, coverage } = await heatmap(range);
     return { coverage, cells: data.map((c) => ({ dow0: c.weekday, hr: c.hour, txn_count: c.txnCount })) };
-  });
+  }, { persistMs: VERSIONED_KEY_PERSIST_MS });
 }
 
 export interface SourceVolume {
@@ -169,7 +171,7 @@ export async function overviewSources(range: DayRange, top = 8): Promise<SourceD
   return memo(`econ:sources:v1:${key(range)}:${top}:${version(map, 'type_day')}`, ROLLUP_TTL_MS, async () => {
     const { data, coverage } = await typeDays(range);
     return { coverage, ...summarizeSources(data, top) };
-  });
+  }, { persistMs: VERSIONED_KEY_PERSIST_MS });
 }
 
 // ── wealth ────────────────────────────────────────────────────────────────
@@ -201,7 +203,7 @@ export async function wealthHistory(range: DayRange): Promise<{ coverage: RangeC
   return memo(`econ:wealth-history:v1:${key(range)}:${version(map, 'wealth')}`, ROLLUP_TTL_MS, async () => {
     const { data, coverage } = await wealthSnapshots(range);
     return { coverage, snapshots: data };
-  });
+  }, { persistMs: VERSIONED_KEY_PERSIST_MS });
 }
 
 // ── money flow ────────────────────────────────────────────────────────────
@@ -230,7 +232,7 @@ export async function moneyFlowMatrix(range: DayRange): Promise<FlowMatrix> {
     const flows = rows.filter((r) => isType(r.from_type) && isType(r.to_type))
       .map((r) => ({ from: r.from_type as AccountTypeKey, to: r.to_type as AccountTypeKey, amount: r.amount }));
     return { coverage, flows, total: toDbString(flows.reduce((sum, f) => sum + parseMoney(f.amount), 0n)) };
-  }, { lockMs: 30_000 });
+  }, { lockMs: 30_000, persistMs: VERSIONED_KEY_PERSIST_MS });
 }
 
 export interface TypeNet { type: AccountTypeKey; inflow: string; outflow: string; net: string }
@@ -281,5 +283,5 @@ export async function supplyChange(range: DayRange): Promise<SupplyChange> {
   return memo(`econ:supply-change:v1:${key(range)}:${version(map, 'type_day')}`, ROLLUP_TTL_MS, async () => {
     const { data, coverage } = await typeDays(range);
     return { coverage, ...summarizeSupplyChange(data, coveredPart(coverage, range)) };
-  });
+  }, { persistMs: VERSIONED_KEY_PERSIST_MS });
 }

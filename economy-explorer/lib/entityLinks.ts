@@ -17,6 +17,16 @@ export function firmHref(name: string) {
   return `/firms/${encodeURIComponent(name)}` as const;
 }
 
+/** The shape of a ChestShop item key (the canonical sign code) in a URL. */
+export const ITEM_KEY_RE = /^[A-Za-z0-9_:.#-]{1,64}$/;
+
+/** An item key from a URL segment, or null when it is malformed or not an item key. */
+export function parseItemKey(raw: string): string | null {
+  let key: string;
+  try { key = decodeURIComponent(raw); } catch { return null; }
+  return ITEM_KEY_RE.test(key) ? key : null;
+}
+
 export function itemHref(itemKey: string) {
   return `/chestshop/items/${encodeURIComponent(itemKey)}` as const;
 }

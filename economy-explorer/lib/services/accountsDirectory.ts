@@ -37,8 +37,26 @@ function cacheable(state: AccountsTableState): boolean {
   return quickFilters(accountsTable).some((quick) => quick.filters.length === state.filters.length && isQuickActive(state, quick));
 }
 
+/**
+ * A page past the last one is served as the last page, so a caller-chosen page
+ * number cannot mint its own query and cache key. The count is cached per
+ * filter, search and sort, whatever the page.
+ */
+async function withinLastPage(state: AccountsTableState): Promise<AccountsTableState> {
+  if (state.page <= 1) return state;
+  const total = await memo(
+    `accounts-dir:total:v1:${serializeTableState({ ...state, page: 1 }, accountsTable)}`,
+    60_000,
+    () => countAccounts({ state }),
+    { persistMs: SEARCH_PERSIST_MS },
+  );
+  const last = Math.max(1, Math.ceil(total / state.limit));
+  return state.page > last ? { ...state, page: last } : state;
+}
+
 /** One page of the public accounts directory, its count, facets and chip labels. */
-export async function getAccountsDirectory(state: AccountsTableState): Promise<AccountsDirectory> {
+export async function getAccountsDirectory(requested: AccountsTableState): Promise<AccountsDirectory> {
+  const state = await withinLastPage(requested);
   const offset = (state.page - 1) * state.limit;
   const archived = state.filters.some((f) => f.field === 'archived' && f.values[0] === 'true');
   const fetchPage = () => Promise.all([

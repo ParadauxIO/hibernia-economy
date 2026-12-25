@@ -397,7 +397,9 @@ Click a column heading to sort by it, and click it again to reverse the order.
 - Backspace in an empty search box removes the last chip.
 - Before you log in, the account, firm and player directories search with up to
   64 characters and show 50 rows a page, whatever the page address asks for.
-  Signed-in players keep their chosen page size.
+  Signed-in players keep their chosen page size. A page number past the end of
+  the accounts directory or the market firms ranking shows the last page, and an
+  item address that is not a valid item code shows a not-found page.
 - **Columns** hides the Type and Created columns. The explorer remembers your
   choice on this device.
 - Filters are part of the page address, so you can bookmark or share a filtered

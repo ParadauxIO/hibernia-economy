@@ -1,7 +1,7 @@
 import { beforeEach, expect, it, vi } from 'vitest';
 const mocks = vi.hoisted(() => ({
   memo: vi.fn(async (_key: string, _window: number, producer: () => Promise<unknown>) => producer()),
-  listAccounts: vi.fn(async () => []), countAccounts: vi.fn(async () => 0),
+  listAccounts: vi.fn(async () => []), countAccounts: vi.fn(async (): Promise<number> => 0),
   listPlayers: vi.fn(async () => []), countPlayers: vi.fn(async () => 0),
   getFirms: vi.fn(async () => ({ rows: [], total: 0 })),
 }));
@@ -41,4 +41,17 @@ it('caches the firm directory page for a typed search with a short Redis lifetim
   await getFirmsDirectoryPage(parseTableState({ q: 'ab' }, firmsTable));
   expect(optionsFor('firms-dir-page:v1:')[0]).toEqual({ persistMs: 5 * 60_000 });
   expect(mocks.getFirms).toHaveBeenCalledOnce();
+});
+
+it('serves a page past the last one as the last page, so its query and key are bounded', async () => {
+  mocks.countAccounts.mockResolvedValue(120);
+  await getAccountsDirectory(parseTableState({ page: '99999' }, accountsTable));
+  expect(mocks.listAccounts).toHaveBeenCalledWith(expect.objectContaining({ offset: 100, limit: 50 }));
+  const keys = mocks.memo.mock.calls.map(c => c[0]).filter(k => k.startsWith('accounts-dir:v2:'));
+  expect(keys[0]).toContain('page=3');
+});
+
+it('does not count first to place page one', async () => {
+  await getAccountsDirectory(parseTableState({}, accountsTable));
+  expect(mocks.memo.mock.calls.some(c => c[0].startsWith('accounts-dir:total:'))).toBe(false);
 });

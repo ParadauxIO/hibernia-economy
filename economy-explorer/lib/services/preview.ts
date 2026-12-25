@@ -91,5 +91,5 @@ export async function getPreview(kind: PreviewKind, id: string): Promise<EntityP
       case 'player': return playerPreview(id);
       case 'item': return /^[A-Za-z0-9_:.#-]{1,64}$/.test(id) ? itemPreview(id) : null;
     }
-  });
+  }, { persistMs: 30 * 60_000 });
 }
