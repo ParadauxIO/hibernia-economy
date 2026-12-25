@@ -225,7 +225,7 @@ public class FirmBalanceTaxServiceImpl implements FirmBalanceTaxService {
                             PLUGIN_SYSTEM,
                             dedupKey);
 
-            collections.add(collection);
+            collections.add(collection.withBracketKey(bracket.key()));
         }
         return collections;
     }

@@ -113,18 +113,19 @@ public class BalanceTaxServiceImpl implements BalanceTaxService {
         int destId = resolveDestinationAccountId(config.getGovernmentAccount());
 
         TaxCollection collection = TaxCollection.toAccount(
-                accountId,
-                destId,
-                taxAmount,
-                "personal-balance-tax",
-                "Personal balance tax (" + formatPeriod(chargedSeconds) + " @ "
-                        + weeklyRate
-                                .multiply(BigDecimal.valueOf(100))
-                                .stripTrailingZeros()
-                                .toPlainString() + "%/wk)" + bracket.ledgerTag(),
-                TreasuryConstants.VIRTUAL_TREASURY_INITIATOR,
-                "treasury",
-                dedupKey);
+                        accountId,
+                        destId,
+                        taxAmount,
+                        "personal-balance-tax",
+                        "Personal balance tax (" + formatPeriod(chargedSeconds) + " @ "
+                                + weeklyRate
+                                        .multiply(BigDecimal.valueOf(100))
+                                        .stripTrailingZeros()
+                                        .toPlainString() + "%/wk)" + bracket.ledgerTag(),
+                        TreasuryConstants.VIRTUAL_TREASURY_INITIATOR,
+                        "treasury",
+                        dedupKey)
+                .withBracketKey(bracket.key());
 
         TaxResult result = taxApi.collectTax(collection);
 

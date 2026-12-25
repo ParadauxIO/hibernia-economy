@@ -814,6 +814,13 @@ export interface LedgerTxns {
   txnId: Generated<number>;
 }
 
+export interface LedgerTxnTax {
+  bracketKey: Generated<string | null>;
+  settlementTime: Generated<Date>;
+  taxKind: string;
+  txnId: number;
+}
+
 export interface LedgerTxnVolume {
   settlementTime: Generated<Date>;
   txnId: number;
@@ -991,6 +998,7 @@ export interface DB {
   governmentPayrollPayment: GovernmentPayrollPayment;
   ledgerPostings: LedgerPostings;
   ledgerTxns: LedgerTxns;
+  ledgerTxnTax: LedgerTxnTax;
   ledgerTxnVolume: LedgerTxnVolume;
   nameClaimEvents: NameClaimEvents;
   nameClaims: NameClaims;

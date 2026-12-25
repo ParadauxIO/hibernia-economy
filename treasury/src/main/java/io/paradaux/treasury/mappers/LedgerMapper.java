@@ -88,6 +88,14 @@ public interface LedgerMapper {
         return row.getId();
     }
 
+    /** Records the tax classification of a txn; settlement_time is copied from the txn row. */
+    @Insert("""
+      INSERT INTO ledger_txn_tax (txn_id, tax_kind, bracket_key, settlement_time)
+      SELECT txn_id, #{taxKind}, #{bracketKey,jdbcType=VARCHAR}, settlement_time FROM ledger_txns WHERE txn_id = #{txnId}
+      """)
+    int insertTxnTax(
+            @Param("txnId") long txnId, @Param("taxKind") String taxKind, @Param("bracketKey") String bracketKey);
+
     @Insert(
             "INSERT INTO ledger_postings(txn_id, account_id, amount, memo) VALUES(#{txnId}, #{accountId}, #{amount}, #{memo})")
     int insertPosting(LedgerPosting posting);

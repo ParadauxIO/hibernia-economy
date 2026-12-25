@@ -231,3 +231,55 @@ for (const version of [40, 41]) {
     assert.match(f.run().stderr, /is retired/);
   });
 }
+
+const taxKindRejected = [
+  ['MODIFY COLUMN', 'ALTER TABLE ledger_txns MODIFY COLUMN tax_kind VARCHAR(12) GENERATED ALWAYS AS (NULL) VIRTUAL;'],
+  ['MODIFY without COLUMN', 'ALTER TABLE ledger_txns MODIFY tax_kind VARCHAR(12) AS (NULL) VIRTUAL;'],
+  ['CHANGE COLUMN', 'alter table ledger_txns\n  ADD COLUMN note INT NULL,\n  CHANGE COLUMN tax_kind tax_class VARCHAR(9) AS (NULL) VIRTUAL;'],
+  ['ALTER COLUMN', 'ALTER TABLE ledger_txns ALTER COLUMN tax_kind SET DEFAULT NULL;'],
+  ['DROP COLUMN', 'ALTER TABLE ledger_txns DROP COLUMN tax_kind;'],
+  ['DROP without COLUMN', 'ALTER TABLE ledger_txns DROP tax_kind;'],
+  ['ADD COLUMN', 'ALTER TABLE ledger_txns ADD COLUMN tax_kind VARCHAR(9) AS (NULL) VIRTUAL;'],
+  ['RENAME COLUMN', 'ALTER TABLE ledger_txns RENAME COLUMN tax_kind TO tax_class;'],
+  ['ALTER ONLINE TABLE', 'ALTER ONLINE TABLE ledger_txns MODIFY COLUMN tax_kind VARCHAR(12) AS (NULL) VIRTUAL;'],
+  ['schema-qualified table', 'ALTER TABLE `economy`.`ledger_txns` MODIFY COLUMN `tax_kind` VARCHAR(12) AS (NULL) VIRTUAL;'],
+  ['inside a DELIMITER block', 'DELIMITER $$\nALTER TABLE ledger_txns MODIFY COLUMN tax_kind VARCHAR(12) AS (NULL) VIRTUAL$$\nDELIMITER ;\n'],
+  ['after a # inside a string', "SELECT '#'; ALTER TABLE ledger_txns DROP COLUMN tax_kind;"],
+  ['after a -- inside a string', "SELECT 'a -- b'; ALTER TABLE ledger_txns DROP COLUMN tax_kind;"],
+  ['after a semicolon inside a string', "SELECT 'a; b'; ALTER TABLE ledger_txns DROP COLUMN tax_kind;"],
+];
+for (const [label, sql] of taxKindRejected) {
+  test(`a new migration that alters tax_kind is rejected (${label})`, (t) => {
+    const f = fixture(t, { currentBase: true, baseMaxVersion: 72 });
+    writeFileSync(join(f.migrations, 'V73__retype_tax_kind.sql'), `${sql}\n`);
+    const result = f.run();
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /V73__retype_tax_kind\.sql.*alters ledger_txns\.tax_kind/);
+  });
+}
+
+const taxKindAccepted = [
+  ['an index on tax_kind', 'ALTER TABLE ledger_txns ADD INDEX idx_other (tax_kind, trade_time);'],
+  ['dropping the tax_kind index', 'ALTER TABLE ledger_txns DROP INDEX idx_ledger_tax_kind_time;'],
+  ['another column of ledger_txns', 'ALTER TABLE ledger_txns ADD COLUMN unrelated INT NULL;'],
+  ['the column of another table', 'ALTER TABLE ledger_txn_tax MODIFY COLUMN tax_kind VARCHAR(12) NOT NULL;'],
+  ['a new table', 'CREATE TABLE tax_kind_log (tax_kind VARCHAR(9) NOT NULL);'],
+  ['a -- comment', '-- ALTER TABLE ledger_txns MODIFY COLUMN tax_kind VARCHAR(12)\nSELECT 1;'],
+  ['a # comment', '# ALTER TABLE ledger_txns DROP COLUMN tax_kind\nSELECT 1;'],
+  ['a block comment', '/* ALTER TABLE ledger_txns DROP COLUMN tax_kind; */ SELECT 1;'],
+  ['a string literal', "INSERT INTO notes (body) VALUES ('ALTER TABLE ledger_txns DROP COLUMN tax_kind');"],
+  ['a DELIMITER block on another table', 'DELIMITER $$\nALTER TABLE ledger_txn_tax DROP COLUMN tax_kind$$\nDELIMITER ;\n'],
+];
+for (const [label, sql] of taxKindAccepted) {
+  test(`a new migration that leaves tax_kind alone is accepted (${label})`, (t) => {
+    const f = fixture(t, { currentBase: true, baseMaxVersion: 72 });
+    writeFileSync(join(f.migrations, 'V73__unrelated.sql'), `${sql}\n`);
+    const result = f.run();
+    assert.equal(result.status, 0, result.stderr);
+  });
+}
+
+test('the freeze does not reach migrations already merged', (t) => {
+  const f = fixture(t, { currentBase: true });
+  assert.equal(f.run().status, 0);
+});
