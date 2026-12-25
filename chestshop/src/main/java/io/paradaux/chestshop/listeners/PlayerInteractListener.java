@@ -101,6 +101,41 @@ public class PlayerInteractListener implements Listener {
         return false;
     }
 
+    /** Fill the sign's item line from the held item, or say why not. Returns whether the click was consumed. */
+    private boolean autofill(Player player, Block block, Sign sign) {
+        if (accounts.hasPermission(player, OTHER_NAME_CREATE, sign)) {
+            ItemStack item = player.getInventory().getItemInMainHand();
+            if (!MaterialUtil.isEmpty(item)) {
+                String itemCode;
+                try {
+                    itemCode = items.registerSignName(item);
+                } catch (IllegalArgumentException e) {
+                    message.send(player, "chestshop.ITEM_NAME_ERROR");
+                    log.error("Error while generating shop sign item name", e);
+                    return true;
+                }
+                String[] lines = sign.getLines();
+                lines[ITEM_LINE] = itemCode;
+
+                SignChangeEvent changeEvent = new SignChangeEvent(block, player, lines);
+                io.paradaux.chestshop.ChestShop.callEvent(changeEvent);
+                if (!changeEvent.isCancelled()) {
+                    for (byte i = 0; i < changeEvent.getLines().length; ++i) {
+                        String line = SignText.getLine(changeEvent, i);
+                        SignText.setLine(sign, i, line != null ? line : "");
+                    }
+                    sign.update();
+                }
+            } else {
+                message.send(player, "chestshop.NO_ITEM_IN_HAND");
+                return false;
+            }
+            return true;
+        }
+        message.send(player, "chestshop.ACCESS_DENIED");
+        return false;
+    }
+
     @EventHandler(priority = EventPriority.LOW, ignoreCancelled = true)
     public void onInteract(PlayerInteractEvent event) {
         Block block = event.getClickedBlock();
@@ -118,36 +153,19 @@ public class PlayerInteractListener implements Listener {
 
         if (config.isAllowAutoItemFill()
                 && StringUtil.stripColourCodes(SignService.getItem(sign)).equals(AUTOFILL_CODE)) {
-            if (accounts.hasPermission(player, OTHER_NAME_CREATE, sign)) {
-                ItemStack item = player.getInventory().getItemInMainHand();
-                if (!MaterialUtil.isEmpty(item)) {
-                    event.setCancelled(true);
-                    String itemCode;
-                    try {
-                        itemCode = items.registerSignName(item);
-                    } catch (IllegalArgumentException e) {
-                        message.send(player, "chestshop.ITEM_NAME_ERROR");
-                        log.error("Error while generating shop sign item name", e);
-                        return;
-                    }
-                    String[] lines = sign.getLines();
-                    lines[ITEM_LINE] = itemCode;
-
-                    SignChangeEvent changeEvent = new SignChangeEvent(block, player, lines);
-                    io.paradaux.chestshop.ChestShop.callEvent(changeEvent);
-                    if (!changeEvent.isCancelled()) {
-                        for (byte i = 0; i < changeEvent.getLines().length; ++i) {
-                            String line = SignText.getLine(changeEvent, i);
-                            SignText.setLine(sign, i, line != null ? line : "");
-                        }
-                        sign.update();
-                    }
-                } else {
-                    message.send(player, "chestshop.NO_ITEM_IN_HAND");
+            String owner = SignService.getOwner(sign);
+            if (SignService.isAccountToken(owner) && accessListener.needsLookup(player, owner)) {
+                // A firm or government sign needs ledger reads to answer, so they run on a worker, behind
+                // the same per-player throttle as a trade click, and the fill resumes once they are back.
+                if (!MaterialUtil.isEmpty(player.getInventory().getItemInMainHand())) event.setCancelled(true);
+                if (clicks.admit(player)) {
+                    accessListener.deferAutofill(player, block, sign, live -> {
+                        autofill(player, block, live);
+                    });
                 }
-            } else {
-                message.send(player, "chestshop.ACCESS_DENIED");
+                return;
             }
+            if (autofill(player, block, sign)) event.setCancelled(true);
             return;
         }
 

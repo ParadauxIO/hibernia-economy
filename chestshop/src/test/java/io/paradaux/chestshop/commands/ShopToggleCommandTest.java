@@ -18,6 +18,7 @@ import io.paradaux.chestshop.services.MarketService;
 import io.paradaux.chestshop.services.MarketSyncService;
 import io.paradaux.chestshop.services.PreviewService;
 import io.paradaux.chestshop.services.SignService;
+import io.paradaux.chestshop.services.impl.ShopAccessCheck;
 import io.paradaux.chestshop.support.ServerTest;
 import io.paradaux.treasury.api.MarketApi;
 import java.util.ArrayList;
@@ -34,6 +35,7 @@ import org.bukkit.plugin.java.JavaPlugin;
 import org.bukkit.scheduler.BukkitScheduler;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 
 /** The toggles register the shop off-thread first, then apply their flag writes inside a main-thread task. */
 class ShopToggleCommandTest extends ServerTest {
@@ -45,6 +47,8 @@ class ShopToggleCommandTest extends ServerTest {
     private io.paradaux.hibernia.framework.i18n.Message message;
     private Player player;
     private Sign sign;
+    private AccountService accounts;
+    private ShopAccessCheck accessChecks;
     private final List<Runnable> scheduled = new ArrayList<>();
     private ShopToggleCommand command;
 
@@ -67,7 +71,8 @@ class ShopToggleCommandTest extends ServerTest {
         previews = mock(PreviewService.class);
         message = mock(io.paradaux.hibernia.framework.i18n.Message.class);
         SignService signService = mock(SignService.class);
-        AccountService accounts = mock(AccountService.class);
+        accounts = mock(AccountService.class);
+        accessChecks = mock(ShopAccessCheck.class);
 
         player = mock(Player.class);
         Block block = mock(Block.class);
@@ -83,6 +88,7 @@ class ShopToggleCommandTest extends ServerTest {
         when(block.getType()).thenReturn(Material.OAK_WALL_SIGN);
         when(block.getState(false)).thenReturn(sign);
         when(player.getTargetBlockExact(5)).thenReturn(block);
+        when(sign.getLines()).thenReturn(new String[] {"Owner", "1", "B 1", "STONE"});
         when(signService.isValid(sign)).thenReturn(true);
         when(accounts.isOwner(player, sign)).thenReturn(true);
 
@@ -94,7 +100,8 @@ class ShopToggleCommandTest extends ServerTest {
                 accounts,
                 mock(AdminBypassService.class),
                 previews,
-                message);
+                message,
+                accessChecks);
     }
 
     @Test
@@ -167,5 +174,37 @@ class ShopToggleCommandTest extends ServerTest {
         verify(message).send(player, "find.no-search");
         verify(marketSync, never()).registerShop(any());
         assertThat(scheduled).isEmpty();
+    }
+
+    @Test
+    void firmShop_ownershipIsReadThroughTheAccessCheckNotInline() {
+        when(sign.getLines()).thenReturn(new String[] {"B:Acme", "1", "B 1", "STONE"});
+        when(marketSync.registerShop(sign)).thenReturn(CompletableFuture.completedFuture(true));
+
+        command.toggleVisibility(player, true);
+
+        var resume = ArgumentCaptor.forClass(Runnable.class);
+        verify(accessChecks).request(eq(player), eq(java.util.Set.of("B:Acme")), any(), resume.capture());
+        verify(accounts, never()).isOwner(any(), any());
+        verifyNoInteractions(marketSync, market);
+
+        resume.getValue().run();
+
+        verify(accounts).isOwner(player, sign);
+        verify(marketSync).registerShop(sign);
+    }
+
+    @Test
+    void firmShop_aPlayerWhoIsNotAnOwnerIsRefusedWhenTheCheckResumes() {
+        when(sign.getLines()).thenReturn(new String[] {"B:Acme", "1", "B 1", "STONE"});
+        when(accounts.isOwner(player, sign)).thenReturn(false);
+
+        command.toggleHologram(player, true);
+        var resume = ArgumentCaptor.forClass(Runnable.class);
+        verify(accessChecks).request(eq(player), any(), any(), resume.capture());
+        resume.getValue().run();
+
+        verify(message).send(player, "shop.sign-no-access");
+        verifyNoInteractions(marketSync, market);
     }
 }
