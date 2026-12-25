@@ -502,9 +502,23 @@ public class LedgerServiceImpl implements LedgerService {
 
     // ---- Transaction history ----
 
+    /** Last history page that is served, matching the in-game command's page limit. */
+    static final int MAX_HISTORY_PAGE = 10_000;
+
+    /** History page size used by the in-game commands. */
+    static final int HISTORY_PAGE_SIZE = 10;
+
+    /** Largest page size a history read honours. */
+    static final int MAX_HISTORY_LIMIT = 100;
+
+    /** Largest offset a history read honours; deeper requests return this page. */
+    static final int MAX_HISTORY_OFFSET = (MAX_HISTORY_PAGE - 1) * HISTORY_PAGE_SIZE;
+
     @Override
     @Transactional
     public Page<TransactionEntry> getTransactionHistory(int accountId, int offset, int limit) {
+        offset = Math.min(offset, MAX_HISTORY_OFFSET);
+        limit = Math.min(limit, MAX_HISTORY_LIMIT);
         List<TransactionEntry> items = ledgerMapper.findTransactionsByAccount(accountId, limit, offset);
         int total = ledgerMapper.countTransactionsByAccount(accountId);
         return new Page<>(items, total, offset, limit);
@@ -516,7 +530,9 @@ public class LedgerServiceImpl implements LedgerService {
         if (accountIds == null || accountIds.isEmpty()) {
             return new Page<>(List.of(), 0, offset, limit);
         }
-        List<Integer> ids = new ArrayList<>(accountIds);
+        offset = Math.min(offset, MAX_HISTORY_OFFSET);
+        limit = Math.min(limit, MAX_HISTORY_LIMIT);
+        List<Integer> ids = new ArrayList<>(new java.util.LinkedHashSet<>(accountIds));
         List<TransactionEntry> items = ledgerMapper.findTransactionsByAccounts(ids, limit, offset);
         int total = ledgerMapper.countTransactionsByAccounts(ids);
         return new Page<>(items, total, offset, limit);
