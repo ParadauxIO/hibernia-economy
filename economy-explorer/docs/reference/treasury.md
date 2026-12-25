@@ -125,6 +125,10 @@ Need it as a file? Export a copy:
 > `/transactions export <accountId>` exports the history of a shared account you're a
 > member of (such as a firm or government account).
 
+In the exported file, a text value that starts with `=`, `+`, `-`, `@`, a tab or a
+carriage return is written with a leading `'` so a spreadsheet shows it as text. Amounts
+stay numeric.
+
 ### Staff: auditing other people's history
 
 Staff can look up anyone's transaction history, by player or by account ID.

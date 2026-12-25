@@ -114,6 +114,33 @@ class DataExportServiceImplTest {
     }
 
     @Test
+    void escapeCsv_prefixesLeadingSpreadsheetOperatorsAndKeepsPlainNumbers() {
+        assertThat(DataExportServiceImpl.escapeCsv("=cmd")).isEqualTo("'=cmd");
+        assertThat(DataExportServiceImpl.escapeCsv("+1+1")).isEqualTo("'+1+1");
+        assertThat(DataExportServiceImpl.escapeCsv("@x")).isEqualTo("'@x");
+        assertThat(DataExportServiceImpl.escapeCsv("-A1")).isEqualTo("'-A1");
+        assertThat(DataExportServiceImpl.escapeCsv("\tx")).isEqualTo("'\tx");
+        assertThat(DataExportServiceImpl.escapeCsv("\rx")).isEqualTo("\"'\rx\"");
+        assertThat(DataExportServiceImpl.escapeCsv("-12.50")).isEqualTo("-12.50");
+        assertThat(DataExportServiceImpl.escapeCsv("+1")).isEqualTo("'+1");
+        assertThat(DataExportServiceImpl.escapeCsv("a\rb")).isEqualTo("\"a\rb\"");
+        assertThat(DataExportServiceImpl.escapeCsv("=a,b")).isEqualTo("\"'=a,b\"");
+    }
+
+    @Test
+    void csv_neutralisesFormulaTextInMemoMessageAndPluginSystem() {
+        when(accountMapper.findById(1)).thenReturn(Account.builder().build());
+        when(ledgerMapper.findAllTransactionsByAccount(eq(1), anyInt()))
+                .thenReturn(List.of(txn(1L, 1L, 1, "-5.00", "=cmd", null, null, "@sys")));
+        ArgumentCaptor<String> body = ArgumentCaptor.forClass(String.class);
+        when(bytebinService.upload(body.capture(), eq("text/csv"))).thenReturn("u");
+        svc.exportTransactionsFor(1);
+
+        String row = body.getValue().split("\n")[1];
+        assertThat(row).contains(",-5.00,'=cmd,").contains(",'@sys,");
+    }
+
+    @Test
     void csv_handlesNullOptionalFields() {
         when(accountMapper.findById(1)).thenReturn(Account.builder().build());
         when(ledgerMapper.findAllTransactionsByAccount(eq(1), anyInt()))

@@ -19,6 +19,9 @@ public class DataExportServiceImpl implements DataExportService {
     private static final DateTimeFormatter CSV_TIME_FMT =
             DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss").withZone(ZoneId.systemDefault());
 
+    private static final String FORMULA_START = "=+-@\t\r";
+    private static final java.util.regex.Pattern PLAIN_NUMBER = java.util.regex.Pattern.compile("^-?\\d+(\\.\\d+)?$");
+
     private final AccountMapper accountMapper;
     private final LedgerMapper ledgerMapper;
     private final BytebinService bytebinService;
@@ -71,7 +74,7 @@ public class DataExportServiceImpl implements DataExportService {
                                     ? entry.getAuthorizerUuid().toString()
                                     : "")
                     .append(',');
-            sb.append(entry.getPluginSystem() != null ? entry.getPluginSystem() : "");
+            sb.append(escapeCsv(entry.getPluginSystem()));
             sb.append(',')
                     .append(
                             entry.getPayoutCategory() != null
@@ -82,11 +85,24 @@ public class DataExportServiceImpl implements DataExportService {
         return sb.toString();
     }
 
-    private static String escapeCsv(String value) {
+    /**
+     * One free-text CSV field. A value that starts with a character a spreadsheet reads as
+     * the start of a formula ({@code = + - @}, tab or carriage return) gets a leading
+     * {@code '} so it is shown as text; a plain number such as a negative amount is left
+     * alone. Values containing a comma, quote or line break are then quoted (RFC 4180).
+     * Mirrors {@code escapeCsvCell} in the Explorer.
+     */
+    static String escapeCsv(String value) {
         if (value == null) return "";
-        if (value.contains(",") || value.contains("\"") || value.contains("\n")) {
-            return "\"" + value.replace("\"", "\"\"") + "\"";
+        String v = value;
+        if (!v.isEmpty()
+                && FORMULA_START.indexOf(v.charAt(0)) >= 0
+                && !PLAIN_NUMBER.matcher(v).matches()) {
+            v = "'" + v;
         }
-        return value;
+        if (v.contains(",") || v.contains("\"") || v.contains("\n") || v.contains("\r")) {
+            return "\"" + v.replace("\"", "\"\"") + "\"";
+        }
+        return v;
     }
 }
