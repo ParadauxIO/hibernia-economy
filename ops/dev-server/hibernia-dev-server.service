@@ -4,6 +4,7 @@
 #   # Configure Infisical first; see ops/dev-server/infisical.md.
 #   install -D -m 0644 ops/dev-server/infisical_secrets.py /home/paseo/democracycraft-clone/dev-deploy/infisical_secrets.py
 #   install -D -m 0644 ops/dev-server/schema-guard.mjs /home/paseo/democracycraft-clone/dev-deploy/schema-guard.mjs
+#   install -D -m 0644 ops/dev-server/manifest.mjs /home/paseo/democracycraft-clone/dev-deploy/manifest.mjs
 #   install -D -m 0644 ops/dev-server/agent.mjs /home/paseo/democracycraft-clone/dev-deploy/agent.mjs
 #   install -m 0644 ops/dev-server/hibernia-dev-server.service /etc/systemd/system/
 #   systemctl daemon-reload && systemctl enable --now hibernia-dev-server

@@ -100,6 +100,34 @@ class StagingTest(unittest.TestCase):
             stage.stage(self.root, self.version, self.sha, '/plugins/update', fail, lambda sha: True)
         self.assertEqual(self.promoted, [])
 
+    def test_failure_between_renames_empties_the_update_folder(self):
+        calls = []
+
+        def drop_after_first_rename(commands):
+            calls.append(commands)
+            if len(calls) == 3:  # promotion batch: the session drops after two renames
+                for command in commands[:4]:
+                    self.transfer([command])
+                raise OSError('connection lost')
+            self.transfer(commands)
+        with self.assertRaises(OSError):
+            stage.stage(self.root, self.version, self.sha, '/plugins/update', drop_after_first_rename, lambda sha: True)
+        self.assertEqual(len(self.promoted), 2)
+        self.assertEqual([path for path in self.remote if path.startswith('/plugins/update/') and path.endswith('.jar')
+                          and '/.economy-' not in path], [])
+
+    def test_failed_cleanup_prints_the_manual_step(self):
+        calls = []
+
+        def always_fail_after_upload(commands):
+            calls.append(commands)
+            if len(calls) >= 3:
+                raise OSError('connection lost')
+            self.transfer(commands)
+        with patch('builtins.print') as out, self.assertRaises(OSError):
+            stage.stage(self.root, self.version, self.sha, '/plugins/update', always_fail_after_upload, lambda sha: True)
+        self.assertIn('by hand', ' '.join(str(c.args[0]) for c in out.call_args_list))
+
     def test_paths_cannot_inject_batch_commands(self):
         with self.assertRaises(ValueError):
             stage.quote('/plugins\nrm *')

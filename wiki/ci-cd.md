@@ -258,6 +258,15 @@ fails to enable, it puts the previous jars back (migrations stay applied). Each
 deploy shows up as a GitHub deployment to the `democracycraft-dev` environment.
 The agent also restarts the server if it crashes.
 
+The agent validates `manifest.json` before it touches a file (a 40-hex commit, plain
+`.jar` names, a version and a SHA-256 for every jar), downloads only the jars it lists,
+and checks each against its SHA-256 before installing. The migration build runs with a
+minimal environment (no staging secrets). Jars are copied to `plugins/.incoming/` and
+renamed into place; if installing fails the build is marked failed and the previous jars
+are restored and started with the same health check. `refresh-staging.py` stops if the
+economy schema holds a table that is in neither its `COPIED_TABLES` nor `CLEARED_TABLES`
+set, so a new table is reviewed before it is copied to staging.
+
 - Console and agent logs: `journalctl -u hibernia-dev-server -f`
 - `node ~/democracycraft-clone/dev-deploy/agent.mjs ctl status | console <cmd> | deploy | pause | resume`
 - Pause before running `clone.sh`, then `ctl deploy` after resuming to put the

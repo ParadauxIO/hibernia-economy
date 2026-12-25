@@ -4,7 +4,7 @@
 # Two layers keep this copy away from production. First, sandbox-config.mjs
 # rewrites the configs before every start: databases point at the local
 # MariaDB as user sandbox, and the Discord bot token, webhooks, store, website
-# and resource-pack keys are removed (production copies in .sandbox/prod-config/).
+# and resource-pack keys are removed (production copies in .sandbox-prod-config/, outside the sandbox).
 # It refuses, and so this script refuses, if anything production-specific is
 # left. Second, the server runs in a network sandbox that has only a private
 # loopback interface and can write nowhere but this directory; plugins that
