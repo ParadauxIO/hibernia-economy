@@ -33,10 +33,12 @@ it('only sends the agreement ID and the linked player’s choice', async () => {
 });
 
 it('refuses malformed, paused and unauthorized requests before making a payment', async () => {
-  expect(await submit('pay', '../12')).toBeTruthy();
-  expect(await submit('charge')).toBeTruthy();
+  for (const id of ['../12', '12/../13', '12#', '12?x=1', '012', '0', '-1', '1.5', '', ' 12']) {
+    expect(await submit('approve', id)).toBe('Invalid request.');
+  }
+  expect(await submit('charge')).toBe('Choose an action.');
   api.requireFeatureEnabled.mockRejectedValueOnce(new Error('paused'));
-  expect(await submit('approve')).toBeTruthy();
+  expect(await submit('approve')).toBe('Could not confirm the change. Refresh to check the latest status before retrying.');
   api.requireLinkedViewer.mockResolvedValueOnce({ anon: false, permissions: [] });
   await expect(submit('pay')).rejects.toThrow();
   expect(api.decideDebit).not.toHaveBeenCalled();
