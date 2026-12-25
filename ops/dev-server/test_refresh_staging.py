@@ -6,6 +6,7 @@ import base64
 import hashlib
 import hmac
 import os
+import shutil
 from pathlib import Path
 import subprocess
 import tempfile
@@ -64,6 +65,7 @@ class Guards(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, 'differs from Infisical'):
                     refresh.load_service_identity(Path('/unused'), 'test')
 
+    @unittest.skipUnless(shutil.which("mariadb-dump"), "needs the MariaDB client")
     def test_source_options_are_accepted_by_dump_client(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
@@ -84,6 +86,7 @@ class Guards(unittest.TestCase):
                     subprocess.run(['mariadb-dump', f'--defaults-file=/proc/self/fd/{connection}', '--version'],
                                    check=True, capture_output=True, pass_fds=(connection,))
 
+    @unittest.skipUnless(shutil.which("mariadb") and shutil.which("mariadb-dump"), "needs the MariaDB client")
     def test_client_credentials_are_anonymous_and_closed_after_failure(self):
         password = 'test secret#with"quotes\\and-slashes'
         with self.assertRaisesRegex(RuntimeError, 'simulated failure'):

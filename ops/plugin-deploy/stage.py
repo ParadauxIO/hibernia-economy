@@ -135,8 +135,10 @@ def main():
                             '-oGlobalKnownHostsFile=/dev/null']
         child_env = {k: v for k, v in os.environ.items() if not k.startswith('SFTP_')}
         if os.environ.get('SFTP_PRIVATE_KEY'):
-            key.write_text(os.environ['SFTP_PRIVATE_KEY'] + '\n')
-            key.chmod(0o600)
+            # Created private from the start, not written and then restricted.
+            fd = os.open(key, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+            with os.fdopen(fd, 'w') as handle:
+                handle.write(os.environ['SFTP_PRIVATE_KEY'] + '\n')
             auth = ['-oBatchMode=yes', '-i', str(key), '-oIdentitiesOnly=yes']
         elif os.environ.get('SFTP_PASS'):
             # The existing production SFTP connections use passwords. Askpass

@@ -231,3 +231,37 @@ test('a copy error while installing marks the deploy failed and is not retried',
     assert.equal(fs.readdirSync(plugins).every((n) => n.startsWith('old-')), true);
   } finally { fs.chmodSync(plugins, 0o755); if (child) await stop(child); fs.rmSync(f.root, { recursive: true }); }
 });
+
+test('the control socket is private to the agent user', async () => {
+  const f = setup(); let child;
+  try {
+    child = await start(f.root);
+    assert.equal(fs.statSync(path.join(f.root, 'dev-deploy/control.sock')).mode & 0o777, 0o600);
+  } finally { if (child) await stop(child); fs.rmSync(f.root, { recursive: true }); }
+});
+test('maintenance-arm accepts a guard file path with spaces', async () => {
+  const f = setup(); let child;
+  try {
+    child = await start(f.root);
+    const file = path.join(f.root, 'approval with spaces.json');
+    fs.copyFileSync(path.join(f.root, 'approval.json'), file);
+    assert.match(await ctl(f.root, 'maintenance-arm ' + file), /armed/);
+  } finally { if (child) await stop(child); fs.rmSync(f.root, { recursive: true }); }
+});
+test('the saved original jars are not overwritten by a later first-time deploy', async () => {
+  const f = setup(); let child;
+  try {
+    rejectedFixture(f, (m) => m);
+    fs.writeFileSync(path.join(f.root, 'fail-boot'), '1');
+    const pre = path.join(f.root, 'dev-deploy/history/pre-agent'); fs.mkdirSync(pre);
+    fs.writeFileSync(path.join(pre, 'original.jar'), Buffer.from(fixtureJars.Treasury, 'base64'));
+    const original = fs.readFileSync(path.join(pre, 'original.jar'));
+    // Nothing recorded as deployed, so the agent looks for what to go back to.
+    const stateFile = path.join(f.root, 'dev-deploy/state.json');
+    fs.writeFileSync(stateFile, JSON.stringify({ paused: false, deployed: null, failed: null }));
+    fs.writeFileSync(path.join(f.root, 'plugins/current-treasury.jar'), Buffer.from(fixtureJars.Treasury, 'base64'));
+    child = await start(f.root); await settled(f.root);
+    assert.deepEqual(fs.readFileSync(path.join(pre, 'original.jar')), original);
+    assert.equal(fs.existsSync(path.join(pre, 'current-treasury.jar')), false);
+  } finally { if (child) await stop(child); fs.rmSync(f.root, { recursive: true }); }
+});

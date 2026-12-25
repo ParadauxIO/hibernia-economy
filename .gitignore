@@ -36,14 +36,15 @@ coverage/
 /playwright-report
 /test-results
 /.playwright
-audit/
+/audit/
 # Except the explorer's /admin/audit and /gov/audit routes.
 !economy-explorer/app/admin/audit/
 !economy-explorer/app/gov/audit/
 .env
-.env*.local
-run/
-runs/
+.env.*
+!.env.example
+/run/
+/runs/
 *.log
 hs_err_pid*
 *.stackdump
@@ -104,4 +105,4 @@ AGENTS.md
 COPILOT.md
 .cursor/
 .claude/
-server/
+/server/

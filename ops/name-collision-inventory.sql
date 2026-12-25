@@ -1,5 +1,7 @@
 -- PAR-501: read-only candidate inventory, NOT an enforcement or remediation policy.
--- Run against a consistent restored snapshot with migrations through V35 or later.
+-- Run against a consistent restored snapshot with migrations through V35 or later,
+-- with a time limit, because the join below has no usable key:
+--     mariadb --init-command="SET SESSION max_statement_time=600" ... < ops/name-collision-inventory.sql
 -- Emits one row per pair, with IDs/lifecycle information for human review.
 -- Uses existing utf8mb4_unicode_ci equality, plus a separately labelled surrounding-space
 -- trim comparison. Does not apply blocked-term normalization.

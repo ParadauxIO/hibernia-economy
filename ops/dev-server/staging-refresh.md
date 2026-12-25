@@ -5,7 +5,7 @@
 to production. Snapshots taken before LuckPerms was added (three databases)
 fail validation; take a new export rather than editing their manifest.
 Production credentials are read from plugin configuration files fetched through
-the same SFTP connection as `clone.sh`. Prefer dedicated backup credentials for
+the same SFTP connection as `clone.sh`. Run it off-peak: `mariadb-dump --single-transaction` holds a read view for the whole dump and delays InnoDB purge. Prefer dedicated backup credentials for
 recurring use; the existing plugin accounts may lack routine-export permissions.
 
 Requires the [Infisical runtime setup](infisical.md), Linux with `/proc` mounted, Python 3.11+, `python3-yaml`, MariaDB client tools, rclone, Node,

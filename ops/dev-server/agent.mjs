@@ -386,10 +386,21 @@ async function deploy(manifest) {
     previous = { dir: path.join(HISTORY_DIR, state.deployed.sha), jars: state.deployed.jars };
   } else {
     const preDir = path.join(HISTORY_DIR, 'pre-agent');
-    fs.mkdirSync(preDir, { recursive: true });
-    const existing = await installedJarsFor(names);
-    for (const file of existing) fs.copyFileSync(path.join(PLUGINS_DIR, file), path.join(preDir, file));
-    previous = { dir: preDir, jars: existing };
+    const kept = fs.existsSync(preDir) ? fs.readdirSync(preDir).filter((f) => f.endsWith('.jar')) : [];
+    if (kept.length && !state.deployed) {
+      // Saved before the first deploy and nothing has been deployed since: those are
+      // the original jars. Do not overwrite them with whatever is installed now.
+      previous = { dir: preDir, jars: kept };
+    } else {
+      // The first deploy keeps the original jars in pre-agent. A later deploy whose
+      // history entry is missing saves the installed (last deployed) jars under that
+      // entry instead, so the original jars are left as they were.
+      const saveDir = state.deployed ? path.join(HISTORY_DIR, state.deployed.sha) : preDir;
+      fs.mkdirSync(saveDir, { recursive: true });
+      const existing = await installedJarsFor(names);
+      for (const file of existing) fs.copyFileSync(path.join(PLUGINS_DIR, file), path.join(saveDir, file));
+      previous = { dir: saveDir, jars: existing };
+    }
   }
 
   const guard = schemaGuard();
@@ -498,7 +509,12 @@ async function check({ force = false } = {}) {
 // ---------------------------------------------------------------- control
 
 async function handleControl(line) {
-  const [command, ...rest] = line.trim().split(' ');
+  // `argument` keeps the text after the command whole, for paths with spaces.
+  const text = line.trim();
+  const space = text.indexOf(' ');
+  const command = space < 0 ? text : text.slice(0, space);
+  const argument = space < 0 ? '' : text.slice(space + 1).trim();
+  const rest = argument ? argument.split(' ') : [];
   switch (command) {
     case 'status':
       return JSON.stringify({ ...state, serverRunning: Boolean(server), busy }, null, 2);
@@ -530,7 +546,7 @@ async function handleControl(line) {
     case 'maintenance-arm': {
       assertPausedMaintenance();
       if (server) throw new Error('Stop the server before arming schema maintenance');
-      const guard = parseGuard(fs.readFileSync(rest[0], 'utf8'));
+      const guard = parseGuard(fs.readFileSync(argument, 'utf8'));
       // Persist the requirement first: a crash before the marker is written fails closed.
       state.schemaGuardRequired = true;
       saveState();
@@ -607,7 +623,7 @@ function listenForControl() {
       try { socket.end((await handleControl(line)) + '\n'); }
       catch (error) { log(`control rejected: ${error.message}`); socket.end(`ERROR: ${error.message}\n`); }
     });
-  }).listen(CONTROL_SOCKET);
+  }).listen(CONTROL_SOCKET, () => fs.chmodSync(CONTROL_SOCKET, 0o600)); // the console is typed into through it
 }
 
 function sendControl(args) {

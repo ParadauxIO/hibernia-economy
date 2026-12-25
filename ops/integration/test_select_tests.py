@@ -29,6 +29,12 @@ class SelectionTest(unittest.TestCase):
         self.assert_selected(result, 'chestshop.PersonalShopTest', 'restapi.MarketFirstTradeTest',
                              'treasury.PersonalSalesCommandTest', 'PluginAuthorityTest')
 
+    def test_shop_and_api_plugin_changes_cover_firm_commands(self):
+        for path in ('chestshop/src/main/java/example/TransactionService.java',
+                     'treasury-api-plugin/src/main/java/example/Service.java'):
+            with self.subTest(path=path):
+                self.assert_selected(select([path], ROOT), 'business.FirmCommandsTest')
+
     def test_test_changes_select_package_and_union_with_module_changes(self):
         result = select([f'{PREFIX}/business/DisbandExpiryTest.java',
                          'treasury-rest-api/src/main/java/example/Service.java'], ROOT)

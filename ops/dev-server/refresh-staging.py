@@ -343,7 +343,10 @@ def restore(args, resources):
         raise ValueError("Rollback requires the plugin commit recorded with that snapshot")
     lock_path = server / ".sandbox/staging-refresh.lock"
     with lock_path.open("w") as lock:
-        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            raise ValueError("Another staging refresh is running") from None
         backup = args.backup_dir.resolve()
         saved = snapshot(backup, dict.fromkeys(SCHEMAS, connection), "rollback")
         saved["deployed_commit"] = deployed

@@ -70,6 +70,12 @@ jobs:
         run: node --test ops/integration/disposable-db.test.mjs
       - name: Check Treasury Wrapped seeding script
         run: node --test ops/wrapped/test/*.test.mjs
+      # Database-backed cases skip themselves without MARIADB_HOME.
+      - name: Check dev-server, backfill and plugin-staging tooling
+        run: |
+          python3 -m unittest discover -s ops/dev-server -p 'test_*.py'
+          python3 -m unittest discover -s ops/sale-ledger-backfill -p 'test_*.py'
+          python3 -m unittest discover -s ops/plugin-deploy -p 'test_*.py'
 
   # Decides what this run needs: which expensive suites, and how the live suite is
   # split. The split is planned here rather than in a job of its own so the shards
