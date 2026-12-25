@@ -209,7 +209,29 @@ public class MarketServiceImpl implements MarketService {
                 || (vanilla != null && vanilla.contains("#"))
                 || item.hasItemMeta();
         String key = canonical != null ? canonical : itemCodes.encode(item, MaterialUtil.MAXIMUM_SIGN_WIDTH);
+        if (key != null && items.hasFallbackName(item)) {
+            // No stored code, so the name is only the material (or custom id) that other items share.
+            // Reading never creates a code; the trailing marker keeps this key from being mistaken
+            // for theirs. Items on a shop sign always have their code already, and a sale stores
+            // one first (soldIdentity), so this is the key only when that could not be done.
+            key = key + ItemService.UNREGISTERED_KEY_MARKER;
+        }
         return new ItemIdentity(key, itemName(item, custom, canonical), custom, itemData(item, custom));
+    }
+
+    /**
+     * The identity of an item that is being sold. Each item is recorded under its own key, so one
+     * that reaches a sale without a stored code (through a wildcard shop) is given its code here.
+     */
+    private ItemIdentity soldIdentity(ItemStack item) {
+        if (items.hasFallbackName(item)) {
+            try {
+                items.registerName(item, 0);
+            } catch (RuntimeException e) {
+                log.debug("no code could be stored for a sold item; its sale keeps the shared key", e);
+            }
+        }
+        return identity(item);
     }
 
     private String itemName(ItemStack item, boolean custom, String canonical) {
@@ -331,7 +353,7 @@ public class MarketServiceImpl implements MarketService {
             Long txnId) {
         Location l = sign.getLocation();
         BigDecimal unit = quantity > 0 ? total.divide(BigDecimal.valueOf(quantity), 4, RoundingMode.HALF_UP) : total;
-        ItemIdentity identity = identity(item);
+        ItemIdentity identity = soldIdentity(item);
         return new ChestShopSaleRecord(
                 txnId,
                 direction,

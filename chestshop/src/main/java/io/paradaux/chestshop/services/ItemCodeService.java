@@ -18,14 +18,31 @@ public interface ItemCodeService {
     /** Runs the one-time metadata re-serialisation if the server's data version advanced. */
     void migrateIfNeeded();
 
-    /** The short Base62 code for an item, creating a store row for it if new. */
-    String getItemCode(ItemStack item);
+    /**
+     * The short Base62 code of an item that already has a store row, or {@code null} if it has none.
+     * Read-only: never writes to the store. Returns the same code {@link #getOrCreateItemCode} would
+     * for every item that has a row.
+     */
+    String findItemCode(ItemStack item);
+
+    /**
+     * The short Base62 code for an item, creating a store row for it if new. Only shop creation and
+     * item registration should call this; everything that merely names or matches an item uses
+     * {@link #findItemCode}.
+     */
+    String getOrCreateItemCode(ItemStack item);
 
     /** The {@link ItemStack} a code refers to, or {@code null} if unknown/corrupt. */
     ItemStack getFromCode(String code);
 
-    /** The canonical sign string for {@code item} (material + durability + #code), within {@code maxWidth} (0 = unlimited). */
+    /**
+     * The canonical sign string for {@code item} (material + durability + #code), within {@code maxWidth}
+     * (0 = unlimited). Read-only: an item with custom data but no stored code gets no {@code #code} part.
+     */
     String encode(ItemStack item, int maxWidth);
+
+    /** As {@link #encode}, but stores the item first if it has custom data and no code yet. */
+    String encodeAndRegister(ItemStack item, int maxWidth);
 
     /** The {@link ItemStack} for a canonical sign string (material + durability + #code),
      * or an exact stored-item reference (#code), or {@code null}. */

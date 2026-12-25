@@ -5,7 +5,7 @@ import io.paradaux.chestshop.integration.LegacyCompatibility;
 public final class ItemDatabase {
     public String getItemCode(org.bukkit.inventory.ItemStack item) {
         return LegacyCompatibility.service(io.paradaux.chestshop.services.ItemCodeService.class)
-                .getItemCode(item);
+                .getOrCreateItemCode(item);
     }
 
     public org.bukkit.inventory.ItemStack getFromCode(String code) {

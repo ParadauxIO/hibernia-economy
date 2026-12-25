@@ -124,7 +124,7 @@ class ShopServiceImplTest extends ServerTest {
 
         // ---- happy-path stubs ----
         when(items.parse("Diamond")).thenReturn(diamond);
-        when(items.getSignName(diamond)).thenReturn("Diamond");
+        when(items.registerSignName(diamond)).thenReturn("Diamond");
         when(shopBlockService.findConnectedContainer(any(Block.class))).thenReturn(container);
         when(shopBlockService.findConnectedContainer(any(Sign.class))).thenReturn(container);
         when(protection.canAccess(any(Player.class), any(Block.class))).thenReturn(true);
@@ -348,7 +348,7 @@ class ShopServiceImplTest extends ServerTest {
     @Test
     void create_autofillsItemFromChest_whenAutofillCodeAndChestHasItem() {
         when(items.parse("?")).thenReturn(null);
-        when(items.getSignName(any(ItemStack.class))).thenReturn("Diamond");
+        when(items.registerSignName(any(ItemStack.class))).thenReturn("Diamond");
         Inventory withStock = chestWith(27, item(Material.DIAMOND, 5));
         when(container.getInventory()).thenReturn(withStock);
 
@@ -422,7 +422,7 @@ class ShopServiceImplTest extends ServerTest {
     @Test
     void create_rejectsItemNameTooWide() {
         when(items.parse("Diamond")).thenReturn(diamond);
-        when(items.getSignName(diamond)).thenReturn("ThisNameIsWayTooWideForAnyShopSignToEverHold");
+        when(items.registerSignName(diamond)).thenReturn("ThisNameIsWayTooWideForAnyShopSignToEverHold");
         ShopCreation ctx = create(VALID);
         assertThat(ctx.getOutcome()).isEqualTo(CreationOutcome.INVALID_ITEM);
     }
@@ -1334,7 +1334,7 @@ class ShopServiceImplTest extends ServerTest {
     void create_deniesItemById_whenPermissionExplicitlyFalse() {
         // itemLine "Diamond#3" -> the ID-specific permission node is set false on the player.
         when(items.parse("Diamond#3")).thenReturn(diamond);
-        when(items.getSignName(diamond)).thenReturn("Diamond#3");
+        when(items.registerSignName(diamond)).thenReturn("Diamond#3");
         when(itemCodes.encode(diamond, 0)).thenReturn("Diamond#3");
         var plugin = org.mockbukkit.mockbukkit.MockBukkit.createMockPlugin("PermPlugin");
         player.addAttachment(plugin, Permissions.SHOP_CREATION_ID + "diamond#3", false);
@@ -1514,7 +1514,7 @@ class ShopServiceImplTest extends ServerTest {
     void create_itemById_notDeniedWhenPermissionNotSetFalse() {
         // itemLine carries a '#' (parts.length == 2) but no explicit false permission (334 false).
         when(items.parse("Diamond#3")).thenReturn(diamond);
-        when(items.getSignName(diamond)).thenReturn("Diamond#3");
+        when(items.registerSignName(diamond)).thenReturn("Diamond#3");
         when(itemCodes.encode(diamond, 0)).thenReturn("Diamond#3");
         when(adminBypass.has(any(Player.class), anyString())).thenReturn(true);
         ShopCreation ctx = create(new String[] {"Notch", "64", "B 5", "Diamond#3"});
@@ -1657,7 +1657,7 @@ class ShopServiceImplTest extends ServerTest {
         book.setItemMeta(meta);
         when(items.parse("Enchanted Book#3")).thenReturn(book);
         when(items.parse("Bk Sharpness V")).thenReturn(book);
-        when(items.getSignName(book)).thenReturn("Bk Sharpness V");
+        when(items.registerSignName(book)).thenReturn("Bk Sharpness V");
         when(itemCodes.encode(book, 0)).thenReturn("Enchanted Book#3");
         when(adminBypass.has(player, Permissions.SHOP_CREATION_BUY_ID + "enchanted_book"))
                 .thenReturn(true);

@@ -124,7 +124,7 @@ public class PlayerInteractListener implements Listener {
                     event.setCancelled(true);
                     String itemCode;
                     try {
-                        itemCode = items.getSignName(item);
+                        itemCode = items.registerSignName(item);
                     } catch (IllegalArgumentException e) {
                         message.send(player, "chestshop.ITEM_NAME_ERROR");
                         log.error("Error while generating shop sign item name", e);

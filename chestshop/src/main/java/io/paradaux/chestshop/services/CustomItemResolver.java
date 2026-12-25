@@ -16,6 +16,14 @@ public interface CustomItemResolver {
     /** The sign string for a custom item within {@code maxWidth}, or {@code null} if not a custom item. */
     String queryString(ItemStack stack, int maxWidth);
 
+    /**
+     * As {@link #queryString}, but may store a code for a variant item that has none yet. Only
+     * the registering calls of {@link ItemService} use this; {@link #queryString} never writes.
+     */
+    default String registerString(ItemStack stack, int maxWidth) {
+        return queryString(stack, maxWidth);
+    }
+
     /** Stable custom item ID used for wildcard matching, independent of display aliases. */
     default String itemId(ItemStack stack) {
         return queryString(stack, 0);

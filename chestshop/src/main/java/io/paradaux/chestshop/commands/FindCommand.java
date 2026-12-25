@@ -140,7 +140,9 @@ public final class FindCommand implements CommandHandler {
         try {
             String code = items.getName(item, 0);
             if (code != null && !code.isBlank()) {
-                return code;
+                // An item with no stored code cannot be on any shop sign, and its fallback name is
+                // shared with other items, so search for a key nothing is stored under.
+                return items.hasFallbackName(item) ? code + ItemService.UNREGISTERED_KEY_MARKER : code;
             }
         } catch (RuntimeException ignored) {
             // getName re-parses the code and throws if it doesn't round-trip; fall back.
