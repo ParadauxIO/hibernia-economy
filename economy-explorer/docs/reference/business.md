@@ -386,7 +386,7 @@ the default account. Money forms support deposits, withdrawals and payments to a
 player, another firm, or the selected firm from your personal account.
 
 Choose an action, fill its required fields and press **Submit**. Enter ordinary decimal amounts such as `10.50`. Recipient
-names/IDs and new account names use one word per field. Actions run the existing
+names/IDs and new account names use one word per field (letters, numbers, `.`, `_` and `-` only), and an invalid entry keeps the form open. **Set default account** is chosen from a list of the firm's accounts. Actions run the existing
 commands with current server and firm-role permissions. An open menu does not
 retain permissions after they are revoked. Each menu session submits once; reopen
 `/firm menu` after an action to see updated data. **Refresh overview** reloads the
