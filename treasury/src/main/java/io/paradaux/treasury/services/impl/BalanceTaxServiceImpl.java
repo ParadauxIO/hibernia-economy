@@ -28,7 +28,9 @@ import org.mybatis.guice.transactional.Transactional;
 public class BalanceTaxServiceImpl implements BalanceTaxService {
 
     /** Seconds in one week, used for proration. */
-    private static final BigDecimal SECONDS_PER_WEEK = BigDecimal.valueOf(7L * 24 * 3600);
+    private static final long SECONDS_PER_WEEK_LONG = 7L * 24 * 3600;
+
+    private static final BigDecimal SECONDS_PER_WEEK = BigDecimal.valueOf(SECONDS_PER_WEEK_LONG);
 
     private final BalanceTaxConfiguration config;
     private final TaxApi taxApi;
@@ -88,9 +90,19 @@ public class BalanceTaxServiceImpl implements BalanceTaxService {
         }
 
         // 6. Prorate over the elapsed period.
-        BigDecimal proration = BigDecimal.valueOf(secondsElapsed).divide(SECONDS_PER_WEEK, 10, RoundingMode.HALF_EVEN);
+        long chargedSeconds = secondsElapsed;
+        long maxWeeks = config.maxProrationWeeks();
+        if (maxWeeks > 0) {
+            if (maxWeeks <= Long.MAX_VALUE / SECONDS_PER_WEEK_LONG) {
+                chargedSeconds = Math.min(secondsElapsed, maxWeeks * SECONDS_PER_WEEK_LONG);
+            }
+        }
+        BigDecimal proration = BigDecimal.valueOf(chargedSeconds).divide(SECONDS_PER_WEEK, 10, RoundingMode.HALF_EVEN);
 
         BigDecimal taxAmount = balance.multiply(weeklyRate).multiply(proration).setScale(2, RoundingMode.HALF_EVEN);
+        if (maxWeeks > 0 && taxAmount.compareTo(balance) > 0) {
+            taxAmount = balance;
+        }
 
         if (taxAmount.compareTo(Money.MINIMUM_AMOUNT) < 0) {
             return;
@@ -105,7 +117,7 @@ public class BalanceTaxServiceImpl implements BalanceTaxService {
                 destId,
                 taxAmount,
                 "personal-balance-tax",
-                "Personal balance tax (" + formatPeriod(secondsElapsed) + " @ "
+                "Personal balance tax (" + formatPeriod(chargedSeconds) + " @ "
                         + weeklyRate
                                 .multiply(BigDecimal.valueOf(100))
                                 .stripTrailingZeros()
@@ -122,7 +134,7 @@ public class BalanceTaxServiceImpl implements BalanceTaxService {
                     c.amountCharged(),
                     playerUuid,
                     c.txnId(),
-                    formatPeriod(secondsElapsed));
+                    formatPeriod(chargedSeconds));
         } else if (result instanceof TaxResult.Skipped s) {
             log.debug(
                     "Personal balance tax skipped for {} (period {}): {}",
@@ -143,7 +155,7 @@ public class BalanceTaxServiceImpl implements BalanceTaxService {
 
     private synchronized int resolveDestinationAccountId(String accountName) {
         if (destinationAccountId == null || !destinationAccountId.name().equals(accountName)) {
-            Account account = accountMapper.findGovernmentAccountByName(accountName);
+            Account account = accountMapper.findActiveGovernmentAccountByName(accountName);
             if (account != null) {
                 destinationAccountId = new Destination(accountName, account.getAccountId());
             } else {

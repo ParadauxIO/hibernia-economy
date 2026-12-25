@@ -49,10 +49,12 @@ public interface TaxApi {
      * <p>Returns {@link TaxResult.Skipped} (not an error) when:
      * <ul>
      *   <li>The amount is below the $0.01 minimum.</li>
-     *   <li>A non-null dedup key was already seen for this charge.</li>
      * </ul>
      *
-     * Returns {@link TaxResult.Failed} when the source account cannot be debited
+     * <p>Replaying a non-null dedup key that was already collected returns
+     * {@link TaxResult.Collected} carrying the original transaction; nothing is charged twice.
+     *
+     * <p>Returns {@link TaxResult.Failed} when the source account cannot be debited
      * (insufficient funds, account not found, etc.). No money moves on failure.
      */
     TaxResult collectTax(TaxCollection collection);

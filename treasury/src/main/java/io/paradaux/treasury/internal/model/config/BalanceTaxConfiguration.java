@@ -25,6 +25,10 @@ import org.bukkit.configuration.file.FileConfiguration;
  *   tax         = balance × weekly_rate × proration
  * </pre>
  *
+ * <p>{@code tax.balance.max-proration-weeks} limits how many weeks of absence a single
+ * login charge covers; {@code 0} (the default) means no limit. When a limit is set the
+ * charge is also capped at the taxable balance.
+ *
  * <p>The bracket model (defaults, parsing, rate lookup) lives in the shared,
  * framework-free {@link BalanceTaxBrackets} (ADT-186); this class only reads the
  * Bukkit config and holds the live snapshot.
@@ -35,7 +39,13 @@ import org.bukkit.configuration.file.FileConfiguration;
 public class BalanceTaxConfiguration {
 
     /** Immutable values retained by an operation even when a reload publishes newer values. */
-    public record Snapshot(boolean enabled, String governmentAccount, BalanceTaxBrackets brackets) {
+    public record Snapshot(
+            boolean enabled, String governmentAccount, BalanceTaxBrackets brackets, long maxProrationWeeks) {
+        /** Snapshot with no proration limit. */
+        public Snapshot(boolean enabled, String governmentAccount, BalanceTaxBrackets brackets) {
+            this(enabled, governmentAccount, brackets, 0L);
+        }
+
         public BigDecimal getWeeklyRate(BigDecimal balance) {
             return brackets.weeklyRate(balance);
         }
@@ -53,6 +63,8 @@ public class BalanceTaxConfiguration {
         }
     }
 
+    private static final String MAX_PRORATION_WEEKS_KEY = "tax.balance.max-proration-weeks";
+
     private volatile Snapshot snapshot;
     private final Treasury plugin;
 
@@ -61,18 +73,30 @@ public class BalanceTaxConfiguration {
     }
 
     private BalanceTaxConfiguration(
-            boolean enabled, String governmentAccount, NavigableMap<BigDecimal, BigDecimal> brackets) {
+            boolean enabled,
+            String governmentAccount,
+            NavigableMap<BigDecimal, BigDecimal> brackets,
+            long maxProrationWeeks) {
         this.plugin = null;
         governmentAccount =
                 (governmentAccount == null || governmentAccount.isBlank()) ? "DCGovernment" : governmentAccount;
         BalanceTaxBrackets parsedBrackets = BalanceTaxBrackets.of(brackets);
-        this.snapshot = new Snapshot(enabled, governmentAccount, parsedBrackets);
+        this.snapshot = new Snapshot(enabled, governmentAccount, parsedBrackets, maxProrationWeeks);
     }
 
     /** Test-only factory: bypasses Bukkit config parsing. Production code uses the {@code @Inject} ctor. */
     public static BalanceTaxConfiguration forTesting(
             boolean enabled, String governmentAccount, NavigableMap<BigDecimal, BigDecimal> brackets) {
-        return new BalanceTaxConfiguration(enabled, governmentAccount, brackets);
+        return new BalanceTaxConfiguration(enabled, governmentAccount, brackets, 0L);
+    }
+
+    /** Test-only factory with a proration limit in weeks ({@code 0} = unlimited). */
+    public static BalanceTaxConfiguration forTesting(
+            boolean enabled,
+            String governmentAccount,
+            NavigableMap<BigDecimal, BigDecimal> brackets,
+            long maxProrationWeeks) {
+        return new BalanceTaxConfiguration(enabled, governmentAccount, brackets, maxProrationWeeks);
     }
 
     @Inject
@@ -92,7 +116,26 @@ public class BalanceTaxConfiguration {
         ReloadValidation.scalar(cfg, "tax.balance.enabled", Boolean.class);
         ReloadValidation.scalar(cfg, "tax.balance.government-account", String.class);
         ReloadValidation.entries(cfg, "tax.balance.brackets", true, true);
+        validateMaxProrationWeeks(cfg);
         return read(cfg);
+    }
+
+    private static void validateMaxProrationWeeks(FileConfiguration cfg) {
+        Object value = cfg.get(MAX_PRORATION_WEEKS_KEY);
+        if (value == null) return;
+        if (!(value instanceof Number n) || n.doubleValue() != Math.rint(n.doubleValue()) || n.longValue() < 0) {
+            throw new IllegalArgumentException(MAX_PRORATION_WEEKS_KEY + " must be a whole number of weeks, 0 or more");
+        }
+    }
+
+    /** Reads the proration limit; a missing, non-numeric or negative value means unlimited. */
+    private static long readMaxProrationWeeks(FileConfiguration cfg) {
+        Object value = cfg.get(MAX_PRORATION_WEEKS_KEY);
+        if (value instanceof Number n && n.longValue() > 0) return n.longValue();
+        if (value != null && !(value instanceof Number)) {
+            log.warn("{} must be a whole number of weeks; ignoring it", MAX_PRORATION_WEEKS_KEY);
+        }
+        return 0L;
     }
 
     public void publish(Snapshot replacement) {
@@ -121,7 +164,7 @@ public class BalanceTaxConfiguration {
                     brackets.size(),
                     governmentAccount);
         }
-        return new Snapshot(enabled, governmentAccount, brackets);
+        return new Snapshot(enabled, governmentAccount, brackets, readMaxProrationWeeks(cfg));
     }
 
     public boolean isEnabled() {

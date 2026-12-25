@@ -304,6 +304,13 @@ public class LedgerServiceImpl implements LedgerService {
         return false;
     }
 
+    /**
+     * {@inheritDoc}
+     *
+     * <p>Trusted-caller contract: this does not check that either account exists, nor their
+     * {@code requires_authorization} or archive state. The caller decides which accounts may
+     * be swept.
+     */
     @Override
     @Transactional
     public java.util.OptionalLong sweepAll(

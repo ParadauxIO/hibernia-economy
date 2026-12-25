@@ -93,6 +93,7 @@ public interface AccountMapper {
                AND owner_uuid_bin = #{ownerUuid}
              LIMIT 1
             """)
+    // uq_one_personal_per_player covers archived rows too, so this returns at most one row.
     Integer findPersonalAccountId(@Param("ownerUuid") UUID ownerUuid);
 
     /**
@@ -163,6 +164,24 @@ public interface AccountMapper {
         """)
     @ResultMap("accountMap")
     Account findGovernmentAccountByName(@Param("name") String name);
+
+    /**
+     * The non-archived GOVERNMENT account with this display name, for routing money (tax
+     * destinations). {@link #findGovernmentAccountByName} also returns archived accounts and is
+     * the lookup for uniqueness checks.
+     */
+    @Select("""
+        SELECT account_id, account_type, owner_uuid_bin, display_name,
+               requires_authorization, is_archived, allow_overdraft, credit_limit
+          FROM accounts
+         WHERE account_type = 'GOVERNMENT'
+           AND display_name = #{name}
+           AND is_archived = 0
+         ORDER BY account_id
+         LIMIT 1
+        """)
+    @ResultMap("accountMap")
+    Account findActiveGovernmentAccountByName(@Param("name") String name);
 
     @Select("""
         SELECT COUNT(*) > 0

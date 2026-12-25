@@ -154,7 +154,7 @@ class TaxApiImplTest {
 
     @Test
     void collectTax_withoutDestination_goesToTheDefaultTaxAccount_resolvedOnce() {
-        when(accounts.findGovernmentAccountByName("DCGovernment")).thenReturn(account(DEFAULT_TAX_ACCOUNT));
+        when(accounts.findActiveGovernmentAccountByName("DCGovernment")).thenReturn(account(DEFAULT_TAX_ACCOUNT));
         when(ledger.transferChecked(any())).thenReturn(created(1L), created(2L));
         TaxApiImpl api = api();
 
@@ -164,12 +164,22 @@ class TaxApiImplTest {
 
         assertThat(((TaxResult.Collected) second).destinationAccountId()).isEqualTo(DEFAULT_TAX_ACCOUNT);
         assertThat(api.getDefaultTaxAccountId()).isEqualTo(DEFAULT_TAX_ACCOUNT);
-        verify(accounts, times(1)).findGovernmentAccountByName("DCGovernment");
+        verify(accounts, times(1)).findActiveGovernmentAccountByName("DCGovernment");
+    }
+
+    @Test
+    void defaultTaxAccount_onlyArchivedExists_isReusedAndNothingIsCreated() {
+        when(accounts.findActiveGovernmentAccountByName("DCGovernment")).thenReturn(null);
+        when(accounts.findGovernmentAccountByName("DCGovernment")).thenReturn(account(77));
+
+        assertThat(api().getDefaultTaxAccountId()).isEqualTo(77);
+        verify(accounts, org.mockito.Mockito.never()).insertAccount(any());
+        verify(accounts, org.mockito.Mockito.never()).seedBalance(org.mockito.ArgumentMatchers.anyInt());
     }
 
     @Test
     void defaultTaxAccount_missing_isCreatedOnDemand() {
-        when(accounts.findGovernmentAccountByName("DCGovernment")).thenReturn(null);
+        when(accounts.findActiveGovernmentAccountByName("DCGovernment")).thenReturn(null);
         org.mockito.Mockito.doAnswer(inv -> {
                     return 91;
                 })
@@ -258,7 +268,7 @@ class TaxApiImplTest {
     void sourceIncomeTax_collectsRateTimesDeposit_fromThePlayer_intoTheConfiguredAccount() {
         UUID player = UUID.randomUUID();
         when(accounts.findPersonalAccountId(player)).thenReturn(12);
-        when(accounts.findGovernmentAccountByName("IncomeTax")).thenReturn(account(55));
+        when(accounts.findActiveGovernmentAccountByName("IncomeTax")).thenReturn(account(55));
         when(ledger.transferChecked(any())).thenReturn(created(1L));
         TaxApiImpl api = api(
                 SourceIncomeTaxConfiguration.forTesting(
@@ -278,7 +288,7 @@ class TaxApiImplTest {
     void sourceIncomeTax_belowOneCent_isSkipped_exactlyOneCentIsCollected() {
         UUID player = UUID.randomUUID();
         when(accounts.findPersonalAccountId(player)).thenReturn(12);
-        when(accounts.findGovernmentAccountByName("IncomeTax")).thenReturn(account(55));
+        when(accounts.findActiveGovernmentAccountByName("IncomeTax")).thenReturn(account(55));
         when(ledger.transferChecked(any())).thenReturn(created(1L));
         TaxApiImpl api = api(
                 SourceIncomeTaxConfiguration.forTesting(true, new BigDecimal("0.01"), "IncomeTax", Map.of()),
@@ -307,8 +317,8 @@ class TaxApiImplTest {
     void sourceIncomeTax_missingConfiguredAccount_fallsBackToTheDefaultTaxAccount() {
         UUID player = UUID.randomUUID();
         when(accounts.findPersonalAccountId(player)).thenReturn(12);
-        when(accounts.findGovernmentAccountByName("Nope")).thenReturn(null);
-        when(accounts.findGovernmentAccountByName("DCGovernment")).thenReturn(account(DEFAULT_TAX_ACCOUNT));
+        when(accounts.findActiveGovernmentAccountByName("Nope")).thenReturn(null);
+        when(accounts.findActiveGovernmentAccountByName("DCGovernment")).thenReturn(account(DEFAULT_TAX_ACCOUNT));
         when(ledger.transferChecked(any())).thenReturn(created(1L));
 
         TaxResult r = api(

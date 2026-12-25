@@ -279,7 +279,7 @@ public class TaxApiImpl implements TaxApi {
 
     private synchronized int resolveSourceIncomeTaxDestination(String accountName) {
         if (sourceIncomeTaxAccountId == null || !sourceIncomeTaxAccountId.name().equals(accountName)) {
-            Account account = accountMapper.findGovernmentAccountByName(accountName);
+            Account account = accountMapper.findActiveGovernmentAccountByName(accountName);
             if (account != null) {
                 sourceIncomeTaxAccountId = new Destination(accountName, account.getAccountId());
             } else {
@@ -292,8 +292,19 @@ public class TaxApiImpl implements TaxApi {
 
     private int resolveOrCreateTaxAccount() {
         String accountName = getDefaultTaxAccountName();
-        Account existing = accountMapper.findGovernmentAccountByName(accountName);
+        Account existing = accountMapper.findActiveGovernmentAccountByName(accountName);
         if (existing != null) return existing.getAccountId();
+
+        // An archived account with this name still counts: creating another would duplicate it.
+        Account archived = accountMapper.findGovernmentAccountByName(accountName);
+        if (archived != null) {
+            log.error(
+                    "Default tax-collection account '{}' (id={}) is archived; still routing tax to it. "
+                            + "Unarchive it or change the configured account.",
+                    accountName,
+                    archived.getAccountId());
+            return archived.getAccountId();
+        }
 
         // Primitive GOVERNMENT account: overdraft on, -1 = unlimited credit (faucet/sink).
         Account account = AccountFactory.primitiveGovernment(accountName);

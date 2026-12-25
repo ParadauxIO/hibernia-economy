@@ -164,4 +164,23 @@ class PayCommandTest {
         assertThat(req.getValue().fromAccountId()).isEqualTo(7);
         assertThat(req.getValue().toAccountId()).isEqualTo(8);
     }
+
+    @Test
+    void payMemo_rejectsAMemoThatWouldOverflowTheLedgerMessageColumn() {
+        bukkit.when(() -> Bukkit.getOfflinePlayerIfCached(COLLIDING_NAME)).thenReturn(null);
+        var gov = io.paradaux.treasury.model.economy.Account.builder()
+                .accountId(49929)
+                .displayName(COLLIDING_NAME)
+                .isArchived(false)
+                .build();
+        when(accountService.getGovernmentAccountByName(COLLIDING_NAME)).thenReturn(gov);
+        when(accountService.getOrCreatePersonalAccountId(any())).thenReturn(7);
+        when(sender.getUniqueId()).thenReturn(UUID.randomUUID());
+        when(sender.getName()).thenReturn("Alice");
+
+        command.payMemo(sender, new PayTarget(COLLIDING_NAME), new BigDecimal("100"), "x".repeat(300));
+
+        verify(message).send(sender, "treasury.pay.memo-too-long");
+        verify(ledgerService, never()).transfer(any());
+    }
 }

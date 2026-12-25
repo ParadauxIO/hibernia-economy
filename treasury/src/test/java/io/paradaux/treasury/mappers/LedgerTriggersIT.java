@@ -151,8 +151,8 @@ class LedgerTriggersIT extends IntegrationTestBase {
      * postings <em>without</em> {@code trg_postings_ad}, leaving
      * {@code account_balances_mat} out of step with the postings. No application path
      * deletes txns today, so this is only reachable by manual cleanup — which must
-     * delete the postings first (as this test shows works) and the txn second. If a
-     * future migration makes the FK RESTRICT, flip this test.
+     * delete the postings first (as this test shows works) and the txn second. The
+     * {@code treasury.ledger_append_only} flag (V71) refuses the delete while it is on.
      */
     @Test
     @SkipLedgerInvariants("demonstrates that a cascaded txn delete bypasses trg_postings_ad and drifts the mat table")
@@ -259,6 +259,60 @@ class LedgerTriggersIT extends IntegrationTestBase {
         assertThat(rows).isNotEmpty();
         rows.forEach((id, r) ->
                 assertThat(r[0]).as("account %d: mat vs Σ postings", id).isEqualByComparingTo(r[1]));
+    }
+
+    @Test
+    void appendOnlyFlagOn_refusesDeletesAndPostingKeyChanges_withSqlState45000() throws Exception {
+        int gov = account("GOVERNMENT");
+        int alice = account("PERSONAL");
+        long t = txn();
+        long debit = posting(t, gov, "-9.99");
+        posting(t, alice, "9.99");
+        setAppendOnly(true);
+        try {
+            assertThatThrownBy(() -> exec("DELETE FROM ledger_txns WHERE txn_id = " + t))
+                    .isInstanceOfSatisfying(
+                            SQLException.class, e -> assertThat(e.getSQLState()).isEqualTo("45000"));
+            assertThatThrownBy(() -> exec("DELETE FROM ledger_postings WHERE txn_id = " + t))
+                    .isInstanceOfSatisfying(
+                            SQLException.class, e -> assertThat(e.getSQLState()).isEqualTo("45000"));
+            assertThatThrownBy(() -> exec("UPDATE ledger_postings SET amount = -1.00 WHERE posting_id = " + debit))
+                    .isInstanceOfSatisfying(
+                            SQLException.class, e -> assertThat(e.getSQLState()).isEqualTo("45000"));
+            assertThatThrownBy(() ->
+                            exec("UPDATE ledger_postings SET account_id = " + alice + " WHERE posting_id = " + debit))
+                    .isInstanceOfSatisfying(
+                            SQLException.class, e -> assertThat(e.getSQLState()).isEqualTo("45000"));
+            // Settlement updates and new inserts are unaffected.
+            exec("UPDATE ledger_txns SET message = 'settled' WHERE txn_id = " + t);
+            posting(txn(), gov, "-1.00", alice, "1.00");
+        } finally {
+            setAppendOnly(false);
+        }
+        assertThat(count("SELECT COUNT(*) FROM ledger_postings WHERE txn_id = " + t))
+                .isEqualTo(2);
+        assertMatMatchesPostings();
+    }
+
+    @Test
+    void appendOnlyFlagOff_allowsAHandCorrection() throws Exception {
+        int gov = account("GOVERNMENT");
+        int alice = account("PERSONAL");
+        long t = txn();
+        long debit = posting(t, gov, "-3.00");
+        posting(t, alice, "3.00");
+        setAppendOnly(false);
+
+        exec("UPDATE ledger_postings SET amount = -2.00 WHERE posting_id = " + debit);
+        exec("DELETE FROM ledger_postings WHERE txn_id = " + t);
+        exec("DELETE FROM ledger_txns WHERE txn_id = " + t);
+
+        assertMatMatchesPostings();
+    }
+
+    private void setAppendOnly(boolean on) throws SQLException {
+        exec("INSERT INTO feature_flags (name, description, enabled) VALUES ('treasury.ledger_append_only', 'test', "
+                + (on ? 1 : 0) + ") ON DUPLICATE KEY UPDATE enabled = VALUES(enabled)");
     }
 
     private int account(String type) throws SQLException {

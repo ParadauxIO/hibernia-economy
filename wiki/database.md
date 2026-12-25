@@ -363,7 +363,10 @@ edited, because applied scripts never change):
 - `V1` says every foreign key into accounts and ledger transactions is
   `ON DELETE RESTRICT`. `ledger_postings.fk_post_txn`, `account_balances_mat`,
   `account_access` (V18) and the `api_keys` account and firm links cascade
-  instead. The delete guard is tracked separately (ADT-247).
+  instead. `V71` adds triggers that refuse `DELETE` on `ledger_txns` and
+  `ledger_postings`, and a change to a posting's account, transaction or amount
+  (SQLSTATE `45000`), while the feature flag `treasury.ledger_append_only` is on.
+  The flag is registered off. Turn it off before a hand correction of the ledger.
 - `V18` says the `level` ENUM supports `>=` checks. A comparison against a
   level name does not rank the levels (it compares the names as strings), so
   select levels with an explicit `IN` list or use the views.
