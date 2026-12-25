@@ -98,4 +98,31 @@ class BalanceTaxConfigurationYamlTest {
         assertThat(cfg.getWeeklyRate(new BigDecimal("150000"))).isEqualByComparingTo("0.01");
         assertThat(cfg.getWeeklyRate(new BigDecimal("1000000"))).isEqualByComparingTo("0.018");
     }
+
+    @Test
+    void maxProrationWeeks_defaultsToUnlimited_andReadsAConfiguredValue() {
+        assertThat(load(yaml("tax:\n  balance:\n    enabled: true\n"))
+                        .snapshot()
+                        .maxProrationWeeks())
+                .isZero();
+        assertThat(load(yaml("tax:\n  balance:\n    max-proration-weeks: 4\n"))
+                        .snapshot()
+                        .maxProrationWeeks())
+                .isEqualTo(4);
+    }
+
+    @Test
+    void maxProrationWeeks_rejectsANegativeOrFractionalValueOnReload() {
+        BalanceTaxConfiguration cfg = load(yaml("tax:\n  balance:\n    enabled: true\n"));
+
+        org.assertj.core.api.Assertions.assertThatThrownBy(
+                        () -> cfg.prepareReload(yaml("tax:\n  balance:\n    max-proration-weeks: -1\n")))
+                .isInstanceOf(IllegalArgumentException.class);
+        org.assertj.core.api.Assertions.assertThatThrownBy(
+                        () -> cfg.prepareReload(yaml("tax:\n  balance:\n    max-proration-weeks: 1.5\n")))
+                .isInstanceOf(IllegalArgumentException.class);
+        org.assertj.core.api.Assertions.assertThatThrownBy(
+                        () -> cfg.prepareReload(yaml("tax:\n  balance:\n    max-proration-weeks: soon\n")))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
 }
