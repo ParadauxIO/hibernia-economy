@@ -96,6 +96,11 @@ class ApiKeyServiceImplTest {
             public List<ApiKey> findBusinessAccessibleByEmployee(UUID playerUuid) {
                 return List.of();
             }
+
+            @Override
+            public List<ApiKey> findBusinessForProprietor(UUID playerUuid) {
+                return List.of();
+            }
         };
     }
 
@@ -297,7 +302,9 @@ class ApiKeyServiceImplTest {
 
     @Test
     void issueBusinessKey_carriesFirmClaim_notAccount() {
-        ApiKey key = service(mapper(9)).issueBusinessKey(3, UUID.randomUUID());
+        UUID proprietor = UUID.randomUUID();
+        stubFirm(3, proprietor, false);
+        ApiKey key = service(mapper(9)).issueBusinessKey(3, proprietor);
 
         Claims claims = Jwts.parser()
                 .verifyWith(deriveKey(SECRET))
@@ -307,6 +314,59 @@ class ApiKeyServiceImplTest {
         assertEquals("BUSINESS", claims.get("type", String.class));
         assertEquals(3, claims.get("firm", Integer.class));
         assertNull(claims.get("acc"), "business key must not carry an account claim");
+    }
+
+    @Test
+    void issueBusinessKey_refusesNonProprietor_andArchivedFirm_withoutInserting() {
+        UUID proprietor = UUID.randomUUID();
+        stubFirm(3, proprietor, false);
+        ApiKeyMapper mapper = mock(ApiKeyMapper.class);
+
+        assertThrows(NoPermissionException.class, () -> service(mapper).issueBusinessKey(3, UUID.randomUUID()));
+
+        stubFirm(3, proprietor, true);
+        assertThrows(NoPermissionException.class, () -> service(mapper).issueBusinessKey(3, proprietor));
+        org.mockito.Mockito.verifyNoInteractions(mapper);
+    }
+
+    @Test
+    void reissueKey_firmWide_refusesArchivedFirm_neverWritesReissue() {
+        UUID proprietor = UUID.randomUUID();
+        stubFirm(7, proprietor, true);
+        ApiKeyMapper mapper = trackingMapper(businessKey(1, 7));
+
+        assertThrows(
+                NoPermissionException.class,
+                () -> new ApiKeyServiceImpl(mapper, config, businessApi, treasuryApi, flags).reissueKey(1, proprietor));
+        verify(mapper, never())
+                .reissue(
+                        anyInt(),
+                        org.mockito.ArgumentMatchers.any(),
+                        org.mockito.ArgumentMatchers.any(),
+                        org.mockito.ArgumentMatchers.any(),
+                        org.mockito.ArgumentMatchers.any());
+    }
+
+    @Test
+    void listBusinessKeysForProprietor_queriesTheProprietorJoin() {
+        ApiKeyMapper mapper = mock(ApiKeyMapper.class);
+        UUID owner = UUID.randomUUID();
+        ApiKey inherited = new ApiKey();
+        when(mapper.findBusinessForProprietor(owner)).thenReturn(List.of(inherited));
+
+        assertEquals(List.of(inherited), service(mapper).listBusinessKeysForProprietor(owner));
+        verify(mapper).findBusinessForProprietor(owner);
+        verifyNoMoreInteractions(mapper);
+    }
+
+    private FirmApi stubFirm(int firmId, UUID proprietor, boolean archived) {
+        FirmApi firms = mock(FirmApi.class);
+        when(businessApi.firms()).thenReturn(firms);
+        when(firms.isProprietor(firmId, proprietor)).thenReturn(true);
+        when(firms.getFirmById(firmId))
+                .thenReturn(new io.paradaux.business.model.Firm(
+                        firmId, null, null, null, null, null, archived, null, null));
+        return firms;
     }
 
     @Test
@@ -441,6 +501,8 @@ class ApiKeyServiceImplTest {
         FirmApi firms = mock(FirmApi.class);
         when(businessApi.firms()).thenReturn(firms);
         when(firms.isProprietor(7, currentProprietor)).thenReturn(true);
+        when(firms.getFirmById(7))
+                .thenReturn(new io.paradaux.business.model.Firm(7, null, null, null, null, null, false, null, null));
         ApiKeyMapper mapper = trackingMapper(biz);
 
         ApiKey reissued =
@@ -603,6 +665,11 @@ class ApiKeyServiceImplTest {
             public List<ApiKey> findBusinessAccessibleByEmployee(UUID playerUuid) {
                 return List.of();
             }
+
+            @Override
+            public List<ApiKey> findBusinessForProprietor(UUID playerUuid) {
+                return List.of();
+            }
         };
     }
 
@@ -730,8 +797,10 @@ class ApiKeyServiceImplTest {
                 })
                 .when(mapper)
                 .insert(org.mockito.ArgumentMatchers.any());
+        UUID proprietor = UUID.randomUUID();
+        stubFirm(3, proprietor, false);
 
-        service(mapper).issueBusinessKey(3, UUID.randomUUID());
+        service(mapper).issueBusinessKey(3, proprietor);
 
         assertEquals(KeyType.BUSINESS, inserted[0].getKeyType());
         assertEquals(3, inserted[0].getFirmId());

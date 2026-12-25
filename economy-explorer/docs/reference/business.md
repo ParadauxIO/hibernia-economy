@@ -258,6 +258,11 @@ access still needs repair. The automatic reconciliation job retries ownership an
 permissions from the committed firm state; rerunning the command also retries.
 Until repair completes, some accounts may still grant the previous owner access.
 
+When the proprietor changes, through the admin command or a completed transfer, the
+firm's business API keys that the previous proprietor issued are revoked in the same
+step. The new owner is told how many were revoked when they complete a transfer, and
+issues new keys if they need them. Disbanding a firm revokes all of its business API keys.
+
 
 Handing the firm to someone else is a confirmed, two-sided handshake:
 

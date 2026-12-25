@@ -28,10 +28,10 @@ export default async function DeveloperPage() {
   const [keys, hooks] = await Promise.all([selectApiKeysForOwner(gate.uuid), canWebhooks ? listForOwner(gate.uuid) : Promise.resolve([])]);
   const enabled = keys.some(k => k.key_type === 'GOVERNMENT') && await isFeatureEnabled('treasury.government_api_keys');
   const now = new Date();
-  const multiplier = keys.find((k) => k.rate_multiplier !== null)?.rate_multiplier ?? null;
+  const multiplier = keys.find((k) => k.issued_by_you === 1 && k.rate_multiplier !== null)?.rate_multiplier ?? null;
 
   return <>
-    <PageHeader title="Webhooks and API" subtitle="Build on the economy: API keys you issued in game, and webhooks that notify you when money moves." />
+    <PageHeader title="Webhooks and API" subtitle="Build on the economy: API keys you issued in game or that belong to firms you own, and webhooks that notify you when money moves." />
 
     <Section title="API keys" description={<>Keys are issued in game and their tokens are shown only once, so they can’t be shown here. <Link href="/docs/guides/api" prefetch={false}>Using the economy API</Link></>}>
       {keys.length === 0 ? <ol className="me-steps">
@@ -54,7 +54,7 @@ export default async function DeveloperPage() {
             <tbody>{keys.map((k) => {
               const expired = k.expires_at < now;
               return <tr key={k.key_id}>
-                <th scope="row">{k.key_type === 'GOVERNMENT' && enabled ? <Link href={`/me/developer/keys/${k.key_id}`}>#{k.key_id} · Usage and limits</Link> : '#'+k.key_id} <span className="dt-sub">{KEY_TYPE[k.key_type] ?? k.key_type}</span></th>
+                <th scope="row">{k.key_type === 'GOVERNMENT' && enabled ? <Link href={`/me/developer/keys/${k.key_id}`}>#{k.key_id} · Usage and limits</Link> : '#'+k.key_id} <span className="dt-sub">{KEY_TYPE[k.key_type] ?? k.key_type}{k.issued_by_you === 0 ? ' · issued by someone else' : ''}</span></th>
                 <td>{k.account_id !== null
                   ? <EntityLink kind="account" href={`/accounts/${k.account_id}`} name={accountLabel({ account_id: k.account_id, display_name: k.account_name, owner_name: k.account_owner_name })} id={k.account_id} />
                   : k.firm_id !== null ? <>{k.firm_name ?? `Firm #${k.firm_id}`} <span className="dt-sub">· whole firm</span></> : '—'}</td>

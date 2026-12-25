@@ -78,10 +78,10 @@ class FirmBalanceLifecycleTest {
             assertThat(profile.json().path("firmId").asInt()).isEqualTo(id);
             assertThat(profile.json().path("archived").asBoolean()).isTrue();
             assertThat(profile.json().path("defaultAccountId").isNull()).isTrue();
-            var empty = RestApi.call("GET", "/firms/me/accounts", whole.token(), null);
-            assertThat(empty.status()).isEqualTo(200);
-            assertThat(empty.json().isArray()).isTrue();
-            assertThat(empty.json().size()).isZero();
+            // Disbanding the firm revokes its keys, firm-wide and account-scoped alike.
+            for (String token : List.of(whole.token(), scoped.token())) {
+                assertThat(RestApi.call("GET", "/firms/me/accounts", token, null).status()).isEqualTo(401);
+            }
             assertThat(BusinessLedger.activeFirmAccountCount(id)).isZero();
             assertThat(BusinessLedger.firmAccountCount(id)).isEqualTo(2);
             assertThat(Ledger.accountBalanceById(primary).orElseThrow()).isEqualByComparingTo("0");

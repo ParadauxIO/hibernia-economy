@@ -226,9 +226,19 @@ public class RequestCommands implements CommandHandler {
     public void transferComplete(
             @Sender Player sender, @Arg("firm") FirmName firmRef, @Arg("user") OfflinePlayer target) {
         String firm = firmRef.value();
-        UUID previousProprietor = requests.completeTransferProprietorship(firm, sender.getUniqueId());
+        var completion = requests.completeTransferProprietorship(firm, sender.getUniqueId());
+        UUID previousProprietor = completion.previousProprietor();
 
         message.send(sender, "business.firm.transfer.completed.sender", "firm", firm);
+        if (completion.revokedKeys() > 0) {
+            message.send(
+                    sender,
+                    "business.firm.transfer.completed.keys-revoked",
+                    "firm",
+                    firm,
+                    "count",
+                    String.valueOf(completion.revokedKeys()));
+        }
         message.send(previousProprietor, "business.firm.transfer.completed.old-owner", "firm", firm);
         message.send(
                 staff.getOnlineEmployees(firm),

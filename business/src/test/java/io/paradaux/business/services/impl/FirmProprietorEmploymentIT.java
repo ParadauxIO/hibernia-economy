@@ -132,7 +132,9 @@ class FirmProprietorEmploymentIT extends IntegrationTestBase {
                 firmId, buyer.toString(), "tok", LocalDateTime.now().plusMinutes(10));
         requestMapper.confirmTransfer(firmId, buyer.toString(), "tok");
 
-        UUID previous = requestService.completeTransferProprietorship("Handoverco", buyer);
+        UUID previous = requestService
+                .completeTransferProprietorship("Handoverco", buyer)
+                .previousProprietor();
 
         sqlSession.clearCache();
         assertThat(previous).isEqualTo(seller);

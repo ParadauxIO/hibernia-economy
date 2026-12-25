@@ -81,7 +81,10 @@ Manage your keys any time:
 ```
 
 Business keys have the same `list` / `reissue` / `revoke` subcommands under
-`/treasuryapi business`. Firm staff can also run `/treasuryapi business list access` to
+`/treasuryapi business`. `business list` also shows the active keys of every firm you currently own, whoever issued
+them, so you can revoke a key you did not issue. Keys issued by a firm's previous proprietor
+are revoked when the firm changes hands, and a firm's keys are revoked when it is disbanded.
+Firm staff can also run `/treasuryapi business list access` to
 see the keys issued for firms they're employed at.
 
 Government integrations can use a key restricted to one government account via

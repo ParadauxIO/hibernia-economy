@@ -72,6 +72,16 @@ public interface FirmMapper {
             """)
     int archiveFirm(@Param("firmId") int firmId, @Param("expectedOwner") String expectedOwner);
 
+    /** Revokes every BUSINESS API key of a firm that is being disbanded (ADT-234). */
+    @Update("""
+            UPDATE api_keys
+               SET revoked = 1
+             WHERE key_type = 'BUSINESS'
+               AND firm_id = #{firmId}
+               AND revoked = 0
+            """)
+    int revokeAllBusinessKeys(@Param("firmId") int firmId);
+
     /** Releases only an archived firm's reservation; active firms cannot be released. */
     @Update("""
             UPDATE firm

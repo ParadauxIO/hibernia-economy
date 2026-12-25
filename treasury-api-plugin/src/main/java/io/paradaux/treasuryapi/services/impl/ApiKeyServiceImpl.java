@@ -58,6 +58,7 @@ public class ApiKeyServiceImpl implements ApiKeyService {
     @Override
     @Transactional
     public ApiKey issueBusinessKey(int firmId, UUID ownerUuid) {
+        requireProprietorOfActiveFirm(firmId, ownerUuid);
         return issue(KeyType.BUSINESS, null, firmId, ownerUuid);
     }
 
@@ -92,6 +93,25 @@ public class ApiKeyServiceImpl implements ApiKeyService {
         }
         if (!treasuryApi.canSpendFromAccount(actor, accountId)) {
             throw new NoPermissionException("treasuryapi.government.issue.no-access");
+        }
+    }
+
+    /**
+     * A firm-wide key is issued only by a current proprietor of a firm that has not
+     * been disbanded (ADT-234). The command handler checks first for a clear message;
+     * this is the authoritative check.
+     */
+    private void requireProprietorOfActiveFirm(int firmId, UUID actor) {
+        if (!businessApi.firms().isProprietor(firmId, actor)) {
+            throw new NoPermissionException("treasuryapi.business.issue.no-access");
+        }
+        requireActiveFirm(firmId);
+    }
+
+    private void requireActiveFirm(int firmId) {
+        var firm = businessApi.firms().getFirmById(firmId);
+        if (firm == null || Boolean.TRUE.equals(firm.getArchived())) {
+            throw new NoPermissionException("treasuryapi.business.issue.firm-archived");
         }
     }
 
@@ -147,8 +167,12 @@ public class ApiKeyServiceImpl implements ApiKeyService {
             throw new ConflictException("treasuryapi.key.revoked");
         }
 
-        if (existing.getKeyType() == KeyType.BUSINESS && existing.getAccountId() != null) {
-            requireFirmAccount(existing.getFirmId(), existing.getAccountId());
+        if (existing.getKeyType() == KeyType.BUSINESS) {
+            if (existing.getAccountId() != null) {
+                requireFirmAccount(existing.getFirmId(), existing.getAccountId());
+            } else {
+                requireActiveFirm(existing.getFirmId());
+            }
         }
 
         if (existing.getKeyType() == KeyType.GOVERNMENT) {
@@ -231,6 +255,11 @@ public class ApiKeyServiceImpl implements ApiKeyService {
     @Override
     public List<ApiKey> listKeys(UUID ownerUuid, KeyType keyType) {
         return apiKeyMapper.findByOwnerAndType(ownerUuid, keyType);
+    }
+
+    @Override
+    public List<ApiKey> listBusinessKeysForProprietor(UUID proprietorUuid) {
+        return apiKeyMapper.findBusinessForProprietor(proprietorUuid);
     }
 
     @Override

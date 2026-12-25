@@ -2,11 +2,10 @@ package io.paradaux.treasuryapi.mappers;
 
 import io.paradaux.treasuryapi.model.economy.ApiKey;
 import io.paradaux.treasuryapi.model.economy.KeyType;
-import org.apache.ibatis.annotations.*;
-
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
+import org.apache.ibatis.annotations.*;
 
 @Mapper
 public interface ApiKeyMapper {
@@ -26,17 +25,19 @@ public interface ApiKeyMapper {
               FROM api_keys
              WHERE key_id = #{keyId}
             """)
-    @Results(id = "apiKeyMap", value = {
-            @Result(column = "key_id",         property = "keyId",     id = true),
-            @Result(column = "key_type",       property = "keyType"),
-            @Result(column = "account_id",     property = "accountId"),
-            @Result(column = "firm_id",        property = "firmId"),
-            @Result(column = "owner_uuid_bin", property = "ownerUuid"),
-            @Result(column = "jwt_id",         property = "jwtId"),
-            @Result(column = "issued_at",      property = "issuedAt",  javaType = Instant.class),
-            @Result(column = "expires_at",     property = "expiresAt", javaType = Instant.class),
-            @Result(column = "revoked",        property = "revoked")
-    })
+    @Results(
+            id = "apiKeyMap",
+            value = {
+                @Result(column = "key_id", property = "keyId", id = true),
+                @Result(column = "key_type", property = "keyType"),
+                @Result(column = "account_id", property = "accountId"),
+                @Result(column = "firm_id", property = "firmId"),
+                @Result(column = "owner_uuid_bin", property = "ownerUuid"),
+                @Result(column = "jwt_id", property = "jwtId"),
+                @Result(column = "issued_at", property = "issuedAt", javaType = Instant.class),
+                @Result(column = "expires_at", property = "expiresAt", javaType = Instant.class),
+                @Result(column = "revoked", property = "revoked")
+            })
     ApiKey findById(@Param("keyId") int keyId);
 
     // `AND revoked = 0` is the SQL-level guard that "revoked stays revoked": a
@@ -57,11 +58,12 @@ public interface ApiKeyMapper {
              WHERE key_id = #{keyId}
                AND revoked = 0
             """)
-    int reissue(@Param("keyId") int keyId,
-                @Param("ownerUuid") UUID ownerUuid,
-                @Param("jwtId") String jwtId,
-                @Param("issuedAt") Instant issuedAt,
-                @Param("expiresAt") Instant expiresAt);
+    int reissue(
+            @Param("keyId") int keyId,
+            @Param("ownerUuid") UUID ownerUuid,
+            @Param("jwtId") String jwtId,
+            @Param("issuedAt") Instant issuedAt,
+            @Param("expiresAt") Instant expiresAt);
 
     @Update("UPDATE api_keys SET revoked = 1 WHERE key_id = #{keyId}")
     int revoke(@Param("keyId") int keyId);
@@ -77,8 +79,23 @@ public interface ApiKeyMapper {
              ORDER BY key_id
             """)
     @ResultMap("apiKeyMap")
-    List<ApiKey> findByOwnerAndType(@Param("ownerUuid") UUID ownerUuid,
-                                    @Param("keyType") KeyType keyType);
+    List<ApiKey> findByOwnerAndType(@Param("ownerUuid") UUID ownerUuid, @Param("keyType") KeyType keyType);
+
+    // ---- Business keys of the firms the player currently owns (ADT-234) ----
+
+    @Select("""
+            SELECT ak.key_id, ak.key_type, ak.account_id, ak.firm_id, ak.owner_uuid_bin,
+                   ak.jwt_id, ak.issued_at, ak.expires_at, ak.revoked
+              FROM api_keys ak
+             WHERE ak.key_type = 'BUSINESS'
+               AND (ak.owner_uuid_bin = #{playerUuid}
+                    OR (ak.revoked = 0
+                        AND ak.firm_id IN (SELECT f.firm_id FROM firm f
+                                            WHERE f.proprietor_uuid_bin = #{playerUuid})))
+             ORDER BY ak.key_id
+            """)
+    @ResultMap("apiKeyMap")
+    List<ApiKey> findBusinessForProprietor(@Param("playerUuid") UUID playerUuid);
 
     // ---- Business access — keys for firms the player is employed at ----
 

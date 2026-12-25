@@ -47,5 +47,23 @@ public class FirmOwnershipService {
         requests.cancelActiveTransfers(firmId);
         requests.recordAdminOverride(
                 firmId, current.getProprietorUuid(), newOwner.toString(), actor.toString(), StringUtils.random32());
+        // The previous proprietor's firm API keys end with their ownership (ADT-234).
+        requests.revokeBusinessKeysIssuedBy(firmId, current.getProprietorUuid());
+    }
+
+    /**
+     * Marks the firm disbanded and revokes its BUSINESS API keys in one transaction
+     * (ADT-234).
+     *
+     * @return {@code true} if this call archived the firm, {@code false} if the
+     *         archive guard matched no row (nothing is revoked in that case)
+     */
+    @Transactional
+    public boolean disband(int firmId, String expectedOwner) {
+        if (firms.archiveFirm(firmId, expectedOwner) == 0) {
+            return false;
+        }
+        firms.revokeAllBusinessKeys(firmId);
+        return true;
     }
 }

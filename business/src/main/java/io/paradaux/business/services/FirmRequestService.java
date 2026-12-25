@@ -5,8 +5,11 @@ import java.util.UUID;
 public interface FirmRequestService {
 
     void offerEmployment(String firmName, UUID playerId, UUID actorId);
+
     void rescindEmploymentOffer(String firmName, UUID playerId, UUID actorId);
+
     void acceptEmploymentOffer(String firmName, UUID playerId, UUID actorId);
+
     void rejectEmploymentOffer(String firmName, UUID playerId, UUID actorId);
 
     // ---- int-id overloads (structure/0004) ----------------------------------
@@ -16,15 +19,29 @@ public interface FirmRequestService {
     // command entrypoints resolving user name-or-id input.
 
     void offerEmployment(int firmId, UUID playerId, UUID actorId);
+
     void rescindEmploymentOffer(int firmId, UUID playerId, UUID actorId);
+
     void acceptEmploymentOffer(int firmId, UUID playerId, UUID actorId);
+
     void rejectEmploymentOffer(int firmId, UUID playerId, UUID actorId);
 
     String beginTransferProprietorship(String firmName, UUID newProprietorId, UUID actorId);
+
     boolean confirmTransferProprietorship(String firmName, UUID newProprietorId, String code, UUID actorId);
+
     void cancelTransferProprietorship(String firmName, UUID newProprietorId, UUID actorId);
 
-    UUID completeTransferProprietorship(String firmName, UUID newProprietorId);
+    /**
+     * Hands the firm to the new proprietor.
+     *
+     * @param previousProprietor the proprietor before the handover, so callers can notify them
+     * @param revokedKeys how many of the firm's API keys were revoked with the handover (ADT-234)
+     */
+    record TransferCompletion(UUID previousProprietor, int revokedKeys) {}
+
+    TransferCompletion completeTransferProprietorship(String firmName, UUID newProprietorId);
+
     UUID rejectTransferProprietorship(String firmName, UUID newProprietorId, UUID actorId);
 
     /**
@@ -38,5 +55,4 @@ public interface FirmRequestService {
 
     /** Outcome of an {@link #expireStale()} pass. */
     record ExpiryResult(int transfers, int invites) {}
-
 }
