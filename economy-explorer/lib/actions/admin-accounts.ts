@@ -12,6 +12,7 @@ import {
   type TransferResult, type AccountResult,
 } from '@/lib/treasury';
 import { isId } from '@/lib/util/ids';
+import { actionError } from '@/lib/actionError';
 
 type Result<T> = { ok: boolean; error?: string; result?: T };
 
@@ -44,7 +45,7 @@ async function run<T>(
     revalidatePath('/admin/accounts');
     return { ok: true, result };
   } catch (e) {
-    return { ok: false, error: e instanceof Error ? e.message : String(e) };
+    return { ok: false, error: actionError(e) };
   }
 }
 

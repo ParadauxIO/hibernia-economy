@@ -2,9 +2,11 @@
 
 import { requireLinkedViewer } from '@/lib/auth/linked';
 import { requirePermission } from '@/lib/auth/access';
+import { auditMutation } from '@/lib/audit';
 import { hasFirmAction } from '@/lib/sql/firmAccess';
 import { editFirmRole, type RoleEdit } from '@/lib/treasury';
 import { isId } from '@/lib/util/ids';
+import { actionError } from '@/lib/actionError';
 
 export async function saveFirmRole(id: number, edit: RoleEdit) {
   const viewer = await requireLinkedViewer();
@@ -17,8 +19,18 @@ export async function saveFirmRole(id: number, edit: RoleEdit) {
   }
   try {
     await editFirmRole(id, edit);
-    return null;
   } catch (error) {
-    return error instanceof Error ? error.message : 'Save could not be confirmed. Reload before trying again.';
+    return actionError(error, 'Save could not be confirmed. Reload before trying again.');
   }
+  // The change is saved: a failure to record it must not read as a failed save.
+  try {
+    await auditMutation(viewer, {
+      action: 'firm.access.role', path: '/firms/access', targetType: 'firm', targetId: id,
+      before: { role: edit.name, revision: edit.revision },
+      after: { operation: edit.operation, role: edit.newName ?? edit.name, rank: edit.rank, actions: edit.actions },
+    });
+  } catch (error) {
+    console.warn('[audit] firm role edit saved but not recorded:', error);
+  }
+  return null;
 }

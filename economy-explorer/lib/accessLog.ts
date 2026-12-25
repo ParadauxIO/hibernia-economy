@@ -6,3 +6,9 @@ const STATIC_FILE = /\.(?:png|jpe?g|gif|webp|avif|svg|ico|css|js|map|woff2?|ttf|
 export function isQuietPath(path: string): boolean {
   return path.startsWith('/api/avatar/') || STATIC_FILE.test(path);
 }
+
+/** The query string to log. Sign-in callbacks carry one-time codes, so /api/auth/ logs the path only. */
+export function loggableQuery(path: string, search: string): string | undefined {
+  if (path.startsWith('/api/auth/')) return undefined;
+  return search || undefined;
+}

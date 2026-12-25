@@ -16,7 +16,8 @@ afterEach(() => {
   vi.unstubAllEnvs();
 });
 
-const reply = (status: number, body: string) => fetchMock.mockResolvedValue(new Response(body, { status }));
+const reply = (status: number, body: string, contentType = 'application/json') =>
+  fetchMock.mockResolvedValue(new Response(body, { status, headers: { 'content-type': contentType } }));
 
 describe('a failed Treasury admin request', () => {
   it('throws a TreasuryApiError with the API message, status and error code', async () => {
@@ -34,12 +35,43 @@ describe('a failed Treasury admin request', () => {
     await expect(releaseFirmName(1)).rejects.toMatchObject({ message: 'LIVE_ACCOUNTS', status: 409, code: 'LIVE_ACCOUNTS' });
   });
 
-  it('keeps a raw body as the message, with no code, and falls back to a generic message for an empty body', async () => {
+  it('reports only the status for a non-JSON body, an empty body or a server error', async () => {
     const { releaseFirmName } = await load();
-    reply(502, 'Bad gateway');
-    await expect(releaseFirmName(1)).rejects.toMatchObject({ message: 'Bad gateway', status: 502, code: null });
+    reply(502, '<html>Bad gateway at 10.0.0.7</html>', 'text/html');
+    await expect(releaseFirmName(1)).rejects.toMatchObject({ message: 'Treasury API request failed (502).', status: 502, code: null });
     reply(503, '');
     await expect(releaseFirmName(1)).rejects.toMatchObject({ message: 'Treasury API request failed (503).', status: 503, code: null });
+    reply(500, JSON.stringify({ trace: 'at Foo.bar(Foo.java:1)' }));
+    await expect(releaseFirmName(1)).rejects.toMatchObject({ message: 'Treasury API request failed (500).', status: 500, code: null });
+    reply(500, JSON.stringify({ error: 'INTERNAL' }));
+    await expect(releaseFirmName(1)).rejects.toMatchObject({ message: 'Treasury API request failed (500).', status: 500, code: null });
+  });
+
+  it('keeps the API message for any status when the body has its error shape', async () => {
+    const { releaseFirmName } = await load();
+    reply(503, JSON.stringify({ error: 'MAINTENANCE', message: 'Role editing is paused for maintenance.' }));
+    await expect(releaseFirmName(1)).rejects.toMatchObject({ message: 'Role editing is paused for maintenance.', status: 503, code: 'MAINTENANCE' });
+  });
+
+  it('maps a timeout while reading the body, and gives a long-running call more time', async () => {
+    const { renameFirm, disbandFirm } = await load();
+    const late = () => ({ ok: true, status: 200, headers: new Headers(), json: async () => { throw Object.assign(new Error('aborted'), { name: 'TimeoutError' }); } });
+    fetchMock.mockResolvedValue(late());
+    await expect(renameFirm(1, 'Acme')).rejects.toThrow(/may have been applied/);
+    const timeout = vi.spyOn(AbortSignal, 'timeout');
+    await expect(disbandFirm(1)).rejects.toThrow(/may have been applied/);
+    expect(timeout).toHaveBeenCalledWith(60_000);
+    timeout.mockRestore();
+  });
+
+  it('gives up on a stalled API and says a write may have been applied', async () => {
+    const { releaseFirmName } = await load();
+    const timeout = vi.spyOn(AbortSignal, 'timeout');
+    fetchMock.mockRejectedValue(Object.assign(new Error('The operation was aborted due to timeout'), { name: 'TimeoutError' }));
+    await expect(releaseFirmName(1)).rejects.toThrow(/may have been applied/);
+    expect(timeout).toHaveBeenCalledWith(15_000);
+    expect((fetchMock.mock.calls[0]?.[1] as RequestInit).signal).toBeInstanceOf(AbortSignal);
+    timeout.mockRestore();
   });
 
   it('leaves an unconfigured client a plain error', async () => {

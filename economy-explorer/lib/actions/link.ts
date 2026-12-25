@@ -67,7 +67,8 @@ export async function linkStart(): Promise<LinkStartResult> {
     } catch (e) {
       // Astronomically unlikely PK collision — try again.
       if (attempt === 4) {
-        return { ok: false, error: e instanceof Error ? e.message : String(e) };
+        console.error('[link] could not store a link code', e);
+        return { ok: false, error: 'Failed to generate a code.' };
       }
     }
   }

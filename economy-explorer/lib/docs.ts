@@ -15,6 +15,10 @@ import rehypeStringify from 'rehype-stringify';
 import { visit } from 'unist-util-visit';
 import { rehypeLiveBlocks } from '@/lib/docsLive';
 
+// gray-matter evaluates `---js` front matter by default. Documents are data, so only YAML is read.
+const refuseJs = () => { throw new Error('js front matter disabled'); };
+export const MATTER_OPTIONS = { engines: { js: refuseJs, javascript: refuseJs } };
+
 // ── Player documentation: build-time Markdown → static HTML ──────────────────
 // Content lives in `docs/` at the repo root. Pages are statically generated
 // (see app/docs/[...slug]/page.tsx and app/docs/page.tsx), so every fs read here happens at build
@@ -119,7 +123,7 @@ export async function getDocBySlug(slug: string[]): Promise<DocPage | null> {
   const file = await resolveDocFile(slug);
   if (!file) return null;
   const raw = await fs.readFile(file, 'utf8');
-  const { content, data } = matter(raw);
+  const { content, data } = matter(raw, MATTER_OPTIONS);
   const fm = data as FrontMatter;
   const headings: DocHeading[] = [];
 
@@ -148,7 +152,7 @@ export async function getDocBySlug(slug: string[]): Promise<DocPage | null> {
 
 async function readFrontMatter(abs: string): Promise<FrontMatter> {
   try {
-    return matter(await fs.readFile(abs, 'utf8')).data as FrontMatter;
+    return matter(await fs.readFile(abs, 'utf8'), MATTER_OPTIONS).data as FrontMatter;
   } catch {
     return {};
   }

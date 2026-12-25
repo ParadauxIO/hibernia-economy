@@ -1,7 +1,8 @@
 import { beforeEach, expect, it, vi } from 'vitest';
 import { saveFirmRole } from '@/lib/actions/firmAccess';
 
-const mocks = vi.hoisted(() => ({ check: vi.fn(), edit: vi.fn(), platform: vi.fn() }));
+const mocks = vi.hoisted(() => ({ check: vi.fn(), edit: vi.fn(), platform: vi.fn(), audit: vi.fn() }));
+vi.mock('@/lib/audit', () => ({ auditMutation: mocks.audit }));
 vi.mock('@/lib/auth/linked', () => ({ requireLinkedViewer: async () => ({ minecraftUuid: 'editor' }) }));
 vi.mock('@/lib/auth/access', () => ({ requirePermission: mocks.platform }));
 vi.mock('@/lib/sql/firmAccess', () => ({ hasFirmAction: mocks.check }));
@@ -24,5 +25,36 @@ it('preserves a stale-edit rejection without retrying with a new revision', asyn
   mocks.check.mockResolvedValue(true);
   mocks.edit.mockRejectedValue(new Error('Access changed. Reload.'));
   expect(await saveFirmRole(1, { ...edit, actions: [] })).toMatch(/Reload/);
+  expect(mocks.edit).toHaveBeenCalledTimes(1);
+});
+
+it('records an audit row after a saved change and none for a refused or failed one', async () => {
+  mocks.check.mockResolvedValueOnce(true);
+  expect(await saveFirmRole(1, { ...edit, actions: [...edit.actions] })).toBeNull();
+  expect(mocks.audit).toHaveBeenCalledExactlyOnceWith(expect.anything(), expect.objectContaining({
+    action: 'firm.access.role', targetType: 'firm', targetId: 1,
+    after: expect.objectContaining({ role: 'Lead', actions: ['money.spend'] }),
+  }));
+  mocks.audit.mockClear();
+  mocks.check.mockResolvedValueOnce(false);
+  await saveFirmRole(1, { ...edit, actions: [] });
+  mocks.check.mockResolvedValueOnce(true);
+  mocks.edit.mockRejectedValueOnce(new Error('Access changed. Reload.'));
+  await saveFirmRole(1, { ...edit, actions: [] });
+  expect(mocks.audit).not.toHaveBeenCalled();
+});
+
+it('refuses a viewer without the platform permission before any check', async () => {
+  mocks.platform.mockImplementation(() => { throw new Error('forbidden'); });
+  await expect(saveFirmRole(1, { ...edit, actions: [] })).rejects.toThrow('forbidden');
+  expect(mocks.check).not.toHaveBeenCalled();
+  expect(mocks.edit).not.toHaveBeenCalled();
+});
+
+it('reports a saved change as saved when the audit write throws', async () => {
+  vi.spyOn(console, 'warn').mockImplementation(() => {});
+  mocks.check.mockResolvedValueOnce(true);
+  mocks.audit.mockRejectedValueOnce(new Error('audit store down'));
+  expect(await saveFirmRole(1, { ...edit, actions: [] })).toBeNull();
   expect(mocks.edit).toHaveBeenCalledTimes(1);
 });

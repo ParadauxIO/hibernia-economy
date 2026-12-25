@@ -64,7 +64,7 @@ describe('X-Acting-Player on treasury admin calls', () => {
   it('surfaces the API error message', async () => {
     const { getViewer, treasury } = await load();
     getViewer.mockResolvedValue(signedIn(ALEX));
-    fetchMock.mockResolvedValue(new Response(JSON.stringify({ error: 'INVALID_ACTING_PLAYER', message: 'Bad header.' }), { status: 400 }));
+    fetchMock.mockResolvedValue(new Response(JSON.stringify({ error: 'INVALID_ACTING_PLAYER', message: 'Bad header.' }), { status: 400, headers: { 'content-type': 'application/json' } }));
     await expect(treasury.archiveAccount(1)).rejects.toThrow('Bad header.');
   });
 });

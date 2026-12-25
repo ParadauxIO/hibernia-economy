@@ -4,7 +4,7 @@ import { auth } from '@/lib/auth/authjs';
 import { normalizeCapability } from '@/lib/auth/capabilities';
 import { isPublicExplorerPath, validMinecraftUuid } from '@/lib/auth/routeAccess';
 import { findIdentityBySub } from '@/lib/sql/identity';
-import { isQuietPath } from '@/lib/accessLog';
+import { isQuietPath, loggableQuery } from '@/lib/accessLog';
 import { checkAccountRateLimit } from '@/lib/requestRateLimit';
 import { cardTarget, fallbackCardUrl, isUnfurlAgent, unfurlAgent, unfurlHtml, unfurlTarget } from '@/lib/unfurl';
 import { metrics } from '@/lib/metrics';
@@ -206,7 +206,7 @@ function handleRequest(req: NextRequest) {
       tenant: process.env.TENANT ?? 'unknown',
       method: req.method,
       path: req.nextUrl.pathname,
-      query: req.nextUrl.search || undefined,
+      query: loggableQuery(req.nextUrl.pathname, req.nextUrl.search),
       ip,
       ua,
       hasSession,
@@ -223,6 +223,6 @@ export const config = {
     // Include auth endpoints so blocks precede session work. Keep liveness public.
     // /metrics is bearer-token protected in its route handler; skipping the proxy
     // keeps Prometheus scrapes out of the access log and the UA/IP denylist.
-    '/((?!_next/static|favicon.ico|robots.txt|healthz|metrics).*)',
+    '/((?!_next/static|favicon\\.ico$|robots\\.txt$|healthz$|metrics$).*)',
   ],
 };

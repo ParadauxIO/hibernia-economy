@@ -5,6 +5,7 @@ import { requirePermission } from '@/lib/auth/access';
 import { createRole, updateRole, deleteRole, setDirectRoleMember, type RoleInput } from '@/lib/services/role';
 import { resolvePlayerUuid } from '@/lib/services/group';
 import type { Permission } from '@/lib/auth/policy';
+import { actionError } from '@/lib/actionError';
 
 async function run(permission: Permission, operation: () => Promise<void>) {
   try {
@@ -12,7 +13,7 @@ async function run(permission: Permission, operation: () => Promise<void>) {
     await operation();
     revalidatePath('/admin', 'layout');
     return { ok: true };
-  } catch (error) { return { ok: false, error: error instanceof Error ? error.message : 'Role update failed.' }; }
+  } catch (error) { return { ok: false, error: actionError(error, 'Role update failed.') }; }
 }
 export async function createRoleAction(input: RoleInput) { return run('roles.create', () => createRole(input)); }
 export async function updateRoleAction(input: RoleInput, revision: number) { return run('roles.update', () => updateRole(input, revision)); }
