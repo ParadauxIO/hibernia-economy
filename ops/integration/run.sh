@@ -19,7 +19,9 @@
 # Database: by default a scratch mariadbd is started on IT_DB_PORT (needs
 # `mariadbd` + `mariadb-install-db` installed). Set IT_DB_EXTERNAL=1 to use an
 # already-running server instead (CI service container) — the database named by
-# IT_DB_NAME is DROPPED and recreated.
+# IT_DB_NAME (default economy_it) is DROPPED and recreated. The host must be
+# loopback and the name must look disposable (disposable-db.sh); anything else
+# is refused before the first statement.
 #
 # Requires: JDK 25 on PATH/JAVA_HOME, curl and a mariadb/mysql client.
 set -euo pipefail
@@ -194,9 +196,13 @@ if [ "$PROFILE" = realty ] && [ "$DB_EXTERNAL" = 1 ]; then
 fi
 DB_HOST="${IT_DB_HOST:-127.0.0.1}"
 DB_PORT="${IT_DB_PORT:-33306}"
-DB_NAME="${IT_DB_NAME:-economy}"
+DB_NAME="${IT_DB_NAME:-economy_it}"
 DB_USER="${IT_DB_USER:-root}"
 DB_PASSWORD="${IT_DB_PASSWORD:-dev}"
+# Fail closed before anything is downloaded or built: this script drops DB_NAME.
+# shellcheck source=ops/integration/disposable-db.sh
+. "$(dirname "${BASH_SOURCE[0]}")/disposable-db.sh"
+require_disposable_db "$DB_HOST" "$DB_NAME" "drop and recreate" || exit 2
 # The tests forge tokens with this exact secret (support/JwtForge.java).
 JWT_SECRET="${IT_JWT_SECRET:-dev-jwt-secret-change-in-production-please-use-32-plus-random-bytes}"
 
@@ -331,7 +337,7 @@ log "Building DcDiag, Nexo stub and tests from $TESTS_DIR"
 # ── Database ─────────────────────────────────────────────────────────────────
 # GitHub's hosted runners ship the client as `mysql`, Debian/MariaDB as `mariadb`.
 SQL_CLIENT="$(command -v mariadb || command -v mysql)"
-sql() { "$SQL_CLIENT" --protocol=tcp -h "$DB_HOST" -P "$DB_PORT" -u "$DB_USER" -p"$DB_PASSWORD" "$@"; }
+sql() { MYSQL_PWD="$DB_PASSWORD" "$SQL_CLIENT" --protocol=tcp -h "$DB_HOST" -P "$DB_PORT" -u "$DB_USER" "$@"; }
 
 if [ "$DB_EXTERNAL" != 1 ]; then
   log "Starting a scratch MariaDB on :$DB_PORT"

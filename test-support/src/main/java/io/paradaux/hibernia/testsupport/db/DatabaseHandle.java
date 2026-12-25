@@ -66,6 +66,8 @@ final class DatabaseHandle implements AutoCloseable {
         DB embedded = null;
         HikariDataSource ds;
         if (externalUrl != null && !externalUrl.isBlank()) {
+            // Before the first connection: migrating or cleaning is what destroys data.
+            DisposableDatabase.require(externalUrl);
             // External (CI): the workflow boots a MariaDB service container. MariaDB4j
             // is skipped — its bundled binary needs system libs newer runners don't ship.
             String user = System.getenv(spec.userEnv());
@@ -231,6 +233,10 @@ final class DatabaseHandle implements AutoCloseable {
     void reset() throws SQLException {
         try (Connection c = dataSource.getConnection();
                 Statement st = c.createStatement()) {
+            String refusal = DisposableDatabase.schemaRefusal(currentSchema(dataSource));
+            if (refusal != null) {
+                throw new IllegalStateException("Refusing to truncate: " + refusal);
+            }
             Set<String> dirty = new LinkedHashSet<>(nonEmpty(c, tables));
             try (ResultSet rs = st.executeQuery("SELECT TABLE_NAME FROM information_schema.TABLES "
                     + "WHERE TABLE_SCHEMA = DATABASE() AND TABLE_TYPE = 'BASE TABLE' "

@@ -1,6 +1,18 @@
 -- Optional pre-migration SYSTEM routing preparation. Run from the repository root with mariadb,
 -- ALL writers stopped, no --force. See wiki/system-wallet-routing.md.
 -- This wrapper deliberately makes no Flyway history changes or label renames.
+-- DATABASE GUARD (ADT-290). Table names below are unqualified, so this runs against
+-- whatever database the connection selected. Select the database, confirm it by
+-- name in the same session, then run the file:
+--     mariadb --database=<db> --init-command="SET @confirm_db='<db>'" < ops/system-wallet-routing/prepare-v42.sql
+-- Feed the file on standard input, as shown: the client's own SOURCE command keeps
+-- going after an error and would not stop at the guard. Without a matching
+-- @confirm_db the second statement fails ("Subquery returns more than 1 row")
+-- and the client stops before anything is written.
+SELECT DATABASE() AS target_database, @confirm_db AS confirmed_database;
+SELECT IF(DATABASE() = @confirm_db, 'confirmed',
+          (SELECT 'set @confirm_db to the database name above' UNION ALL SELECT 'refusing to run')) AS guard;
+
 ALTER TABLE accounts
     ADD COLUMN IF NOT EXISTS system_plugin_key VARCHAR(255)
         CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NULL;

@@ -30,6 +30,27 @@
 -- To leave previous owners' access untouched, skip statement 2.
 -- ============================================================================
 
+-- DATABASE GUARD (ADT-290). Table names below are unqualified, so this runs against
+-- whatever database the connection selected. Select the database, confirm it by
+-- name in the same session, then run the file:
+--     mariadb --database=<db> --init-command="SET @confirm_db='<db>'" < ops/backfill-firm-account-owners.sql
+-- Feed the file on standard input, as shown: the client's own SOURCE command keeps
+-- going after an error and would not stop at the guard. Without a matching
+-- @confirm_db the second statement fails ("Subquery returns more than 1 row")
+-- and the client stops before anything is written.
+SELECT DATABASE() AS target_database, @confirm_db AS confirmed_database;
+SELECT IF(DATABASE() = @confirm_db, 'confirmed',
+          (SELECT 'set @confirm_db to the database name above' UNION ALL SELECT 'refusing to run')) AS guard;
+
+-- PREVIEW (read-only): the firm accounts the statements below will change.
+SELECT f.firm_id, fa.account_id, HEX(a.owner_uuid_bin) AS current_owner,
+       HEX(f.proprietor_uuid_bin) AS proprietor
+FROM firm f
+JOIN firm_accounts fa ON fa.firm_id = f.firm_id AND fa.removed_at IS NULL
+JOIN accounts a       ON a.account_id = fa.account_id AND a.is_archived = 0
+WHERE f.is_archived = 0
+  AND a.owner_uuid_bin <> f.proprietor_uuid_bin;
+
 -- 1. Make the current proprietor an ACTIVE AUTHORIZER of each stranded firm
 --    account (AUTHORIZER implies member). Revives a soft-deleted row and raises
 --    a lower level, mirroring MembershipMapper.addMember + promoteToAuthorizer.

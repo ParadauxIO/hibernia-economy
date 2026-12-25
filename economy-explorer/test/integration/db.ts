@@ -3,6 +3,7 @@ import { migrationSql } from './migrationSql';
 import { readdirSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { withoutUndefined } from '../../lib/util/withoutUndefined';
+import { assertDisposableDb } from './disposableDb';
 
 // Integration tests run only when RUN_INTEGRATION=1 and DB_* point at a
 // disposable MariaDB (a CI service container, or a local mariadbd). They exercise
@@ -30,6 +31,7 @@ export function migrationFiles(dir: string = MIGRATIONS): string[] {
 
 /** Connection options for the disposable test DB named by DB_*. */
 export function testDbOptions(): mysql.ConnectionOptions {
+  assertDisposableDb();
   return {
     ...withoutUndefined({
       host: process.env.DB_HOST,
@@ -47,6 +49,7 @@ export async function resetDb(): Promise<void> {
 }
 
 export async function resetDbThroughVersion(version: number): Promise<void> {
+  assertDisposableDb();
   const conn = await mysql.createConnection({
     ...testDbOptions(),
     multipleStatements: true,

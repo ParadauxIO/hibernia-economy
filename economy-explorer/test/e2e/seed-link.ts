@@ -1,9 +1,10 @@
 import mysql from 'mysql2/promise';
 import { testDbOptions } from '../integration/db';
+import { assertDisposableDb } from '../integration/disposableDb';
 
 // Signed session fixtures must have the same durable proof as an in-game link.
 export async function seedLink(sub: string, uuid: string, name = 'TestPlayer') {
-  if (!/test/i.test(process.env.DB_NAME ?? '')) throw new Error('Disposable test database required');
+  assertDisposableDb();
   const db = await mysql.createConnection(testDbOptions());
   try {
     await db.execute('INSERT INTO explorer_identity (keycloak_sub, player_uuid_bin, minecraft_name) VALUES (?, ?, ?) ON DUPLICATE KEY UPDATE keycloak_sub=keycloak_sub',

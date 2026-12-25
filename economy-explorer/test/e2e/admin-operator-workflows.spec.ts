@@ -4,6 +4,7 @@ import { randomUUID } from 'node:crypto';
 import { mkdir } from 'node:fs/promises';
 import { testDbOptions } from '../integration/db';
 import { visit } from './helpers';
+import { assertDisposableDb } from '../integration/disposableDb';
 
 // Requires the real REST app using this same disposable database and a SERVICE key.
 // The dispatcher must be off: these tests never send webhook messages.
@@ -13,7 +14,7 @@ const BOB = '00000000-0000-0000-0000-000000000b0b';
 
 test('operators complete recovery, handover and metadata workflows through the real API', async ({ page, context }, testInfo) => {
   test.setTimeout(120_000);
-  if (!/test/i.test(process.env.DB_NAME ?? '')) throw new Error('Disposable database required');
+  assertDisposableDb();
   const db = await mysql.createConnection(testDbOptions());
   const suffix = randomUUID().slice(0, 8);
   const firmName = `Operator ${suffix}`;

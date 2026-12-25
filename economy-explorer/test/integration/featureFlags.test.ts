@@ -17,13 +17,14 @@ import { setFeatureFlag, getFeatureFlagsForAdmin } from '@/lib/services/featureF
 import { readFlagValues } from '@/lib/sql/featureFlags';
 import { FeatureFlagCache } from '@/lib/featureFlagSnapshot';
 import { PERMISSIONS } from '@/lib/auth/policy';
+import { assertDisposableDb } from './disposableDb';
 
 const actor: Viewer = { anon: false, keycloakSub: 'flags-test', minecraftUuid: ALICE, minecraftName: 'Alice',
   linked: true, role: 'admin', capabilities: ['player', 'admin'], permissions: PERMISSIONS };
 const suite = HAS_DB ? describe : describe.skip;
 suite('release controls against migrated MariaDB', () => {
   beforeAll(async () => {
-    if (!/test/i.test(process.env.DB_NAME ?? '')) throw new Error('Requires disposable test database');
+    assertDisposableDb();
     const options = testDbOptions();
     delete options.database;
     const connection = await mysql.createConnection(options);

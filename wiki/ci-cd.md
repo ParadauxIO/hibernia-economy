@@ -176,7 +176,9 @@ Both scripts run locally the same way, e.g.
 `node economy-flyway/scripts/check-migrations.mjs origin/main` and
 `DB_PORT=3306 DB_PASSWORD=… economy-flyway/scripts/upgrade-test.sh origin/main`
 (it drops and recreates `DB_NAME`, default `economy_upgrade`, and drops
-`<DB_NAME>_dirty` and `<DB_NAME>_seed`).
+`<DB_NAME>_dirty` and `<DB_NAME>_seed`). It refuses a `DB_HOST` that is not
+loopback and any name without an `it`, `test`, `upgrade` or `scratch` word
+(`ops/integration/disposable-db.sh`), so the Explorer's `DB_NAME=economy` cannot reach it.
 
 The pre-cutover `main` migration tree at `36d7d90` is a pinned exception:
 production's release baseline is **V15**, although that tree contains pending

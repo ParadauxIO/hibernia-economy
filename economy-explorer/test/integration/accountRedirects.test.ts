@@ -21,6 +21,7 @@ import type { Permission } from '@/lib/auth/policy';
 import { findAccountRedirect, listAccountRedirects, listNameClashesWithoutRedirect, listRedirectTargets } from '@/lib/sql/accountRedirects';
 import { getAccountRedirectsAdmin, removeAccountRedirect, reviewAccountRedirect, saveAccountRedirect } from '@/lib/services/accountRedirects';
 import { deleteAccountRedirect, setAccountRedirect } from '@/lib/treasury';
+import { assertDisposableDb } from './disposableDb';
 
 const d = HAS_DB ? describe : describe.skip;
 
@@ -72,7 +73,7 @@ async function seedRedirects() {
 
 d('account redirects against migrated MariaDB', () => {
   beforeAll(async () => {
-    if (!/test/i.test(process.env.DB_NAME ?? '')) throw new Error('Requires disposable test database');
+    assertDisposableDb();
     const options = testDbOptions();
     delete options.database;
     const connection = await mysql.createConnection(options);

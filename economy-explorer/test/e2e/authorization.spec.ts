@@ -5,6 +5,7 @@ import { randomUUID } from 'node:crypto';
 import mysql, { type Connection, type RowDataPacket, type ResultSetHeader } from 'mysql2/promise';
 import { visit, submitReload, GATE } from './helpers';
 import { testDbOptions } from '../integration/db';
+import { assertDisposableDb } from '../integration/disposableDb';
 
 // No e2e_viewer cookie: these tests use signed Auth.js sessions, the real request
 // proxy (proxy.ts), live identity/role resolution and the real database. Only the
@@ -23,7 +24,7 @@ async function signIn(context: BrowserContext, uuid: string, maxAge = 3600) {
 type Fixture = { conn: Connection; admin: string; player: string; key: string; groupName: string };
 const test = base.extend<{ policy: Fixture }>({
   policy: async ({}, use) => {
-    if (!/test/i.test(process.env.DB_NAME ?? '')) throw new Error('Authorization E2E requires a disposable DB_NAME containing test.');
+    assertDisposableDb();
     const conn = await mysql.createConnection(testDbOptions());
     const admin = randomUUID(), player = randomUUID(), key = `test_${randomUUID().slice(0, 8)}`;
     const groupName = `Group ${key}`;
