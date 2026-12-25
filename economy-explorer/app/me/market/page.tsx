@@ -26,8 +26,8 @@ export default async function MyMarketPage({ searchParams }: { searchParams: Pro
   const sp = { ...(await searchParams) };
   if (!sp.range && typeof sp.window === 'string' && LEGACY_WINDOW[sp.window]) sp.range = LEGACY_WINDOW[sp.window];
   const range = parseRange(sp, { defaultPreset: '90d' });
-  const since = range.preset === 'all' ? null : new Date(`${range.range.from}T00:00:00Z`);
-  const m = await getMyMarket(gate.uuid, { since });
+  const all = range.preset === 'all';
+  const m = await getMyMarket(gate.uuid, { from: all ? null : range.range.from, to: all ? null : range.range.to });
 
   return <>
     <PageHeader title="Market" subtitle="Your ChestShop trades: what you buy at other shops and what sells at your own. Firm shops are on the firm’s pages." />

@@ -636,8 +636,11 @@ export async function selectApiKeysForOwner(playerUuid: string): Promise<MyApiKe
 // (firm shops stay on the firm's pages). `bought` is from the player's side:
 // customer + BUY or owner + SELL.
 
-function playerSales(bin: Buffer, since: Date | null): RawBuilder<unknown> {
-  const window = since ? sql`AND cs.occurred_at >= ${since}` : sql``;
+/** The trades to count: from `from` (inclusive) to `until` (exclusive); a null end is open. */
+export interface MarketWindow { from: Date | null; until: Date | null }
+
+function playerSales(bin: Buffer, { from, until }: MarketWindow): RawBuilder<unknown> {
+  const window = sql`${from ? sql`AND cs.occurred_at >= ${from}` : sql``} ${until ? sql`AND cs.occurred_at < ${until}` : sql``}`;
   return sql`(
     SELECT cs.sale_id, cs.item_key, cs.item_name, cs.material, cs.quantity, cs.total_price,
            (cs.direction = 'BUY') AS bought, 'customer' AS role,
@@ -654,10 +657,10 @@ function playerSales(bin: Buffer, since: Date | null): RawBuilder<unknown> {
 export interface MarketSummaryRow { bought: number; trades: number; quantity: number; amount: string }
 
 /** Trades, quantity and money per side, summed in SQL. */
-export async function selectMarketSummary(playerUuid: string, since: Date | null): Promise<MarketSummaryRow[]> {
+export async function selectMarketSummary(playerUuid: string, window: MarketWindow): Promise<MarketSummaryRow[]> {
   const r = await sql<{ bought: number; trades: string | number; quantity: string | number; amount: string }>`
     SELECT s.bought, COUNT(*) AS trades, COALESCE(SUM(s.quantity), 0) AS quantity, COALESCE(SUM(s.total_price), 0.00) AS amount
-    FROM ${playerSales(uuidToBin(playerUuid), since)} s
+    FROM ${playerSales(uuidToBin(playerUuid), window)} s
     GROUP BY s.bought
   `.execute(db);
   return r.rows.map((row) => ({ bought: Number(row.bought), trades: Number(row.trades), quantity: Number(row.quantity), amount: row.amount }));
@@ -666,13 +669,13 @@ export async function selectMarketSummary(playerUuid: string, since: Date | null
 export interface MarketItemRow { bought: number; item_key: string; item_name: string | null; material: string | null; trades: number; quantity: number; amount: string }
 
 /** Top items per side by money, `limit` each. */
-export async function selectMarketTopItems(playerUuid: string, since: Date | null, limit: number): Promise<MarketItemRow[]> {
+export async function selectMarketTopItems(playerUuid: string, window: MarketWindow, limit: number): Promise<MarketItemRow[]> {
   const r = await sql<{ bought: number; item_key: string; item_name: string | null; material: string | null; trades: string | number; quantity: string | number; amount: string }>`
     SELECT bought, item_key, item_name, material, trades, quantity, amount FROM (
       SELECT g.*, ROW_NUMBER() OVER (PARTITION BY g.bought ORDER BY g.amount DESC, g.item_key) AS rn FROM (
         SELECT s.bought, s.item_key, MAX(s.item_name) AS item_name, MAX(s.material) AS material,
                COUNT(*) AS trades, SUM(s.quantity) AS quantity, SUM(s.total_price) AS amount
-        FROM ${playerSales(uuidToBin(playerUuid), since)} s
+        FROM ${playerSales(uuidToBin(playerUuid), window)} s
         GROUP BY s.bought, s.item_key
       ) g
     ) ranked WHERE rn <= ${limit}
@@ -694,7 +697,7 @@ export interface MarketPartnerRow {
 }
 
 /** Top trading partners per side by money, `limit` each. */
-export async function selectMarketTopPartners(playerUuid: string, since: Date | null, limit: number): Promise<MarketPartnerRow[]> {
+export async function selectMarketTopPartners(playerUuid: string, window: MarketWindow, limit: number): Promise<MarketPartnerRow[]> {
   const r = await sql<Omit<MarketPartnerRow, 'player_uuid' | 'trades'> & { partner_uuid_bin: Buffer | null; trades: string | number }>`
     SELECT ranked.bought, ranked.partner_kind, ranked.firm_id, f.display_name AS firm_name,
            ranked.partner_uuid_bin, pp.current_name AS player_name, ranked.trades, ranked.amount
@@ -706,7 +709,7 @@ export async function selectMarketTopPartners(playerUuid: string, since: Date | 
                CASE WHEN s.is_admin_shop = 1 THEN NULL ELSE s.shop_firm_id END AS firm_id,
                CASE WHEN s.is_admin_shop = 1 OR s.shop_firm_id IS NOT NULL THEN NULL ELSE s.partner_uuid_bin END AS partner_uuid_bin,
                COUNT(*) AS trades, SUM(s.total_price) AS amount
-        FROM ${playerSales(uuidToBin(playerUuid), since)} s
+        FROM ${playerSales(uuidToBin(playerUuid), window)} s
         GROUP BY s.bought, partner_kind, firm_id, partner_uuid_bin
       ) g
     ) ranked

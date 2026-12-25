@@ -1,5 +1,6 @@
 import 'server-only';
 import { memo } from '@/lib/cache';
+import { addDays } from '@/lib/rollup/days';
 import { parseMoney, toDbString } from '@/lib/money';
 import {
   selectMarketSummary, selectMarketTopItems, selectMarketTopPartners, type MarketItemRow, type MarketPartnerRow,
@@ -26,13 +27,15 @@ export interface MyMarket {
   soldTo: MarketPartnerRow[];
 }
 
-export async function getMyMarket(uuid: string, opts: { since: Date | null }): Promise<MyMarket> {
-  const key = `me-market:${uuid}:${opts.since?.toISOString().slice(0, 10) ?? 'all'}`;
+/** Trades from the start of day `from` to the end of day `to` (UTC, YYYY-MM-DD); a null end is open. */
+export async function getMyMarket(uuid: string, opts: { from: string | null; to: string | null }): Promise<MyMarket> {
+  const key = `me-market:${uuid}:${opts.from ?? 'start'}:${opts.to ?? 'now'}`;
+  const window = { from: opts.from ? new Date(`${opts.from}T00:00:00Z`) : null, until: opts.to ? new Date(`${addDays(opts.to, 1)}T00:00:00Z`) : null };
   return memo(key, ME_CACHE_MS, async () => {
     const [summary, items, partners] = await Promise.all([
-      selectMarketSummary(uuid, opts.since),
-      selectMarketTopItems(uuid, opts.since, ITEM_LIMIT),
-      selectMarketTopPartners(uuid, opts.since, PARTNER_LIMIT),
+      selectMarketSummary(uuid, window),
+      selectMarketTopItems(uuid, window, ITEM_LIMIT),
+      selectMarketTopPartners(uuid, window, PARTNER_LIMIT),
     ]);
     const bought = summary.find((s) => s.bought === 1);
     const sold = summary.find((s) => s.bought === 0);
