@@ -134,7 +134,8 @@ Explorer roles are separate from firm roles and in-game command permissions.
 Everyone signed in receives the configured **player** baseline. Initially it lets
 you read your own information and accounts shared with you directly or through a
 synchronized LuckPerms group. Firm membership exposes the roster; proprietor or
-a financial tier is needed for firm financials.
+a financial tier is needed for firm financials. This is the website's rule: in game,
+`/business staff list` shows any firm's staff to any player.
 
 The initial **government** role adds department records for related accounts;
 **moderator** permits global read-only investigation; **admin** includes

@@ -163,6 +163,11 @@ members and **authorizers**, on every account.
 | `/business account authorizers <firm> <accountId>` | List an account's authorizers. |
 | `/business account sync <firm> <accountId>` | Re-sync members/authorizers to match staff roles. |
 
+> [!NOTE]
+> `/business staff list`, `/business account list`, `account members` and
+> `account authorizers` answer for any firm, whether or not you belong to it. On the
+> website, a firm's roster is shown to its members, and to moderators and administrators.
+
 ### Moving money (specific account)
 
 To include a memo, type it after the amount without quotes or fill in the optional
@@ -331,8 +336,8 @@ in-firm role.
 | `/firm access` | `business.staff.role.list` | Firm member or proprietor |
 | `/business staff list` | `business.staff.list` | — |
 | `/business staff role create` · `rename` · `delete` | `business.staff.role.create` · `.rename` · `.delete` | `roles.manage` |
-| `/business staff role permission add` · `remove` · `list` | `business.staff.role.permission.add` · `.remove` · `.list` | `roles.manage` (add/remove) |
-| `/business staff role list` | `business.staff.role.list` | — |
+| `/business staff role permission add` · `remove` | `business.staff.role.permission.add` · `.remove` | `roles.manage` |
+| `/business staff role list` · `permission list` | `business.staff.role.list` · `business.staff.role.permission.list` | Firm member or proprietor (`roles.manage` until the Access tab appears) |
 | `/business account create` · `setdefault` · `archive` | `business.account.create` · `.setdefault` · `.archive` | `account.create`, `account.default`, `account.archive` |
 | `/business account alias` · `clearalias` | `business.account.alias` | `account.alias` |
 | `/business account sync` | `business.account.sync` | — (operator) |

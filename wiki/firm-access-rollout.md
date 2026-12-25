@@ -9,7 +9,8 @@ are in [Permissions and roles](../economy-explorer/docs/concepts/permissions-and
 | Existing ability | Action or source | Enforcement |
 | --- | --- | --- |
 | Public balances, shop totals and public profiles | Public | Existing public pages and commands |
-| Roster and role inspection | Employment or ownership | Business role lists and Explorer Access |
+| Staff list, account list, account members and authorizers in game | Public | `/business staff list`, `/business account list`, `members` and `authorizers`, and the lists in `/firm menu <firm>`, answer any player |
+| Role inspection in game, and the roster on the Explorer | Employment or ownership | Business role lists and Explorer Access |
 | Hiring and rescinding offers | staff.invite, staff.rescind | Rechecked at acceptance. New hires join the lowest rank |
 | Termination | staff.remove | Business staff service |
 | Direct assignment and movement through the ranks | staff.assign, staff.promote, staff.demote | Any non-owner role. Check the target role before delegating this power |
