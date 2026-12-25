@@ -1,6 +1,7 @@
 import 'server-only';
 import { sql } from 'kysely';
 import { db, binToUuid, uuidToBin } from '@/lib/db';
+import type { NameHolder } from '@/lib/names/fixes';
 
 // Name-clash queries (PAR-501): one shared namespace for players, firms and
 // government accounts. Read-only, Kysely, every value bound.
@@ -254,6 +255,47 @@ export async function findTakenNames(candidates: readonly string[]): Promise<Set
          OR EXISTS (SELECT 1 FROM accounts a WHERE a.account_type = 'GOVERNMENT' AND a.display_name = c.cand)
     `.execute(db);
     for (const x of r.rows) out.add(x.cand);
+  }
+  return out;
+}
+
+/**
+ * Who holds each of these names, keyed by the candidate exactly as given (a name
+ * nobody holds has no entry). The same lookup as {@link findTakenNames}, same
+ * collation, same namespace rules and the same index-friendly shape, but it
+ * names the holders: one query per kind per chunk, each driven from the
+ * candidates and joined on a plain column.
+ */
+export async function findNameHolders(candidates: readonly string[]): Promise<Map<string, NameHolder[]>> {
+  const out = new Map<string, NameHolder[]>();
+  const add = (cand: string, holder: NameHolder) => {
+    const list = out.get(cand);
+    if (list) list.push(holder);
+    else out.set(cand, [holder]);
+  };
+  for (const names of chunks([...new Set(candidates)], 200)) {
+    const derived = sql.join(names.map((n, i) => (i === 0 ? sql`SELECT ${n} AS cand` : sql`SELECT ${n}`)), sql` UNION ALL `);
+    const [players, firms, accounts] = await Promise.all([
+      sql<{ cand: string; player_uuid: Buffer; player_name: string }>`
+        SELECT c.cand, p.player_uuid_bin AS player_uuid, p.current_name AS player_name
+        FROM (${derived}) c
+        JOIN economy_players p ON p.name_lower = c.cand
+        WHERE p.current_name <> HEX(p.player_uuid_bin)
+      `.execute(db),
+      sql<{ cand: string; firm_id: number }>`
+        SELECT c.cand, f.firm_id
+        FROM (${derived}) c
+        JOIN firm f ON f.reserved_display_name = c.cand
+      `.execute(db),
+      sql<{ cand: string; account_id: number }>`
+        SELECT c.cand, a.account_id
+        FROM (${derived}) c
+        JOIN accounts a ON a.account_type = 'GOVERNMENT' AND a.display_name = c.cand
+      `.execute(db),
+    ]);
+    for (const x of players.rows) add(x.cand, { kind: 'player', uuid: binToUuid(x.player_uuid), name: x.player_name });
+    for (const x of firms.rows) add(x.cand, { kind: 'firm', id: Number(x.firm_id) });
+    for (const x of accounts.rows) add(x.cand, { kind: 'government', id: Number(x.account_id) });
   }
   return out;
 }

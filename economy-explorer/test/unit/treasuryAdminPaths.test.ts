@@ -84,8 +84,9 @@ describe('the request each admin client function sends', () => {
 
   it('covers every client function the module exports', async () => {
     const treasury = await load();
+    // TreasuryApiError is the error the client throws, not a client function.
     const exported = Object.entries(treasury)
-      .filter(([name, value]) => typeof value === 'function' && !['treasuryAdminConfigured', 'adminHeaders'].includes(name))
+      .filter(([name, value]) => typeof value === 'function' && !['treasuryAdminConfigured', 'adminHeaders', 'TreasuryApiError'].includes(name))
       .map(([name]) => name);
     const covered = new Set(requests.map(([name]) => name.split(' ')[0]));
     expect(exported.filter((name) => !covered.has(name))).toEqual([]);

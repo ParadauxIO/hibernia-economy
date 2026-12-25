@@ -28,6 +28,25 @@ export interface FirmResult {
   firmId: number;
   displayName: string;
   archived: boolean;
+  /**
+   * Rename only: the accounts whose label was renamed along with the firm. Present
+   * when the request asked for it and the API supports it; an older API ignores the
+   * request and leaves this out, which callers must not mistake for "none matched".
+   */
+  renamedAccountIds?: number[];
+}
+
+/**
+ * A request the API answered with a non-2xx status. The message is the API's own
+ * (its `message`, else its `error` code, else the raw body); `status` and `code`
+ * let a caller tell a name collision from an outage. Failing to reach the API at
+ * all, or not having it configured, is a plain Error.
+ */
+export class TreasuryApiError extends Error {
+  constructor(message: string, readonly status: number, readonly code: string | null) {
+    super(message);
+    this.name = 'TreasuryApiError';
+  }
 }
 
 export function treasuryAdminConfigured(): boolean {
@@ -125,14 +144,16 @@ async function request(path: AdminPath, method: string, body?: unknown, headers:
     const text = await res.text().catch(() => '');
     // The API returns { "error": "CODE", "message": "..." }; surface the message.
     let message = text;
+    let code: string | null = null;
     try {
       const parsed = JSON.parse(text);
+      if (parsed && typeof parsed.error === 'string') code = parsed.error;
       if (parsed && typeof parsed.message === 'string') message = parsed.message;
       else if (parsed && typeof parsed.error === 'string') message = parsed.error;
     } catch {
       /* not JSON — keep raw text */
     }
-    throw new Error(message || `Treasury API request failed (${res.status}).`);
+    throw new TreasuryApiError(message || `Treasury API request failed (${res.status}).`, res.status, code);
   }
   return res;
 }
@@ -165,9 +186,16 @@ export interface AccountResult {
 export const disbandFirm = async (firmId: number) =>
   call<DisbandResult>(adminPath`/api/v1/admin/firms/${id(firmId)}/disband`, 'POST');
 
-/** Rename a firm (backend applies the in-game name rules + uniqueness). */
-export const renameFirm = async (firmId: number, newName: string) =>
-  call<FirmResult>(adminPath`/api/v1/admin/firms/${id(firmId)}/rename`, 'POST', { newName });
+/**
+ * Rename a firm (backend applies the in-game name rules + uniqueness).
+ * `renameCorporateAccount` also renames the firm's "<name> Corporate Account"
+ * label(s); check `renamedAccountIds` on the result, which an older API omits.
+ */
+export const renameFirm = async (firmId: number, newName: string, options?: { renameCorporateAccount?: boolean }) =>
+  call<FirmResult>(adminPath`/api/v1/admin/firms/${id(firmId)}/rename`, 'POST', {
+    newName,
+    ...(options?.renameCorporateAccount && { renameCorporateAccount: true }),
+  });
 
 /** Update a firm's business details (HQ region, Discord URL). */
 export const updateFirmDetails = async (firmId: number, body: { discordUrl?: string | null; hqRegion?: string | null }) =>

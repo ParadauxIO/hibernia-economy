@@ -11,8 +11,9 @@ vi.hoisted(() => {
 import { ALICE, BOB, HAS_DB, resetDb, testDbOptions } from './db';
 import { db, uuidToBin } from '@/lib/db';
 import type { Viewer } from '@/lib/auth/viewer';
-import { CLASH_LIMIT, findTakenNames, listFirmPlayerClashes, listGovernmentFirmClashes, listGovernmentGovernmentClashes, listGovernmentPlayerClashes } from '@/lib/sql/names';
-import { getNameClashes, listNameClashesForExport } from '@/lib/services/names';
+import { CLASH_LIMIT, findNameHolders, findTakenNames, listFirmPlayerClashes, listGovernmentFirmClashes, listGovernmentGovernmentClashes, listGovernmentPlayerClashes } from '@/lib/sql/names';
+import { getNameClashes, listNameClashesForExport, loadNameClashes } from '@/lib/services/names';
+import { planFixes, resolveSelection } from '@/lib/services/name-fixes';
 import { namesTable } from '@/lib/tables/names';
 import { parseTableState } from '@/lib/tables/core';
 import { permissionsFor } from '../role-fixtures';
@@ -142,6 +143,57 @@ describe.runIf(HAS_DB)('name clashes against the real schema', () => {
     expect(marlow.name).toBe('MARLOW');
     expect(marlow.player).toEqual({ uuid: U(MARLOW), name: 'Marlow' });
     expect(await findTakenNames(['MARLOW-FIRM', 'marlow-firm-1', 'Marlow-Firm'])).toEqual(new Set(['MARLOW-FIRM', 'Marlow-Firm']));
+  });
+
+  it('says who holds each name, with the same rules as the clash queries', async () => {
+    const holders = await findNameHolders([
+      'Tilly', 'MARLOW-FIRM', 'Quill', 'Rook', 'Treasury Board', 'Triple', 'Acme Business Two', hex(LONELY_PLACEHOLDER).toUpperCase(), hex(PLACEHOLDER).toUpperCase(), 'Nobody At All',
+    ]);
+    // A player, and the firm that reserves the same name.
+    expect(holders.get('Tilly')).toEqual([{ kind: 'player', uuid: U(TILLY), name: 'Tilly' }, { kind: 'firm', id: 100 }]);
+    // Compared case-insensitively, and reported under the name as asked.
+    expect(holders.get('MARLOW-FIRM')).toEqual([{ kind: 'player', uuid: U(TOWN), name: 'marlow-firm' }]);
+    expect(holders.get('Quill')).toEqual([{ kind: 'player', uuid: U(QUILL), name: 'Quill' }, { kind: 'firm', id: 102 }]);
+    // A released firm's name is not held by the firm, only by the player.
+    expect(holders.get('Rook')).toEqual([{ kind: 'player', uuid: U(ROOK), name: 'Rook' }]);
+    // A government account counts, a BUSINESS label of the same name does not.
+    expect(holders.get('Treasury Board')).toEqual([{ kind: 'firm', id: 104 }, { kind: 'government', id: 200 }]);
+    expect(holders.get('Triple')).toEqual([{ kind: 'player', uuid: U(TRIPLE), name: 'Triple' }, { kind: 'firm', id: 106 }, { kind: 'government', id: 208 }]);
+    // Free: a BUSINESS label, a placeholder player's hex name nobody else holds, and a name nobody uses.
+    expect(holders.has('Acme Business Two')).toBe(false);
+    expect(holders.has(hex(LONELY_PLACEHOLDER).toUpperCase())).toBe(false);
+    expect(holders.has('Nobody At All')).toBe(false);
+    // ... but a firm that reserves the placeholder's text does hold it.
+    expect(holders.get(hex(PLACEHOLDER).toUpperCase())).toEqual([{ kind: 'firm', id: 108 }]);
+    expect(await findNameHolders([])).toEqual(new Map());
+    // Agrees with findTakenNames about what is taken.
+    const asked = ['Tilly', 'Rook', 'Acme Business Two', 'Nobody At All'];
+    expect([...(await findNameHolders(asked)).keys()].sort()).toEqual([...(await findTakenNames(asked))].sort());
+  });
+
+  it('plans fixes from the real report: renames, releases, and what has to be skipped', async () => {
+    const { clashes } = await loadNameClashes();
+    const plan = async (requests: Parameters<typeof planFixes>[1]) => planFixes(clashes, requests);
+
+    const renames = await plan([{ firmId: 100, action: 'rename-firm' }, { firmId: 101, action: 'rename-firm' }, { firmId: 107, action: 'rename-firm' }]);
+    expect(renames.fixes).toEqual([
+      { firmId: 100, firmName: 'Tilly', action: 'rename-firm', newName: 'Tilly-Firm' },
+      { firmId: 101, firmName: 'MARLOW', action: 'rename-firm', newName: 'MARLOW-Firm-101' },
+    ]);
+    expect(renames.skipped).toEqual([expect.objectContaining({ firmId: 107, reason: 'no-suggestion' })]);
+
+    // A typed name is checked against the namespace, naming what holds it.
+    const typed = await plan([{ firmId: 100, action: 'rename-firm', newName: 'Treasury Board' }, { firmId: 101, action: 'rename-firm', newName: 'Marlow-Firm' }, { firmId: 107, action: 'rename-firm', newName: 'Longhand' }]);
+    expect(typed.skipped).toEqual([
+      expect.objectContaining({ firmId: 100, reason: 'name-taken', message: expect.stringContaining('firm #104') }),
+      expect.objectContaining({ firmId: 101, reason: 'name-taken', message: expect.stringContaining('a player (marlow-firm)') }),
+    ]);
+    expect(typed.fixes).toEqual([{ firmId: 107, firmName: LONG_NAME, action: 'rename-firm', newName: 'Longhand' }]);
+
+    const releases = await plan([{ firmId: 102, action: 'release-name' }, { firmId: 105, action: 'release-name' }, { firmId: 100, action: 'release-name' }]);
+    expect(releases.fixes.map((f) => f.firmId)).toEqual([102, 105]);
+    expect(releases.skipped).toEqual([expect.objectContaining({ firmId: 100, reason: 'state-changed' })]);
+    expect(resolveSelection(clashes, { kind: 'bulk', action: 'release-name', query: '' })).toMatchObject({ matching: 2 });
   });
 
   it('adds proprietor, created date, live accounts and active shops to firm rows', async () => {

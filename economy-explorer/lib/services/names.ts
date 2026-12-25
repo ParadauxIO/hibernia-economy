@@ -23,12 +23,13 @@ import {
   listGovernmentPlayerClashes,
   type FirmFacts,
 } from '@/lib/sql/names';
+import { firmIdsFor } from '@/lib/names/fixes';
 import type { NamesState } from '@/lib/tables/names';
 
 // The admin name-clash report (PAR-501). Loads every clash (a few hundred rows
 // in production, each query capped at CLASH_LIMIT), works out the recommended
 // action and a suggested new name for each, and filters, sorts and pages in
-// memory. Read-only: fixes are not applied from here.
+// memory. Read-only: fixes go through lib/actions/admin-names.ts.
 
 /** The report needs both: firms to see the firm side, accounts to see the government side. */
 function requireNamesAccess(viewer: Viewer): asserts viewer is Extract<Viewer, { anon: false }> {
@@ -163,6 +164,8 @@ export interface NameClashPage {
   page: number;
   /** All clashes, whatever the filters. */
   all: number;
+  /** Distinct firms the page could fix (rename or release) among the rows matching the state, whatever the page. */
+  fixable: { 'rename-firm': number; 'release-name': number };
   /** Clashes per recommended action, whatever the filters. */
   counts: Record<ClashAction, number>;
   truncated: ClashKind[];
@@ -180,6 +183,7 @@ export async function getNameClashes(viewer: Viewer, state: NamesState): Promise
     total: matching.length,
     page,
     all: report.clashes.length,
+    fixable: { 'rename-firm': firmIdsFor(matching, 'rename-firm').length, 'release-name': firmIdsFor(matching, 'release-name').length },
     counts: countByAction(report.clashes),
     truncated: report.truncated,
     limit: report.limit,
