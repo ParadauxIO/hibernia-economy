@@ -123,8 +123,13 @@ public class LedgerServiceImpl implements LedgerService {
             personal = accountMapper.lockAccountFlagsForShare(newPersonalId);
         }
 
-        Account startingGov = getOrCreateGovernmentAccount(govConfig.getStartingBalancesAccount());
         BigDecimal startingBalance = economyConfig.getStartingBalance();
+        if (startingBalance == null || startingBalance.signum() <= 0) {
+            // Nothing to grant. A transfer request rejects a non-positive amount, so building
+            // one would make every resolve of a zero-balance account throw.
+            return personal;
+        }
+        Account startingGov = getOrCreateGovernmentAccount(govConfig.getStartingBalancesAccount());
         byte[] dedup = Idempotency.sha256("starting-balance:" + playerUuid);
         TransferRequest seedReq = new TransferRequest(
                 startingGov.getAccountId(),
