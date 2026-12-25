@@ -27,7 +27,10 @@ These are the initial role settings; administrators can change their permissions
 
 Roles combine. Government is not a rank above player or below moderator: someone
 may hold both government and moderator. Public balances and aggregate market data
-remain public. Account membership grants read access on the explorer, regardless of
+remain public. In game, a firm's staff list, its account list and each account's members
+and authorizers are public as well: `/business staff list`, `/business account list`,
+`account members` and `account authorizers` answer any player, so the roster rule above
+describes the website only. Account membership grants read access on the explorer, regardless of
 whether the in-game relationship is VIEWER, MEMBER or AUTHORIZER; it does not grant
 website administration or access to unrelated accounts.
 
