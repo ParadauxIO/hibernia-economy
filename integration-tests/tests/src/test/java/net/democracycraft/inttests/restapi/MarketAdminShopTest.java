@@ -59,7 +59,8 @@ class MarketAdminShopTest extends MarketApiTestSupport {
             assertThat(detail.path("activeShopCount").asInt()).isEqualTo(1);
             assertThat(detail.path("cheapestShops").size()).isEqualTo(1);
             offer(detail.path("cheapestShops").get(0), registered.shopId());
-            var directory = get("/chestshop/items?search=" + material);
+            var directory = awaitMarket("/chestshop/items?search=" + material,
+                    d -> d.path("totalItems").asInt() == 1 && d.path("items").path(0).path("tradeCount").asInt() == 1);
             assertThat(directory.path("totalItems").asInt()).isEqualTo(1);
             assertThat(directory.path("items").size()).isEqualTo(1);
             totals(directory.path("items").get(0));

@@ -42,6 +42,8 @@ class MarketItemPaginationTest extends MarketApiTestSupport {
             Barrier.settle();
             long checkpoint = Ledger.transactionCheckpoint();
             String base = "/chestshop/items?search=GLAZED_TERRACOTTA";
+            awaitMarket(base + "&page=1&limit=2",
+                    d -> d.path("totalItems").asInt() == 3 && d.path("items").path(0).path("tradeCount").asInt() == 2);
             var first = page(base + "&page=1&limit=2", 1, 2, 3, "WHITE_GLAZED_TERRACOTTA", "BLUE_GLAZED_TERRACOTTA");
             row(first.path("items").get(0), 2, 4, "6");
             row(first.path("items").get(1), 1, 1, "100");

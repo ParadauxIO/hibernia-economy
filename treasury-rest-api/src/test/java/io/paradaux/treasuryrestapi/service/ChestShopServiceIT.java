@@ -33,6 +33,9 @@ class ChestShopServiceIT extends EmbeddedDbIT {
     @Autowired
     private CacheManager cacheManager;
 
+    @Autowired
+    private ChestShopAggregates aggregates;
+
     private static final UUID CUST = UUID.fromString("11111111-1111-1111-1111-111111111111");
     private static final UUID SELLER = UUID.fromString("22222222-2222-2222-2222-222222222222");
 
@@ -42,11 +45,13 @@ class ChestShopServiceIT extends EmbeddedDbIT {
 
     @BeforeEach
     void clearCaches() {
-        // @Cacheable results would otherwise survive truncateAll() and leak between tests.
+        // @Cacheable results and the held item directory would otherwise survive
+        // truncateAll() and leak between tests.
         cacheManager.getCacheNames().forEach(n -> {
             var c = cacheManager.getCache(n);
             if (c != null) c.clear();
         });
+        aggregates.clearItemDirectory();
     }
 
     // ── shops directory ───────────────────────────────────────────────────────────
