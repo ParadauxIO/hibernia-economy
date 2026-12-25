@@ -136,7 +136,9 @@ Rows written before this release have no before or after values.
 
 Two kinds of read are recorded too:
 
-- privileged views of other players' data, as before;
+- privileged views of other players' data, as before. A firm's Financials tab and its
+  statements download are recorded as a view when the reader has access only
+  through `firm.financials.read.all`, even if they also work at the firm;
 - **relationship reads**: a government or business account opened through
   ownership, account access, an LP group grant or firm finance access, rather
   than a global `.all` permission. These are recorded at most once per person,

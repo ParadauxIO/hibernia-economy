@@ -3,7 +3,7 @@ import { headers } from 'next/headers';
 import { sql } from 'kysely';
 import { db, uuidToBin } from '@/lib/db';
 import type { Viewer } from '@/lib/auth/viewer';
-import { auditRole } from '@/lib/auth/access';
+import { auditRole, hasFirmFinancialAccess } from '@/lib/auth/access';
 import { hasPermission } from '@/lib/auth/policy';
 import { recordAuditWrite, type AuditWriteKind } from '@/lib/metrics';
 import { redis, tenantKey } from '@/lib/redis';
@@ -274,4 +274,27 @@ export async function auditRelationshipRead(
     return;
   }
   await insertRows('relationship', rows);
+}
+
+/**
+ * Records a read of a firm's financials (the Financials tab, the statements
+ * export). Access comes from one of two places, and each is recorded its own
+ * way: a firm finance relationship (the viewer's own firm) is a relationship
+ * read of the firm's accounts; `firm.financials.read.all` alone is a
+ * privileged view of the firm. Call it after the access check has passed.
+ */
+export async function auditFirmFinancialsRead(
+  viewer: Viewer,
+  firm: { firm_id: number },
+  accounts: readonly RelationshipReadTarget[],
+  path: string,
+): Promise<void> {
+  if (viewer.anon) return;
+  const viaRelationship = hasPermission(viewer, 'firm.financials.read') && !!viewer.minecraftUuid
+    && await hasFirmFinancialAccess(firm.firm_id, viewer.minecraftUuid);
+  if (viaRelationship) {
+    await auditRelationshipRead(viewer, accounts, path);
+    return;
+  }
+  await auditView(viewer, { path, targetType: 'firm', targetId: String(firm.firm_id) });
 }
