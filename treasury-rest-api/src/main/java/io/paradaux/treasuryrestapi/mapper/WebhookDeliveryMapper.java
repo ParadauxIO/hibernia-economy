@@ -41,17 +41,23 @@ public interface WebhookDeliveryMapper {
     final class DueQuery {
         private DueQuery() {}
 
+        /** Most due rows one subscription contributes to a single batch. */
+        static final int PER_SUBSCRIPTION = 20;
+
         private static final String QUERY = "SELECT h.*, "
                 + "       ca.account_id AS counterpartyAccountId, ca.account_type AS counterpartyAccountType, "
                 + "       ca.display_name AS counterpartyDisplayName, ca.owner_uuid_bin AS counterpartyOwnerUuidBin "
                 + "FROM ("
+                + "SELECT x.* FROM ("
                 + "SELECT d.delivery_id AS deliveryId, d.subscription_id AS subscriptionId, d.txn_id AS txnId, "
                 + " d.debit_event AS debitEvent,d.mandate_id AS mandateId,d.collection_id AS collectionId, "
                 + "       d.account_id AS accountId, d.attempts, d.next_attempt_at AS nextAttemptAt, "
                 + "       s.target_url AS targetUrl, s.secret, s.key_type AS keyType, s.api_key_id AS apiKeyId, "
                 + "       lp.posting_id AS postingId, lp.amount, lp.memo, "
                 + "       lt.message, lt.settlement_time AS settlementTime, "
-                + "       lt.initiator_uuid_bin AS initiatorUuidBin, lt.plugin_system AS pluginSystem "
+                + "       lt.initiator_uuid_bin AS initiatorUuidBin, lt.plugin_system AS pluginSystem, "
+                + "       ROW_NUMBER() OVER (PARTITION BY d.subscription_id "
+                + "           ORDER BY d.next_attempt_at ASC, d.delivery_id ASC) AS subscriptionRank "
                 + "FROM webhook_delivery d "
                 + "JOIN %s s ON s.subscription_id = d.subscription_id AND s.active = 1 "
                 + "LEFT JOIN ledger_postings lp ON lp.txn_id = d.txn_id AND lp.account_id = d.account_id "
@@ -66,7 +72,10 @@ public interface WebhookDeliveryMapper {
                 // A queued delivery is only sent while its subscription's key and owner still
                 // have access, whatever the permissions flag says (ADT-236).
                 + "AND %a "
-                + "ORDER BY d.next_attempt_at ASC, d.delivery_id ASC LIMIT #{limit}"
+                // One subscription takes at most PER_SUBSCRIPTION rows of a batch, so every
+                // subscription with due rows gets a share of it (ADT-270).
+                + ") x WHERE x.subscriptionRank <= " + PER_SUBSCRIPTION + " "
+                + "ORDER BY x.nextAttemptAt ASC, x.deliveryId ASC LIMIT #{limit}"
                 + ") h "
                 + "LEFT JOIN ledger_postings cp ON cp.posting_id = ("
                 + "    SELECT MIN(o.posting_id) FROM ledger_postings o "
