@@ -3,6 +3,7 @@ package io.paradaux.business.commands;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.*;
 
+import io.paradaux.business.commands.resolvers.ExactFirmPlayer;
 import io.paradaux.business.commands.resolvers.FirmName;
 import io.paradaux.business.commands.resolvers.OnlineFirmName;
 import io.paradaux.business.internal.model.Firm;
@@ -75,13 +76,13 @@ class FinanceCommandGateTest {
             case DEPOSIT -> accounts.accountDeposit(player, source, 42, BigDecimal.TEN);
             case WITHDRAW -> accounts.accountWithdraw(player, source, 42, BigDecimal.TEN);
             case TRANSFER -> accounts.accountTransfer(player, source, 42, 51, BigDecimal.TEN);
-            case PAY_PLAYER -> accounts.accountPayPlayer(player, source, 42, null, BigDecimal.TEN);
+            case PAY_PLAYER -> accounts.accountPayPlayer(player, source, 42, new ExactFirmPlayer(null), BigDecimal.TEN);
             case PAY_ACCOUNT -> accounts.accountPayAccount(player, source, 42, 88, BigDecimal.TEN);
             case PAY_GOVERNMENT -> accounts.accountPayGovernment(player, source, 42, "State", BigDecimal.TEN);
             case PAY_BUSINESS -> accounts.accountPayBusiness(player, source, 42, target, BigDecimal.TEN);
             case TRANSACTIONS -> accounts.accountTransactions(player, source, 42);
             case FIRM_WITHDRAW -> misc.withdraw(player, source, BigDecimal.TEN);
-            case FIRM_PAY_PLAYER -> misc.payPlayer(player, source, null, BigDecimal.TEN);
+            case FIRM_PAY_PLAYER -> misc.payPlayer(player, source, new ExactFirmPlayer(null), BigDecimal.TEN);
             case FIRM_PAY_ACCOUNT -> accounts.payAccount(player, source, 88, BigDecimal.TEN);
             case FIRM_PAY_GOVERNMENT -> accounts.payGovernment(player, source, "State", BigDecimal.TEN);
             case FIRM_PAY_BUSINESS -> misc.payBusiness(player, source, target, BigDecimal.TEN);

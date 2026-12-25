@@ -215,7 +215,7 @@ Shorthand that acts on the firm's **default** account, so you don't pass an ID
 | `/business deposit <firm> <amount> [memo]` | Deposit into the default account; an optional memo is recorded on the transaction. |
 | `/business withdraw <firm> <amount> [memo]` | Withdraw from the default account. |
 | `/business pay into <firm> <amount> [memo]` | Pay your money into the default account. |
-| `/business pay player <firm> <player> <amount> [memo]` | Pay a player from the default account. |
+| `/business pay player <firm> <player> <amount> [memo]` | Pay a player from the default account. The player must be given by their full name (or UUID); a partial name is refused. |
 | `/business pay business <firm> <target> <amount> [memo]` | Pay another firm from the default account. |
 | `/business pay government <firm> <name> <amount> [memo]` | Pay a government account by name. |
 | `/business pay account <firm> <targetId> <amount> [memo]` | Pay an external Treasury account by number. |

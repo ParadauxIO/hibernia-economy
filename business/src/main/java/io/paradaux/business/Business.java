@@ -76,6 +76,7 @@ public class Business extends JavaPlugin {
                 .menus(io.paradaux.business.dialogs.FirmDashboard.class)
                 .resolvers(
                         FirmPlayerResolver.class,
+                        io.paradaux.business.commands.resolvers.ExactFirmPlayerResolver.class,
                         FirmNameResolver.class,
                         OnlineFirmNameResolver.class,
                         RolePermissionResolver.class)
