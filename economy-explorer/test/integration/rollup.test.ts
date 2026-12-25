@@ -15,7 +15,7 @@ import { db } from '@/lib/db';
 import { rollupDb, closeRollupDb, ROLLUP_SESSION_SQL } from '@/lib/rollup/db';
 import { addDays, eachDay, monthEnd, monthStart, utcDay } from '@/lib/rollup/days';
 import { LeaderLease } from '@/lib/rollup/lease';
-import { ROLLUP_JOBS, recomputeDay, snapshotWealth, type DayJob } from '@/lib/rollup/steps';
+import { ROLLUP_JOBS, failedJobDays, recomputeDay, snapshotWealth, type DayJob } from '@/lib/rollup/steps';
 import { RollupWorker } from '@/lib/rollup/worker';
 import { metricsText } from '@/lib/metrics';
 import { getDailyVolume, getActivityComparison } from './reference/liveBridgeVolume';
@@ -383,16 +383,18 @@ d('worker backfill and coverage', () => {
       await sql`DELETE FROM explorer_rollup_run`.execute(db);
       await sql`UPDATE explorer_rollup_coverage SET to_day = ${addDays(TODAY, -1)} WHERE job IN ('item_day', 'account_day')`.execute(db);
       const tick = await worker().tick(0);
-      expect(tick.errors).toBe(2); // item_day for yesterday and today
+      // item_day fails yesterday; today is left for the tick that fixes it, so no second failure.
+      expect(tick.errors).toBe(1);
       const failed = await sql<{ job: string; error: string }>`SELECT job, error FROM explorer_rollup_run WHERE error IS NOT NULL`.execute(db);
-      expect(failed.rows.map((r) => r.job)).toEqual(['item_day', 'item_day']);
+      expect(failed.rows.map((r) => r.job)).toEqual(['item_day']);
       expect(failed.rows[0]!.error).toContain('explorer_rollup_item_day');
       const coverage = await rollupCoverage();
       expect(coverage.item_day?.to_day).toBe(addDays(TODAY, -1));
       expect(coverage.account_day?.to_day).toBe(TODAY);
       expect((await rollupHealth()).lastErrorAt).not.toBeNull();
+      expect(await failedJobDays(db, addDays(TODAY, -1), TODAY)).toEqual([{ job: 'item_day', day: addDays(TODAY, -1) }]);
       const exposition = (await metricsText()).body;
-      expect(exposition).toMatch(/explorer_rollup_steps_total\{[^}]*job="item_day"[^}]*outcome="error"[^}]*\} 2/);
+      expect(exposition).toMatch(/explorer_rollup_steps_total\{[^}]*job="item_day"[^}]*outcome="error"[^}]*\} 1/);
       expect(exposition).toMatch(/explorer_rollup_leader(\{[^}]*\})? 1/);
       expect(exposition).toMatch(/explorer_db_queries_total\{[^}]*fn="rollup:account_day"/);
     } finally {
@@ -400,6 +402,7 @@ d('worker backfill and coverage', () => {
     }
     expect((await worker().tick(0)).errors).toBe(0);
     expect((await rollupCoverage()).item_day?.to_day).toBe(TODAY);
+    expect(await failedJobDays(db, addDays(TODAY, -1), TODAY)).toEqual([]);
   });
 
   it('reports health from the run log', async () => {

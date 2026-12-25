@@ -514,6 +514,21 @@ export async function jobsRecomputedSince(db: Executor, day: string, since: Date
   return new Set(r.rows.map((row) => row.job));
 }
 
+/**
+ * Job-days in [from, to] whose latest recorded step failed and has not been
+ * followed by a success, oldest first. The nightly pass retries these on its own.
+ */
+export async function failedJobDays(db: Executor, from: string, to: string): Promise<{ job: DayJob; day: string }[]> {
+  const r = await sql<{ job: string; d: string }>`SELECT f.job AS job, DATE_FORMAT(f.day, '%Y-%m-%d') AS d
+    FROM explorer_rollup_run f
+    WHERE f.error IS NOT NULL AND f.day BETWEEN ${from} AND ${to}
+      AND NOT EXISTS (SELECT 1 FROM explorer_rollup_run ok
+        WHERE ok.job = f.job AND ok.day = f.day AND ok.error IS NULL AND ok.started_at >= f.started_at)
+    GROUP BY f.job, f.day ORDER BY f.day, f.job`.execute(db);
+  return r.rows.filter((row): row is { job: DayJob; d: string } => (ROLLUP_JOBS as readonly string[]).includes(row.job))
+    .map((row) => ({ job: row.job, day: row.d }));
+}
+
 export async function lastNightly(db: Executor): Promise<string | null> {
   const r = await sql<{ d: string | null }>`SELECT DATE_FORMAT(MAX(day), '%Y-%m-%d') AS d FROM explorer_rollup_run
     WHERE job = 'nightly' AND error IS NULL`.execute(db);

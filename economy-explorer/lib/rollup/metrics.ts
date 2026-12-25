@@ -5,8 +5,10 @@ import { metrics } from '@/lib/metrics';
 // (lib/metrics.ts, served at /metrics). Keyed by registry so every bundle's copy
 // of this module, and a test that resets the registry, share one set.
 //
-// Alert (spec §4.2): newest successful step older than 10 minutes, e.g.
-//   time() - max(explorer_rollup_last_success_timestamp_seconds) > 600
+// Alerts (spec §4.2), one per job, because the newest success across all jobs
+// stays fresh while one job fails:
+//   time() - explorer_rollup_last_success_timestamp_seconds{job=...} > 600
+//   explorer_rollup_days_behind{job=...} > 1
 
 const STEP_BUCKETS = [0.01, 0.05, 0.1, 0.25, 0.5, 1, 2, 5, 10, 30, 60, 120, 300];
 const KEY = Symbol.for('economy-explorer.rollup.metrics');
@@ -29,6 +31,12 @@ function create(registry: Registry) {
     lastSuccess: new Gauge({
       name: 'explorer_rollup_last_success_timestamp_seconds',
       help: 'Unix time of the last successful step per job, on the leader pod.',
+      labelNames: ['job'] as const,
+      registers: [registry],
+    }),
+    daysBehind: new Gauge({
+      name: 'explorer_rollup_days_behind',
+      help: 'Whole days between today (UTC) and the last day a job has covered; 0 when current.',
       labelNames: ['job'] as const,
       registers: [registry],
     }),
