@@ -618,12 +618,20 @@ async function handleControl(line) {
 
 function listenForControl() {
   fs.rmSync(CONTROL_SOCKET, { force: true });
-  net.createServer((socket) => {
+  const server = net.createServer((socket) => {
     readline.createInterface({ input: socket }).once('line', async (line) => {
       try { socket.end((await handleControl(line)) + '\n'); }
       catch (error) { log(`control rejected: ${error.message}`); socket.end(`ERROR: ${error.message}\n`); }
     });
-  }).listen(CONTROL_SOCKET, () => fs.chmodSync(CONTROL_SOCKET, 0o600)); // the console is typed into through it
+  });
+  // The console is typed into through this socket, so it is created owner-only: the umask
+  // applies when listen() binds, and the chmod keeps the mode if the umask is ignored.
+  const previous = process.umask(0o177);
+  try {
+    server.listen(CONTROL_SOCKET, () => fs.chmodSync(CONTROL_SOCKET, 0o600));
+  } finally {
+    process.umask(previous);
+  }
 }
 
 function sendControl(args) {
