@@ -55,7 +55,9 @@ from it.
 > `money.spend` does **not** include `chestshop.create` — so grant it to any other role explicitly
 > with `/business staff role permission add Acme <role> chestshop.create`.
 > Give `chestshop.stock` to staff who open containers and `chestshop.destroy`
-> to staff who remove shops. Each is a separate permission.
+> to staff who remove shops. Each is a separate permission. Editing the sign of an
+> existing firm shop (changing its owner, price or item, or replacing it with plain
+> text) counts as removing it, so it needs `chestshop.destroy` too.
 
 > [!NOTE]
 > Per-action permissions are being rolled out. Until the **Access** tab appears on your

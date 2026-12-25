@@ -168,7 +168,7 @@ class ShopServiceImplTest extends ServerTest {
     }
 
     private void handleEdit(org.bukkit.event.block.SignChangeEvent event) {
-        when(accounts.canAccess(eq(player), any(Sign.class))).thenReturn(true);
+        when(accounts.canUseName(eq(player), anyString(), anyString())).thenReturn(true);
         var listener = new io.paradaux.chestshop.listeners.SignCreateListener(
                 accounts,
                 service,

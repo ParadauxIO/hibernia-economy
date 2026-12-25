@@ -60,26 +60,13 @@ public class SignCreateListener implements Listener {
         Sign sign = (Sign) BlockUtil.getState(signBlock, false);
 
         boolean shopExisted = signService.isValid(sign);
-        if (shopExisted && !accounts.canAccess(event.getPlayer(), sign)) {
-            // There was already a shop here, but the player does not have permission to change it
+        if (shopExisted && !accounts.canUseName(event.getPlayer(), OTHER_NAME_DESTROY, SignService.getOwner(sign))) {
+            // Changing or retiring a shop takes the same authority as destroying it.
             event.setCancelled(true);
             sign.update();
-            ChestShop.logDebug(
-                    "Shop sign creation at " + sign.getLocation() + " by "
-                            + event.getPlayer().getName()
-                            + " was cancelled as there already was a shop here and the player did not have permission to change it");
-            return;
-        }
-
-        if (signService.isValid(event.getLines())
-                && !accounts.canUseName(
-                        event.getPlayer(), OTHER_NAME_DESTROY, SignService.getOwner(event.getLines()))) {
-            event.setCancelled(true);
-            sign.update();
-            ChestShop.logDebug("Shop sign creation at " + sign.getLocation() + " by "
+            ChestShop.logDebug("Shop sign change at " + sign.getLocation() + " by "
                     + event.getPlayer().getName()
-                    + " was cancelled as they weren't able to create a shop for the account '"
-                    + SignService.getOwner(event.getLines()) + "'");
+                    + " was cancelled as the player may not destroy the shop that is already here");
             return;
         }
 
