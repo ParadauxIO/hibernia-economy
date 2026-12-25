@@ -40,6 +40,16 @@ dependencies {
 
 tasks.test {
     useJUnitPlatform()
+    // HttpClientUsageTest scans every module's production Java source, so a change
+    // in another module must re-run it instead of restoring a cached result.
+    inputs
+        .files(
+            fileTree(rootDir) {
+                include("*/src/main/java/**/*.java", "*/*/src/main/java/**/*.java")
+                exclude("**/build/**", "realty/**", "hibernia-framework/**")
+            },
+        ).withPathSensitivity(PathSensitivity.RELATIVE)
+        .withPropertyName("productionJavaSources")
 }
 
 // Mutation testing (`./gradlew :common:pitest`; not part of `check`). Everything

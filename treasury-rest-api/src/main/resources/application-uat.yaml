@@ -35,7 +35,6 @@ mybatis:
     map-underscore-to-camel-case: true
     default-fetch-size: 100
     default-statement-timeout: 30
-  type-handlers-package: io.paradaux.treasuryrestapi.mybatis
 
 api:
   jwt-secret: ${UAT_JWT_SECRET}

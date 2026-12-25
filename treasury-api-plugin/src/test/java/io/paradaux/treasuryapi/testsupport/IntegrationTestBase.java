@@ -1,9 +1,9 @@
 package io.paradaux.treasuryapi.testsupport;
 
 import io.paradaux.common.mybatis.NoParameterMetadataLanguageDriver;
+import io.paradaux.common.mybatis.UuidBinaryTypeHandler;
 import io.paradaux.hibernia.testsupport.db.TestDatabase;
 import io.paradaux.hibernia.testsupport.db.TestDatabaseExtension;
-import io.paradaux.treasuryapi.mappers.typehandlers.UuidBinaryTypeHandler;
 import java.util.UUID;
 import javax.sql.DataSource;
 import org.apache.ibatis.mapping.Environment;

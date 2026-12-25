@@ -5,6 +5,7 @@ import static io.paradaux.treasury.services.impl.DiscordWebhooks.field;
 import static io.paradaux.treasury.services.impl.DiscordWebhooks.formatMoney;
 
 import com.google.inject.Inject;
+import io.paradaux.common.Http;
 import io.paradaux.treasury.internal.model.config.DiscordWebhookConfiguration;
 import io.paradaux.treasury.internal.model.tax.TaxCycleReport;
 import io.paradaux.treasury.services.TaxWebhookService;
@@ -32,7 +33,7 @@ public class TaxWebhookServiceImpl implements TaxWebhookService {
     @Inject
     public TaxWebhookServiceImpl(DiscordWebhookConfiguration config) {
         this.config = config;
-        this.httpClient = HttpClient.newHttpClient();
+        this.httpClient = Http.client();
     }
 
     @Override

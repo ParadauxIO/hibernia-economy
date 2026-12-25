@@ -20,16 +20,27 @@ function javaFiles(dir: string): string[] {
   });
 }
 
+// Writers that pass the name as a literal: `.pluginSystem("x")`, or the string
+// just before the dedup key of a TransferRequest, TaxCollection or collectRateTax
+// call. Only files that make such a call are scanned, so UI strings do not match.
+const WRITER_CALL = /new TransferRequest\(|TaxCollection\.\w+\(|collectRateTax\(|\.pluginSystem\(/;
+const LITERAL_WRITERS = [/\.pluginSystem\("([^"]+)"\)/g, /"([A-Za-z][\w-]*)",\s*(?:dedupKey|null)\)/g];
+
 const found = new Map<string, string>();
 for (const moduleName of MODULES) {
   for (const file of javaFiles(join(ROOT, moduleName, 'src/main/java'))) {
-    for (const match of readFileSync(file, 'utf8').matchAll(WRITER)) found.set(match[1]!.toLowerCase(), file.slice(ROOT.length + 1));
+    const source = readFileSync(file, 'utf8');
+    for (const match of source.matchAll(WRITER)) found.set(match[1]!.toLowerCase(), file.slice(ROOT.length + 1));
+    if (!WRITER_CALL.test(source)) continue;
+    for (const pattern of LITERAL_WRITERS) {
+      for (const match of source.matchAll(pattern)) found.set(match[1]!.toLowerCase(), file.slice(ROOT.length + 1));
+    }
   }
 }
 
 describe.skipIf(found.size === 0)('plugin_system writers and the category map', () => {
   it('finds the known writer constants', () => {
-    expect([...found.keys()]).toEqual(expect.arrayContaining(['treasury-pay', 'business-direct-debit', 'treasuryvaultbridge', 'eco']));
+    expect([...found.keys()]).toEqual(expect.arrayContaining(['treasury-pay', 'business-direct-debit', 'treasuryvaultbridge', 'eco', 'chestshop', 'treasury', 'business', 'rest-api', 'businessplugin']));
   });
 
   it.each([...found.entries()])('categorises writer %s (%s) or lists it as deliberately Other', (name) => {

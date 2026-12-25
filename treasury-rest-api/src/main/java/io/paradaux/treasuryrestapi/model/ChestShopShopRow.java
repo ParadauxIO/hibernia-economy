@@ -1,13 +1,12 @@
 package io.paradaux.treasuryrestapi.model;
 
+import java.math.BigDecimal;
+import java.time.LocalDateTime;
+import java.util.UUID;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
-
-import java.math.BigDecimal;
-import java.time.LocalDateTime;
-import java.util.UUID;
 
 /**
  * One live shop sign from {@code chestshop_shop}. The owner name is resolved at
@@ -27,8 +26,9 @@ public class ChestShopShopRow {
     private boolean adminShop;
     private String shopAccountType;
     private Integer shopFirmId;
-    /** Decoded from BINARY(16) via UuidTypeHandler; set for PERSONAL shops. */
+    /** Decoded from BINARY(16) via UuidBinaryTypeHandler; set for PERSONAL shops. */
     private UUID shopOwnerUuid;
+
     private String ownerName;
     private String material;
     private String itemKey;

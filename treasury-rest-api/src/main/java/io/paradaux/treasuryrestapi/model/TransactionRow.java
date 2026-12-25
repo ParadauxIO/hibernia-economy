@@ -23,7 +23,7 @@ public class TransactionRow {
     private String memo;
     private String message;
     private LocalDateTime settlementTime;
-    /** Decoded from BINARY(16) via UuidTypeHandler. */
+    /** Decoded from BINARY(16) via UuidBinaryTypeHandler. */
     private UUID initiatorUuidBin;
     /** Player name resolved via {@code LEFT JOIN economy_players ON player_uuid_bin = initiator_uuid_bin}. */
     private String initiatorName;
