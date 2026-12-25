@@ -15,6 +15,8 @@ const mocks = vi.hoisted(() => ({
   getExport: vi.fn(),
   resolveTable: vi.fn(),
   takeExportSlot: vi.fn(),
+  acquireExportRun: vi.fn(),
+  releaseRun: vi.fn(),
   exportStream: vi.fn(),
   govScopeOrNull: vi.fn(),
   govSelection: vi.fn(),
@@ -36,6 +38,7 @@ vi.mock('@/lib/services/firm', () => ({ getFirmStatements: mocks.getFirmStatemen
 vi.mock('@/lib/export/datasets', () => ({}));
 vi.mock('@/lib/export/registry', () => ({ getExport: mocks.getExport, resolveTable: mocks.resolveTable }));
 vi.mock('@/lib/export/rateLimit', () => ({ EXPORT_LIMIT: 10, takeExportSlot: mocks.takeExportSlot }));
+vi.mock('@/lib/export/concurrency', () => ({ MAX_CONCURRENT_EXPORTS: 2, acquireExportRun: mocks.acquireExportRun }));
 vi.mock('@/lib/export/stream', () => ({
   CONTENT_TYPES: { csv: 'text/csv', ndjson: 'application/x-ndjson', json: 'application/json' },
   ROW_CAP: 100000,
@@ -144,6 +147,7 @@ describe('dataset export', () => {
     mocks.getExport.mockReturnValue({ id: 'things', authorize });
     mocks.resolveTable.mockResolvedValue({ pagination: 'offset' });
     mocks.takeExportSlot.mockResolvedValue({ allowed: true, remaining: 9, retryAfterS: 0 });
+    mocks.acquireExportRun.mockResolvedValue({ allowed: true, release: mocks.releaseRun });
     mocks.exportStream.mockReturnValue(new ReadableStream());
     authorize.mockReset().mockResolvedValue(true);
   });
@@ -173,11 +177,41 @@ describe('dataset export', () => {
     expect(mocks.auditView).not.toHaveBeenCalled();
   });
 
+  it('answers 429 while the viewer already has the most exports running, without spending a start', async () => {
+    mocks.acquireExportRun.mockResolvedValue({ allowed: false, release: mocks.releaseRun });
+    const res = await call();
+    expect(res.status).toBe(429);
+    expect(mocks.acquireExportRun).toHaveBeenCalledExactlyOnceWith('sub-alice');
+    expect(mocks.takeExportSlot).not.toHaveBeenCalled();
+    expect(mocks.exportStream).not.toHaveBeenCalled();
+  });
+
+  it('gives the running slot back when the start limit refuses the export', async () => {
+    mocks.takeExportSlot.mockResolvedValue({ allowed: false, remaining: 0, retryAfterS: 3 });
+    expect((await call()).status).toBe(429);
+    expect(mocks.releaseRun).toHaveBeenCalledTimes(1);
+  });
+
+  it('holds the slot for the stream and gives it back when the stream closes', async () => {
+    expect((await call()).status).toBe(200);
+    expect(mocks.releaseRun).not.toHaveBeenCalled();
+    const { onClose } = mocks.exportStream.mock.calls[0]![0] as { onClose: () => void };
+    onClose();
+    expect(mocks.releaseRun).toHaveBeenCalledTimes(1);
+  });
+
+  it('gives the slot back when the stream cannot be created', async () => {
+    mocks.exportStream.mockImplementation(() => { throw new Error('boom'); });
+    await expect(call()).rejects.toThrow('boom');
+    expect(mocks.releaseRun).toHaveBeenCalledTimes(1);
+  });
+
   it('checks authorisation before it spends a rate-limit slot', async () => {
     authorize.mockResolvedValue(false);
     const res = await call();
     expect(res.status).toBe(403);
     expect(mocks.takeExportSlot).not.toHaveBeenCalled();
+    expect(mocks.acquireExportRun).not.toHaveBeenCalled();
     expect(mocks.exportStream).not.toHaveBeenCalled();
     expect(mocks.auditView).toHaveBeenCalledExactlyOnceWith(expect.anything(), expect.objectContaining({ outcome: 403 }));
   });

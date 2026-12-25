@@ -176,8 +176,8 @@ the accounts directory, and the transaction and sales lists for staff) download 
 or JSON, and can fetch **all results**: every row your current search and filters
 select, not just the page on screen. A download stops at
 100,000 rows; the last line of the file says so when that happens, so narrow
-the filters to get the rest. You can start 10 exports a minute, and each export
-is recorded in the access log.
+the filters to get the rest. You can start 10 exports a minute and have 2 running at once; a third
+starts once one of them has finished. Each export is recorded in the access log.
 
 ## Changing the look
 
