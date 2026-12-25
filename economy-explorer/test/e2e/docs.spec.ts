@@ -59,3 +59,13 @@ test('documentation stays public without share-caching the personalized explorer
   expect(response.headers()['cache-control']).toContain('no-store');
   expect(response.headers()['cache-control']).not.toContain('public');
 });
+
+test('pages deny framing and send transport security headers', async ({ context }) => {
+  const response = await context.request.get('/');
+  const headers = response.headers();
+  expect(headers['x-frame-options']).toBe('DENY');
+  expect(headers['content-security-policy']).toBe("frame-ancestors 'none'");
+  expect(headers['x-content-type-options']).toBe('nosniff');
+  expect(headers['strict-transport-security']).toBe('max-age=31536000');
+  expect(headers['referrer-policy']).toBe('strict-origin-when-cross-origin');
+});

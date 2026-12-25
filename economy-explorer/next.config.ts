@@ -1,5 +1,13 @@
 import type { NextConfig } from 'next';
 
+const SECURITY_HEADERS = [
+  { key: 'X-Content-Type-Options', value: 'nosniff' },
+  { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },
+  { key: 'Strict-Transport-Security', value: 'max-age=31536000' },
+  { key: 'X-Frame-Options', value: 'DENY' },
+  { key: 'Content-Security-Policy', value: "frame-ancestors 'none'" },
+];
+
 const config: NextConfig = {
   transpilePackages: ['@democracycraft/design-system'],
   // Multi-stage Docker build copies .next/standalone — trims node_modules to
@@ -14,6 +22,13 @@ const config: NextConfig = {
   // (/api/avatar) are excluded too: they set a 24 h public cache themselves.
   async headers() {
     return [
+      {
+        // Transport and framing hardening for every response, including the
+        // paths the entries below exclude (/docs, build assets, avatars). HSTS
+        // deliberately omits includeSubDomains and preload.
+        source: '/:path*',
+        headers: SECURITY_HEADERS,
+      },
       {
         // /api/avatar sets its own 24 h public cache (player heads hold no private data).
         source: '/((?!docs|_next/static|api/avatar/).*)',
