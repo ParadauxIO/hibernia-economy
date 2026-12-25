@@ -187,10 +187,7 @@ public class ShopClickServiceImpl implements ShopClickService {
             Verdict verdict;
             try {
                 if (SignService.isAccountToken(click.owner())) {
-                    var scope = accessChecks.read(
-                            playerId,
-                            java.util.Set.of(click.owner()),
-                            java.util.Set.of(io.paradaux.chestshop.services.BusinessAccountService.Action.STOCK));
+                    var scope = accessChecks.read(playerId, java.util.Set.of(click.owner()), permissionsFor(click));
                     Verdict result = scope.call(() -> decide(click));
                     flights.main(() -> scope.run(() -> apply(click, result)));
                     return;
@@ -208,6 +205,22 @@ public class ShopClickServiceImpl implements ShopClickService {
         });
     }
 
+    /** A right-click with a sign in hand is the only click that can open the sign editor. */
+    private static boolean offersSignEditor(Click click) {
+        return click.action() == RIGHT_CLICK_BLOCK && click.held().name().contains("SIGN");
+    }
+
+    /**
+     * The firm permissions a click's decision reads: stock access for every click, and the authority to
+     * destroy the shop only for a click that can open the sign editor.
+     */
+    private static java.util.Set<io.paradaux.chestshop.services.BusinessAccountService.Action> permissionsFor(
+            Click click) {
+        var stock = io.paradaux.chestshop.services.BusinessAccountService.Action.STOCK;
+        var destroy = io.paradaux.chestshop.services.BusinessAccountService.Action.DESTROY;
+        return offersSignEditor(click) ? java.util.Set.of(stock, destroy) : java.util.Set.of(stock);
+    }
+
     /**
      * On a worker: what the clicker's role makes of the click. The same decisions the click handler made
      * inline before PAR-590, in the same order, from the snapshot alone.
@@ -219,7 +232,10 @@ public class ShopClickServiceImpl implements ShopClickService {
         boolean access = accounts.canAccessName(player, click.owner());
         boolean staff = owner || (config.isIgnoreAccessPerms() && access);
         String held = click.held().name();
-        if (staff && held.contains("SIGN") && right) {
+        if (staff
+                && offersSignEditor(click)
+                && accounts.canUseName(
+                        player, io.paradaux.chestshop.utils.Permissions.OTHER_NAME_DESTROY, click.owner())) {
             return Verdict.of(Kind.EDIT_SIGN);
         }
         if (staff && (held.endsWith("DYE") || held.endsWith("INK_SAC")) && right && config.isSignDying()) {

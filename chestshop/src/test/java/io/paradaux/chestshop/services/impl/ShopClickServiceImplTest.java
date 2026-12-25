@@ -79,6 +79,7 @@ class ShopClickServiceImplTest extends ServerTest {
     private ShopBlockService shopBlocks;
     private Message message;
     private ManualTradeScheduler scheduler;
+    private io.paradaux.chestshop.services.BusinessAccountService business;
     private ShopClickServiceImpl service;
 
     private World world;
@@ -94,6 +95,7 @@ class ShopClickServiceImplTest extends ServerTest {
     void setUpClicks() {
         config = TestConfigs.defaults();
         accounts = mock(AccountService.class);
+        business = mock(io.paradaux.chestshop.services.BusinessAccountService.class);
         economy = mock(EconomyService.class);
         transactions = mock(TransactionService.class);
         variants = mock(ShopVariantsService.class);
@@ -143,8 +145,7 @@ class ShopClickServiceImplTest extends ServerTest {
                 config,
                 message,
                 tradeScheduler,
-                new ShopAccessCheck(
-                        tradeScheduler, accounts, mock(io.paradaux.chestshop.services.BusinessAccountService.class)));
+                new ShopAccessCheck(tradeScheduler, accounts, business));
     }
 
     private void click(Action action) {
@@ -163,6 +164,8 @@ class ShopClickServiceImplTest extends ServerTest {
     private void staff() {
         when(accounts.isOwnerName(player, "Seller")).thenReturn(true);
         when(accounts.canAccessName(player, "Seller")).thenReturn(true);
+        when(accounts.canUseName(player, io.paradaux.chestshop.utils.Permissions.OTHER_NAME_DESTROY, "Seller"))
+                .thenReturn(true);
     }
 
     private void unthrottled() {
@@ -200,6 +203,8 @@ class ShopClickServiceImplTest extends ServerTest {
             assertThat(ShopAccessCheck.current("B:7").account()).isSameAs(firm);
             return true;
         });
+        when(accounts.canUseName(player, io.paradaux.chestshop.utils.Permissions.OTHER_NAME_DESTROY, "B:7"))
+                .thenReturn(true);
         holding(Material.OAK_SIGN, 1);
         click(RIGHT);
         verify(accounts, never()).resolveAccount("B:7");
@@ -312,6 +317,51 @@ class ShopClickServiceImplTest extends ServerTest {
 
         verify(player).openSign(sign, Side.BACK);
         verifyNoInteractions(transactions);
+    }
+
+    @Test
+    void aFirmShopClickReadsOnlyStockAccessUnlessItCanOpenTheSignEditor() {
+        lines[0] = "B:7";
+        var firm = new Account("Store", "B:7", UUID.randomUUID());
+        when(accounts.resolveAccount("B:7")).thenReturn(firm);
+        var stock = io.paradaux.chestshop.services.BusinessAccountService.Action.STOCK;
+        var destroy = io.paradaux.chestshop.services.BusinessAccountService.Action.DESTROY;
+
+        holding(Material.DIAMOND, 1);
+        click(RIGHT);
+        settle();
+
+        verify(business).canAccessBusinessAccount(real.getUniqueId(), firm, stock);
+        verify(business, never()).canAccessBusinessAccount(real.getUniqueId(), firm, destroy);
+    }
+
+    @Test
+    void aFirmShopClickWithASignInHandAlsoReadsTheAuthorityToDestroyTheShop() {
+        lines[0] = "B:7";
+        var firm = new Account("Store", "B:7", UUID.randomUUID());
+        when(accounts.resolveAccount("B:7")).thenReturn(firm);
+        var stock = io.paradaux.chestshop.services.BusinessAccountService.Action.STOCK;
+        var destroy = io.paradaux.chestshop.services.BusinessAccountService.Action.DESTROY;
+
+        holding(Material.OAK_SIGN, 1);
+        click(RIGHT);
+        settle();
+
+        verify(business).canAccessBusinessAccount(real.getUniqueId(), firm, stock);
+        verify(business).canAccessBusinessAccount(real.getUniqueId(), firm, destroy);
+    }
+
+    @Test
+    void staffWithStockAccessButNoDestroyAuthorityDoNotGetTheSignEditor() {
+        staff();
+        when(accounts.canUseName(player, io.paradaux.chestshop.utils.Permissions.OTHER_NAME_DESTROY, "Seller"))
+                .thenReturn(false);
+        holding(Material.OAK_SIGN, 1);
+
+        click(RIGHT);
+        settle();
+
+        verify(player, never()).openSign(any(), any());
     }
 
     @Test
