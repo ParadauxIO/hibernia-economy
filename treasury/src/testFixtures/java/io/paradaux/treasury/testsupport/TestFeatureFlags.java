@@ -10,21 +10,28 @@ import java.util.concurrent.ConcurrentHashMap;
 import javax.sql.DataSource;
 
 /**
- * Mutable {@link FeatureFlagApi} for service-layer tests. {@link TestServicesModule} binds one
- * singleton, so a test turns a flag on here for the Java side and with {@link #writeNameFlags}
- * for the database triggers; the harness restores {@code feature_flags} before every test.
+ * A release-flag provider the integration tests switch on and off. Every flag starts off.
+ *
+ * <p>The database triggers read the two name flags from {@code feature_flags} themselves, so a
+ * test sets those with {@link #setNameFlags}, which changes this object and the table together,
+ * or with {@link #writeNameFlags}, which changes only the table. The harness restores
+ * {@code feature_flags} before every test.
  */
 public final class TestFeatureFlags implements FeatureFlagApi {
-    private final Set<String> on = ConcurrentHashMap.newKeySet();
+
+    private final Set<String> enabled = ConcurrentHashMap.newKeySet();
+
+    public void set(String key, boolean on) {
+        if (on) {
+            enabled.add(key);
+        } else {
+            enabled.remove(key);
+        }
+    }
 
     @Override
     public boolean isEnabled(String key) {
-        return on.contains(key);
-    }
-
-    public void set(String key, boolean enabled) {
-        if (enabled) on.add(key);
-        else on.remove(key);
+        return enabled.contains(key);
     }
 
     /** Sets both name flags in this object and in the {@code feature_flags} table. */

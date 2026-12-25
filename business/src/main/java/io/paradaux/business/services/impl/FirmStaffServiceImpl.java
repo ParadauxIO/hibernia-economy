@@ -127,6 +127,9 @@ public class FirmStaffServiceImpl implements FirmStaffService {
         if (playerId.equals(actorId)) {
             throw new BadCommandException("You cannot do this to yourself.");
         }
+        if (firms.isProprietor(firm.getFirmId(), playerId)) {
+            throw new BadCommandException("The proprietor can't be employed by their own firm.");
+        }
         if (isEmployedBy(firm.getFirmId(), playerId)) {
             throw new BadCommandException("Player is already employed by this firm.");
         }

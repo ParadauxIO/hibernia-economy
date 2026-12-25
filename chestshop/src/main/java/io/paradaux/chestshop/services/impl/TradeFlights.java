@@ -5,7 +5,9 @@ import io.paradaux.chestshop.utils.LocationUtil;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Iterator;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -185,19 +187,32 @@ final class TradeFlights {
         startAll(ready);
     }
 
-    /** Drop {@code player}'s trades that have not started (they quit); the running one is left to finish. */
+    /**
+     * Drop {@code player}'s trades that have not started (they quit); the running one is left to finish.
+     * A trade waiting behind a dropped one may now be at the head of both its queues, so it is started
+     * here, outside the lock, as {@link #end} does.
+     */
     void cancelQueued(UUID player) {
         List<Ticket> dropped = new ArrayList<>();
+        List<Ticket> ready = new ArrayList<>();
         synchronized (lock) {
             ArrayDeque<Ticket> mine = byPlayer.get(player);
             if (mine != null) {
-                dropUnstarted(mine, dropped);
+                Set<ShopKey> touched = new LinkedHashSet<>();
+                dropUnstarted(mine, dropped, touched);
                 if (mine.isEmpty()) {
                     byPlayer.remove(player);
+                }
+                for (ShopKey shop : touched) {
+                    ArrayDeque<Ticket> theirs = byShop.get(shop);
+                    if (theirs != null) {
+                        ready.addAll(takeReady(theirs.peekFirst()));
+                    }
                 }
             }
         }
         cancelAll(dropped);
+        startAll(ready);
     }
 
     private void cancelEveryQueued() {
@@ -205,7 +220,8 @@ final class TradeFlights {
         synchronized (lock) {
             for (Iterator<ArrayDeque<Ticket>> it = byPlayer.values().iterator(); it.hasNext(); ) {
                 ArrayDeque<Ticket> mine = it.next();
-                dropUnstarted(mine, dropped);
+                // Every unstarted trade goes, so nothing is left that could become ready.
+                dropUnstarted(mine, dropped, new HashSet<>());
                 if (mine.isEmpty()) {
                     it.remove();
                 }
@@ -214,7 +230,8 @@ final class TradeFlights {
         cancelAll(dropped);
     }
 
-    private void dropUnstarted(ArrayDeque<Ticket> mine, List<Ticket> dropped) {
+    /** Remove the unstarted tickets of one player, adding each affected shop to {@code touched}. */
+    private void dropUnstarted(ArrayDeque<Ticket> mine, List<Ticket> dropped, Set<ShopKey> touched) {
         for (Iterator<Ticket> it = mine.iterator(); it.hasNext(); ) {
             Ticket t = it.next();
             if (!t.started) {
@@ -224,6 +241,7 @@ final class TradeFlights {
                 if (theirs.isEmpty()) {
                     byShop.remove(t.shop);
                 }
+                touched.add(t.shop);
                 dropped.add(t);
             }
         }

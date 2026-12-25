@@ -1,0 +1,216 @@
+{
+  "about": "Real recaps from ops/wrapped, built from its test fixture. Written by ops/wrapped/test/contract.test.mjs, read by WrappedRecapContractTest. Do not edit by hand.",
+  "version": 1,
+  "limits": {"screens":12,"lines":14,"segments":12,"text":300,"title":60},
+  "styles": ["hl","money","muted","strong"],
+  "samples": [
+    {
+      "name": "Ada: full recap, fixed closing lines",
+      "recap": {"v":1,"screens":[
+        {"title":"Your 2026 Wrapped","lines":[
+          [{"t":"Here is your season on the ledger, "},{"t":"Ada","s":"hl"},{"t":"."}],
+          [{"t":"Money moved on your account on "},{"t":"45 days","s":"hl"},{"t":", in "},{"t":"128 transactions","s":"hl"},{"t":"."}],
+          [{"t":"Your longest run was "},{"t":"40 days","s":"hl"},{"t":" in a row, ending on "},{"t":"9 November","s":"hl"},{"t":"."}],
+          [{"t":"You were busiest on "},{"t":"Thursdays","s":"hl"},{"t":"."}],
+          [{"t":"Covers 1 March to 20 December, your personal account only.","s":"muted"}]
+        ]},
+        {"title":"Money in","lines":[
+          [{"t":"$10,507","s":"money"},{"t":" came into your account."}],
+          [{"t":"Chest shops: "},{"t":"$10,000","s":"money"}],
+          [{"t":"Wages: "},{"t":"$500","s":"money"},{"t":" (5 paydays)","s":"muted"}],
+          [{"t":"Everything else: "},{"t":"$7","s":"money"}]
+        ]},
+        {"title":"Money out","lines":[
+          [{"t":"$900","s":"money"},{"t":" went out."}],
+          [{"t":"Payments sent: "},{"t":"$900","s":"money"}]
+        ]},
+        {"title":"Shops","lines":[
+          [{"t":"Your own shops made "},{"t":"27 sales","s":"hl"},{"t":", taking in "},{"t":"$2,560","s":"money"},{"t":"."}],
+          [{"t":"Best seller: "},{"t":"diamonds","s":"hl"},{"t":"."}],
+          [{"t":"You sold to other players' shops "},{"t":"6 times","s":"hl"},{"t":", making "},{"t":"$600","s":"money"},{"t":"."}],
+          [{"t":"Top earner: "},{"t":"iron ingots","s":"hl"},{"t":"."}]
+        ]},
+        {"title":"People","lines":[
+          [{"t":"You exchanged money with "},{"t":"4 different players and firms","s":"hl"},{"t":"."}],
+          [{"t":"You paid the most to "},{"t":"Old Depot","s":"hl"},{"t":"."}],
+          [{"t":"Bram","s":"hl"},{"t":" paid you the most."}]
+        ]},
+        {"title":"Market Mogul","lines":[
+          [{"t":"Your 2026 persona","s":"muted"}],
+          [{"t":"Open for business.","s":"strong"}],
+          [{"t":"Your shops took in $2,560. Best seller: diamonds."}],
+          [{"t":"#1","s":"hl"},{"t":" on the server for chest-shop income"}],
+          [{"t":"#1","s":"hl"},{"t":" on the server for money in"}],
+          [{"t":"#2","s":"hl"},{"t":" on the server for active days"}],
+          [{"t":"Thanks for keeping the shelves stocked."}],
+          [{"t":"Out of 5 players with a 2026 Wrapped.","s":"muted"}]
+        ]}
+      ]}
+    },
+    {
+      "name": "Bram: full recap, fixed closing lines",
+      "recap": {"v":1,"screens":[
+        {"title":"Your 2026 Wrapped","lines":[
+          [{"t":"Here is your season on the ledger, "},{"t":"Bram","s":"hl"},{"t":"."}],
+          [{"t":"Money moved on your account on "},{"t":"61 days","s":"hl"},{"t":", in "},{"t":"151 transactions","s":"hl"},{"t":"."}],
+          [{"t":"Your longest run was "},{"t":"60 days","s":"hl"},{"t":" in a row, ending on "},{"t":"30 October","s":"hl"},{"t":"."}],
+          [{"t":"Busiest day: "},{"t":"5 October","s":"hl"},{"t":", with "},{"t":"28 transactions","s":"hl"},{"t":"."}],
+          [{"t":"You were busiest on "},{"t":"Mondays","s":"hl"},{"t":"."}],
+          [{"t":"Covers 1 March to 20 December, your personal account only.","s":"muted"}]
+        ]},
+        {"title":"Money in","lines":[
+          [{"t":"$4,825","s":"money"},{"t":" came into your account."}],
+          [{"t":"Wages: "},{"t":"$4,800","s":"money"},{"t":" (60 paydays)","s":"muted"}],
+          [{"t":"Everything else: "},{"t":"$25","s":"money"}]
+        ]},
+        {"title":"Money out","lines":[
+          [{"t":"$24,940","s":"money"},{"t":" went out."}],
+          [{"t":"Payments sent: "},{"t":"$12,000","s":"money"}],
+          [{"t":"Chest shops: "},{"t":"$11,740","s":"money"}],
+          [{"t":"Fines: "},{"t":"$600","s":"money"},{"t":" (2 fines)","s":"muted"}],
+          [{"t":"Taxes: "},{"t":"$575","s":"money"}],
+          [{"t":"Everything else: "},{"t":"$25","s":"money"}]
+        ]},
+        {"title":"Shops","lines":[
+          [{"t":"You bought from shops "},{"t":"28 times","s":"hl"},{"t":", spending "},{"t":"$11,740","s":"money"},{"t":"."}]
+        ]},
+        {"title":"People","lines":[
+          [{"t":"You exchanged money with "},{"t":"3 different players and firms","s":"hl"},{"t":"."}],
+          [{"t":"You paid the most to "},{"t":"<red>Acme","s":"hl"},{"t":"."}],
+          [{"t":"<red>Acme","s":"hl"},{"t":" paid you the most."}]
+        ]},
+        {"title":"Model Employee","lines":[
+          [{"t":"Your 2026 persona","s":"muted"}],
+          [{"t":"Clocked in and paid on time.","s":"strong"}],
+          [{"t":"60 paydays brought you $4,800 in wages."}],
+          [{"t":"#1","s":"hl"},{"t":" on the server for active days"}],
+          [{"t":"#1","s":"hl"},{"t":" on the server for wages"}],
+          [{"t":"#1","s":"hl"},{"t":" on the server for tax paid"}],
+          [{"t":"See you at work."}],
+          [{"t":"Out of 5 players with a 2026 Wrapped.","s":"muted"}]
+        ]}
+      ]}
+    },
+    {
+      "name": "Cleo: short recap, fixed closing lines",
+      "recap": {"v":1,"screens":[
+        {"title":"Your 2026 Wrapped","lines":[
+          [{"t":"Here is your season on the ledger, "},{"t":"Cleo","s":"hl"},{"t":"."}],
+          [{"t":"You joined on "},{"t":"10 December","s":"hl"},{"t":"."}],
+          [{"t":"Money moved on your account on "},{"t":"2 days","s":"hl"},{"t":", in "},{"t":"3 transactions","s":"hl"},{"t":"."}],
+          [{"t":"$500","s":"money"},{"t":" came in and "},{"t":"$60","s":"money"},{"t":" went out."}],
+          [{"t":"You bought from shops "},{"t":"2 times","s":"hl"},{"t":", spending "},{"t":"$60","s":"money"},{"t":"."}],
+          [{"t":"Biggest buy: "},{"t":"bread","s":"hl"},{"t":"."}],
+          [{"t":"Covers 1 March to 20 December, your personal account only.","s":"muted"}]
+        ]},
+        {"title":"New Arrival","lines":[
+          [{"t":"Your 2026 persona","s":"muted"}],
+          [{"t":"New in town.","s":"strong"}],
+          [{"t":"You arrived on 10 December. Welcome."}],
+          [{"t":"Your first full season starts here."}]
+        ]}
+      ]}
+    },
+    {
+      "name": "Shop: full recap, fixed closing lines",
+      "recap": {"v":1,"screens":[
+        {"title":"Your 2026 Wrapped","lines":[
+          [{"t":"Here is your season on the ledger, "},{"t":"Shop","s":"hl"},{"t":"."}],
+          [{"t":"Money moved on your account on "},{"t":"10 days","s":"hl"},{"t":", in "},{"t":"18 transactions","s":"hl"},{"t":"."}],
+          [{"t":"Your longest run was "},{"t":"10 days","s":"hl"},{"t":" in a row, ending on "},{"t":"10 November","s":"hl"},{"t":"."}],
+          [{"t":"Covers 1 March to 20 December, your personal account only.","s":"muted"}]
+        ]},
+        {"title":"Money in","lines":[
+          [{"t":"$9,700","s":"money"},{"t":" came into your account."}],
+          [{"t":"Chest shops: "},{"t":"$9,200","s":"money"}],
+          [{"t":"Wages: "},{"t":"$500","s":"money"},{"t":" (10 paydays)","s":"muted"}],
+          [{"t":"Best day: "},{"t":"4 November","s":"hl"},{"t":", when "},{"t":"$9,250","s":"money"},{"t":" came in."}]
+        ]},
+        {"title":"Money out","lines":[
+          [{"t":"$600","s":"money"},{"t":" went out."}],
+          [{"t":"Chest shops: "},{"t":"$600","s":"money"}]
+        ]},
+        {"title":"Shops","lines":[
+          [{"t":"Your own shops made "},{"t":"2 sales","s":"hl"},{"t":", taking in "},{"t":"$9,200","s":"money"},{"t":"."}]
+        ]},
+        {"title":"People","lines":[
+          [{"t":"You exchanged money with "},{"t":"3 different players and firms","s":"hl"},{"t":"."}],
+          [{"t":"You paid the most to "},{"t":"Ada","s":"hl"},{"t":"."}]
+        ]},
+        {"title":"The Minimalist","lines":[
+          [{"t":"Your 2026 persona","s":"muted"}],
+          [{"t":"Travelling light.","s":"strong"}],
+          [{"t":"Money moved on your account on 10 days this season."}],
+          [{"t":"#2","s":"hl"},{"t":" on the server for chest-shop income"}],
+          [{"t":"#2","s":"hl"},{"t":" on the server for wages"}],
+          [{"t":"#2","s":"hl"},{"t":" on the server for money in"}],
+          [{"t":"The ledger is here whenever you need it."}],
+          [{"t":"Out of 5 players with a 2026 Wrapped.","s":"muted"}]
+        ]}
+      ]}
+    },
+    {
+      "name": "Edge: short recap, fixed closing lines",
+      "recap": {"v":1,"screens":[
+        {"title":"Your 2026 Wrapped","lines":[
+          [{"t":"Here is your season on the ledger, "},{"t":"Edge","s":"hl"},{"t":"."}],
+          [{"t":"Money moved on your account on "},{"t":"a single day","s":"hl"},{"t":"."}],
+          [{"t":"$40","s":"money"},{"t":" came in and "},{"t":"$15","s":"money"},{"t":" went out."}],
+          [{"t":"You bought from shops "},{"t":"1 time","s":"hl"},{"t":", spending "},{"t":"$15","s":"money"},{"t":"."}],
+          [{"t":"Covers 1 March to 20 December, your personal account only.","s":"muted"}]
+        ]},
+        {"title":"The Minimalist","lines":[
+          [{"t":"Your 2026 persona","s":"muted"}],
+          [{"t":"Travelling light.","s":"strong"}],
+          [{"t":"$40 has come into your account so far."}],
+          [{"t":"The ledger is here whenever you need it."}]
+        ]}
+      ]}
+    },
+    {
+      "name": "Bram: full recap, closing lines from a model",
+      "recap": {"v":1,"screens":[
+        {"title":"Your 2026 Wrapped","lines":[
+          [{"t":"Here is your season on the ledger, "},{"t":"Bram","s":"hl"},{"t":"."}],
+          [{"t":"Money moved on your account on "},{"t":"61 days","s":"hl"},{"t":", in "},{"t":"151 transactions","s":"hl"},{"t":"."}],
+          [{"t":"Your longest run was "},{"t":"60 days","s":"hl"},{"t":" in a row, ending on "},{"t":"30 October","s":"hl"},{"t":"."}],
+          [{"t":"Busiest day: "},{"t":"5 October","s":"hl"},{"t":", with "},{"t":"28 transactions","s":"hl"},{"t":"."}],
+          [{"t":"You were busiest on "},{"t":"Mondays","s":"hl"},{"t":"."}],
+          [{"t":"Covers 1 March to 20 December, your personal account only.","s":"muted"}]
+        ]},
+        {"title":"Money in","lines":[
+          [{"t":"$4,825","s":"money"},{"t":" came into your account."}],
+          [{"t":"Wages: "},{"t":"$4,800","s":"money"},{"t":" (60 paydays)","s":"muted"}],
+          [{"t":"Everything else: "},{"t":"$25","s":"money"}]
+        ]},
+        {"title":"Money out","lines":[
+          [{"t":"$24,940","s":"money"},{"t":" went out."}],
+          [{"t":"Payments sent: "},{"t":"$12,000","s":"money"}],
+          [{"t":"Chest shops: "},{"t":"$11,740","s":"money"}],
+          [{"t":"Fines: "},{"t":"$600","s":"money"},{"t":" (2 fines)","s":"muted"}],
+          [{"t":"Taxes: "},{"t":"$575","s":"money"}],
+          [{"t":"Everything else: "},{"t":"$25","s":"money"}]
+        ]},
+        {"title":"Shops","lines":[
+          [{"t":"You bought from shops "},{"t":"28 times","s":"hl"},{"t":", spending "},{"t":"$11,740","s":"money"},{"t":"."}]
+        ]},
+        {"title":"People","lines":[
+          [{"t":"You exchanged money with "},{"t":"3 different players and firms","s":"hl"},{"t":"."}],
+          [{"t":"You paid the most to "},{"t":"<red>Acme","s":"hl"},{"t":"."}],
+          [{"t":"<red>Acme","s":"hl"},{"t":" paid you the most."}]
+        ]},
+        {"title":"Model Employee","lines":[
+          [{"t":"Your 2026 persona","s":"muted"}],
+          [{"t":"A curious season for the ledger.","s":"strong"}],
+          [{"t":"$4,800 came your way, which the ledger found rather curious."}],
+          [{"t":"#1","s":"hl"},{"t":" on the server for active days"}],
+          [{"t":"#1","s":"hl"},{"t":" on the server for wages"}],
+          [{"t":"#1","s":"hl"},{"t":" on the server for tax paid"}],
+          [{"t":"The ledger looks forward to another curious season."}],
+          [{"t":"Out of 5 players with a 2026 Wrapped.","s":"muted"}],
+          [{"t":"Closing lines written by AI from your totals.","s":"muted"}]
+        ]}
+      ]}
+    }
+  ]
+}

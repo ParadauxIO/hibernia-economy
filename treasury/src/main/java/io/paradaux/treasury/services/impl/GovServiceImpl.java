@@ -1,9 +1,11 @@
 package io.paradaux.treasury.services.impl;
 
 import com.google.inject.Inject;
+import io.paradaux.common.OverdraftPolicy;
 import io.paradaux.treasury.internal.model.config.GovernmentConfiguration;
 import io.paradaux.treasury.internal.utils.Money;
 import io.paradaux.treasury.internal.utils.TreasuryConstants;
+import io.paradaux.treasury.mappers.AccountMapper;
 import io.paradaux.treasury.mappers.GovernmentFineMapper;
 import io.paradaux.treasury.model.economy.Account;
 import io.paradaux.treasury.model.economy.AccountType;
@@ -14,6 +16,7 @@ import io.paradaux.treasury.services.GovService;
 import io.paradaux.treasury.services.LedgerService;
 import io.paradaux.treasury.services.PlayerDirectoryService;
 import io.paradaux.treasury.services.exceptions.FineAlreadyRevokedException;
+import io.paradaux.treasury.services.exceptions.FineDebtorNotAllowedException;
 import io.paradaux.treasury.services.exceptions.FineNotFoundException;
 import io.paradaux.treasury.services.exceptions.GovAccountNotFoundException;
 import io.paradaux.treasury.services.exceptions.InsufficientFineFundsException;
@@ -33,6 +36,7 @@ public class GovServiceImpl implements GovService {
     private final GovernmentFineMapper fineMapper;
     private final GovernmentConfiguration govConfig;
     private final PlayerDirectoryService playerDirectory;
+    private final AccountMapper accountMapper;
 
     @Inject
     public GovServiceImpl(
@@ -40,12 +44,14 @@ public class GovServiceImpl implements GovService {
             LedgerService ledgerService,
             GovernmentFineMapper fineMapper,
             GovernmentConfiguration govConfig,
-            PlayerDirectoryService playerDirectory) {
+            PlayerDirectoryService playerDirectory,
+            AccountMapper accountMapper) {
         this.accountService = accountService;
         this.ledgerService = ledgerService;
         this.fineMapper = fineMapper;
         this.govConfig = govConfig;
         this.playerDirectory = playerDirectory;
+        this.accountMapper = accountMapper;
     }
 
     // ---- Account management ----
@@ -119,13 +125,25 @@ public class GovServiceImpl implements GovService {
         if (playerAccount == null) {
             throw new IllegalArgumentException("No personal account found for player " + player);
         }
-        return doIssueFine(playerAccount.getAccountId(), player, govAccountId, amount, reason, issuedBy);
+        return doIssueFine(playerAccount.getAccountId(), player, govAccountId, amount, reason, issuedBy, false);
     }
 
     @Override
     @Transactional
     public GovernmentFine issueFine(
             int debtorAccountId, int govAccountId, BigDecimal amount, String reason, UUID issuedBy) {
+        return issueFine(debtorAccountId, govAccountId, amount, reason, issuedBy, false);
+    }
+
+    @Override
+    @Transactional
+    public GovernmentFine issueFine(
+            int debtorAccountId,
+            int govAccountId,
+            BigDecimal amount,
+            String reason,
+            UUID issuedBy,
+            boolean governmentAdmin) {
         Account debtorAccount = accountService.getAccountById(debtorAccountId);
         if (debtorAccount == null) {
             throw new IllegalArgumentException("No account found with id " + debtorAccountId);
@@ -133,7 +151,7 @@ public class GovServiceImpl implements GovService {
         // Preserve personal fine history and notifications even when the caller
         // addresses the debtor by account number (PAR-522).
         UUID playerUuid = debtorAccount.getAccountType() == AccountType.PERSONAL ? debtorAccount.getOwnerUuid() : null;
-        return doIssueFine(debtorAccountId, playerUuid, govAccountId, amount, reason, issuedBy);
+        return doIssueFine(debtorAccountId, playerUuid, govAccountId, amount, reason, issuedBy, governmentAdmin);
     }
 
     /**
@@ -142,12 +160,22 @@ public class GovServiceImpl implements GovService {
      * is the fined player for player fines, or {@code null} for firm/account fines.
      */
     private GovernmentFine doIssueFine(
-            int debtorAccountId, UUID playerUuid, int govAccountId, BigDecimal amount, String reason, UUID issuedBy) {
+            int debtorAccountId,
+            UUID playerUuid,
+            int govAccountId,
+            BigDecimal amount,
+            String reason,
+            UUID issuedBy,
+            boolean governmentAdmin) {
         Money.requirePositive(amount, "fine amount > 0");
 
         Account govAccount = accountService.getAccountById(govAccountId);
         if (govAccount == null || govAccount.getAccountType() != AccountType.GOVERNMENT) {
             throw new GovAccountNotFoundException("account id " + govAccountId);
+        }
+
+        if (!governmentAdmin) {
+            requireOrdinaryDebtor(debtorAccountId);
         }
 
         BigDecimal normalized = Money.normalize(amount);
@@ -199,6 +227,25 @@ public class GovServiceImpl implements GovService {
                 txnId,
                 issuedBy);
         return fine;
+    }
+
+    /**
+     * Refuses a debtor that only a government admin may fine: a GOVERNMENT or SYSTEM
+     * account, or any account with no balance floor. The flags are read under the same
+     * shared row lock the ledger takes on its source account, so a concurrent change to
+     * them cannot slip between this check and the debit.
+     */
+    private void requireOrdinaryDebtor(int debtorAccountId) {
+        Account locked = accountMapper.lockAccountFlagsForShare(debtorAccountId);
+        if (locked == null) {
+            throw new IllegalArgumentException("No account found with id " + debtorAccountId);
+        }
+        AccountType type = locked.getAccountType();
+        boolean noFloor = OverdraftPolicy.isUnlimited(
+                locked.isAllowOverdraft(), locked.getCreditLimit(), type == AccountType.SYSTEM);
+        if (type == AccountType.GOVERNMENT || noFloor) {
+            throw new FineDebtorNotAllowedException(debtorAccountId);
+        }
     }
 
     @Override

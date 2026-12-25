@@ -1,5 +1,6 @@
 import 'server-only';
 import { getViewer } from '@/lib/auth/viewer';
+import { isDecimalId, isId, isUuid } from '@/lib/util/ids';
 
 /**
  * Server-only client for the treasury-rest-api **admin** surface (the ledger-
@@ -40,8 +41,6 @@ export function treasuryAdminConfigured(): boolean {
  */
 export const ACTING_PLAYER_HEADER = 'X-Acting-Player';
 
-const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
 /**
  * The acting player's UUID for the current request, or null (signed out,
  * unlinked, or outside a request). Every admin call goes through a server
@@ -50,8 +49,8 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 async function actingPlayer(): Promise<string | null> {
   try {
     const viewer = await getViewer();
-    const uuid = viewer.anon ? null : viewer.minecraftUuid;
-    return uuid && UUID_RE.test(uuid) ? uuid.toLowerCase() : null;
+    const player = viewer.anon ? null : viewer.minecraftUuid;
+    return isUuid(player) ? player.toLowerCase() : null;
   } catch {
     return null;
   }
@@ -65,8 +64,54 @@ export async function adminHeaders(): Promise<Record<string, string>> {
   return headers;
 }
 
+// ── Admin URLs ───────────────────────────────────────────────────────────────
+// Every admin request carries the service token, so treasury-rest-api trusts
+// whichever endpoint the URL names. `fetch` resolves `..` and drops everything
+// after `#` before it sends a request, so a value placed in a URL unchecked
+// could name a different endpoint. request() therefore takes only an AdminPath,
+// adminPath`` interpolates only a Segment, and only the checks below make one.
+// The checks take `unknown`: a server action hands on whatever its caller posted,
+// so the type a client function declares for an id proves nothing at run time.
+
+class Segment {
+  constructor(readonly text: string) {}
+}
+type AdminPath = string & { readonly __adminPath: true };
+
+function adminPath(literals: TemplateStringsArray, ...segments: Segment[]): AdminPath {
+  let path = literals[0] ?? '';
+  segments.forEach((segment, i) => {
+    if (!(segment instanceof Segment)) throw new Error('Invalid request.');
+    path += segment.text + (literals[i + 1] ?? '');
+  });
+  return path as AdminPath;
+}
+
+/** A numeric row id. Refuses anything except a positive integer held as a number. */
+function id(value: unknown): Segment {
+  if (!isId(value)) throw new Error('Invalid id.');
+  return new Segment(String(value));
+}
+
+/** A row id carried as decimal text (a BIGINT a double may not hold exactly). */
+function decimalId(value: unknown): Segment {
+  if (!isDecimalId(value)) throw new Error('Invalid id.');
+  return new Segment(value);
+}
+
+/** A player UUID, lower-cased. */
+function uuid(value: unknown): Segment {
+  if (!isUuid(value)) throw new Error('Invalid player.');
+  return new Segment(value.toLowerCase());
+}
+
+function flag(value: unknown): Segment {
+  if (typeof value !== 'boolean') throw new Error('Invalid request.');
+  return new Segment(String(value));
+}
+
 /** One admin request. Throws with the API's `message` (or `error`) on a non-2xx. */
-async function request(path: string, method: string, body?: unknown, headers: Record<string, string> = {}): Promise<Response> {
+async function request(path: AdminPath, method: string, body?: unknown, headers: Record<string, string> = {}): Promise<Response> {
   if (!BASE || !TOKEN) {
     throw new Error('Treasury admin API is not configured (TREASURY_API_BASE_URL / TREASURY_ADMIN_TOKEN).');
   }
@@ -92,12 +137,12 @@ async function request(path: string, method: string, body?: unknown, headers: Re
   return res;
 }
 
-async function call<T>(path: string, method: string, body?: unknown, headers?: Record<string, string>): Promise<T> {
+async function call<T>(path: AdminPath, method: string, body?: unknown, headers?: Record<string, string>): Promise<T> {
   return (await (await request(path, method, body, headers)).json()) as T;
 }
 
 /** Like {@link call} but for 204 No Content responses (no body to parse). */
-async function callVoid(path: string, method: string, body?: unknown): Promise<void> {
+async function callVoid(path: AdminPath, method: string, body?: unknown): Promise<void> {
   await request(path, method, body);
 }
 
@@ -117,42 +162,42 @@ export interface AccountResult {
 }
 
 /** Disband a firm: sweep balances → archive accounts → soft-delete links → archive firm. */
-export const disbandFirm = (firmId: number) =>
-  call<DisbandResult>(`/api/v1/admin/firms/${firmId}/disband`, 'POST');
+export const disbandFirm = async (firmId: number) =>
+  call<DisbandResult>(adminPath`/api/v1/admin/firms/${id(firmId)}/disband`, 'POST');
 
 /** Rename a firm (backend applies the in-game name rules + uniqueness). */
-export const renameFirm = (firmId: number, newName: string) =>
-  call<FirmResult>(`/api/v1/admin/firms/${firmId}/rename`, 'POST', { newName });
+export const renameFirm = async (firmId: number, newName: string) =>
+  call<FirmResult>(adminPath`/api/v1/admin/firms/${id(firmId)}/rename`, 'POST', { newName });
 
 /** Update a firm's business details (HQ region, Discord URL). */
-export const updateFirmDetails = (firmId: number, body: { discordUrl?: string | null; hqRegion?: string | null }) =>
-  call<FirmResult>(`/api/v1/admin/firms/${firmId}`, 'PATCH', body);
+export const updateFirmDetails = async (firmId: number, body: { discordUrl?: string | null; hqRegion?: string | null }) =>
+  call<FirmResult>(adminPath`/api/v1/admin/firms/${id(firmId)}`, 'PATCH', body);
 
 /** Move money between two arbitrary accounts with a memo. */
-export const adminTransfer = (body: { fromAccountId: number; toAccountId: number; amount: string; memo: string }, idempotencyKey: string) =>
-  call<TransferResult>(`/api/v1/admin/transfers`, 'POST', body, { 'Idempotency-Key': idempotencyKey });
+export const adminTransfer = async (body: { fromAccountId: number; toAccountId: number; amount: string; memo: string }, idempotencyKey: string) =>
+  call<TransferResult>(adminPath`/api/v1/admin/transfers`, 'POST', body, { 'Idempotency-Key': idempotencyKey });
 
 /** Rename any account. */
-export const renameAccount = (accountId: number, displayName: string) =>
-  call<AccountResult>(`/api/v1/admin/accounts/${accountId}/display-name`, 'PATCH', { displayName });
+export const renameAccount = async (accountId: number, displayName: string) =>
+  call<AccountResult>(adminPath`/api/v1/admin/accounts/${id(accountId)}/display-name`, 'PATCH', { displayName });
 
 /** Change an account's owner (UUID or player name). */
-export const changeAccountOwner = (accountId: number, owner: string) =>
-  call<AccountResult>(`/api/v1/admin/accounts/${accountId}/owner`, 'PATCH', { owner });
+export const changeAccountOwner = async (accountId: number, owner: string) =>
+  call<AccountResult>(adminPath`/api/v1/admin/accounts/${id(accountId)}/owner`, 'PATCH', { owner });
 
 /** Archive / unarchive an account. */
-export const archiveAccount = (accountId: number) =>
-  call<AccountResult>(`/api/v1/admin/accounts/${accountId}/archive`, 'POST');
-export const unarchiveAccount = (accountId: number) =>
-  call<AccountResult>(`/api/v1/admin/accounts/${accountId}/unarchive`, 'POST');
+export const archiveAccount = async (accountId: number) =>
+  call<AccountResult>(adminPath`/api/v1/admin/accounts/${id(accountId)}/archive`, 'POST');
+export const unarchiveAccount = async (accountId: number) =>
+  call<AccountResult>(adminPath`/api/v1/admin/accounts/${id(accountId)}/unarchive`, 'POST');
 
 /** Set a per-issuer rate-limit multiplier override (admin). */
-export const setRateLimitOverride = (ownerUuid: string, multiplier: string, note: string | null) =>
-  callVoid(`/api/v1/admin/rate-limit-overrides/${encodeURIComponent(ownerUuid)}`, 'PUT', { multiplier, note });
+export const setRateLimitOverride = async (ownerUuid: string, multiplier: string, note: string | null) =>
+  callVoid(adminPath`/api/v1/admin/rate-limit-overrides/${uuid(ownerUuid)}`, 'PUT', { multiplier, note });
 
 /** Clear a per-issuer rate-limit multiplier override (admin). */
-export const clearRateLimitOverride = (ownerUuid: string) =>
-  callVoid(`/api/v1/admin/rate-limit-overrides/${encodeURIComponent(ownerUuid)}`, 'DELETE');
+export const clearRateLimitOverride = async (ownerUuid: string) =>
+  callVoid(adminPath`/api/v1/admin/rate-limit-overrides/${uuid(ownerUuid)}`, 'DELETE');
 
 export interface AccountRedirectValue {
   playerUuid: string;
@@ -170,69 +215,78 @@ export interface AccountRedirectChange {
  * that still points at `expectedAccountId`. The API refuses when the stored
  * redirect differs from what the caller expected.
  */
-export const setAccountRedirect = (playerUuid: string, body: { accountId: number; note: string | null; expectedAccountId: number | null }) =>
-  call<AccountRedirectChange>(`/api/v1/admin/account-redirects/${encodeURIComponent(playerUuid)}`, 'PUT', body);
+export const setAccountRedirect = async (playerUuid: string, body: { accountId: number; note: string | null; expectedAccountId: number | null }) =>
+  call<AccountRedirectChange>(adminPath`/api/v1/admin/account-redirects/${uuid(playerUuid)}`, 'PUT', body);
 
 /** Remove a player's Vault redirect, provided it still points at `expectedAccountId`. */
-export const deleteAccountRedirect = (playerUuid: string, expectedAccountId: number) =>
-  call<AccountRedirectChange>(`/api/v1/admin/account-redirects/${encodeURIComponent(playerUuid)}?expectedAccountId=${expectedAccountId}`, 'DELETE');
+export const deleteAccountRedirect = async (playerUuid: string, expectedAccountId: number) =>
+  call<AccountRedirectChange>(adminPath`/api/v1/admin/account-redirects/${uuid(playerUuid)}?expectedAccountId=${id(expectedAccountId)}`, 'DELETE');
 
 /** Revoke an API key (admin). */
-export const revokeApiKey = (keyId: number) =>
-  callVoid(`/api/v1/admin/api-keys/${keyId}/revoke`, 'POST');
+export const revokeApiKey = async (keyId: number) =>
+  callVoid(adminPath`/api/v1/admin/api-keys/${id(keyId)}/revoke`, 'POST');
 
 /** Force-rotate an API key (admin) — invalidates the current token; owner reissues in-game. */
-export const rotateApiKey = (keyId: number) =>
-  call<{ expiresAt: string }>(`/api/v1/admin/api-keys/${keyId}/rotate`, 'POST');
+export const rotateApiKey = async (keyId: number) =>
+  call<{ expiresAt: string }>(adminPath`/api/v1/admin/api-keys/${id(keyId)}/rotate`, 'POST');
 
-// ── Webhook subscriptions (ADT-14). The optional ownerUuid scopes a mutation to
-//    that owner's row (player self-service) vs. by-id (fleet admin). ──
-// encodeURIComponent the interpolated identifier so a non-canonical value can't
-// break or alter the request URL (ADT owneruuid-query-not-encoded / owneruuid-url-injection).
-const ownerQ = (ownerUuid?: string) => (ownerUuid ? `?ownerUuid=${encodeURIComponent(ownerUuid)}` : '');
+// ── Webhook subscriptions (ADT-14) ──
 
-export const createWebhook = (body: {
+/**
+ * Whose subscription a change may touch. A player managing their own webhooks
+ * names themselves, and the API then changes the subscription only if it is
+ * theirs. Fleet administration says `'any-owner'`. The choice is always spelled
+ * out, so a missing owner can never widen a player's call to every subscription.
+ */
+export type WebhookScope = { ownerUuid: string } | 'any-owner';
+
+function ownerScope(scope: unknown): Segment {
+  if (scope === 'any-owner') return new Segment('anyOwner=true');
+  const owner = typeof scope === 'object' && scope !== null && 'ownerUuid' in scope ? scope.ownerUuid : undefined;
+  return new Segment(`ownerUuid=${uuid(owner).text}`);
+}
+
+export const createWebhook = async (body: {
   ownerUuid: string;
   keyType: 'PERSONAL' | 'BUSINESS' | 'GOVERNMENT';
   accountId: number | null;
   firmId: number | null;
   targetUrl: string;
   secret: string;
-}) => call<{ subscriptionId: number }>(`/api/v1/admin/webhooks`, 'POST', body);
+}) => call<{ subscriptionId: number }>(adminPath`/api/v1/admin/webhooks`, 'POST', body);
 
-export const setWebhookActive = (id: number, active: boolean, ownerUuid?: string) =>
-  call<{ affected: number }>(`/api/v1/admin/webhooks/${id}/active${ownerQ(ownerUuid)}`, 'PATCH', { active });
+export const setWebhookActive = async (webhookId: number, active: boolean, scope: WebhookScope) =>
+  call<{ affected: number }>(adminPath`/api/v1/admin/webhooks/${id(webhookId)}/active?${ownerScope(scope)}`, 'PATCH', { active });
 
-export const setWebhookUrl = (id: number, targetUrl: string, ownerUuid?: string) =>
-  call<{ affected: number }>(`/api/v1/admin/webhooks/${id}/url${ownerQ(ownerUuid)}`, 'PATCH', { targetUrl });
+export const setWebhookUrl = async (webhookId: number, targetUrl: string, scope: WebhookScope) =>
+  call<{ affected: number }>(adminPath`/api/v1/admin/webhooks/${id(webhookId)}/url?${ownerScope(scope)}`, 'PATCH', { targetUrl });
 
-export const setWebhookSecret = (id: number, secret: string, ownerUuid?: string) =>
-  call<{ affected: number }>(`/api/v1/admin/webhooks/${id}/secret${ownerQ(ownerUuid)}`, 'PATCH', { secret });
+export const setWebhookSecret = async (webhookId: number, secret: string, scope: WebhookScope) =>
+  call<{ affected: number }>(adminPath`/api/v1/admin/webhooks/${id(webhookId)}/secret?${ownerScope(scope)}`, 'PATCH', { secret });
 
-export const deleteWebhook = (id: number, ownerUuid?: string) =>
-  call<{ affected: number }>(`/api/v1/admin/webhooks/${id}${ownerQ(ownerUuid)}`, 'DELETE');
+export const deleteWebhook = async (webhookId: number, scope: WebhookScope) =>
+  call<{ affected: number }>(adminPath`/api/v1/admin/webhooks/${id(webhookId)}?${ownerScope(scope)}`, 'DELETE');
 
 export interface FirmOperationResult {
   firmId: number; proprietorUuid: string; nameReleased: boolean; taxExempt: boolean; accountIds: number[];
 }
-export const changeFirmProprietor = (id: number, owner: string) =>
-  call<FirmOperationResult>(`/api/v1/admin/firms/${id}/proprietor`, 'PATCH', { owner });
-export const releaseFirmName = (id: number) =>
-  call<FirmOperationResult>(`/api/v1/admin/firms/${id}/release-name`, 'POST');
-export const setFirmTaxExempt = (id: number, exempt: boolean) =>
-  call<FirmOperationResult>(`/api/v1/admin/firms/${id}/tax-exemption`, 'PATCH', { exempt });
-export const syncFirmAccounts = (id: number) =>
-  call<FirmOperationResult>(`/api/v1/admin/firms/${id}/sync-accounts`, 'POST');
+export const changeFirmProprietor = async (firmId: number, owner: string) =>
+  call<FirmOperationResult>(adminPath`/api/v1/admin/firms/${id(firmId)}/proprietor`, 'PATCH', { owner });
+export const releaseFirmName = async (firmId: number) =>
+  call<FirmOperationResult>(adminPath`/api/v1/admin/firms/${id(firmId)}/release-name`, 'POST');
+export const setFirmTaxExempt = async (firmId: number, exempt: boolean) =>
+  call<FirmOperationResult>(adminPath`/api/v1/admin/firms/${id(firmId)}/tax-exemption`, 'PATCH', { exempt });
+export const syncFirmAccounts = async (firmId: number) =>
+  call<FirmOperationResult>(adminPath`/api/v1/admin/firms/${id(firmId)}/sync-accounts`, 'POST');
 
-export const interveneDebit = (id: string, expected: string, next: string, reason: string) =>
-  callVoid(`/api/v1/admin/direct-debits/${id}`, 'POST', { expected, next, reason });
+export const interveneDebit = async (mandateId: string, expected: string, next: string, reason: string) =>
+  callVoid(adminPath`/api/v1/admin/direct-debits/${decimalId(mandateId)}`, 'POST', { expected, next, reason });
 
-export const setKeyLimits = (id: string, revision: number, payment: string, daily: string, reason: string) =>
-  callVoid(`/api/v1/admin/api-keys/${id}/limits`, 'POST', { revision, payment, daily, reason });
+export const setKeyLimits = async (keyId: string, revision: number, payment: string, daily: string, reason: string) =>
+  callVoid(adminPath`/api/v1/admin/api-keys/${decimalId(keyId)}/limits`, 'POST', { revision, payment, daily, reason });
 
-export const decideDebit = (id: string, approve: boolean) =>
-  callVoid(`/api/v1/admin/direct-debits/${id}/decision?approve=${approve}`, 'POST');
-
+export const decideDebit = async (mandateId: string, approve: boolean) =>
+  callVoid(adminPath`/api/v1/admin/direct-debits/${decimalId(mandateId)}/decision?approve=${flag(approve)}`, 'POST');
 
 export type RoleEdit = {
   operation: 'SAVE' | 'DELETE' | 'CREATE';
@@ -243,5 +297,5 @@ export type RoleEdit = {
   revision: number;
 };
 
-export const editFirmRole = (id: number, edit: RoleEdit) =>
-  call<FirmOperationResult>(`/api/v1/admin/firms/${id}/access`, 'POST', edit);
+export const editFirmRole = async (firmId: number, edit: RoleEdit) =>
+  call<FirmOperationResult>(adminPath`/api/v1/admin/firms/${id(firmId)}/access`, 'POST', edit);

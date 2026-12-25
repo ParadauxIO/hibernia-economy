@@ -33,6 +33,19 @@ describe.runIf(HAS_DB)('Explorer reads the shared firm policy after each committ
     await expect(save(ALICE, 'roles.manage', 0)).rejects.toThrow(/paused/);
   });
 
+  // MariaDB compares an INT column with text by the number the text starts with.
+  it('answers only for a real firm id, in both rollout modes', async () => {
+    const notFirmOne = ['1', '1 ', '1x', '1/../2', '1#', true, [1], null, undefined];
+    await resetDbThroughVersion(60);
+    expect(await hasFirmAction(1, BOB, 'webhook.manage')).toBe(true);
+    for (const id of notFirmOne) expect(await hasFirmAction(id as never, BOB, 'webhook.manage'), JSON.stringify(id)).toBe(false);
+
+    await resetDb();
+    await sql`UPDATE feature_flags SET enabled=1 WHERE name IN ('business.permissions.enabled','business.role_edits')`.execute(db);
+    expect(await hasFirmAction(1, ALICE, 'roles.manage')).toBe(true);
+    for (const id of notFirmOne) expect(await hasFirmAction(id as never, ALICE, 'roles.manage'), JSON.stringify(id)).toBe(false);
+  });
+
   function save(actor: string, actions: string, revision: number) {
     return db.transaction().setIsolationLevel('read committed').execute(tx => sql`
       CALL change_firm_role(1,${uuidToBin(actor)},'SAVE','Finance','Finance',1,${actions},${revision})
