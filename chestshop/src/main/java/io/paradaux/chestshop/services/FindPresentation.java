@@ -19,6 +19,7 @@ import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
 
 /** Native finder presentation; imports the old add-on settings once, without overwriting edits. */
+@lombok.extern.slf4j.Slf4j
 @Singleton
 public final class FindPresentation {
     private YamlConfiguration settings = new YamlConfiguration();
@@ -34,25 +35,37 @@ public final class FindPresentation {
         reload();
     }
 
-    public void reload() {
-        if (folder == null) return;
-        File target = new File(folder, "find.yml");
-        settings = load(target);
-        if (!target.exists()) {
-            File legacy = new File(folder.getParentFile(), "ChestShopDatabase/settings.yml");
-            settings = load(legacy);
-            if (!settings.isSet("shop-preview-scale")) settings.set("shop-preview-scale", 0.5);
-            if (!settings.isSet("shop-preview-default-visibility"))
-                settings.set("shop-preview-default-visibility", true);
-            if (!settings.isSet("shop-icon-left-click-command"))
-                settings.set("shop-icon-left-click-command", "compass transit <x> <y> <z>");
-            if (!settings.isSet("shop-icon-right-click-command"))
-                settings.set("shop-icon-right-click-command", "compass <x> <y> <z>");
-            try {
-                settings.save(target);
-            } catch (IOException e) {
-                throw new IllegalStateException("Cannot save finder settings", e);
+    /**
+     * Re-read the finder settings. An unreadable file is logged and the previous settings stay.
+     * Returns whether the settings were loaded.
+     */
+    public boolean reload() {
+        if (folder == null) return true;
+        try {
+            File target = new File(folder, "find.yml");
+            YamlConfiguration loaded = load(target);
+            if (!target.exists()) {
+                File legacy = new File(folder.getParentFile(), "ChestShopDatabase/settings.yml");
+                loaded = load(legacy);
+                if (!loaded.isSet("shop-preview-scale")) loaded.set("shop-preview-scale", 0.5);
+                if (!loaded.isSet("shop-preview-default-visibility"))
+                    loaded.set("shop-preview-default-visibility", true);
+                if (!loaded.isSet("shop-icon-left-click-command"))
+                    loaded.set("shop-icon-left-click-command", "compass transit <x> <y> <z>");
+                if (!loaded.isSet("shop-icon-right-click-command"))
+                    loaded.set("shop-icon-right-click-command", "compass <x> <y> <z>");
+                settings = loaded;
+                try {
+                    loaded.save(target);
+                } catch (IOException e) {
+                    throw new IllegalStateException("Cannot save finder settings", e);
+                }
             }
+            settings = loaded;
+            return true;
+        } catch (IllegalStateException e) {
+            log.error("Cannot load finder settings; keeping the previous settings and leaving the files untouched", e);
+            return false;
         }
     }
 

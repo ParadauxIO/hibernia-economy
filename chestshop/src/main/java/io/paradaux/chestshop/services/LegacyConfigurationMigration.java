@@ -10,7 +10,20 @@ import org.bukkit.configuration.file.YamlConfiguration;
 public final class LegacyConfigurationMigration {
     private LegacyConfigurationMigration() {}
 
+    /**
+     * Merge missing aliases into the native files. A file that cannot be read is logged and nothing is
+     * changed; the operator's files are never rewritten from a partial read.
+     */
     public static int mergeAliases(File folder) {
+        try {
+            return merge(folder);
+        } catch (IllegalStateException e) {
+            log.error("Cannot migrate legacy item aliases; continuing without them", e);
+            return 0;
+        }
+    }
+
+    private static int merge(File folder) {
         File source = new File(folder.getParentFile(), "Utilities/config.yml");
         if (!source.isFile()) return 0;
         File destination = new File(folder, "nexo.yml");

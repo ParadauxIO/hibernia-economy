@@ -26,7 +26,7 @@ class FindAliasesTest {
         assertThat(Files.readString(legacy)).isEqualTo(yaml);
         Files.writeString(
                 root.resolve("ChestShop/find-aliases.yml"), "groupings: [{item-code: EMERALD, aliases: [gem]}]\n");
-        aliases.reload();
+        assertThat(aliases.reload()).isTrue();
         assertThat(aliases.normalize("gem")).isEqualTo("EMERALD");
         assertThat(aliases.names()).containsExactly("gem");
     }
@@ -46,7 +46,7 @@ class FindAliasesTest {
         var aliases = new FindAliases(file.getParent().toFile());
         String invalid = "groupings: [unterminated";
         Files.writeString(file, invalid);
-        assertThatThrownBy(aliases::reload).isInstanceOf(IllegalStateException.class);
+        assertThat(aliases.reload()).isFalse(); // logs the error and reports it instead of throwing
         assertThat(aliases.normalize("gem")).isEqualTo("DIAMOND");
         assertThat(Files.readString(file)).isEqualTo(invalid);
     }
@@ -66,8 +66,8 @@ class FindAliasesTest {
         Path file = root.resolve("ChestShopDatabase/item-code-groupings.yml");
         Files.createDirectories(file.getParent());
         Files.writeString(file, contents);
-        assertThatThrownBy(() -> new FindAliases(root.resolve("ChestShop").toFile()))
-                .isInstanceOf(IllegalStateException.class);
+        var aliases = new FindAliases(root.resolve("ChestShop").toFile()); // logs the error instead of throwing
+        assertThat(aliases.names()).isEmpty();
         assertThat(root.resolve("ChestShop/find-aliases.yml")).doesNotExist();
         assertThat(Files.readString(file)).isEqualTo(contents);
     }

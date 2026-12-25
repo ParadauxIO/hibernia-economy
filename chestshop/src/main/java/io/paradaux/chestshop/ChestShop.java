@@ -27,7 +27,9 @@ import io.paradaux.chestshop.services.MarketService;
 import io.paradaux.hibernia.framework.curator.MenuManager;
 import java.io.File;
 import java.io.IOException;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
@@ -163,7 +165,7 @@ public class ChestShop extends JavaPlugin {
         io.paradaux.chestshop.integration.LegacyCompatibility.install(injector);
         injector.getInstance(MenuManager.class).registerAll();
 
-        loadConfig();
+        loadConfig(true);
 
         itemCodes.migrateIfNeeded();
 
@@ -214,22 +216,43 @@ public class ChestShop extends JavaPlugin {
         }
     }
 
-    public void loadConfig() {
+    /** Reload the configuration; returns the names of the reload steps that failed. */
+    public List<String> loadConfig() {
+        return loadConfig(false);
+    }
+
+    private List<String> loadConfig(boolean startup) {
         // Re-read config.yml through the framework. reload() repopulates the same
         // ChestShopConfiguration component instance in place, so the reference cached
         // here (and every injected reference elsewhere) reflects the new values.
         configurationLoader.reload();
         config = configurationLoader.getComponent(ChestShopConfiguration.class);
 
-        io.paradaux.chestshop.integration.LegacyCompatibility.refresh(config);
-        injector.getInstance(io.paradaux.chestshop.services.FindPresentation.class)
-                .reload();
-        injector.getInstance(io.paradaux.chestshop.services.FindAliases.class).reload();
-        injector.getInstance(io.paradaux.chestshop.services.PreviewService.class)
-                .resize();
-        accounts.load();
-        io.paradaux.chestshop.integration.LegacyCompatibility.fire(
-                new com.Acrobot.ChestShop.Events.ChestShopReloadEvent());
+        // Each step is independent: one that fails must not skip the rest of the reload.
+        Map<String, Runnable> steps = new LinkedHashMap<>();
+        steps.put("legacy compatibility", () -> io.paradaux.chestshop.integration.LegacyCompatibility.refresh(config));
+        steps.put(
+                "finder settings",
+                () -> ReloadSteps.require(
+                        injector.getInstance(io.paradaux.chestshop.services.FindPresentation.class)
+                                .reload(),
+                        "finder settings"));
+        steps.put(
+                "finder aliases",
+                () -> ReloadSteps.require(
+                        injector.getInstance(io.paradaux.chestshop.services.FindAliases.class)
+                                .reload(),
+                        "finder aliases"));
+        steps.put(
+                "previews",
+                () -> injector.getInstance(io.paradaux.chestshop.services.PreviewService.class)
+                        .resize());
+        steps.put(ReloadSteps.ACCOUNTS, accounts::load);
+        steps.put(
+                "reload event",
+                () -> io.paradaux.chestshop.integration.LegacyCompatibility.fire(
+                        new com.Acrobot.ChestShop.Events.ChestShopReloadEvent()));
+        return ReloadSteps.run(steps, startup);
     }
 
     public static File loadFile(String string) {

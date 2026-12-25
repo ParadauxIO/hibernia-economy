@@ -69,6 +69,16 @@ class LegacyPreferenceWorkflowTest extends ServerTest {
     }
 
     @Test
+    void importWritesWithoutHoppingToTheMainThreadAndSkipsBlankLines() throws Exception {
+        Files.writeString(folder.resolve("legacy-preferences.jsonl"), row() + "\n\n   \n" + row() + "\n");
+        var importer = importer();
+        when(plugin.isEnabled()).thenReturn(false);
+        importer.importPreferences(sender);
+        verify(scheduler, never()).callSyncMethod(any(), any());
+        verify(api, times(2)).importPreviewPreference(PLAYER, false);
+    }
+
+    @Test
     void malformedRowStopsBeforeLaterRowsAndCanBeRerun() throws Exception {
         var importer = importer();
         Path file = folder.resolve("legacy-preferences.jsonl");

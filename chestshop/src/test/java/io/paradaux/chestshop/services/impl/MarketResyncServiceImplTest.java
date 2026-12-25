@@ -281,6 +281,26 @@ class MarketResyncServiceImplTest {
     }
 
     @Test
+    void resync_chunkThatThrows_isSkipped_theScanCompletes_andTheLockIsReleased() throws Exception {
+        World world = mock(World.class);
+        when(world.getName()).thenReturn("world");
+        when(server.getWorlds()).thenReturn(List.of(world));
+        when(shopQueryApi.activeShopLocations(null)).thenReturn(List.of());
+        Chunk broken = chunk(world, 0, 0, true);
+        when(broken.getTileEntities(any(), eq(false))).thenThrow(new IllegalStateException("corrupt chunk"));
+        Chunk fine = chunk(world, 1, 0, true);
+        when(world.getLoadedChunks()).thenReturn(new Chunk[] {broken, fine});
+
+        service.resync(initiator, 4);
+        driveScan();
+
+        verify(message).send(initiator, "chestshop.resync.complete", "upserted", 0, "deactivated", 0);
+        Field running = MarketResyncServiceImpl.class.getDeclaredField("running");
+        running.setAccessible(true);
+        assertThat(((AtomicBoolean) running.get(service)).get()).isFalse();
+    }
+
+    @Test
     void resync_completionWaitsForQueuedWrites_andCountsOnlyWrittenRows() {
         World world = mock(World.class);
         when(world.getName()).thenReturn("world");

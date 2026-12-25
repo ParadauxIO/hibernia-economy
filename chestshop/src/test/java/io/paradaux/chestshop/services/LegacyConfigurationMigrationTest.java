@@ -49,9 +49,9 @@ class LegacyConfigurationMigrationTest {
         Files.writeString(root.resolve("Utilities/config.yml"), "aliases: {short: full_id}\n");
         Path nativeFile = root.resolve("ChestShop/nexo.yml");
         Files.writeString(nativeFile, "aliases: [broken\n");
-        assertThatThrownBy(() -> LegacyConfigurationMigration.mergeAliases(
+        assertThat(LegacyConfigurationMigration.mergeAliases(
                         root.resolve("ChestShop").toFile()))
-                .isInstanceOf(IllegalStateException.class);
+                .isZero();
         assertThat(Files.readString(nativeFile)).isEqualTo("aliases: [broken\n");
     }
 
