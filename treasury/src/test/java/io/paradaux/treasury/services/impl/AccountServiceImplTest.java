@@ -610,6 +610,32 @@ class AccountServiceImplTest {
     }
 
     @Test
+    void getTopBalances_repeatedCallsWithinTheTtlReachTheMapperOnce() {
+        when(accountMapper.getTopBalances(eq(10), eq(0))).thenReturn(List.of());
+        when(accountMapper.countPersonalAccounts()).thenReturn(3);
+
+        var first = svc.getTopBalances(0, 10);
+        var second = svc.getTopBalances(0, 10);
+
+        assertThat(second).isSameAs(first);
+        verify(accountMapper, org.mockito.Mockito.times(1)).getTopBalances(10, 0);
+        verify(accountMapper, org.mockito.Mockito.times(1)).countPersonalAccounts();
+        svc.getTopBalances(10, 10);
+        verify(accountMapper).getTopBalances(10, 10);
+    }
+
+    @Test
+    void getEconomySummary_repeatedCallsWithinTheTtlReachTheMapperOnce() {
+        when(accountMapper.getEconomyTotalsByType()).thenReturn(List.of());
+
+        var first = svc.getEconomySummary();
+        var second = svc.getEconomySummary();
+
+        assertThat(second).isSameAs(first);
+        verify(accountMapper, org.mockito.Mockito.times(1)).getEconomyTotalsByType();
+    }
+
+    @Test
     void getEconomySummary_missingTypesDefaultToZero() {
         // Only PERSONAL has any balance; BUSINESS/GOVERNMENT rows absent.
         when(accountMapper.getEconomyTotalsByType())

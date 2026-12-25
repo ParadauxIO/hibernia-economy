@@ -65,6 +65,48 @@ class TransactionsCommandTest {
         return new Page<>(List.of(), 0, 0, 10);
     }
 
+    // ---------- export rate limit ----------
+
+    @Test
+    void export_secondExportInsideTheCooldownIsRefused_andAllowedAfterIt() {
+        UUID id = UUID.randomUUID();
+        when(viewer.getUniqueId()).thenReturn(id);
+        when(accountService.getOrCreatePersonalAccountId(id)).thenReturn(ACCOUNT_ID);
+        when(dataExportService.exportTransactionsFor(ACCOUNT_ID)).thenReturn("https://x/1");
+        long[] now = {1_000_000L};
+        TransactionsCommand limited = new TransactionsCommand(
+                accountService, ledgerService, dataExportService, auditService, message, () -> now[0]);
+
+        limited.exportTransactions(viewer);
+        now[0] += 10_000L;
+        limited.exportTransactions(viewer);
+
+        verify(dataExportService, org.mockito.Mockito.times(1)).exportTransactionsFor(ACCOUNT_ID);
+        verify(message).send(viewer, "treasury.transactions.export.cooldown", "seconds", "50");
+
+        now[0] += TransactionsCommand.EXPORT_COOLDOWN_MS;
+        limited.exportTransactions(viewer);
+        verify(dataExportService, org.mockito.Mockito.times(2)).exportTransactionsFor(ACCOUNT_ID);
+    }
+
+    @Test
+    void export_aPlayerWithAnExportRunningIsRefused() {
+        UUID id = UUID.randomUUID();
+        when(viewer.getUniqueId()).thenReturn(id);
+        when(accountService.getOrCreatePersonalAccountId(id)).thenReturn(ACCOUNT_ID);
+        TransactionsCommand limited = new TransactionsCommand(
+                accountService, ledgerService, dataExportService, auditService, message, () -> 5_000_000L);
+        when(dataExportService.exportTransactionsFor(ACCOUNT_ID)).thenAnswer(inv -> {
+            limited.exportTransactions(viewer);
+            return "https://x/1";
+        });
+
+        limited.exportTransactions(viewer);
+
+        verify(dataExportService, org.mockito.Mockito.times(1)).exportTransactionsFor(ACCOUNT_ID);
+        verify(message).send(viewer, "treasury.transactions.export.busy");
+    }
+
     // ---------- auditaccount ----------
 
     @Test

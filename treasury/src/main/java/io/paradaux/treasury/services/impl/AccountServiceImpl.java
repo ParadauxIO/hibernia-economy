@@ -2,6 +2,7 @@ package io.paradaux.treasury.services.impl;
 
 import com.google.inject.Inject;
 import io.paradaux.common.NameReservationErrors;
+import io.paradaux.common.cache.RefreshingCache;
 import io.paradaux.common.flags.NameNamespaceFlags;
 import io.paradaux.hibernia.framework.exceptions.ConflictException;
 import io.paradaux.treasury.api.FeatureFlagApi;
@@ -62,6 +63,8 @@ public class AccountServiceImpl implements AccountService {
         this.personalAccountCache = personalAccountCache;
         this.economyConfig = economyConfig;
         this.flags = flags;
+        this.topBalancesCache = newTopBalancesCache();
+        this.economySummaryCache = newEconomySummaryCache();
         this.formatterPattern = economyConfig.getEconomyFormat();
         this.formatter = newFormatter(this.formatterPattern);
     }
@@ -497,17 +500,53 @@ public class AccountServiceImpl implements AccountService {
 
     // ---- Balance top ----
 
-    @Override
-    @Transactional
-    public Page<BalanceEntry> getTopBalances(int offset, int limit) {
-        List<BalanceEntry> items = accountMapper.getTopBalances(limit, offset);
-        int total = accountMapper.countPersonalAccounts();
-        return new Page<>(items, total, offset, limit);
+    /** How long a /baltop page and the /economy summary are served before being recomputed. */
+    static final long LEADERBOARD_TTL_MS = 30_000L;
+
+    private record TopKey(int offset, int limit) {}
+
+    private final RefreshingCache<TopKey, Page<BalanceEntry>> topBalancesCache;
+    private final RefreshingCache<Boolean, EconomySummary> economySummaryCache;
+
+    private RefreshingCache<TopKey, Page<BalanceEntry>> newTopBalancesCache() {
+        return new RefreshingCache<>(
+                key -> new Page<>(
+                        accountMapper.getTopBalances(key.limit(), key.offset()),
+                        accountMapper.countPersonalAccounts(),
+                        key.offset(),
+                        key.limit()),
+                Runnable::run,
+                System::currentTimeMillis,
+                LEADERBOARD_TTL_MS,
+                LEADERBOARD_TTL_MS * 4,
+                LEADERBOARD_TTL_MS,
+                256,
+                e -> log.warn("Refreshing the balance leaderboard failed", e));
+    }
+
+    private RefreshingCache<Boolean, EconomySummary> newEconomySummaryCache() {
+        return new RefreshingCache<>(
+                ignored -> computeEconomySummary(),
+                Runnable::run,
+                System::currentTimeMillis,
+                LEADERBOARD_TTL_MS,
+                LEADERBOARD_TTL_MS * 4,
+                LEADERBOARD_TTL_MS,
+                1,
+                e -> log.warn("Refreshing the economy summary failed", e));
     }
 
     @Override
-    @Transactional
+    public Page<BalanceEntry> getTopBalances(int offset, int limit) {
+        return topBalancesCache.getBlocking(new TopKey(offset, limit));
+    }
+
+    @Override
     public EconomySummary getEconomySummary() {
+        return economySummaryCache.getBlocking(Boolean.TRUE);
+    }
+
+    private EconomySummary computeEconomySummary() {
         BigDecimal personal = BigDecimal.ZERO;
         BigDecimal business = BigDecimal.ZERO;
         BigDecimal government = BigDecimal.ZERO;

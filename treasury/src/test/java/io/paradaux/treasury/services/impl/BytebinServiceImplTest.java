@@ -66,6 +66,26 @@ class BytebinServiceImplTest {
     }
 
     @Test
+    void upload_hostThatNeverAnswers_failsWithinTheRequestTimeout() {
+        server.removeContext("/post");
+        server.createContext("/post", exchange -> {
+            try {
+                Thread.sleep(10_000);
+            } catch (InterruptedException ignored) {
+                Thread.currentThread().interrupt();
+            }
+            exchange.close();
+        });
+        BytebinServiceImpl svc = new BytebinServiceImpl(config, java.time.Duration.ofMillis(500));
+
+        long start = System.nanoTime();
+        assertThatThrownBy(() -> svc.upload("hello", "text/plain"))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("Failed to upload");
+        assertThat(java.time.Duration.ofNanos(System.nanoTime() - start)).isLessThan(java.time.Duration.ofSeconds(5));
+    }
+
+    @Test
     void upload_serverNon2xx_throwsIllegalState() {
         responseStatus = 503;
         responseBody = "down";
