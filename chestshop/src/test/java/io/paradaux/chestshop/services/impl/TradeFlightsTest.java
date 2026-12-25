@@ -161,6 +161,87 @@ class TradeFlightsTest {
     }
 
     @Test
+    void aQuitStartsTheTradeBehindADroppedOneAtTheHeadOfAShopWhileTheQuittersTradeRunsElsewhere() {
+        click(alice, shopB, "a1"); // running at shop B
+        click(alice, shopA, "a2"); // waits behind a1 on alice's queue; heads shop A's queue
+        click(bob, shopA, "b1"); // waits behind a2 at shop A
+
+        flights.cancelQueued(alice);
+
+        assertThat(log).containsExactly("start a1", "cancel a2", "start b1");
+        assertThat(flights.inFlight()).isEqualTo(2);
+    }
+
+    @Test
+    void afterAnyMixOfClicksQuitsAndEndsNoWaitingTradeHeadsBothOfItsQueues() {
+        java.util.Random random = new java.util.Random(7);
+        UUID[] players = {alice, bob, UUID.randomUUID()};
+        ShopKey[] shops = {shopA, shopB, shopC};
+        java.util.Map<UUID, java.util.ArrayDeque<ShopKey>> running = new java.util.HashMap<>();
+        List<String> started = new ArrayList<>();
+        java.util.Set<String> admitted = new java.util.HashSet<>();
+        java.util.Set<String> cancelled = new java.util.HashSet<>();
+        for (int step = 0; step < 2000; step++) {
+            UUID player = players[random.nextInt(players.length)];
+            ShopKey shop = shops[random.nextInt(shops.length)];
+            int action = random.nextInt(3);
+            if (action == 0) {
+                String id = player + "@" + shop + "#" + step;
+                Admission admission = flights.enqueue(
+                        player,
+                        shop,
+                        () -> {
+                            started.add(id);
+                            running.computeIfAbsent(player, p -> new java.util.ArrayDeque<>())
+                                    .add(shop);
+                        },
+                        () -> cancelled.add(id));
+                if (admission == Admission.ADMITTED) {
+                    admitted.add(id);
+                }
+            } else if (action == 1) {
+                flights.cancelQueued(player);
+            } else {
+                java.util.ArrayDeque<ShopKey> mine = running.get(player);
+                if (mine != null && !mine.isEmpty()) {
+                    flights.end(player, mine.poll());
+                }
+            }
+            // At most one trade runs per player and per shop, and the number started-but-not-ended
+            // matches the guard's own count; a stuck waiter would leave a shop idle with trades queued.
+            long runningNow = running.values().stream()
+                    .mapToLong(java.util.Collection::size)
+                    .sum();
+            assertThat(flights.inFlight()).isEqualTo((int) runningNow);
+            for (java.util.ArrayDeque<ShopKey> perPlayer : running.values()) {
+                assertThat(perPlayer.size()).isLessThanOrEqualTo(1);
+            }
+            assertThat(running.values().stream()
+                            .flatMap(java.util.Collection::stream)
+                            .distinct()
+                            .count())
+                    .isEqualTo(runningNow);
+        }
+        // Ending whatever still runs lets every waiter start: none is left behind a queue head that never moves.
+        boolean more = true;
+        while (more) {
+            more = false;
+            for (UUID player : players) {
+                java.util.ArrayDeque<ShopKey> mine = running.get(player);
+                if (mine != null && !mine.isEmpty()) {
+                    flights.end(player, mine.poll());
+                    more = true;
+                }
+            }
+        }
+        assertThat(flights.inFlight()).isZero();
+        java.util.Set<String> neverRan = new java.util.HashSet<>(admitted);
+        neverRan.removeAll(started);
+        neverRan.removeAll(cancelled);
+        assertThat(neverRan).isEmpty();
+    }
+
+    @Test
     void shutdownCancelsEveryTradeThatNeverStartedAndWaitsForTheRunningOnes() {
         click(alice, shopA, "a1");
         click(bob, shopA, "b1");
