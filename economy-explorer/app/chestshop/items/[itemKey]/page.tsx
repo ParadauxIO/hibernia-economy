@@ -1,6 +1,6 @@
 import '@/components/entity/entity.css';
 import Link from 'next/link';
-import { redirect } from 'next/navigation';
+import { notFound, redirect } from 'next/navigation';
 import { MetricCard, MetricRow, Money, PageHeader, Section, When } from '@democracycraft/design-system';
 import { RangePicker } from '@democracycraft/design-system/next';
 import { DataTable, type Column } from '@democracycraft/design-system/table';
@@ -14,7 +14,7 @@ import { ShopOwner } from '@/components/market/ShopOwner';
 import { ShopTable } from '@/components/market/ShopTable';
 import { hasPermission } from '@/lib/auth/access';
 import { requireLinkedViewer } from '@/lib/auth/linked';
-import { itemHref } from '@/lib/entityLinks';
+import { ITEM_KEY_RE, itemHref, parseItemKey } from '@/lib/entityLinks';
 import { itemIconUrl } from '@/lib/itemIcon';
 import { compareRows, dailyCandles, spreadRows, summarise, tradeRows } from '@/lib/market/itemSeries';
 import { buildMetadata } from '@/lib/metadata';
@@ -30,7 +30,7 @@ export const dynamic = 'force-dynamic';
 type Params = Promise<{ itemKey: string }>;
 type SearchParams = Promise<Record<string, string | string[] | undefined>>;
 
-const KEY_RE = /^[A-Za-z0-9_:.#-]{1,64}$/;
+const KEY_RE = ITEM_KEY_RE;
 
 /** `?compare=A,B` (up to three other items), deduplicated and validated. */
 function parseCompare(raw: string | string[] | undefined, itemKey: string): string[] {
@@ -40,7 +40,8 @@ function parseCompare(raw: string | string[] | undefined, itemKey: string): stri
 
 export async function generateMetadata({ params }: { params: Params }) {
   const { itemKey } = await params;
-  const key = decodeURIComponent(itemKey);
+  const key = parseItemKey(itemKey);
+  if (!key) return buildMetadata({ title: 'Item not found', description: 'This item does not exist on {server}.', path: '/chestshop/items' });
   const name = itemLabel(key);
   return buildMetadata({ title: name, description: `${name} on {server}: price history, buy and sell prices, and where to trade it.`, path: itemHref(key) });
 }
@@ -48,7 +49,8 @@ export async function generateMetadata({ params }: { params: Params }) {
 /** Spec §7.4: candles and volume from the item rollup, comparison, spread, and live offers with map links. */
 export default async function ItemPage({ params, searchParams }: { params: Params; searchParams: SearchParams }) {
   const [{ itemKey: raw }, sp] = await Promise.all([params, searchParams]);
-  const itemKey = decodeURIComponent(raw);
+  const itemKey = parseItemKey(raw);
+  if (!itemKey) notFound();
   const viewer = await requireLinkedViewer(itemHref(itemKey), sp);
   const range = parseRange(sp, { defaultPreset: '30d' });
   const compare = parseCompare(sp.compare, itemKey);

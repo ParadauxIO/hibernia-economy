@@ -533,12 +533,15 @@ into the browser's zone. Daily charts label this distinction.
   (`bigint`), sums them, and formats them; `fmtAmt`/`fmtAmtFull` delegate to it.
   Never add amounts with `parseFloat` or `Number`. `toNumber` and `ratio` exist
   only for chart coordinates and percentages.
-- **`memo(key, windowMs, producer, { maxStaleMs, lockMs })`** in `lib/cache.ts`
+- **`memo(key, windowMs, producer, { maxStaleMs, lockMs, persistMs })`** in `lib/cache.ts`
   is stale-while-revalidate with a bounded L1 (5,000 entries, about 64 MiB).
   A value older than `maxStaleMs` (default 60 windows) is recomputed before it
   is served, falling back to the old value only if that recompute fails. Cold
   misses take a Redis lock: one pod computes and the others poll for its result
-  until the lock TTL (default 20 s) ends. Failures are never stored.
+  until the lock TTL (default 20 s) ends. Failures are never stored. Redis
+  keeps an entry for `persistMs`, default four times `maxStaleMs` (at most 7
+  days); give keys built from caller-chosen values (typeahead text, search
+  terms, pages, custom ranges) a short one.
 - **Request dedupe.** `lib/auth/access.ts` exports React `cache()` wrappers of
   `findAccount`, `canReadAccount`, `findFirmByDisplayName`, `findFirmById`,
   `isFirmMember` and `hasFirmFinancialAccess`. Pages import those rather than

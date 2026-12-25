@@ -58,7 +58,7 @@ export function getPlayerProfile(uuid: string): Promise<PlayerProfile> {
   });
 }
 
-/** Only link-reachable views are cached: the default browse and the quick filters. */
+/** Link-reachable views (the default browse and the quick filters) are kept longer in Redis than typed searches. */
 function cacheable(state: PlayersTableState): boolean {
   if (state.q !== '') return false;
   if (state.filters.length === 0) return true;
@@ -71,6 +71,6 @@ export async function getPlayersDirectory(state: PlayersTableState): Promise<{ r
     const [rows, total] = await Promise.all([listPlayers(state, state.limit, offset), countPlayers(state)]);
     return { rows, total };
   };
-  return cacheable(state) ? memo(`players-dir:v1:${serializeTableState(state, playersTable)}`, 60_000, fetch) : fetch();
+  return memo(`players-dir:v1:${serializeTableState(state, playersTable)}`, 60_000, fetch, cacheable(state) ? {} : { persistMs: 5 * 60_000 });
 }
 

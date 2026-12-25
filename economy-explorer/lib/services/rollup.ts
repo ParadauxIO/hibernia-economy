@@ -411,8 +411,10 @@ export const STALE_AFTER_MS = 10 * 60_000;
 export interface RollupHealth {
   /** Newest successful step, ISO. */
   lastSuccessAt: string | null;
-  /** True when no step has succeeded in the last 10 minutes (the alert threshold). */
+  /** True when no step has succeeded in the last 10 minutes (the alert threshold), or a job's coverage ends before yesterday. */
   stale: boolean;
+  /** Jobs whose coverage ends before yesterday (UTC). */
+  behindJobs: string[];
   lastErrorAt: string | null;
   errorsLastHour: number;
   coverage: Record<string, { from: string; to: string; historyComplete: boolean; updatedAt: string }>;
@@ -422,9 +424,12 @@ export interface RollupHealth {
 export async function rollupHealth(now: Date = new Date()): Promise<RollupHealth> {
   const [runs, coverage] = await Promise.all([selectRunSummary(), selectCoverage()]);
   const last = runs.last_success_at ? Date.parse(runs.last_success_at) : null;
+  const yesterday = addDays(utcDay(now), -1);
+  const behindJobs = coverage.filter((c) => c.to_day < yesterday).map((c) => c.job);
   return {
     lastSuccessAt: runs.last_success_at,
-    stale: last === null || now.getTime() - last > STALE_AFTER_MS,
+    stale: last === null || now.getTime() - last > STALE_AFTER_MS || behindJobs.length > 0,
+    behindJobs,
     lastErrorAt: runs.last_error_at,
     errorsLastHour: runs.errors_last_hour,
     coverage: Object.fromEntries(coverage.map((c) => [c.job, {

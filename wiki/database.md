@@ -165,8 +165,10 @@ them; nothing else does.
 - **Schedule.** Tuned for the shared production database; every interval is an
   environment variable (see `.env.example`).
   - Every tick (`ROLLUP_TICK_MS`, default 5 minutes, so rollups lag by at most
-    about 5 minutes): today, plus any days missed
-    while no worker ran (oldest first).
+    about 5 minutes): today, plus any days a job
+    missed (each job from its own coverage, oldest first, at most 7 days per job
+    per tick and nothing new started after one tick's length). A job whose day
+    failed skips its later days until that day succeeds.
   - Yesterday is recomputed every tick only for the first hour after 00:00 UTC
     (`ROLLUP_YESTERDAY_WINDOW_MS`, default 60 min), while late settlements and
     the tail of the day land, then once more to finalise it.
@@ -174,7 +176,9 @@ them; nothing else does.
     today's row is refreshed in place.
   - Once a night (after 00:15 UTC): today-8..today-2, which absorbs late
     `settlement_time` changes. A change to day D after its first-hour window is
-    picked up by the nightly pass on D+2.
+    picked up by the nightly pass on D+2. The pass is complete once every step
+    was attempted; a failed job-day is retried on later ticks on its own (up to
+    8 a tick) until it succeeds, and the pass is not repeated.
   - In the rest of each tick: backfill, newest-first, one day per transaction,
     pausing `ROLLUP_BACKFILL_PAUSE_MS` (default 250 ms) between days.
 - **Coverage.** `explorer_rollup_coverage(job, from_day, to_day,
@@ -184,11 +188,16 @@ them; nothing else does.
   <date>" instead of running a slow live query.
 - **Run log.** `explorer_rollup_run` has one row per step (job, day, rows,
   error), pruned after 7 days. `/healthz?rollup=1` reports staleness (no
-  successful step in 10 minutes) and coverage, and still returns 200.
+  successful step in 10 minutes, or any job whose coverage ends before
+  yesterday, listed in `behindJobs`) and coverage, and still returns 200.
   `/metrics` adds `explorer_rollup_step_seconds{job,pass}`,
   `explorer_rollup_steps_total{job,pass,outcome}`,
   `explorer_rollup_last_success_timestamp_seconds{job}`,
-  `explorer_rollup_leader` and `explorer_rollup_backfill_days_remaining{job}`;
+  `explorer_rollup_leader`, `explorer_rollup_backfill_days_remaining{job}` and
+  `explorer_rollup_days_behind{job}`. Alert per job on
+  `time() - explorer_rollup_last_success_timestamp_seconds{job=...}` and on
+  `explorer_rollup_days_behind{job=...} > 1`, because the newest success across
+  all jobs stays fresh while one job fails;
   rollup queries appear in `explorer_db_query_seconds` as `fn="rollup:<job>"`.
 - **Counterparties** are monthly (`explorer_rollup_pair_month`). The worker
   stages them per day in `explorer_rollup_pair_day`, so recomputing a day

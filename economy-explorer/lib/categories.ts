@@ -78,7 +78,12 @@ export const PLUGIN_CATEGORIES: Readonly<Record<string, Rule>> = {
   // admin payouts and seeding from government or system accounts are not.
   'treasury-core': { category: 'transfers', counterparty: PLAYERS, otherwise: 'other' },
   treasury: { category: 'transfers', counterparty: PLAYERS, otherwise: 'other' },
-  // /pay without a plugin, and Essentials /pay through its Vault bridge.
+  // `/pay` (Treasury-Pay) targets players, firms and sometimes government
+  // accounts, so it follows the same counterparty rule as Treasury's own transfers.
+  'treasury-pay': { category: 'transfers', counterparty: PLAYERS, otherwise: 'other' },
+  // Firm direct-debit collections.
+  'business-direct-debit': 'business',
+  // Older `/pay` rows written without a plugin, and Essentials /pay through its Vault bridge.
   '': 'transfers',
   essentials: 'transfers',
   'rest-api': 'api',
@@ -89,6 +94,14 @@ export const PLUGIN_CATEGORIES: Readonly<Record<string, Rule>> = {
   eco: 'other',
   treasuryingest: 'other',
 };
+
+/**
+ * Writer names that are Other on purpose and are not in PLUGIN_CATEGORIES: a
+ * payment through the Vault bridge by a plugin that did not name itself says
+ * nothing about what the payment was for. test/unit/pluginContracts.test.ts
+ * requires every writer name in the Java sources to be a key above or listed here.
+ */
+export const DELIBERATELY_OTHER: readonly string[] = ['treasuryvaultbridge'];
 
 const reported = new Set<string>();
 

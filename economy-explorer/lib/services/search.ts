@@ -32,6 +32,8 @@ import {
 export const MIN_QUERY = 2;
 export const TYPEAHEAD_MAX = 8;
 const TYPEAHEAD_TTL_MS = 60_000;
+/** Typed prefixes are caller-chosen, so Redis keeps them only briefly. */
+const TYPEAHEAD_PERSIST_MS = 10 * 60_000;
 const MAX_QUERY = 64;
 const UUID_RE = /^[0-9a-f]{8}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{12}$/i;
 const ACCOUNT_NUMBER_RE = /^#?(\d{1,10})$/;
@@ -74,7 +76,7 @@ const LOADERS: Record<SearchHitKind, Loader> = {
 };
 
 async function prefixKind(kind: SearchHitKind, prefix: string): Promise<SearchHit[]> {
-  return memo(typeaheadKey(kind, prefix), TYPEAHEAD_TTL_MS, () => LOADERS[kind](prefix));
+  return memo(typeaheadKey(kind, prefix), TYPEAHEAD_TTL_MS, () => LOADERS[kind](prefix), { persistMs: TYPEAHEAD_PERSIST_MS });
 }
 
 /**
@@ -89,11 +91,11 @@ export async function suggest(q: unknown, options: { limit?: number; kinds?: rea
   const kinds = (options.kinds ?? DEFAULT_PREVIEW_KINDS).filter((k, i, all) => TYPEAHEAD_KINDS.includes(k) && all.indexOf(k) === i);
 
   if (UUID_RE.test(term)) {
-    return kinds.includes('player') ? memo(typeaheadKey('player-uuid', term), TYPEAHEAD_TTL_MS, () => findPlayerByUuid(term)) : [];
+    return kinds.includes('player') ? memo(typeaheadKey('player-uuid', term), TYPEAHEAD_TTL_MS, () => findPlayerByUuid(term), { persistMs: TYPEAHEAD_PERSIST_MS }) : [];
   }
   const number = ACCOUNT_NUMBER_RE.exec(term);
   const exactAccount = number && kinds.includes('account')
-    ? await memo(typeaheadKey('account-id', number[1] as string), TYPEAHEAD_TTL_MS, () => findAccountById(Number(number[1])))
+    ? await memo(typeaheadKey('account-id', number[1] as string), TYPEAHEAD_TTL_MS, () => findAccountById(Number(number[1])), { persistMs: TYPEAHEAD_PERSIST_MS })
     : [];
   // `#123` is only ever an account number; bare digits may also start a name.
   if (number && term.startsWith('#')) return exactAccount;

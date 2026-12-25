@@ -20,8 +20,8 @@ import { recordCacheResult, timedProducer } from '@/lib/metrics';
 //     60 s window) is no longer served as-is: a quiet key gets one blocking
 //     recompute instead of showing data from days ago. If that recompute fails
 //     the old value is still served, because a stale page beats an error page.
-//     Redis keeps values for a 7-day hygiene TTL so abandoned per-entity keys
-//     eventually clear.
+//     Redis keeps a value for four times `maxStaleMs` (capped at 7 days), or for the
+//     caller's `persistMs`, so abandoned per-entity keys clear.
 //
 //  3. Cross-pod single-flight. Background refreshes AND cold misses run under a
 //     Redis lock, so ONE pod recomputes a key for the whole fleet. On a cold
@@ -50,11 +50,17 @@ export interface MemoOptions {
    * statement timeout, so a healthy compute finishes inside it.
    */
   lockMs?: number;
+  /**
+   * How long Redis keeps the entry. Default: four times `maxStaleMs` (at most 7 days),
+   * so every entry expires soon after it could last be served. Pass a shorter
+   * one for keys built from caller-chosen values.
+   */
+  persistMs?: number;
 }
 
 type Entry<T> = { bucket: number; value: T; at: number; size: number };
 
-const PERSIST_MS = 7 * 24 * 60 * 60 * 1000; // Redis hygiene TTL, not a freshness window
+const PERSIST_MS = 7 * 24 * 60 * 60 * 1000; // upper bound on any Redis lifetime, not a freshness window
 const DEFAULT_LOCK_MS = 20_000;
 const DEFAULT_STALE_WINDOWS = 60;
 const L1_MAX_ENTRIES = 5_000;
@@ -127,6 +133,7 @@ interface Ctx<T> {
   bucket: number;
   maxStaleMs: number;
   lockMs: number;
+  persistMs: number;
   producer: () => Promise<T>;
 }
 
@@ -144,6 +151,7 @@ export async function memo<T>(
     bucket: Math.floor(Date.now() / windowMs),
     maxStaleMs: options.maxStaleMs ?? windowMs * DEFAULT_STALE_WINDOWS,
     lockMs: options.lockMs ?? DEFAULT_LOCK_MS,
+    persistMs: options.persistMs ?? Math.min(PERSIST_MS, 4 * (options.maxStaleMs ?? windowMs * DEFAULT_STALE_WINDOWS)),
     producer: timedProducer(key, producer), // explorer_cache_refresh_seconds (PAR-531)
   };
 
@@ -251,7 +259,7 @@ async function publish<T>(ctx: Ctx<T>, value: T): Promise<void> {
   const r = redis();
   if (!r || serialized === null) return;
   try {
-    await r.set(ctx.ckey, serialized, 'PX', PERSIST_MS);
+    await r.set(ctx.ckey, serialized, 'PX', ctx.persistMs);
   } catch {
     /* a failed write just means the next request recomputes */
   }

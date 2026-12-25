@@ -7,14 +7,15 @@ import { LEASE_RENEW_MS } from './lease';
 import { rollupMetrics } from './metrics';
 import { DEFAULT_ROLLUP_CONFIG, type RollupConfig } from './config';
 import {
-  ROLLUP_JOBS, type DayJob, earliestDay, jobsRecomputedSince, lastNightly, logRun, markHistoryComplete, pairDayPruneRange,
+  ROLLUP_JOBS, type DayJob, earliestDay, failedJobDays, jobsRecomputedSince, lastNightly, logRun, markHistoryComplete, pairDayPruneRange,
   prunePairDays, pruneRuns, readCoverage, recomputeDay, snapshotWealth,
 } from './steps';
 
 // The in-process scheduler (spec §4.2). Every tick (ROLLUP_TICK_MS, default 5
 // minutes) the leader:
-//   1. recomputes today (UTC), plus any days missed while no worker ran, oldest
-//      first so coverage stays contiguous. Yesterday is recomputed every tick
+//   1. recomputes today (UTC), plus any days a job missed (each job from its own
+//      coverage, oldest first so coverage stays contiguous, at most
+//      FRESH_CATCHUP_DAYS per job per tick and not past one tick's length). Yesterday is recomputed every tick
 //      only for the first hour after 00:00 UTC (ROLLUP_YESTERDAY_WINDOW_MS),
 //      while late settlements and the tail of the day land, then once more to
 //      finalise it; after that the nightly pass owns it;
@@ -22,7 +23,8 @@ import {
 //      (default 15 minutes);
 //   3. once a night (first tick after 00:15 UTC), recomputes today-8..today-2,
 //      absorbing late settlement_time updates, and prunes staging and run-log
-//      rows. A late change to day D after its first-hour window is therefore
+//      rows. A step that failed is retried on later ticks on its own, not by
+//      repeating the pass. A late change to day D after its first-hour window is therefore
 //      picked up by the nightly pass on D+2 (D is then today-2);
 //   4. spends the rest of the tick backfilling history newest-first, one day
 //      per transaction, pausing ROLLUP_BACKFILL_PAUSE_MS between days.
@@ -37,6 +39,10 @@ type Pass = 'fresh' | 'nightly' | 'backfill';
 
 const NIGHTLY_AFTER_MINUTES = 15;
 const NIGHTLY_DAYS = 7;
+/** Missed days one job catches up per tick, beyond today. */
+const FRESH_CATCHUP_DAYS = 7;
+/** Failed nightly job-days retried per tick. */
+const RETRY_PER_TICK = 8;
 const RUN_LOG_KEEP_DAYS = 7;
 /**
  * Backfill stops this long before the next tick is due (a fifth of the tick, at
@@ -132,8 +138,20 @@ export class RollupWorker {
     result.leader = true;
     const today = utcDay(this.now());
 
-    result.freshDays = await this.freshDays(today);
-    for (const day of result.freshDays) result.errors += await this.runDay(day, ROLLUP_JOBS, 'fresh');
+    const plan = await this.freshPlan(today);
+    const freshDeadline = this.now().getTime() + this.config.tickMs;
+    const failing = new Set<DayJob>();
+    for (const [day, jobs] of plan) {
+      // Today always runs; a catch-up day does not start past one tick's length.
+      if (day !== today && result.freshDays.length > 0 && this.now().getTime() >= freshDeadline) continue;
+      // A job whose earlier day failed cannot extend its coverage past that day:
+      // leave its later days for the tick that fixes it.
+      const runnable = jobs.filter((job) => !failing.has(job));
+      if (runnable.length === 0) continue;
+      result.freshDays.push(day);
+      for (const job of await this.runJobs(day, runnable, 'fresh')) { failing.add(job); result.errors++; }
+    }
+    await this.reportLag(today);
     const now = this.now().getTime();
     if (this.lastWealthAt === null || now - this.lastWealthAt >= this.config.wealthEveryMs) {
       const failed = await this.step('wealth', today, 'fresh', () => snapshotWealth(this.db, today));
@@ -145,6 +163,8 @@ export class RollupWorker {
     if (await this.nightlyDue(today)) {
       result.nightly = true;
       result.errors += await this.nightly(today);
+    } else {
+      result.errors += await this.retryFailed(today);
     }
 
     // Start another day only if the last one would still fit before the deadline.
@@ -163,28 +183,48 @@ export class RollupWorker {
   }
 
   /**
-   * Today; any days after the oldest job's coverage (catch-up, oldest first);
-   * and yesterday while it is still settling: inside the window after 00:00
-   * UTC, or until every job has recomputed it once after the window closed.
+   * What the fresh pass runs, by day, oldest first: today; each job's own missed
+   * days (from its coverage, capped), so one lagging job does not make the others
+   * redo days they already cover; and yesterday while it is still settling:
+   * inside the window after 00:00 UTC for every job, or afterwards for the jobs
+   * that have not recomputed it once since the window closed.
    */
-  async freshDays(today: string): Promise<string[]> {
+  async freshPlan(today: string): Promise<Map<string, DayJob[]>> {
     const yesterday = addDays(today, -1);
     const coverage = await readCoverage(this.db);
-    let from = today;
+    const unsettled = await this.unsettledJobs(today);
+    const byDay = new Map<string, DayJob[]>();
+    const add = (day: string, job: DayJob) => byDay.set(day, [...(byDay.get(day) ?? []), job]);
     for (const job of ROLLUP_JOBS) {
       const to = coverage.get(job)?.to_day;
-      if (!to) from = yesterday; // first run: start coverage at yesterday
-      else if (addDays(to, 1) < from) from = addDays(to, 1);
+      // First run: start coverage at yesterday.
+      const from = to ? addDays(to, 1) : yesterday;
+      if (from < today) for (const day of eachDay({ from, to: yesterday }).slice(0, FRESH_CATCHUP_DAYS)) add(day, job);
+      else if (unsettled.has(job)) add(yesterday, job);
+      add(today, job);
     }
-    if (from === today && await this.yesterdayUnsettled(today)) from = yesterday;
-    return eachDay({ from, to: today });
+    return new Map([...byDay].sort(([x], [y]) => (x < y ? -1 : 1)));
   }
 
-  private async yesterdayUnsettled(today: string): Promise<boolean> {
+  /** The days the fresh pass would run now. */
+  async freshDays(today: string): Promise<string[]> {
+    return [...(await this.freshPlan(today)).keys()];
+  }
+
+  private async unsettledJobs(today: string): Promise<Set<DayJob>> {
     const windowEnd = Date.parse(`${today}T00:00:00Z`) + this.config.yesterdayWindowMs;
-    if (this.now().getTime() < windowEnd) return true;
+    if (this.now().getTime() < windowEnd) return new Set(ROLLUP_JOBS);
     const done = await jobsRecomputedSince(this.db, addDays(today, -1), new Date(Math.min(windowEnd, Date.parse(`${today}T00:00:00Z`) + DAY_MS)));
-    return ROLLUP_JOBS.some((job) => !done.has(job));
+    return new Set(ROLLUP_JOBS.filter((job) => !done.has(job)));
+  }
+
+  /** Per-job lag behind today, for the per-job alert. */
+  private async reportLag(today: string): Promise<void> {
+    const coverage = await readCoverage(this.db);
+    for (const job of ROLLUP_JOBS) {
+      const to = coverage.get(job)?.to_day;
+      rollupMetrics().daysBehind.set({ job }, to ? Math.max(0, daysBetween(to, today)) : 0);
+    }
   }
 
   private async nightlyDue(today: string): Promise<boolean> {
@@ -211,9 +251,31 @@ export class RollupWorker {
       });
     } catch (e) {
       errors++;
-      this.log.warn('[rollup] nightly prune failed', e);
+      const message = e instanceof Error ? e.message : String(e);
+      this.log.warn(`[rollup] nightly prune failed: ${message}`);
+      await this.record({ job: 'nightly_prune', day: today, startedAt, rows: 0, error: message });
     }
-    await this.record({ job: 'nightly', day: today, startedAt, rows, error: errors ? `${errors} step(s) failed` : null });
+    // The pass is complete once every step has been attempted. A failed step is
+    // in the run log under its own job and is retried by retryFailed, so the
+    // pass itself is not repeated.
+    await this.record({ job: 'nightly', day: today, startedAt, rows, error: null });
+    return errors;
+  }
+
+  /** Retry job-days from the nightly window that failed and have not succeeded since. */
+  private async retryFailed(today: string): Promise<number> {
+    let failed: { job: DayJob; day: string }[];
+    try {
+      failed = await failedJobDays(this.db, addDays(today, -1 - NIGHTLY_DAYS), addDays(today, -2));
+    } catch (e) {
+      this.log.warn('[rollup] could not read failed steps', e);
+      return 0;
+    }
+    let errors = 0;
+    for (const { job, day } of failed.slice(0, RETRY_PER_TICK)) {
+      if (!this.active() || !this.lease.held) break;
+      errors += await this.step(job, day, 'nightly', () => recomputeDay(this.db, job, day));
+    }
     return errors;
   }
 
@@ -239,14 +301,19 @@ export class RollupWorker {
     return { day, errors: await this.runDay(day, due.get(day)!, 'backfill') };
   }
 
-  /** Run the given jobs for one day; returns the number that failed. */
-  private async runDay(day: string, jobs: readonly DayJob[], pass: Pass): Promise<number> {
-    let errors = 0;
+  /** Run the given jobs for one day; returns the jobs that failed. */
+  private async runJobs(day: string, jobs: readonly DayJob[], pass: Pass): Promise<DayJob[]> {
+    const failed: DayJob[] = [];
     for (const job of jobs) {
       if (!this.active()) break;
-      errors += await this.step(job, day, pass, () => recomputeDay(this.db, job, day));
+      if (await this.step(job, day, pass, () => recomputeDay(this.db, job, day))) failed.push(job);
     }
-    return errors;
+    return failed;
+  }
+
+  /** Run the given jobs for one day; returns the number that failed. */
+  private async runDay(day: string, jobs: readonly DayJob[], pass: Pass): Promise<number> {
+    return (await this.runJobs(day, jobs, pass)).length;
   }
 
   /** One job-day: its queries are labelled rollup:<job> in explorer_db_query_seconds. */
@@ -265,7 +332,8 @@ export class RollupWorker {
       end();
       m.steps.inc({ job, pass, outcome: 'error' });
       const message = e instanceof Error ? e.message : String(e);
-      this.log.warn(`[rollup] ${job} ${day} failed: ${message}`);
+      // The run log keeps the error; the warning is what the log pipeline sees.
+      this.log.warn(`[rollup] ${job} ${day} failed (${pass}): ${message}`);
       await this.record({ job, day, startedAt, rows: 0, error: message });
       return 1;
     }

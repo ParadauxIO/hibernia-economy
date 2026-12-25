@@ -293,3 +293,23 @@ describe('with Redis', () => {
     expect(producer).toHaveBeenCalledTimes(1);
   });
 });
+
+describe('Redis lifetime', () => {
+  const expiry = (key: string) => redis.store.get(`t:cache:${key}`)!.expiresAt! - Date.now();
+
+  it('follows the persistMs option', async () => {
+    const cache = await pod();
+    await cache.memo('short', WINDOW, async () => 1, { persistMs: 5 * 60_000 });
+    expect(expiry('short')).toBe(5 * 60_000);
+  });
+
+  it('defaults to four times maxStaleMs, never past 7 days', async () => {
+    const cache = await pod();
+    await cache.memo('default', WINDOW, async () => 1);
+    await cache.memo('custom-stale', WINDOW, async () => 2, { maxStaleMs: 10 * 60_000 });
+    await cache.memo('capped', WINDOW, async () => 3, { maxStaleMs: 30 * 24 * 60 * 60_000 });
+    expect(expiry('default')).toBe(4 * 60 * WINDOW);
+    expect(expiry('custom-stale')).toBe(40 * 60_000);
+    expect(expiry('capped')).toBe(7 * 24 * 60 * 60 * 1000);
+  });
+});

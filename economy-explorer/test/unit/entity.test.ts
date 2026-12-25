@@ -4,7 +4,7 @@ import { priceToCents, formatShopPrice } from '@/lib/shopPrice';
 import { availability } from '@/lib/market/availability';
 import { compareRows, dailyCandles, spreadRows, summarise, tradeRows, type ItemDayInput } from '@/lib/market/itemSeries';
 import { toCsv } from '@/lib/entityExport';
-import { playerHref, playerName, previewHref } from '@/lib/entityLinks';
+import { parseItemKey, playerHref, playerName, previewHref } from '@/lib/entityLinks';
 import { accountTxnsTable } from '@/lib/tables/accountTxns';
 import { playersTable } from '@/lib/tables/players';
 import { shopsTable } from '@/lib/tables/shops';
@@ -130,5 +130,15 @@ describe('entity tables', () => {
 
   it('default the player directory to recently seen', () => {
     expect(parseTableState(new URLSearchParams(), playersTable).sort).toEqual({ field: 'lastSeen', dir: 'desc' });
+  });
+});
+
+describe('parseItemKey', () => {
+  it('accepts sign codes, decoded from the URL segment', () => {
+    expect(parseItemKey('DIAMOND_AXE%237Gk')).toBe('DIAMOND_AXE#7Gk');
+    expect(parseItemKey('Diamond')).toBe('Diamond');
+  });
+  it('rejects anything that is not an item key', () => {
+    for (const raw of ['', 'a b', 'x'.repeat(65), '%E0%A4%A', 'a/b', 'a%00b', 'a,b']) expect(parseItemKey(raw)).toBeNull();
   });
 });

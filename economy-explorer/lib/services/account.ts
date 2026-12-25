@@ -154,7 +154,7 @@ export function getRangeHistory(accountIds: readonly number[], range: DayRange, 
       counterparties(ids, range, limit),
     ]);
     return { balance, days, categories: cats, counterparties: cps };
-  });
+  }, { persistMs: 30 * 60_000 });
 }
 
 // ── Transactions page ─────────────────────────────────────────────────────

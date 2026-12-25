@@ -24,8 +24,12 @@ const RouterLink: LinkComponent<AppHref> = Link;
  */
 export default async function MarketFirmsPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const sp = await searchParams;
-  const page = Math.max(1, Math.min(10_000, Number.parseInt(typeof sp.page === 'string' ? sp.page : '1', 10) || 1));
-  const [viewer, { firms, total }] = await Promise.all([getViewer(), getMarketFirms(PAGE_SIZE, (page - 1) * PAGE_SIZE)]);
+  const requested = Math.max(1, Math.min(10_000, Number.parseInt(typeof sp.page === 'string' ? sp.page : '1', 10) || 1));
+  // The first page is cached and carries the total, so a page past the last one
+  // never runs (or caches) a ranking query of its own.
+  const [viewer, first] = await Promise.all([getViewer(), getMarketFirms(PAGE_SIZE, 0)]);
+  const page = Math.min(requested, Math.max(1, Math.ceil(first.total / PAGE_SIZE)));
+  const { firms, total } = page === 1 ? first : await getMarketFirms(PAGE_SIZE, (page - 1) * PAGE_SIZE);
   const figures = hasPermission(viewer, 'market.figures.read');
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
   const columns: Column<MarketFirmRow>[] = [

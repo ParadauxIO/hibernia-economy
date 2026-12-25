@@ -2,11 +2,11 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createHash } from 'node:crypto';
 const mocks = vi.hoisted(() => ({
   cookies: new Map<string, string>(), setCookie: vi.fn(),
-  limit: vi.fn(), start: vi.fn(), status: vi.fn(), claim: vi.fn(), reset: vi.fn(), config: vi.fn(),
+  limit: vi.fn(), headers: {} as Record<string, string>, start: vi.fn(), status: vi.fn(), claim: vi.fn(), reset: vi.fn(), config: vi.fn(),
 }));
 vi.mock('next/headers', () => ({
   cookies: async () => ({ get: (key: string) => ({ value: mocks.cookies.get(key) }), set: mocks.setCookie }),
-  headers: async () => new Headers({ 'x-forwarded-for': 'untrusted-address' }),
+  headers: async () => new Headers({ 'x-forwarded-for': 'untrusted-address', ...mocks.headers }),
 }));
 vi.mock('@/lib/redis', () => ({ waitForRedisReady: async () => {} }));
 vi.mock('@/lib/requestRateLimit', () => ({ checkAccountRateLimit: mocks.limit }));
@@ -18,7 +18,7 @@ function passwordForm(password = 'a long new password') {
   const form = new FormData(); form.set('password', password); form.set('confirmPassword', password); return form;
 }
 beforeEach(() => {
-  vi.resetAllMocks(); mocks.cookies.clear(); mocks.limit.mockResolvedValue(null);
+  vi.resetAllMocks(); mocks.cookies.clear(); mocks.headers = {}; delete process.env.BLOCK_TRUST_ENVOY; mocks.limit.mockResolvedValue(null);
   mocks.claim.mockResolvedValue('sender-sub'); mocks.reset.mockResolvedValue('.bedrock');
 });
 describe('browser-bound password recovery', () => {
@@ -30,7 +30,8 @@ describe('browser-bound password recovery', () => {
     expect(options).toMatchObject({ httpOnly: true, sameSite: 'strict', path: '/recover', maxAge: 300 });
     expect(mocks.start).toHaveBeenCalledWith(hash(secret), hash(result.code!), undefined);
     expect(JSON.stringify(result)).not.toContain(secret);
-    expect(mocks.limit).toHaveBeenCalledWith('recovery:start:shared', { limit: '5' });
+    expect(mocks.limit).toHaveBeenCalledWith('recovery:start:shared', { limit: '60' });
+    expect(mocks.limit).not.toHaveBeenCalledWith(expect.stringContaining('untrusted-address'), expect.anything());
   });
   it('requires a browser cookie; knowing the displayed code cannot complete or inspect a request', async () => {
     expect(await finishRecovery(passwordForm())).toEqual({ state: 'expired' });
@@ -72,5 +73,39 @@ describe('browser-bound password recovery', () => {
     expect(result.state).toBe('error'); expect(JSON.stringify(result)).not.toContain('credential');
     expect(mocks.setCookie).toHaveBeenCalledWith('explorer-recovery', '', expect.objectContaining({ maxAge: 0 }));
     expect(mocks.reset).toHaveBeenCalledOnce();
+  });
+  it('requests without a valid cookie spend no budget, so a valid cookie is never starved by them', async () => {
+    for (let i = 0; i < 6; i++) await finishRecovery(passwordForm());
+    await checkRecovery();
+    expect(mocks.limit).not.toHaveBeenCalled();
+    mocks.cookies.set('explorer-recovery', 'b'.repeat(64));
+    await finishRecovery(passwordForm());
+    expect(mocks.limit).toHaveBeenCalledWith(`recovery:finish:${hash('b'.repeat(64))}`, { limit: '5' });
+  });
+  it('keys status and finish on the cookie hash so two browsers get separate budgets', async () => {
+    mocks.status.mockResolvedValue('pending');
+    for (const c of ['a', 'b']) { mocks.cookies.set('explorer-recovery', c.repeat(64)); await checkRecovery(); }
+    const keys = mocks.limit.mock.calls.map(([key]) => key);
+    expect(keys).toContain(`recovery:status:${hash('a'.repeat(64))}`);
+    expect(keys).toContain(`recovery:status:${hash('b'.repeat(64))}`);
+  });
+  it('limits start per trusted ingress address and keeps a shared ceiling', async () => {
+    process.env.BLOCK_TRUST_ENVOY = '1';
+    mocks.headers = { 'x-envoy-external-address': '203.0.113.7' };
+    await beginRecovery();
+    mocks.headers = { 'x-envoy-external-address': '203.0.113.8' };
+    await beginRecovery();
+    const keys = mocks.limit.mock.calls.map(([key]) => key);
+    expect(keys).toContain('recovery:start:ip:203.0.113.7');
+    expect(keys).toContain('recovery:start:ip:203.0.113.8');
+    expect(keys).toContain('recovery:start:shared');
+  });
+  it('a limited cookie holder does not block another holder', async () => {
+    mocks.status.mockResolvedValue('pending');
+    mocks.limit.mockImplementation(async (key: string) => key.includes(hash('a'.repeat(64))) ? { status: 429, retryAfter: 5 } : null);
+    mocks.cookies.set('explorer-recovery', 'a'.repeat(64));
+    expect((await checkRecovery()).state).toBe('error');
+    mocks.cookies.set('explorer-recovery', 'b'.repeat(64));
+    expect(await checkRecovery()).toEqual({ state: 'pending' });
   });
 });

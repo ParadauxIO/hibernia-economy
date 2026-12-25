@@ -16,6 +16,8 @@ const state = vi.hoisted(() => ({
   /** Simulated duration of each job-day recompute. */
   stepMs: 0,
   earliest: null as string | null,
+  /** "job:day" pairs whose recompute throws. */
+  failing: new Set<string>(),
 }));
 
 vi.mock('@/lib/rollup/steps', async (importOriginal) => {
@@ -34,6 +36,7 @@ vi.mock('@/lib/rollup/steps', async (importOriginal) => {
     recomputeDay: async (_db: unknown, job: string, day: string) => {
       state.recomputed.push({ job, day, at: state.clock });
       state.clock = new Date(state.clock.getTime() + state.stepMs);
+      if (state.failing.has(`${job}:${day}`)) throw new Error('data-dependent failure');
       cover(job, day);
       return 1;
     },
@@ -41,6 +44,15 @@ vi.mock('@/lib/rollup/steps', async (importOriginal) => {
     logRun: async (_db: unknown, entry: Run) => { state.runs.push(entry); },
     jobsRecomputedSince: async (_db: unknown, day: string, since: Date) =>
       new Set(state.runs.filter((r) => r.day === day && r.error === null && r.startedAt >= since).map((r) => r.job)),
+    failedJobDays: async (_db: unknown, from: string, to: string) => {
+      const out = new Map<string, { job: string; day: string }>();
+      for (const r of state.runs) {
+        if (r.error === null || r.day === null || r.day < from || r.day > to) continue;
+        const fixed = state.runs.some((o) => o.job === r.job && o.day === r.day && o.error === null && o.startedAt >= r.startedAt);
+        if (!fixed && (ROLLUP_JOBS as readonly string[]).includes(r.job)) out.set(`${r.job}:${r.day}`, { job: r.job, day: r.day });
+      }
+      return [...out.values()].sort((a, b) => a.day.localeCompare(b.day) || a.job.localeCompare(b.job));
+    },
     lastNightly: async () => state.runs.filter((r) => r.job === 'nightly' && r.error === null).map((r) => r.day!).sort().at(-1) ?? null,
     earliestDay: async () => state.earliest,
     markHistoryComplete: async (_db: unknown, job: string) => { state.coverage.get(job)!.history_complete = 1; },
@@ -69,6 +81,7 @@ beforeEach(() => {
   state.runs.length = 0;
   state.recomputed.length = 0;
   state.wealth.length = 0;
+  state.failing.clear();
 });
 
 describe('rollup schedule', () => {
@@ -142,6 +155,83 @@ describe('rollup schedule', () => {
     expect(state.recomputed).toHaveLength((288 + 13 + 7) * ROLLUP_JOBS.length);
     // Before the load review: today and yesterday every minute, wealth every minute.
     expect((1440 + 1440 + 7) * ROLLUP_JOBS.length).toBeGreaterThan(state.recomputed.length);
+  });
+});
+
+describe('failing steps', () => {
+  const attempts = (since: number) => state.recomputed.filter((r) => r.at.getTime() >= since).map((r) => `${r.job}:${r.day}`);
+
+  it('recomputes only the failed job-day on the tick after a failure, not every job', async () => {
+    const w = worker();
+    await tick(w, '2026-10-25T05:00:00Z');
+    state.failing.add('account_day:2026-10-26');
+    await tick(w, '2026-10-27T05:00:00Z'); // 26 is missed by every job; one job fails it
+    expect(state.coverage.get('account_day')?.to_day).toBe('2026-10-25');
+    expect(state.coverage.get('economy_day')?.to_day).toBe('2026-10-27');
+    state.failing.clear();
+    state.recomputed.length = 0;
+    expect(await tick(w, '2026-10-27T05:05:00Z')).toEqual(['2026-10-26', '2026-10-27']);
+    const missedDay = state.recomputed.filter((r) => r.day === '2026-10-26');
+    expect(missedDay.map((r) => r.job)).toEqual(['account_day']);
+    expect(state.coverage.get('account_day')?.to_day).toBe('2026-10-27');
+    state.recomputed.length = 0;
+    expect(await tick(w, '2026-10-27T05:10:00Z')).toEqual(['2026-10-27']);
+  });
+
+  it('catches up at most seven missed days per job per tick, oldest first, and stops a failing job at its failed day', async () => {
+    const w = worker();
+    await tick(w, '2026-10-01T05:00:00Z');
+    state.failing.add('account_day:2026-10-04');
+    // Tonight's nightly pass already ran.
+    state.runs.push({ job: 'nightly', day: '2026-10-20', startedAt: new Date('2026-10-20T00:15:00Z'), error: null });
+    const days = await tick(w, '2026-10-20T05:00:00Z');
+    expect(days).toEqual(['2026-10-02', '2026-10-03', '2026-10-04', '2026-10-05', '2026-10-06', '2026-10-07', '2026-10-08', '2026-10-20']);
+    const accountDays = state.recomputed.filter((r) => r.job === 'account_day' && r.at.getTime() >= Date.parse('2026-10-20T05:00:00Z')).map((r) => r.day);
+    expect(accountDays).toEqual(['2026-10-02', '2026-10-03', '2026-10-04']);
+    expect(state.coverage.get('account_day')?.to_day).toBe('2026-10-03');
+    expect(state.coverage.get('economy_day')?.to_day).toBe('2026-10-08');
+  });
+
+  it('recomputes today even when catching up outlasts the tick', async () => {
+    const w = worker();
+    await tick(w, '2026-10-01T05:00:00Z');
+    // Tonight's nightly pass already ran.
+    state.runs.push({ job: 'nightly', day: '2026-10-20', startedAt: new Date('2026-10-20T00:15:00Z'), error: null });
+    state.stepMs = DEFAULT_ROLLUP_CONFIG.tickMs; // one job-day takes a whole tick
+    try {
+      // The oldest missed day runs; the other missed days wait for later ticks; today still runs.
+      expect(await tick(w, '2026-10-20T05:00:00Z')).toEqual(['2026-10-02', '2026-10-20']);
+    } finally {
+      state.stepMs = 0;
+    }
+    expect(state.coverage.get('economy_day')?.to_day).toBe('2026-10-02');
+  });
+
+  it('a nightly pass with one failed step is not repeated in full; only that step is retried', async () => {
+    const w = worker();
+    await tick(w, '2026-10-27T23:00:00Z');
+    state.failing.add('item_day:2026-10-22');
+    at('2026-10-28T02:00:00Z');
+    expect((await w.tick(0)).nightly).toBe(true);
+    state.failing.clear();
+    state.recomputed.length = 0;
+    at('2026-10-28T02:05:00Z');
+    const next = await w.tick(0);
+    expect(next.nightly).toBe(false);
+    expect(attempts(0).filter((a) => a.endsWith(':2026-10-22'))).toEqual(['item_day:2026-10-22']);
+    state.recomputed.length = 0;
+    at('2026-10-28T02:10:00Z');
+    await w.tick(0);
+    expect(attempts(0).filter((a) => a.endsWith(':2026-10-22'))).toEqual([]);
+  });
+
+  it('reports the failure as a warning naming the job and day', async () => {
+    const warn = vi.fn();
+    const w = new RollupWorker({ db: {} as never, lease: new LeaderLease(null, 'k', 'h'), now: () => state.clock, log: { info: () => {}, warn } });
+    state.failing.add('type_day:2026-10-26');
+    at('2026-10-26T03:00:00Z');
+    expect((await w.tick(0)).errors).toBeGreaterThan(0);
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('type_day 2026-10-26 failed'));
   });
 });
 

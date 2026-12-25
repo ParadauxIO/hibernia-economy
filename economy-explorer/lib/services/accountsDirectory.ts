@@ -27,19 +27,36 @@ async function typeCounts(archived: boolean): Promise<Record<string, number>> {
   return out;
 }
 
-/**
- * Only views a link can lead to are cached: the default browse and the quick
- * filters, per sort and page. Typed searches and custom ranges vary per request
- * and would only fill the cache.
- */
+/** Typed searches and custom filters vary per request: Redis keeps them only briefly. */
+const SEARCH_PERSIST_MS = 5 * 60_000;
+
+/** Views a link can lead to: the default browse and the quick filters, per sort and page. */
 function cacheable(state: AccountsTableState): boolean {
   if (state.q !== '') return false;
   if (state.filters.length === 0) return true;
   return quickFilters(accountsTable).some((quick) => quick.filters.length === state.filters.length && isQuickActive(state, quick));
 }
 
+/**
+ * A page past the last one is served as the last page, so a caller-chosen page
+ * number cannot mint its own query and cache key. The count is cached per
+ * filter, search and sort, whatever the page.
+ */
+async function withinLastPage(state: AccountsTableState): Promise<AccountsTableState> {
+  if (state.page <= 1) return state;
+  const total = await memo(
+    `accounts-dir:total:v1:${serializeTableState({ ...state, page: 1 }, accountsTable)}`,
+    60_000,
+    () => countAccounts({ state }),
+    { persistMs: SEARCH_PERSIST_MS },
+  );
+  const last = Math.max(1, Math.ceil(total / state.limit));
+  return state.page > last ? { ...state, page: last } : state;
+}
+
 /** One page of the public accounts directory, its count, facets and chip labels. */
-export async function getAccountsDirectory(state: AccountsTableState): Promise<AccountsDirectory> {
+export async function getAccountsDirectory(requested: AccountsTableState): Promise<AccountsDirectory> {
+  const state = await withinLastPage(requested);
   const offset = (state.page - 1) * state.limit;
   const archived = state.filters.some((f) => f.field === 'archived' && f.values[0] === 'true');
   const fetchPage = () => Promise.all([
@@ -49,7 +66,9 @@ export async function getAccountsDirectory(state: AccountsTableState): Promise<A
   const firmIds = state.filters.filter((f) => f.field === 'firm').flatMap((f) => f.values.map(Number));
 
   const [[rows, total], counts, firms] = await Promise.all([
-    cacheable(state) ? memo(`accounts-dir:v2:${serializeTableState(state, accountsTable)}`, 60_000, fetchPage) : fetchPage(),
+    // Searches and custom filters are cached too, briefly: repeated and concurrent
+    // identical requests share one query, and the entries expire quickly.
+    memo(`accounts-dir:v2:${serializeTableState(state, accountsTable)}`, 60_000, fetchPage, cacheable(state) ? {} : { persistMs: SEARCH_PERSIST_MS }),
     typeCounts(archived),
     findFirmNames(firmIds),
   ]);

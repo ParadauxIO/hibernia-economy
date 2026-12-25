@@ -1,3 +1,5 @@
+import { getViewer } from '@/lib/auth/viewer';
+import { publicDirectoryState } from '@/lib/tables/publicDirectory';
 import type { AppHref } from '@/lib/routes';
 import Link from 'next/link';
 import { PageHeader, PlayerHead, When } from '@democracycraft/design-system';
@@ -33,7 +35,9 @@ const columns: Column<DirectoryPlayerRow>[] = [
 
 /** Spec §7.2: a directory of people, by when they were around. No wealth ranking. */
 export default async function PlayersPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
-  const state = parseTableState(await searchParams, playersTable);
+  const viewer = await getViewer();
+  const parsed = parseTableState(await searchParams, playersTable);
+  const state = viewer.anon ? publicDirectoryState(parsed, playersTable) : parsed;
   const { rows, total } = await getPlayersDirectory(state);
   const totalPages = Math.max(1, Math.ceil(total / state.limit));
   const href = (s: TableState<typeof playersTable>) => tableHref('/players', s, playersTable);
