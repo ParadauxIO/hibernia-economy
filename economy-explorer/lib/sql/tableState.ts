@@ -8,7 +8,7 @@
 //     keyword, chosen from a two-value literal;
 //   * money is compared as DECIMAL (`CAST(? AS DECIMAL(19,2))`), never as a double.
 
-import { sql, type RawBuilder, type SelectQueryBuilder, type SqlBool } from 'kysely';
+import { sql, type RawBuilder, type SqlBool } from 'kysely';
 import {
   dateBounds,
   type AnyTable,
@@ -170,18 +170,4 @@ export function compileTableState<T extends AnyTable>(state: TableState<T>, map:
     order,
     orderBy: order.length ? sql`ORDER BY ${sql.join(order.map((o) => sql`${o.expr} ${keyword(o.dir)}`))}` : sql``,
   };
-}
-
-/** The same state applied to a Kysely select builder: one `where` per condition, then the ORDER BY. */
-export function applyTableState<DB, TB extends keyof DB, O, T extends AnyTable>(
-  qb: SelectQueryBuilder<DB, TB, O>,
-  state: TableState<T>,
-  map: ColumnMap<T>,
-  now: Date = new Date(),
-): SelectQueryBuilder<DB, TB, O> {
-  const compiled = compileTableState(state, map, now);
-  let out = qb;
-  for (const cond of compiled.conditions) out = out.where(cond);
-  for (const o of compiled.order) out = out.orderBy(o.expr, o.dir);
-  return out;
 }

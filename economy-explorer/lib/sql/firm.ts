@@ -251,24 +251,6 @@ export interface PlayerFirmMembership {
   joined_at: Date | null;
 }
 
-/** Active firm memberships for a player. Surfaced on account-detail pages. */
-export async function listPlayerFirmMemberships(playerUuid: string): Promise<PlayerFirmMembership[]> {
-  const r = await sql<{
-    firm_id: number;
-    display_name: string;
-    role_name: string;
-    joined_at: Date | null;
-  }>`
-    SELECT f.firm_id, f.display_name, fr.name AS role_name, fe.joined_at
-    FROM firm_employee fe
-    JOIN firm f ON f.firm_id = fe.firm_id AND f.is_archived = 0
-    JOIN firm_role fr ON fr.role_id = fe.role_id AND fr.deleted_at IS NULL
-    WHERE fe.player_uuid_bin = ${uuidToBin(playerUuid)} AND fe.left_at IS NULL
-    ORDER BY fr.rank_order, fe.joined_at
-  `.execute(db);
-  return r.rows;
-}
-
 /**
  * Is the given player currently an employee of this firm? Mirrors the
  * canViewFirmInternals access check on the Spring side. firm_employee.left_at
@@ -306,52 +288,12 @@ export async function hasFirmFinancialAccess(firmId: number, playerUuid: string)
   return Number(r.rows[0]?.c ?? 0) > 0;
 }
 
-/** The firm that owns this account, if any (via firm_accounts). */
-export async function getAccountFirmId(accountId: number): Promise<number | null> {
-  const r = await sql<{ firm_id: number }>`
-    SELECT firm_id FROM firm_accounts WHERE account_id = ${accountId} LIMIT 1
-  `.execute(db);
-  return r.rows[0]?.firm_id ?? null;
-}
-
 export interface FirmStats {
   businessWealth: string;
   activeFirms: number;
   newThisMonth: number;
   activeEmployees: number;
   avgEmployees: number;
-}
-
-/** High-level business KPIs for the firms index header. */
-export async function getFirmStats(): Promise<FirmStats> {
-  const [wealth, firms, emp] = await Promise.all([
-    sql<{ s: string }>`
-      SELECT COALESCE(SUM(abm.balance), 0.00) AS s
-      FROM account_balances_mat abm
-      JOIN accounts a ON a.account_id = abm.account_id
-      WHERE a.is_archived = 0 AND a.account_type = 'BUSINESS'
-    `.execute(db),
-    sql<{ active: string | number; newm: string | number }>`
-      SELECT SUM(is_archived = 0) AS active,
-             SUM(is_archived = 0 AND created_at >= DATE_FORMAT(NOW(), '%Y-%m-01')) AS newm
-      FROM firm
-    `.execute(db),
-    sql<{ c: string | number }>`
-      SELECT COUNT(*) AS c
-      FROM firm_employee fe
-      JOIN firm f ON f.firm_id = fe.firm_id AND f.is_archived = 0
-      WHERE fe.left_at IS NULL
-    `.execute(db),
-  ]);
-  const activeFirms = Number(firms.rows[0]?.active ?? 0);
-  const activeEmployees = Number(emp.rows[0]?.c ?? 0);
-  return {
-    businessWealth: wealth.rows[0]?.s ?? '0.00',
-    activeFirms,
-    newThisMonth: Number(firms.rows[0]?.newm ?? 0),
-    activeEmployees,
-    avgEmployees: activeFirms > 0 ? activeEmployees / activeFirms : 0,
-  };
 }
 
 // ── Firm summaries (PAR-537) ──────────────────────────────────────────────

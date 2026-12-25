@@ -730,14 +730,3 @@ export async function findPlayerName(uuid: string): Promise<string | null> {
   `.execute(db);
   return r.rows[0]?.current_name ?? null;
 }
-
-/** Name/UUID search over the economy_players cache, for the admin player lookup. */
-export async function searchPlayers(q: string, limit: number): Promise<{ uuid: string; name: string }[]> {
-  const r = await sql<{ player_uuid_bin: Buffer; current_name: string }>`
-    SELECT player_uuid_bin, current_name FROM economy_players
-    WHERE current_name LIKE CONCAT('%', ${q}, '%')
-    ORDER BY current_name
-    LIMIT ${limit}
-  `.execute(db);
-  return r.rows.map((row) => ({ uuid: binToUuid(row.player_uuid_bin), name: row.current_name }));
-}

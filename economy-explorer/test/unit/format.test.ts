@@ -4,9 +4,7 @@ import {
   looksLikeUuid,
   shortenUuid,
   fmtN,
-  fmtAmt,
   fmtAmtFull,
-  fmtPct,
 } from '@/lib/format';
 
 const UUID = '25a9c52a-6af0-45d8-a52d-e4d5cfcbbab5';
@@ -59,23 +57,9 @@ describe('number / money / percent formatting', () => {
     expect(fmtN(0)).toBe('0');
   });
 
-  it('fmtAmt abbreviates with K/M/B and a real minus sign', () => {
-    expect(fmtAmt(950)).toBe('$950.00');
-    expect(fmtAmt(1500)).toBe('$1.5K');
-    expect(fmtAmt(12_010_000)).toBe('$12.01M');
-    expect(fmtAmt(2_500_000_000)).toBe('$2.50B');
-    expect(fmtAmt(-1500)).toBe('−$1.5K');
-    expect(fmtAmt('not-a-number')).toBe('—');
-  });
-
   it('fmtAmtFull shows exact 2dp grouped', () => {
     expect(fmtAmtFull(1234567.5)).toBe('$1,234,567.50');
     expect(fmtAmtFull(-42)).toBe('−$42.00');
     expect(fmtAmtFull('abc')).toBe('—');
-  });
-
-  it('fmtPct', () => {
-    expect(fmtPct(0.5)).toBe('50.0%');
-    expect(fmtPct(0.1234, 2)).toBe('12.34%');
   });
 });

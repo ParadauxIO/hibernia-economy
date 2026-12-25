@@ -5,9 +5,9 @@ import { canViewAccount, canViewTransaction, canViewFirmFinancials, canViewFirmI
 import { hasPermission, PERMISSIONS } from '@/lib/auth/policy';
 import { ForbiddenError, UnauthorizedError } from '@/lib/errors';
 import { findAccount, canReadAccount, findTransactionAccountIds, findReadableAccountIds } from '@/lib/sql/ledger';
-import { getAccountFirmId, hasFirmFinancialAccess, isFirmMember } from '@/lib/sql/firm';
+import { hasFirmFinancialAccess, isFirmMember } from '@/lib/sql/firm';
 vi.mock('@/lib/sql/ledger', () => ({ findAccount: vi.fn(), canReadAccount: vi.fn(), findTransactionAccountIds: vi.fn(), findReadableAccountIds: vi.fn() }));
-vi.mock('@/lib/sql/firm', () => ({ getAccountFirmId: vi.fn(), hasFirmFinancialAccess: vi.fn(), isFirmMember: vi.fn(), findFirmByDisplayName: vi.fn(), findFirmById: vi.fn() }));
+vi.mock('@/lib/sql/firm', () => ({ hasFirmFinancialAccess: vi.fn(), isFirmMember: vi.fn(), findFirmByDisplayName: vi.fn(), findFirmById: vi.fn() }));
 const anon: Viewer = { anon: true, role: null, capabilities: [], permissions: [], keycloakSub: null, minecraftUuid: null, minecraftName: null, linked: false };
 const base = { anon: false as const, keycloakSub: 's', minecraftUuid: 'u', minecraftName: 'n', linked: true };
 const player: Viewer = { ...base, role: 'player', capabilities: ['player', 'player'], permissions: permissionsFor('player', 'player') };
@@ -18,7 +18,6 @@ beforeEach(() => {
   vi.resetAllMocks();
   vi.mocked(findAccount).mockResolvedValue({ owner_uuid: 'other' } as Awaited<ReturnType<typeof findAccount>>);
   vi.mocked(canReadAccount).mockResolvedValue(false);
-  vi.mocked(getAccountFirmId).mockResolvedValue(null);
   vi.mocked(hasFirmFinancialAccess).mockResolvedValue(false);
   vi.mocked(isFirmMember).mockResolvedValue(false);
   // The batched query models the same rule as findAccount + canReadAccount, so the

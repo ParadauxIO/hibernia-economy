@@ -1,7 +1,7 @@
 import 'server-only';
 import { cache } from 'react';
 import type { Viewer } from './viewer';
-import type { Capability, Role } from './capabilities';
+import type { Role } from './capabilities';
 import { hasPermission, hasAnyPermission, type Permission } from './policy';
 import { ForbiddenError, UnauthorizedError } from '@/lib/errors';
 import * as firmSql from '@/lib/sql/firm';
@@ -23,10 +23,6 @@ export const findFirmById = cache(firmSql.findFirmById);
 export const isFirmMember = cache(firmSql.isFirmMember);
 export const hasFirmFinancialAccess = cache(firmSql.hasFirmFinancialAccess);
 const findTransactionAccountIds = cache(ledgerSql.findTransactionAccountIds);
-
-export function hasCapability(v: Viewer, cap: Capability): boolean {
-  return !v.anon && v.capabilities.includes(cap);
-}
 export function requirePermission(v: Viewer, permission: Permission): asserts v is Extract<Viewer, { anon: false }> {
   if (v.anon) throw new UnauthorizedError();
   if (!hasPermission(v, permission)) throw new ForbiddenError();
@@ -62,10 +58,6 @@ export async function canViewAccount(accountId: number, v: Viewer): Promise<bool
   if (!account) return false;
   if (account.owner_uuid === v.minecraftUuid) return true;
   return canReadAccount(accountId, v.minecraftUuid);
-}
-export async function requireAccountRead(accountId: number, v: Viewer): Promise<void> {
-  if (v.anon) throw new UnauthorizedError();
-  if (!await canViewAccount(accountId, v)) throw new ForbiddenError();
 }
 /** One readable participating account exposes this transaction, not other account histories. */
 export async function canViewTransaction(txnId: number, v: Viewer): Promise<boolean> {

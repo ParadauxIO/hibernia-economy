@@ -70,10 +70,6 @@ export function useViewer(): ViewerCtx {
   return server;
 }
 
-export function useIsAdmin(): boolean {
-  return useViewer().isAdmin;
-}
-
 export function useIsLoggedIn(): boolean {
   return useViewer().loggedIn;
 }

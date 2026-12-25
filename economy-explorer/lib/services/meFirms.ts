@@ -67,7 +67,3 @@ export async function getMyFirmsPage(viewer: Viewer, uuid: string, now: Date = n
   });
   return { firms, month, coverage };
 }
-
-export async function getMyFirms(viewer: Viewer, uuid: string, now: Date = new Date()): Promise<MyFirm[]> {
-  return (await getMyFirmsPage(viewer, uuid, now)).firms;
-}

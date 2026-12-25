@@ -28,58 +28,6 @@ export function topShare(values: number[], topFraction: number): number {
   return head / total;
 }
 
-/** Compare last-N to prior-N. */
-export function periodDelta(values: number[], n: number): { current: number; prior: number; deltaPct: number; dir: DeltaDirection } {
-  const cur = values.slice(-n).reduce((a, b) => a + b, 0);
-  const prior = values.slice(-2 * n, -n).reduce((a, b) => a + b, 0);
-  const dir: DeltaDirection = prior === 0 ? (cur > 0 ? 'up' : 'flat') : cur > prior ? 'up' : cur < prior ? 'down' : 'flat';
-  const deltaPct = prior === 0 ? (cur > 0 ? 1 : 0) : (cur - prior) / prior;
-  return { current: cur, prior, deltaPct, dir };
-}
-
-/**
- * Synthesise per-account values from a bucket histogram so we can compute Gini /
- * top-share without a per-account scan. Geometric midpoints; aligns with the
- * SPA's approach in DashboardPage.tsx.
- */
-export function synthesiseFromBuckets(buckets: { bucket: string; account_count: number }[]): number[] {
-  // Representative balance per bucket (must stay in sync with the bucket keys
-  // in lib/sql/stats.ts getBalanceDistribution). neg / zero contribute no
-  // wealth and are excluded. Mismatched keys here silently zero out gini.
-  const mid: Record<string, number> = {
-    '0_100': 50,
-    '100_500': 300,
-    '500_1k': 750,
-    '1k_2k5': 1750,
-    '2k5_5k': 3750,
-    '5k_10k': 7500,
-    '10k_25k': 17500,
-    '25k_50k': 37500,
-    '50k_100k': 75000,
-    '100k_plus': 200000,
-  };
-  // 'neg' (balance < 0) is the one key getBalanceDistribution emits that carries
-  // no positive wealth and is deliberately not in `mid`. Anything else missing
-  // from `mid` means the SQL bucket keys drifted from this map — which would
-  // silently skew Gini/top-share — so surface it rather than dropping it (ADT-160).
-  const EXCLUDED = new Set(['neg']);
-  const out: number[] = [];
-  for (const b of buckets) {
-    const m = mid[b.bucket];
-    if (m == null) {
-      if (!EXCLUDED.has(b.bucket)) {
-        console.warn(
-          `[derived] synthesiseFromBuckets: unknown balance bucket '${b.bucket}' — ` +
-            `bucket keys drifted from lib/sql/stats.ts getBalanceDistribution; excluded from Gini.`,
-        );
-      }
-      continue;
-    }
-    for (let i = 0; i < b.account_count; i++) out.push(m);
-  }
-  return out;
-}
-
 // ── OHLC bucketing for ChestShop sample feeds ─────────────────────────────
 
 export interface Candle {
