@@ -1,6 +1,5 @@
 package io.paradaux.common.flags;
 
-import java.sql.SQLException;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
@@ -57,10 +56,11 @@ public final class FeatureFlagRuntime implements AutoCloseable {
             if (!closed) snapshot.publish(values, started);
             if (failing) log.accept("Feature flag refresh recovered.");
             failing = false;
-        } catch (SQLException | RuntimeException error) {
+        } catch (Throwable error) {
+            // An Error (for example a LinkageError) must not end the scheduled refresh.
             if (!failing)
-                log.accept(
-                        "Feature flag refresh failed; enabled values expire after 30 seconds without a successful read.");
+                log.accept("Feature flag refresh failed (" + error
+                        + "); enabled values expire after 30 seconds without a successful read.");
             failing = true;
         }
     }

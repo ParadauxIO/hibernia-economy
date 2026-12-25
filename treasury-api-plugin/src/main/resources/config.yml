@@ -1,6 +1,7 @@
-# Secrets (database.password, keycloak.client-secret) can be supplied via env
+# Secrets (database.password, keycloak.client-secret, api.jwt-secret) can be supplied via env
 # vars instead of plaintext here — env takes precedence: TREASURYAPI_DB_HOST,
-# _DB_PORT, _DB_NAME, _DB_USERNAME, _DB_PASSWORD, _KEYCLOAK_CLIENT_SECRET. If you
+# _DB_PORT, _DB_NAME, _DB_USERNAME, _DB_PASSWORD, _KEYCLOAK_CLIENT_SECRET and
+# _JWT_SECRET (overrides api.jwt-secret below). If you
 # keep them in this file, chmod 600 it. The plugin refuses to start while the DB
 # password is the default 'password'.
 database:

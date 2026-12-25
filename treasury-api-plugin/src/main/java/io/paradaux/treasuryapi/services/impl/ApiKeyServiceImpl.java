@@ -34,6 +34,7 @@ public class ApiKeyServiceImpl implements ApiKeyService {
 
     private final ApiKeyMapper apiKeyMapper;
     private final ApiConfiguration apiConfig;
+    private volatile SecretKey signingKey;
     private final BusinessApi businessApi;
     private final TreasuryApi treasuryApi;
     private final FeatureFlagApi flags;
@@ -315,7 +316,7 @@ public class ApiKeyServiceImpl implements ApiKeyService {
             UUID ownerUuid,
             Instant issuedAt,
             Instant expiresAt) {
-        SecretKey key = JwtKeys.deriveHmacKey(apiConfig.getJwtSecret());
+        SecretKey key = signingKey();
         var builder = Jwts.builder()
                 .header()
                 .add("kid", String.valueOf(keyId))
@@ -330,5 +331,15 @@ public class ApiKeyServiceImpl implements ApiKeyService {
         if (firmId != null) builder.claim("firm", firmId);
 
         return builder.signWith(key, Jwts.SIG.HS256).compact();
+    }
+
+    /** Derived once and reused: the derivation is deterministic and the legacy KDF logs a warning. */
+    private SecretKey signingKey() {
+        SecretKey key = signingKey;
+        if (key == null) {
+            key = JwtKeys.deriveHmacKey(apiConfig.jwtSecret());
+            signingKey = key;
+        }
+        return key;
     }
 }

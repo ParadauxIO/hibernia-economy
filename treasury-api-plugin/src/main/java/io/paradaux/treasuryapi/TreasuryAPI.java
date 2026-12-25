@@ -47,7 +47,7 @@ public final class TreasuryAPI extends JavaPlugin {
         //     same placeholder and on <32 chars; signing with the public default
         //     would let anyone who reads it forge admin/government JWTs.
         ApiConfiguration apiCfg = hibernia.configuration(ApiConfiguration.class);
-        String jwtSecret = apiCfg != null ? apiCfg.getJwtSecret() : null;
+        String jwtSecret = apiCfg != null ? apiCfg.jwtSecret() : null;
         if (jwtSecret == null
                 || jwtSecret.isBlank()
                 || jwtSecret.equals("change-me-please-use-a-long-random-secret-key")

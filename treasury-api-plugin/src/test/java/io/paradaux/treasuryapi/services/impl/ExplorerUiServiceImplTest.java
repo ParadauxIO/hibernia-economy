@@ -63,6 +63,36 @@ class ExplorerUiServiceImplTest {
 
         assertEquals("admin", granted);
         verify(mapper).addRole(target, "admin", by);
+        verify(mapper).insertRoleAudit(by.toString(), by, "role.assign", target.toString(), "admin");
+    }
+
+    @Test
+    void grantRole_fromConsole_auditsAsConsole() {
+        when(mapper.roleExists("admin")).thenReturn(true);
+        service.grantRole(playerId, "admin", null);
+        verify(mapper).insertRoleAudit("CONSOLE", null, "role.assign", playerId.toString(), "admin");
+    }
+
+    @Test
+    void grantRole_alreadyHeld_writesNeitherTheRoleNorAnAuditRow() {
+        UUID target = UUID.randomUUID();
+        when(mapper.roleExists("admin")).thenReturn(true);
+        when(mapper.hasRole(target, "admin")).thenReturn(true);
+
+        assertEquals("admin", service.grantRole(target, "admin", UUID.randomUUID()));
+
+        verify(mapper, never()).addRole(any(), anyString(), any());
+        verify(mapper, never()).insertRoleAudit(any(), any(), anyString(), anyString(), anyString());
+    }
+
+    @Test
+    void roleChanges_runInOneTransaction() throws Exception {
+        org.junit.jupiter.api.Assertions.assertTrue(ExplorerUiServiceImpl.class
+                .getMethod("grantRole", UUID.class, String.class, UUID.class)
+                .isAnnotationPresent(org.mybatis.guice.transactional.Transactional.class));
+        org.junit.jupiter.api.Assertions.assertTrue(ExplorerUiServiceImpl.class
+                .getMethod("revokeRole", UUID.class, String.class, UUID.class)
+                .isAnnotationPresent(org.mybatis.guice.transactional.Transactional.class));
     }
 
     @Test
@@ -83,16 +113,19 @@ class ExplorerUiServiceImplTest {
     @Test
     void revokeRole_returnsTrueWhenRowRemoved() {
         UUID target = UUID.randomUUID();
+        UUID actor = UUID.randomUUID();
         when(mapper.removeRole(target, "admin")).thenReturn(1);
-        org.junit.jupiter.api.Assertions.assertTrue(service.revokeRole(target, "ADMIN"));
+        org.junit.jupiter.api.Assertions.assertTrue(service.revokeRole(target, "ADMIN", actor));
         verify(mapper).removeRole(target, "admin");
+        verify(mapper).insertRoleAudit(actor.toString(), actor, "role.unassign", target.toString(), "admin");
     }
 
     @Test
     void revokeRole_returnsFalseWhenNoRow() {
         UUID target = UUID.randomUUID();
         when(mapper.removeRole(target, "admin")).thenReturn(0);
-        org.junit.jupiter.api.Assertions.assertFalse(service.revokeRole(target, "admin"));
+        org.junit.jupiter.api.Assertions.assertFalse(service.revokeRole(target, "admin", null));
+        verify(mapper, never()).insertRoleAudit(any(), any(), anyString(), anyString(), anyString());
     }
 
     // ---- Link-code redemption (single-use guard) ----

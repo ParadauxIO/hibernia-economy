@@ -71,9 +71,18 @@ public class KeycloakAdminClientImpl implements KeycloakAdminClient {
         }
     }
 
+    /** Admin URL of one user; the realm and subject are percent-encoded as path segments. */
+    static String userUrl(String baseUrl, String realm, String sub) {
+        return baseUrl + "/admin/realms/" + pathSegment(realm) + "/users/" + pathSegment(sub);
+    }
+
+    private static String pathSegment(String value) {
+        return URLEncoder.encode(value, StandardCharsets.UTF_8).replace("+", "%20");
+    }
+
     private void doSetMinecraftAttributes(String sub, UUID uuid, String name) throws Exception {
         String token = serviceAccountToken();
-        String userUrl = cfg.getBaseUrl() + "/admin/realms/" + cfg.getRealm() + "/users/" + sub;
+        String userUrl = userUrl(cfg.getBaseUrl(), cfg.getRealm(), sub);
 
         HttpResponse<String> get = http.send(
                 HttpRequest.newBuilder(URI.create(userUrl))

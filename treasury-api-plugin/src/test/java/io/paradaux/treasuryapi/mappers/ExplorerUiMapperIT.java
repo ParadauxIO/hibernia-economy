@@ -51,6 +51,52 @@ class ExplorerUiMapperIT extends IntegrationTestBase {
         assertThat(mapper.listRoles(player)).isEmpty();
     }
 
+    @Test
+    void addRole_regrant_refreshesGrantor() throws Exception {
+        UUID player = UUID.randomUUID();
+        UUID first = UUID.randomUUID();
+        UUID second = UUID.randomUUID();
+        mapper.addRole(player, "admin", first);
+        mapper.addRole(player, "admin", second);
+
+        try (Connection c = dataSource.getConnection();
+                PreparedStatement ps = c.prepareStatement(
+                        "SELECT BIN_TO_UUID(granted_by_uuid_bin) FROM explorer_role WHERE player_uuid_bin = UUID_TO_BIN(?)")) {
+            ps.setString(1, player.toString());
+            try (var rs = ps.executeQuery()) {
+                assertThat(rs.next()).isTrue();
+                assertThat(rs.getString(1)).isEqualToIgnoringCase(second.toString());
+            }
+        }
+    }
+
+    @Test
+    void insertRoleAudit_writesAnExplorerAuditRow() throws Exception {
+        UUID actor = UUID.randomUUID();
+        UUID target = UUID.randomUUID();
+        mapper.insertRoleAudit(actor.toString(), actor, "role.assign", target.toString(), "admin");
+        mapper.insertRoleAudit("CONSOLE", null, "role.unassign", target.toString(), "admin");
+
+        try (Connection c = dataSource.getConnection();
+                PreparedStatement ps = c.prepareStatement(
+                        "SELECT actor_sub, action, target_type, target_id, outcome, JSON_VALUE(after_json, '$.role') "
+                                + "FROM explorer_audit WHERE target_id = ? ORDER BY audit_id")) {
+            ps.setString(1, target.toString());
+            try (var rs = ps.executeQuery()) {
+                assertThat(rs.next()).isTrue();
+                assertThat(rs.getString(1)).isEqualTo(actor.toString());
+                assertThat(rs.getString(2)).isEqualTo("role.assign");
+                assertThat(rs.getString(3)).isEqualTo("player");
+                assertThat(rs.getInt(5)).isEqualTo(200);
+                assertThat(rs.getString(6)).isEqualTo("admin");
+                assertThat(rs.next()).isTrue();
+                assertThat(rs.getString(1)).isEqualTo("CONSOLE");
+                assertThat(rs.getString(2)).isEqualTo("role.unassign");
+                assertThat(rs.next()).isFalse();
+            }
+        }
+    }
+
     // ---- Link-code single-use claim ----
 
     private void insertLinkCode(String code, String sub, int expiresInSeconds) throws Exception {

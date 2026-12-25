@@ -426,6 +426,13 @@ class JwtTokenVerifierTest {
                 .compact();
     }
 
+    private static String otherSubjectToken() {
+        return baseBuilder("PERSONAL", b -> b.claim("acc", ACC))
+                .subject(UUID.randomUUID().toString())
+                .signWith(KEY, Jwts.SIG.HS256)
+                .compact();
+    }
+
     private static ApiKey serviceKey() {
         ApiKey key = personalKey();
         key.setKeyType("SERVICE");
@@ -466,6 +473,29 @@ class JwtTokenVerifierTest {
     }
 
     @Test
+    void subjectDifferingFromTheKeyOwner_isAcceptedAndWarns() {
+        JwtTokenVerifier verifier = verifierFor(personalKey());
+        var warnings = captureWarnings(
+                () -> assertThat(verifier.verify(otherSubjectToken()).keyId()).isEqualTo(KID));
+        assertThat(warnings)
+                .singleElement()
+                .satisfies(w -> assertThat(w).contains("keyId=" + KID).contains("check=sub"));
+    }
+
+    @Test
+    void serviceTokenCarryingAccountOrFirmScope_isAcceptedAndWarns() {
+        JwtTokenVerifier verifier = verifierFor(serviceKey());
+        var warnings = captureWarnings(() -> {
+            assertThat(verifier.verify(baseBuilder("SERVICE", b -> b.claim("acc", ACC))
+                                    .signWith(KEY)
+                                    .compact())
+                            .keyType())
+                    .isEqualTo("SERVICE");
+        });
+        assertThat(warnings).singleElement().satisfies(w -> assertThat(w).contains("check=service-scope"));
+    }
+
+    @Test
     void cleanTokens_doNotWarn() {
         assertThat(captureWarnings(() -> {
                     verifierFor(personalKey()).verify(personalToken(b -> {}));
@@ -481,7 +511,7 @@ class JwtTokenVerifierTest {
     void repeatedMismatchesWarnOncePerKeyAndCheckPerHour() {
         var now = new java.util.concurrent.atomic.AtomicLong(1_000L);
         JwtTokenVerifier verifier = verifierFor(personalKey(), false, now::get);
-        String token = noExpiryToken();
+        String token = otherSubjectToken();
         var warnings = captureWarnings(() -> {
             verifier.verify(token);
             verifier.verify(token);
@@ -494,6 +524,11 @@ class JwtTokenVerifierTest {
     @Test
     void enforced_rejectsEachMismatch() {
         assertInvalid(verifierFor(personalKey(), true, System::nanoTime), noExpiryToken(), "INVALID_TOKEN");
+        assertInvalid(verifierFor(personalKey(), true, System::nanoTime), otherSubjectToken(), "INVALID_TOKEN");
+        assertInvalid(
+                verifierFor(serviceKey(), true, System::nanoTime),
+                baseBuilder("SERVICE", b -> b.claim("firm", FIRM)).signWith(KEY).compact(),
+                "INVALID_TOKEN");
     }
 
     private static void assertInvalid(JwtTokenVerifier verifier, String token, String expectedCode) {

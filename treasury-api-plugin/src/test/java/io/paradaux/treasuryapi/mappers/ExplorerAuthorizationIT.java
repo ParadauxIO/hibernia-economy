@@ -64,12 +64,14 @@ class ExplorerAuthorizationIT extends IntegrationTestBase {
         assertThat(service.grantRole(player, "AUDITOR", null)).isEqualTo("auditor");
         service.grantRole(player, "auditor", null); // duplicate grants are idempotent
         assertThat(service.listRoles(player)).containsExactly("auditor");
+        assertThat(count("SELECT COUNT(*) FROM explorer_audit WHERE action = 'role.assign'"))
+                .isEqualTo(1);
         assertThat(
                         count(
                                 "SELECT COUNT(*) FROM explorer_role r JOIN explorer_role_permission p ON p.role_key = r.role WHERE p.permission = 'transactions.read'"))
                 .isEqualTo(1);
-        assertThat(service.revokeRole(player, "AUDITOR")).isTrue();
-        assertThat(service.revokeRole(player, "auditor")).isFalse();
+        assertThat(service.revokeRole(player, "AUDITOR", null)).isTrue();
+        assertThat(service.revokeRole(player, "auditor", null)).isFalse();
         service.grantRole(player, "auditor", null);
         execute("INSERT INTO explorer_group (group_id, name) VALUES (1, 'Auditors')");
         execute("INSERT INTO explorer_group_capability VALUES (1, 'auditor')");

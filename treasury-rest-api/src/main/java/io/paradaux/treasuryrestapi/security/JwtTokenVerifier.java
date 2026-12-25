@@ -167,6 +167,11 @@ public class JwtTokenVerifier {
         } catch (IllegalArgumentException e) {
             throw new TokenException(HttpStatus.UNAUTHORIZED, "INVALID_TOKEN", "Token subject is not a valid UUID.");
         }
+        // The signed subject should be the key row's owner: ledger initiators, webhook
+        // ownership and acting-player attribution all derive from it.
+        if (!ownerUuid.equals(apiKey.getOwnerUuid())) {
+            mismatch(keyId, "sub", "Token subject does not match the issued key.");
+        }
         Long accountId = null;
         Long firmId = null;
 
@@ -254,6 +259,9 @@ public class JwtTokenVerifier {
                 }
             }
             case "SERVICE" -> {
+                if (claims.get("acc") != null || claims.get("firm") != null) {
+                    mismatch(keyId, "service-scope", "Service tokens carry no account or firm scope.");
+                }
                 // SERVICE/admin keys are not scoped to a single account or firm — they
                 // carry neither an 'acc' nor a 'firm' claim. Authorisation for the admin
                 // endpoints is enforced per-endpoint (requireServiceKey), not via a

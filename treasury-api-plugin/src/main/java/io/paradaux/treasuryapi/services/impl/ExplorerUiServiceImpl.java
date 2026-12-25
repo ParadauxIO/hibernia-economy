@@ -21,6 +21,7 @@ import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.logging.Level;
+import org.mybatis.guice.transactional.Transactional;
 
 /**
  * Owns the explorer-UI access persistence + Keycloak orchestration. The command
@@ -58,12 +59,18 @@ public class ExplorerUiServiceImpl implements ExplorerUiService {
     }
 
     @Override
+    @Transactional
     public String grantRole(UUID targetUuid, String role, UUID grantedBy) {
         String r = role.toLowerCase(Locale.ROOT);
         if (!mapper.roleExists(r)) {
             throw new BadCommandException("treasuryapi.ui.user.invalid-role", "role", role);
         }
+        if (mapper.hasRole(targetUuid, r)) {
+            // Already held: nothing changes, so there is nothing to record.
+            return r;
+        }
         mapper.addRole(targetUuid, r, grantedBy);
+        mapper.insertRoleAudit(actorSub(grantedBy), grantedBy, "role.assign", targetUuid.toString(), r);
         // Audit trail: privileged role grants are security-relevant.
         plugin.getLogger()
                 .info("UI role grant: '" + r + "' -> " + targetUuid + " by "
@@ -72,9 +79,18 @@ public class ExplorerUiServiceImpl implements ExplorerUiService {
     }
 
     @Override
-    public boolean revokeRole(UUID targetUuid, String role) {
+    @Transactional
+    public boolean revokeRole(UUID targetUuid, String role, UUID revokedBy) {
         String r = role.toLowerCase(Locale.ROOT);
-        return mapper.removeRole(targetUuid, r) > 0;
+        boolean removed = mapper.removeRole(targetUuid, r) > 0;
+        if (removed) {
+            mapper.insertRoleAudit(actorSub(revokedBy), revokedBy, "role.unassign", targetUuid.toString(), r);
+        }
+        return removed;
+    }
+
+    private static String actorSub(UUID actor) {
+        return actor != null ? actor.toString() : "CONSOLE";
     }
 
     @Override

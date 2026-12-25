@@ -66,7 +66,8 @@ public class UiAccessHandler {
 
     public void doUserRemove(CommandSender sender, String role, String playerName) {
         UUID target = requireSeenPlayer(playerName);
-        if (service.revokeRole(target, role)) {
+        UUID by = (sender instanceof Player p) ? p.getUniqueId() : null;
+        if (service.revokeRole(target, role, by)) {
             message.send(
                     sender,
                     "treasuryapi.ui.user.removed",

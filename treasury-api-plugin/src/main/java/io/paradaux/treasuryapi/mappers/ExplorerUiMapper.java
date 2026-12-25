@@ -20,9 +20,29 @@ public interface ExplorerUiMapper {
     @Select("SELECT EXISTS(SELECT 1 FROM explorer_role_definition WHERE role_key = #{role})")
     boolean roleExists(@Param("role") String role);
 
+    @Select("SELECT EXISTS(SELECT 1 FROM explorer_role WHERE player_uuid_bin = #{uuid} AND role = #{role})")
+    boolean hasRole(@Param("uuid") UUID uuid, @Param("role") String role);
+
     @Insert("INSERT INTO explorer_role (player_uuid_bin, role, granted_by_uuid_bin) "
-            + "VALUES (#{uuid}, #{role}, #{grantedBy}) ON DUPLICATE KEY UPDATE role = VALUES(role)")
+            + "VALUES (#{uuid}, #{role}, #{grantedBy}) ON DUPLICATE KEY UPDATE role = VALUES(role), "
+            + "granted_by_uuid_bin = VALUES(granted_by_uuid_bin), granted_at = CURRENT_TIMESTAMP")
     void addRole(@Param("uuid") UUID uuid, @Param("role") String role, @Param("grantedBy") UUID grantedBy);
+
+    /**
+     * Appends an in-game role change to the explorer audit trail. {@code actorSub} is the
+     * acting player's UUID text, or {@code CONSOLE}; {@code action} is {@code role.assign}
+     * or {@code role.unassign}; the target is the player whose roles changed.
+     */
+    @Insert("INSERT INTO explorer_audit (actor_sub, actor_uuid_bin, actor_role, action, method, path, "
+            + "target_type, target_id, outcome, after_json) "
+            + "VALUES (#{actorSub}, #{actorUuid}, NULL, #{action}, 'CMD', '/treasuryapi/ui/user', "
+            + "'player', #{targetId}, 200, JSON_OBJECT('role', #{role}))")
+    void insertRoleAudit(
+            @Param("actorSub") String actorSub,
+            @Param("actorUuid") UUID actorUuid,
+            @Param("action") String action,
+            @Param("targetId") String targetId,
+            @Param("role") String role);
 
     @Delete("DELETE FROM explorer_role WHERE player_uuid_bin = #{uuid} AND role = #{role}")
     int removeRole(@Param("uuid") UUID uuid, @Param("role") String role);
