@@ -1,7 +1,7 @@
 package io.paradaux.treasury.internal.api;
 
-import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyInt;
@@ -171,7 +171,7 @@ class MarketApiImplTest {
     }
 
     @Test
-    void writes_failSoft_swallowMapperErrors() {
+    void writes_propagateMapperErrorsToTheCaller() {
         MarketApiImpl api = new MarketApiImpl(mapper);
         UUID player = UUID.randomUUID();
         doThrow(new RuntimeException("db down"))
@@ -186,15 +186,18 @@ class MarketApiImplTest {
                 .updateShopStock(anyString(), anyInt(), anyInt(), anyInt(), any(), any());
         doThrow(new RuntimeException("db down")).when(mapper).deactivateShop(anyString(), anyInt(), anyInt(), anyInt());
 
-        assertDoesNotThrow(() -> api.setShopVisibility("w", 0, 0, 0, true));
-        assertDoesNotThrow(() -> api.setShopHologram("w", 0, 0, 0, true));
-        assertDoesNotThrow(() -> api.setPreviewPreference(player, true));
-        assertDoesNotThrow(() -> api.updateShopStock("w", 0, 0, 0, 1, 1));
-        assertDoesNotThrow(() -> api.deactivateShop("w", 0, 0, 0));
+        doThrow(new RuntimeException("db down")).when(mapper).upsertShop(anyMap());
+
+        assertThrows(RuntimeException.class, () -> api.setShopVisibility("w", 0, 0, 0, true));
+        assertThrows(RuntimeException.class, () -> api.setShopHologram("w", 0, 0, 0, true));
+        assertThrows(RuntimeException.class, () -> api.setPreviewPreference(player, true));
+        assertThrows(RuntimeException.class, () -> api.updateShopStock("w", 0, 0, 0, 1, 1));
+        assertThrows(RuntimeException.class, () -> api.deactivateShop("w", 0, 0, 0));
+        assertThrows(RuntimeException.class, () -> api.upsertShop(aShop()));
     }
 
     @Test
-    void failsSoft_swallowsMapperErrors() {
+    void recordSale_failurePropagatesToTheCaller() {
         MarketApiImpl api = new MarketApiImpl(mapper);
         doThrow(new RuntimeException("db down")).when(mapper).insertSale(anyMap());
         ChestShopSaleRecord sale = new ChestShopSaleRecord(
@@ -220,7 +223,7 @@ class MarketApiImplTest {
                 0,
                 0,
                 null);
-        assertDoesNotThrow(() -> api.recordSale(sale));
+        assertThrows(RuntimeException.class, () -> api.recordSale(sale));
     }
 
     @Test
@@ -230,6 +233,30 @@ class MarketApiImplTest {
         doThrow(new IllegalStateException("db down")).when(mapper).importPreviewPreference(player, false);
         org.junit.jupiter.api.Assertions.assertThrows(
                 IllegalStateException.class, () -> api.importPreviewPreference(player, false));
+    }
+
+    private static ChestShopShopRecord aShop() {
+        return new ChestShopShopRecord(
+                "world",
+                1,
+                2,
+                3,
+                true,
+                null,
+                null,
+                null,
+                null,
+                "DIAMOND",
+                "DIAMOND",
+                "Diamond",
+                false,
+                null,
+                BigDecimal.ONE,
+                null,
+                1,
+                null,
+                null,
+                UUID.randomUUID());
     }
 
     private static ChestShopSaleRecord aSale() {

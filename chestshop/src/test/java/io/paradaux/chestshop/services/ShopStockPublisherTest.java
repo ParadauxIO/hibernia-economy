@@ -95,6 +95,82 @@ class ShopStockPublisherTest {
     }
 
     @Test
+    void stockWriteThatFailsForGoodIsPublishedAgainOnTheNextObservation() throws Exception {
+        MarketApi database = mock(MarketApi.class);
+        org.mockito.Mockito.doThrow(
+                        new RuntimeException(new java.sql.SQLTransactionRollbackException("db down", "40001", 1213)))
+                .doNothing()
+                .when(database)
+                .updateShopStock(anyString(), anyInt(), anyInt(), anyInt(), any(), any());
+        try (var writer = new OrderedMarketWriter(database, new long[] {0})) {
+            when(market.market()).thenReturn(writer);
+            Sign sign = sign(1, "Diamond");
+            measure(12, 100);
+            publisher.publish(sign, inventory);
+            // Both attempts fail on the writer thread, so the stock is not recorded as published.
+            org.mockito.Mockito.doThrow(new RuntimeException(
+                            new java.sql.SQLTransactionRollbackException("db down", "40001", 1213)))
+                    .when(database)
+                    .updateShopStock("world", 1, 64, 0, 12, 100);
+            completeBatch();
+            writer.awaitWrites();
+            verify(database, org.mockito.Mockito.times(2)).updateShopStock("world", 1, 64, 0, 12, 100);
+
+            org.mockito.Mockito.doNothing().when(database).updateShopStock("world", 1, 64, 0, 12, 100);
+            publisher.publish(sign, inventory); // the same reading is sent again
+            assertThat(pending).hasSize(1);
+            completeBatch();
+            writer.awaitWrites();
+            verify(database, org.mockito.Mockito.times(3)).updateShopStock("world", 1, 64, 0, 12, 100);
+        }
+    }
+
+    @Test
+    void failedWriteForOneShopLeavesTheChunkRecordOfItsNeighbour() throws Exception {
+        MarketApi database = mock(MarketApi.class);
+        org.mockito.Mockito.doThrow(
+                        new RuntimeException(new java.sql.SQLTransactionRollbackException("db down", "40001", 1213)))
+                .when(database)
+                .updateShopStock("world", 1, 64, 0, 12, 100);
+        try (var writer = new OrderedMarketWriter(database, new long[0])) {
+            when(market.market()).thenReturn(writer);
+            measure(12, 100);
+            Sign failing = sign(1, "Diamond");
+            Sign healthy = sign(2, "Diamond");
+            publisher.publish(failing, inventory);
+            publisher.publish(healthy, inventory);
+            completeBatch();
+            writer.awaitWrites();
+            publisher.publish(healthy, inventory); // reaps the failure; the neighbour stays published
+            assertThat(pending).isEmpty();
+            publisher.publish(failing, inventory); // the failed one is sent again
+            assertThat(pending).hasSize(1);
+        }
+    }
+
+    @Test
+    void failureReportedAfterTheChunkWasDroppedIsHarmless() throws Exception {
+        MarketApi database = mock(MarketApi.class);
+        org.mockito.Mockito.doThrow(
+                        new RuntimeException(new java.sql.SQLTransactionRollbackException("db down", "40001", 1213)))
+                .when(database)
+                .updateShopStock(anyString(), anyInt(), anyInt(), anyInt(), any(), any());
+        try (var writer = new OrderedMarketWriter(database, new long[0])) {
+            when(market.market()).thenReturn(writer);
+            Sign sign = sign(1, "Diamond");
+            measure(12, 100);
+            publisher.publish(sign, inventory);
+            completeBatch();
+            writer.awaitWrites();
+            publisher.unloadChunk("world", 0, 0);
+            Sign other = sign(40, "Diamond"); // another chunk takes the next observation
+            publisher.publish(other, inventory);
+            publisher.forget(other.getLocation()); // its published entry is gone before a failure lands
+            assertThat(pending).hasSize(1);
+        }
+    }
+
+    @Test
     void unchangedReadingWritesNothing() {
         measure(12, 100);
         Sign sign = sign(1, "Diamond");
@@ -244,7 +320,8 @@ class ShopStockPublisherTest {
     @Test
     void writeFailuresAreContained() {
         measure(12, 100);
-        org.mockito.Mockito.doThrow(new IllegalStateException("db down"))
+        org.mockito.Mockito.doThrow(
+                        new RuntimeException(new java.sql.SQLTransactionRollbackException("db down", "40001", 1213)))
                 .when(api)
                 .updateShopStock(anyString(), anyInt(), anyInt(), anyInt(), any(), any());
         publisher.publish(sign(1, "Diamond"), inventory);

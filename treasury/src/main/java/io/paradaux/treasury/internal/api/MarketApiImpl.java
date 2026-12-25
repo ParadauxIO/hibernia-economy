@@ -17,10 +17,10 @@ import org.slf4j.LoggerFactory;
 
 /**
  * Persists the ChestShop sales tracker + live shop registry on behalf of
- * ChestShop-3 (which has no economy-DB connection of its own). Fail-soft: a
- * live persistence error is logged and swallowed so it can never break a trade or a
- * shop edit — this is analytics, not money. The explicit legacy import propagates
- * failures so incomplete backfills can be detected and retried.
+ * ChestShop-3 (which has no economy-DB connection of its own). Persistence failures
+ * propagate to the caller, which owns the retry and error policy (ChestShop queues the
+ * registry writes and retries them; a failed sale record is counted and reported but never
+ * blocks a trade). The sale event dispatch is guarded separately.
  */
 public class MarketApiImpl implements MarketApi {
 
@@ -65,7 +65,15 @@ public class MarketApiImpl implements MarketApi {
             // after the sale is persisted.
             dispatchSaleEvent(s);
         } catch (RuntimeException e) {
-            log.warn("recordSale failed (ignored): {}", e.toString());
+            log.warn(
+                    "recordSale failed: txnId={} world={} sign={},{},{}",
+                    s.txnId(),
+                    s.world(),
+                    s.signX(),
+                    s.signY(),
+                    s.signZ(),
+                    e);
+            throw e;
         }
     }
 
@@ -87,23 +95,18 @@ public class MarketApiImpl implements MarketApi {
                 try {
                     Bukkit.getPluginManager().callEvent(new ChestShopSaleEvent(s));
                 } catch (RuntimeException ev) {
-                    log.debug("ChestShopSaleEvent dispatch failed (ignored): {}", ev.toString());
+                    log.warn("ChestShopSaleEvent dispatch failed (ignored)", ev);
                 }
             });
         } catch (RuntimeException ev) {
-            log.debug("ChestShopSaleEvent dispatch failed (ignored): {}", ev.toString());
+            log.warn("ChestShopSaleEvent dispatch failed (ignored)", ev);
         }
     }
 
     @Override
     @Transactional
     public void upsertShop(ChestShopShopRecord sh) {
-        try {
-            Map<String, Object> p = shopParameters(sh);
-            mapper.upsertShop(p);
-        } catch (RuntimeException e) {
-            log.warn("upsertShop failed (ignored): {}", e.toString());
-        }
+        mapper.upsertShop(shopParameters(sh));
     }
 
     @Override
@@ -144,51 +147,31 @@ public class MarketApiImpl implements MarketApi {
     @Override
     @Transactional
     public void deactivateShop(String world, int x, int y, int z) {
-        try {
-            mapper.deactivateShop(world, x, y, z);
-        } catch (RuntimeException e) {
-            log.warn("deactivateShop failed (ignored): {}", e.toString());
-        }
+        mapper.deactivateShop(world, x, y, z);
     }
 
     @Override
     @Transactional
     public void updateShopStock(String world, int x, int y, int z, Integer stock, Integer estimatedCapacity) {
-        try {
-            mapper.updateShopStock(world, x, y, z, stock, estimatedCapacity);
-        } catch (RuntimeException e) {
-            log.warn("updateShopStock failed (ignored): {}", e.toString());
-        }
+        mapper.updateShopStock(world, x, y, z, stock, estimatedCapacity);
     }
 
     @Override
     @Transactional
     public void setShopVisibility(String world, int x, int y, int z, boolean visible) {
-        try {
-            mapper.setShopVisibility(world, x, y, z, visible);
-        } catch (RuntimeException e) {
-            log.warn("setShopVisibility failed (ignored): {}", e.toString());
-        }
+        mapper.setShopVisibility(world, x, y, z, visible);
     }
 
     @Override
     @Transactional
     public void setShopHologram(String world, int x, int y, int z, boolean hologram) {
-        try {
-            mapper.setShopHologram(world, x, y, z, hologram);
-        } catch (RuntimeException e) {
-            log.warn("setShopHologram failed (ignored): {}", e.toString());
-        }
+        mapper.setShopHologram(world, x, y, z, hologram);
     }
 
     @Override
     @Transactional
     public void setPreviewPreference(java.util.UUID playerUuid, boolean visible) {
-        try {
-            mapper.upsertPreviewPreference(playerUuid, visible);
-        } catch (RuntimeException e) {
-            log.warn("setPreviewPreference failed (ignored): {}", e.toString());
-        }
+        mapper.upsertPreviewPreference(playerUuid, visible);
     }
 
     @Override

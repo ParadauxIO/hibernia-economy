@@ -64,7 +64,9 @@ not use `INSERT IGNORE`. Each successful row commits separately so a failed impo
 can resume by rerunning. MySQL/MariaDB may consume auto-increment values on duplicate
 attempts; no shop rows change. No ledger balances or transactions are modified.
 
-`MarketApi.upsertShop` remains the fail-soft live observation API. Repeated bulk
+`MarketApi.upsertShop` is the live observation API. A database error propagates to its caller;
+ChestShop's `OrderedMarketWriter` retries a queued write that fails with a deadlock a bounded number of times and counts
+writes that still fail in `/cs metrics` (ADT-266). Repeated bulk
 scans retain one row/ID per location, explicitly refresh `last_seen`, set `stock_at`
 for measured stock and clear it for unknown/infinite stock. Owner flags survive
 refreshes of active rows; a revived tombstone gets new-shop defaults.

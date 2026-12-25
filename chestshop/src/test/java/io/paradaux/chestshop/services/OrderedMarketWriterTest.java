@@ -16,6 +16,10 @@ import org.junit.jupiter.api.Timeout;
 
 @Timeout(10)
 class OrderedMarketWriterTest {
+    private static RuntimeException transientFailure() {
+        return new RuntimeException("wrapped", new java.sql.SQLTransactionRollbackException("deadlock", "40001", 1213));
+    }
+
     @Test
     void blockedDatabaseDoesNotBlockCallerAndLaterMutationsKeepTheirOrder() throws Exception {
         MarketApi database = mock(MarketApi.class);
@@ -234,5 +238,108 @@ class OrderedMarketWriterTest {
         assertThat(w.upsertResolved(() -> mock(ChestShopShopRecord.class)).join())
                 .isFalse();
         verify(database, never()).upsertShop(any());
+    }
+
+    @Test
+    void failedWriteIsRetriedWithinTheSameSlotAndKeepsOrder() {
+        MarketApi database = mock(MarketApi.class);
+        var shop = mock(ChestShopShopRecord.class);
+        doThrow(transientFailure()).doNothing().when(database).upsertShop(shop);
+        try (var writer = new OrderedMarketWriter(database, new long[] {0, 0})) {
+            writer.upsertShop(shop);
+            writer.deactivateShop("world", 1, 64, -1);
+            writer.awaitWrites();
+            var order = inOrder(database);
+            order.verify(database, times(2)).upsertShop(shop);
+            order.verify(database).deactivateShop("world", 1, 64, -1);
+            assertThat(writer.summary()).endsWith("failed writes 0, failed sales 0");
+        }
+    }
+
+    @Test
+    void writeThatFailsAfterItsRetriesIsCountedAndReported() {
+        MarketApi database = mock(MarketApi.class);
+        doThrow(transientFailure()).when(database).updateShopStock("world", 1, 64, -1, 5, 9);
+        var reported = new java.util.concurrent.atomic.AtomicInteger();
+        try (var writer = new OrderedMarketWriter(database, new long[] {0, 0})) {
+            writer.updateShopStock("world", 1, 64, -1, 5, 9, reported::incrementAndGet);
+            writer.deactivateShop("world", 2, 64, -1); // later writes still run
+            writer.awaitWrites();
+            verify(database, times(3)).updateShopStock("world", 1, 64, -1, 5, 9);
+            verify(database).deactivateShop("world", 2, 64, -1);
+            assertThat(reported).hasValue(1);
+            assertThat(writer.summary()).endsWith("failed writes 1, failed sales 0");
+        }
+    }
+
+    @Test
+    void failedSaleRecordIsCountedAndDoesNotReachTheCaller() {
+        MarketApi database = mock(MarketApi.class);
+        var sale = mock(ChestShopSaleRecord.class);
+        doThrow(new IllegalStateException("down")).when(database).recordSale(sale);
+        try (var writer = new OrderedMarketWriter(database, new long[] {0})) {
+            writer.recordSale(sale);
+            verify(database, times(1)).recordSale(sale); // not retried
+            assertThat(writer.summary()).endsWith("failed writes 0, failed sales 1");
+        }
+    }
+
+    @Test
+    void failureThatCannotSucceedOnASecondTryIsFinalAtOnce() {
+        MarketApi database = mock(MarketApi.class);
+        doThrow(new IllegalStateException("constraint")).when(database).updateShopStock("world", 1, 64, -1, 5, 9);
+        var reported = new java.util.concurrent.atomic.AtomicInteger();
+        try (var writer = new OrderedMarketWriter(database, new long[] {0, 0})) {
+            writer.updateShopStock("world", 1, 64, -1, 5, 9, reported::incrementAndGet);
+            writer.awaitWrites();
+            verify(database, times(1)).updateShopStock("world", 1, 64, -1, 5, 9);
+            assertThat(reported).hasValue(1);
+            assertThat(writer.summary()).contains("failed writes 1");
+        }
+    }
+
+    @Test
+    void onlyADeadlockIsRetryable() {
+        assertThat(OrderedMarketWriter.retryable(new RuntimeException(new java.sql.SQLException("x", "40001", 1213))))
+                .isTrue();
+        assertThat(OrderedMarketWriter.retryable(
+                        new RuntimeException(new java.sql.SQLTransactionRollbackException("x"))))
+                .isTrue();
+        assertThat(OrderedMarketWriter.retryable(new RuntimeException(new java.sql.SQLException("x", "HY000", 1205))))
+                .isFalse(); // lock wait timeout
+        assertThat(OrderedMarketWriter.retryable(new RuntimeException(new java.sql.SQLTransientException("x"))))
+                .isFalse(); // connection wait or statement timeout
+        assertThat(OrderedMarketWriter.retryable(new RuntimeException(new java.sql.SQLException("x", "23000", 1062))))
+                .isFalse();
+        assertThat(OrderedMarketWriter.retryable(new IllegalStateException())).isFalse();
+    }
+
+    @Test
+    void removalCheckRunsOnceEvenWhenTheDatabaseCallIsRetried() {
+        MarketApi database = mock(MarketApi.class);
+        doThrow(transientFailure()).doNothing().when(database).deactivateShop("world", 3, 64, 0);
+        var checks = new java.util.concurrent.atomic.AtomicInteger();
+        try (var writer = new OrderedMarketWriter(database, new long[] {0, 0})) {
+            writer.deactivateIf("world", 3, 64, 0, () -> {
+                checks.incrementAndGet();
+                return true;
+            });
+            writer.awaitWrites();
+            verify(database, times(2)).deactivateShop("world", 3, 64, 0);
+            assertThat(checks).hasValue(1);
+        }
+    }
+
+    @Test
+    void rowThatCannotBeResolvedIsCounted() throws Exception {
+        MarketApi database = mock(MarketApi.class);
+        try (var writer = new OrderedMarketWriter(database)) {
+            assertThat(writer.upsertResolved(() -> {
+                                throw new IllegalStateException("lookup failed");
+                            })
+                            .get(5, TimeUnit.SECONDS))
+                    .isFalse();
+            assertThat(writer.summary()).contains("failed writes 1");
+        }
     }
 }

@@ -12,8 +12,8 @@ import java.util.UUID;
  * already consumes {@link TreasuryApi}/{@link TaxApi}. Reads are done directly
  * by treasury-rest-api.
  *
- * <p>Except for {@link #importShop}, methods are best-effort/fail-soft for the caller: a logging failure
- * must never break a trade or shop edit.
+ * <p>A persistence failure propagates to the caller as a {@link RuntimeException}. The caller owns the
+ * retry and error policy and must make sure a failure here never breaks a trade or shop edit.
  */
 public interface MarketApi {
 

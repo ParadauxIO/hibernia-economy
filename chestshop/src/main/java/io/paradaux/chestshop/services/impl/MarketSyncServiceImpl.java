@@ -203,7 +203,15 @@ public class MarketSyncServiceImpl implements MarketSyncService {
                             s.signZ(),
                             s.shopStock()));
         } catch (Throwable t) {
-            log.debug("market analytics hook failed (non-fatal)", t);
+            var sale = capture.sale();
+            log.warn(
+                    "Sale record failed (non-fatal): txnId={} world={} sign={},{},{}",
+                    event.getSettlementTxnId(),
+                    sale.world(),
+                    sale.signX(),
+                    sale.signY(),
+                    sale.signZ(),
+                    t);
         }
     }
 

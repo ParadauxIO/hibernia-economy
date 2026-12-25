@@ -5,6 +5,8 @@ import com.google.inject.Singleton;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.Queue;
+import java.util.concurrent.ConcurrentLinkedQueue;
 import lombok.extern.slf4j.Slf4j;
 import org.bukkit.Location;
 import org.bukkit.block.Sign;
@@ -35,6 +37,9 @@ public final class ShopStockPublisher {
     private final ItemService items;
     private final Map<ChunkKey, Map<Key, Stock>> published = new HashMap<>();
     private final Map<Key, Stock> queued = new LinkedHashMap<>();
+    /** Keys whose write failed for good on the writer thread; drained on the main thread. */
+    private final Queue<Key> failed = new ConcurrentLinkedQueue<>();
+
     private boolean scheduled;
 
     @Inject
@@ -62,6 +67,7 @@ public final class ShopStockPublisher {
         if (!enabled()) return null;
         Key key = key(sign.getLocation());
         if (key == null) return null;
+        forgetFailed();
         InventoryService.Stock measured = market.measure(item, inventory);
         Stock value = new Stock(measured.amount(), measured.capacity());
         Map<Key, Stock> chunk = published.computeIfAbsent(key.chunk(), ignored -> new HashMap<>());
@@ -118,12 +124,34 @@ public final class ShopStockPublisher {
         published.clear();
     }
 
+    /** A write that failed for good is no longer published, so the next observation sends it again. */
+    private void forgetFailed() {
+        for (Key key; (key = failed.poll()) != null; ) {
+            Map<Key, Stock> chunk = published.get(key.chunk());
+            if (chunk != null) {
+                chunk.remove(key);
+                if (chunk.isEmpty()) published.remove(key.chunk());
+            }
+        }
+    }
+
     private void drain() {
         var api = market.market();
         if (api != null) {
             queued.forEach((key, value) -> {
                 try {
-                    api.updateShopStock(key.world(), key.x(), key.y(), key.z(), value.stock(), value.capacity());
+                    if (api instanceof OrderedMarketWriter writer) {
+                        writer.updateShopStock(
+                                key.world(),
+                                key.x(),
+                                key.y(),
+                                key.z(),
+                                value.stock(),
+                                value.capacity(),
+                                () -> failed.add(key));
+                    } else {
+                        api.updateShopStock(key.world(), key.x(), key.y(), key.z(), value.stock(), value.capacity());
+                    }
                 } catch (RuntimeException e) {
                     log.debug("hopper stock enqueue failed (non-fatal)", e);
                     Map<Key, Stock> chunk = published.get(key.chunk());
