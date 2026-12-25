@@ -193,13 +193,17 @@ What changes when enforcing:
 
 1. Run the plugins from this change on every server, and deploy the REST API.
 2. Turn on `economy.name_claims`. Check `name_claim_events` as under
-   [Recording](#recording).
-3. Fix the clashes that already exist, with the admin Names page.
-4. Turn on `economy.name_namespace`.
+   [Recording](#recording) for a few minutes, so that a write enforcement
+   would refuse, such as a government account named in a configuration file,
+   shows up before it fails.
+3. Turn on `economy.name_namespace`. From then on no new clash can be made.
+4. Fix the clashes that already exist, with the admin Names page.
 
-Step 4 does not depend on step 3. Holders that already share a name are never
-stopped, and the sweep leaves them alone. Until staff fix them, their bare name
-stays ambiguous, which is the thing this work exists to end.
+Turn enforcement on before the cleanup, not after it. Holders that already
+share a name are never stopped and the sweep leaves them alone, so enforcing
+does not need the cleanup done first. Cleaning up first leaves new clashes
+appearing until enforcement starts, and the list has to be worked through again.
+With enforcement on, the Names page list only gets shorter.
 
 ### Turning it off
 
