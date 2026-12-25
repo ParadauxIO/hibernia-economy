@@ -292,7 +292,7 @@ firm's books, not public.
 | `/business sales <firm> [page]` | List the firm's recent ChestShop sales (paginated). |
 | `/business sales summary <firm> [days]` | Aggregate sales report — totals, top items, top customers (default 30 days). |
 | `/business sales export <firm> <days>` | Get an Economy Explorer link to the firm's sales report for the last `<days>` days (capped by `sales.max-export-days`). The command and the report require `sales.export` or ownership. Explorer also checks website access. |
-| `/business sales toggle <firm>` | Turn real-time sale notifications on/off for the firm (owner or `sales.configure`). |
+| `/business sales toggle <firm>` | Turn real-time sale notifications on/off for the firm (owner or `sales.configure`). Alerts reach the owner and online staff who can read sales (`sales.read` for a single sale, `sales.summary` for a digest). Direct-debit alerts go to those with `finance.read`. |
 
 ## Chat
 

@@ -10,6 +10,7 @@ import io.paradaux.business.internal.model.directdebit.DirectDebitPeriod;
 import io.paradaux.business.internal.model.directdebit.DirectDebitStatus;
 import io.paradaux.business.mappers.DirectDebitMapper;
 import io.paradaux.business.mappers.FirmAccountsMapper;
+import io.paradaux.business.model.RolePermission;
 import io.paradaux.business.services.DirectDebitService;
 import io.paradaux.business.services.FirmNotificationService;
 import io.paradaux.business.services.FirmPlayerService;
@@ -202,6 +203,7 @@ public class DirectDebitServiceImpl implements DirectDebitService {
         if (accepted.getFirmId() != null)
             notifications.notifyFirm(
                     accepted.getFirmId(),
+                    RolePermission.FINANCE_READ,
                     "business.debit.notify.accepted",
                     "id",
                     mandateId,
@@ -245,6 +247,7 @@ public class DirectDebitServiceImpl implements DirectDebitService {
         if (mandate.getFirmId() != null)
             notifications.notifyFirm(
                     mandate.getFirmId(),
+                    RolePermission.FINANCE_READ,
                     "business.debit.notify.revoked",
                     "id",
                     mandateId,
@@ -526,6 +529,7 @@ public class DirectDebitServiceImpl implements DirectDebitService {
         if (mandate.getFirmId() != null && outcome != RecurringOutcome.RETRY_SCHEDULED) {
             notifications.notifyFirm(
                     mandate.getFirmId(),
+                    RolePermission.FINANCE_READ,
                     outcome == RecurringOutcome.SUSPENDED
                             ? "business.debit.notify.firm-suspended"
                             : "business.debit.notify.firm-missed",

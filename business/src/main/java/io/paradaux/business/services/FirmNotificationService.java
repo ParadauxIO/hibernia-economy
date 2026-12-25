@@ -1,5 +1,6 @@
 package io.paradaux.business.services;
 
+import io.paradaux.business.model.RolePermission;
 import java.util.UUID;
 
 /**
@@ -13,6 +14,14 @@ public interface FirmNotificationService {
 
     /** Notify every online member of the firm. */
     void notifyFirm(int firmId, String messageKey, Object... placeholders);
+
+    /**
+     * Notify the online members of the firm who hold {@code required} on it. The
+     * proprietor always does; an employee does according to their role, under the
+     * same rule as {@link FirmStaffService#hasPermission} in either permission mode.
+     * Used for facts that are gated on a permission everywhere else (sales, finances).
+     */
+    void notifyFirm(int firmId, RolePermission required, String messageKey, Object... placeholders);
 
     /**
      * Notify every online member of the firm except {@code excluded} — used so the
