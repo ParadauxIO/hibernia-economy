@@ -4,10 +4,9 @@ import io.paradaux.hibernia.framework.i18n.Message;
 import io.paradaux.treasury.model.economy.TransferRequest;
 import io.paradaux.treasury.services.AccountService;
 import io.paradaux.treasury.services.LedgerService;
-import org.bukkit.entity.Player;
-
 import java.math.BigDecimal;
 import java.util.function.IntSupplier;
+import org.bukkit.entity.Player;
 
 /**
  * The shared "pay from the sender's own personal account" orchestration behind
@@ -18,8 +17,7 @@ import java.util.function.IntSupplier;
  */
 final class PersonalAccountPayment {
 
-    private PersonalAccountPayment() {
-    }
+    private PersonalAccountPayment() {}
 
     /**
      * Moves {@code amount} from {@code sender}'s personal account to
@@ -31,15 +29,27 @@ final class PersonalAccountPayment {
      * side effect.
      *
      * @return {@code true} if the transfer settled, {@code false} if it was
-     *         rejected for insufficient funds (the sender has already been messaged).
+     *         rejected for an over-long memo or insufficient funds (the sender has
+     *         already been messaged).
      */
-    static boolean pay(Player sender, int senderAccountId, IntSupplier targetAccountId, String targetLabel,
-                       BigDecimal amount, String memoLine, String pluginSystem,
-                       AccountService accountService, LedgerService ledgerService, Message message) {
+    static boolean pay(
+            Player sender,
+            int senderAccountId,
+            IntSupplier targetAccountId,
+            String targetLabel,
+            BigDecimal amount,
+            String memoLine,
+            String pluginSystem,
+            AccountService accountService,
+            LedgerService ledgerService,
+            Message message) {
+        if (memoLine.length() > TransferRequest.MAX_MESSAGE_LENGTH) {
+            message.send(sender, "treasury.pay.memo-too-long");
+            return false;
+        }
         BigDecimal senderBalance = accountService.getBalanceReadOnly(senderAccountId);
         if (senderBalance.compareTo(amount) < 0) {
-            message.send(sender, "treasury.pay.insufficient",
-                    "balance", accountService.formatAmount(senderBalance));
+            message.send(sender, "treasury.pay.insufficient", "balance", accountService.formatAmount(senderBalance));
             return false;
         }
 
@@ -55,14 +65,12 @@ final class PersonalAccountPayment {
                     null));
         } catch (IllegalStateException e) {
             BigDecimal current = accountService.getBalanceReadOnly(senderAccountId);
-            message.send(sender, "treasury.pay.insufficient",
-                    "balance", accountService.formatAmount(current));
+            message.send(sender, "treasury.pay.insufficient", "balance", accountService.formatAmount(current));
             return false;
         }
 
-        message.send(sender, "treasury.pay.success",
-                "target", targetLabel,
-                "amount", accountService.formatAmount(amount));
+        message.send(
+                sender, "treasury.pay.success", "target", targetLabel, "amount", accountService.formatAmount(amount));
         return true;
     }
 }

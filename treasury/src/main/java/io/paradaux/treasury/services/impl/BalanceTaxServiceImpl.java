@@ -155,7 +155,7 @@ public class BalanceTaxServiceImpl implements BalanceTaxService {
 
     private synchronized int resolveDestinationAccountId(String accountName) {
         if (destinationAccountId == null || !destinationAccountId.name().equals(accountName)) {
-            Account account = accountMapper.findGovernmentAccountByName(accountName);
+            Account account = accountMapper.findActiveGovernmentAccountByName(accountName);
             if (account != null) {
                 destinationAccountId = new Destination(accountName, account.getAccountId());
             } else {

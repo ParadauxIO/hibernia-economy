@@ -3,13 +3,12 @@ package io.paradaux.treasury.events;
 import com.google.inject.Inject;
 import io.paradaux.treasury.Treasury;
 import io.paradaux.treasury.services.LedgerService;
+import java.util.UUID;
 import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
 import org.bukkit.event.player.PlayerJoinEvent;
-
-import java.util.UUID;
 
 public class FirstPlayerJoinEvent implements Listener {
 
@@ -34,7 +33,13 @@ public class FirstPlayerJoinEvent implements Listener {
         UUID uuid = player.getUniqueId();
         // Creates PERSONAL account if missing and funds it with the configured starting balance.
         // Dispatched async to avoid blocking the main thread with DB operations on join.
-        Bukkit.getScheduler().runTaskAsynchronously(plugin,
-                () -> ledgerService.resolveOrCreatePersonal(uuid));
+        Bukkit.getScheduler().runTaskAsynchronously(plugin, () -> {
+            try {
+                ledgerService.resolveOrCreatePersonal(uuid);
+            } catch (RuntimeException e) {
+                plugin.getLogger()
+                        .log(java.util.logging.Level.WARNING, "Could not create the personal account for " + uuid, e);
+            }
+        });
     }
 }

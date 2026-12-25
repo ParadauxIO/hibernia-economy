@@ -99,7 +99,7 @@ class BalanceTaxServiceMockedApiTest {
         when(accountMapper.readBalance(42)).thenReturn(ab);
 
         Account dest = Account.builder().accountId(99).build();
-        when(accountMapper.findGovernmentAccountByName("DCGovernment")).thenReturn(dest);
+        when(accountMapper.findActiveGovernmentAccountByName("DCGovernment")).thenReturn(dest);
 
         when(taxApi.collectTax(any(TaxCollection.class))).thenReturn(new TaxResult.Skipped("dedup"));
 
@@ -119,7 +119,7 @@ class BalanceTaxServiceMockedApiTest {
         when(accountMapper.readBalance(42)).thenReturn(ab);
 
         Account dest = Account.builder().accountId(99).build();
-        when(accountMapper.findGovernmentAccountByName("DCGovernment")).thenReturn(dest);
+        when(accountMapper.findActiveGovernmentAccountByName("DCGovernment")).thenReturn(dest);
 
         when(taxApi.collectTax(any(TaxCollection.class))).thenReturn(new TaxResult.Failed("boom"));
 
@@ -139,7 +139,7 @@ class BalanceTaxServiceMockedApiTest {
         when(accountMapper.readBalance(42)).thenReturn(ab);
 
         Account dest = Account.builder().accountId(99).build();
-        when(accountMapper.findGovernmentAccountByName("DCGovernment")).thenReturn(dest);
+        when(accountMapper.findActiveGovernmentAccountByName("DCGovernment")).thenReturn(dest);
 
         when(taxApi.collectTax(any(TaxCollection.class)))
                 .thenReturn(new TaxResult.Collected(1234L, new BigDecimal("500.00"), 99));
@@ -165,7 +165,7 @@ class BalanceTaxServiceMockedApiTest {
 
         // Configured government account does not exist → resolveDestinationAccountId
         // must fall back to the default tax account id.
-        when(accountMapper.findGovernmentAccountByName("DCGovernment")).thenReturn(null);
+        when(accountMapper.findActiveGovernmentAccountByName("DCGovernment")).thenReturn(null);
         when(taxApi.getDefaultTaxAccountId()).thenReturn(7);
         when(taxApi.collectTax(any(TaxCollection.class)))
                 .thenReturn(new TaxResult.Collected(1L, new BigDecimal("500.00"), 7));
@@ -237,7 +237,7 @@ class BalanceTaxServiceMockedApiTest {
         // resolveDestinationAccountId caches the id; a second collection must not
         // re-query the government account name.
         Account dest = Account.builder().accountId(99).build();
-        when(accountMapper.findGovernmentAccountByName("DCGovernment")).thenReturn(dest);
+        when(accountMapper.findActiveGovernmentAccountByName("DCGovernment")).thenReturn(dest);
         when(taxApi.collectTax(any(TaxCollection.class)))
                 .thenReturn(new TaxResult.Collected(1L, new BigDecimal("500.00"), 99));
 
@@ -253,7 +253,7 @@ class BalanceTaxServiceMockedApiTest {
             svc.collect(player, lastLogin, now);
         }
 
-        verify(accountMapper, org.mockito.Mockito.times(1)).findGovernmentAccountByName("DCGovernment");
+        verify(accountMapper, org.mockito.Mockito.times(1)).findActiveGovernmentAccountByName("DCGovernment");
     }
 
     @Test
@@ -273,8 +273,8 @@ class BalanceTaxServiceMockedApiTest {
         });
         Account oldGovernment = Account.builder().accountId(7).build();
         Account newGovernment = Account.builder().accountId(8).build();
-        when(accountMapper.findGovernmentAccountByName("DCGovernment")).thenReturn(oldGovernment);
-        when(accountMapper.findGovernmentAccountByName("NewGovernment")).thenReturn(newGovernment);
+        when(accountMapper.findActiveGovernmentAccountByName("DCGovernment")).thenReturn(oldGovernment);
+        when(accountMapper.findActiveGovernmentAccountByName("NewGovernment")).thenReturn(newGovernment);
         when(taxApi.collectTax(any())).thenReturn(new TaxResult.Skipped("test"));
         svc.collect(player, 0L, 604800L);
         svc.collect(player, 604800L, 1209600L);
@@ -296,7 +296,7 @@ class BalanceTaxServiceMockedApiTest {
         Account dest = Account.builder().accountId(99).build();
         // lenient: the destination is cached after the first collection.
         org.mockito.Mockito.lenient()
-                .when(accountMapper.findGovernmentAccountByName("DCGovernment"))
+                .when(accountMapper.findActiveGovernmentAccountByName("DCGovernment"))
                 .thenReturn(dest);
         when(taxApi.collectTax(any(TaxCollection.class))).thenReturn(new TaxResult.Collected(1L, BigDecimal.ONE, 99));
 
