@@ -46,6 +46,16 @@ public interface AdminFirmOperationsMapper {
             "UPDATE api_keys SET revoked = 1 WHERE key_type = 'BUSINESS' AND firm_id = #{id} AND owner_uuid_bin = #{previous}")
     void revokeOutgoingKeys(@Param("id") long id, @Param("previous") UUID previous);
 
+    /**
+     * Marks inactive the webhook subscriptions of the keys {@link #revokeOutgoingKeys}
+     * revokes, and the former proprietor's own firm-scoped subscriptions (ADT-236).
+     */
+    @Update("UPDATE webhook_subscription SET active = 0, disabled_at = NOW() WHERE active = 1 AND ("
+            + "firm_id = #{id} AND owner_uuid_bin = #{previous} "
+            + "OR api_key_id IN (SELECT key_id FROM api_keys WHERE key_type = 'BUSINESS' "
+            + "AND firm_id = #{id} AND owner_uuid_bin = #{previous}))")
+    void deactivateOutgoingWebhooks(@Param("id") long id, @Param("previous") UUID previous);
+
     @Update("UPDATE firm SET name_released = 1 WHERE firm_id = #{id} AND is_archived = 1")
     void releaseName(long id);
 

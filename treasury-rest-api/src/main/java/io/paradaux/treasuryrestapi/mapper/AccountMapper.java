@@ -99,6 +99,14 @@ public interface AccountMapper {
             + "AND account_id = #{accountId} AND owner_uuid_bin <> #{ownerUuid}")
     int revokeFormerPersonalOwnerKeys(@Param("accountId") long accountId, @Param("ownerUuid") UUID ownerUuid);
 
+    /**
+     * Marks a PERSONAL account's webhook subscriptions held by anyone but the new owner
+     * inactive (ADT-236), covering both key-created and Explorer-created rows.
+     */
+    @Update("UPDATE webhook_subscription SET active = 0, disabled_at = NOW() "
+            + "WHERE account_id = #{accountId} AND owner_uuid_bin <> #{ownerUuid} AND active = 1")
+    int deactivateFormerOwnerWebhooks(@Param("accountId") long accountId, @Param("ownerUuid") UUID ownerUuid);
+
     /** The account's type (PERSONAL|BUSINESS|GOVERNMENT|SYSTEM), or null if absent. */
     @Select("SELECT account_type FROM accounts WHERE account_id = #{accountId}")
     String findAccountType(@Param("accountId") long accountId);

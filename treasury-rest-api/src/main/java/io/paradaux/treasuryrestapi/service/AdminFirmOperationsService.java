@@ -52,6 +52,7 @@ public class AdminFirmOperationsService {
             operations.recordOverride(
                     id, previous, next, actor, UUID.randomUUID().toString());
             operations.revokeOutgoingKeys(id, previous);
+            operations.deactivateOutgoingWebhooks(id, previous);
             firm.setProprietorUuid(next);
         }
         return result(firm, reconcile(firm, actor));

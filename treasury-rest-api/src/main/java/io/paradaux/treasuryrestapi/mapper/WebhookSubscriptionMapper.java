@@ -15,6 +15,56 @@ import org.apache.ibatis.annotations.Update;
 @Mapper
 public interface WebhookSubscriptionMapper {
 
+    /**
+     * Whether the owner of subscription {@code s} is still tied to its account (ADT-236).
+     * Mirrors what each kind of subscription needed when it was created: a PERSONAL
+     * account's current owner; a firm account's current proprietor (or, for an account
+     * no firm holds, its owner); a government or system account's owner or a holder of
+     * spend access (a member or authorizer, directly or through a synced group).
+     * Only meaningful for rows with {@code firm_id IS NULL}.
+     */
+    String ACCOUNT_TIE = "EXISTS (SELECT 1 FROM accounts a WHERE a.account_id = s.account_id AND ("
+            + "(a.account_type = 'PERSONAL' AND a.owner_uuid_bin = s.owner_uuid_bin) "
+            + "OR (a.account_type = 'BUSINESS' AND ("
+            + "EXISTS (SELECT 1 FROM firm_accounts fa JOIN firm pf ON pf.firm_id = fa.firm_id "
+            + "WHERE fa.account_id = a.account_id AND fa.removed_at IS NULL "
+            + "AND pf.proprietor_uuid_bin = s.owner_uuid_bin) "
+            + "OR (a.owner_uuid_bin = s.owner_uuid_bin AND NOT EXISTS (SELECT 1 FROM firm_accounts fx "
+            + "WHERE fx.account_id = a.account_id AND fx.removed_at IS NULL)))) "
+            + "OR (a.account_type IN ('GOVERNMENT','SYSTEM') AND ("
+            + "a.owner_uuid_bin = s.owner_uuid_bin "
+            + "OR EXISTS (SELECT 1 FROM account_access x WHERE x.account_id = a.account_id "
+            + "AND x.subject_uuid_bin = s.owner_uuid_bin AND x.removed_at IS NULL "
+            + "AND x.level IN ('MEMBER','AUTHORIZER')) "
+            + "OR EXISTS (SELECT 1 FROM account_group_access g JOIN explorer_lp_group_member gm "
+            + "ON gm.lp_group = g.lp_group WHERE g.account_id = a.account_id AND g.removed_at IS NULL "
+            + "AND g.level IN ('MEMBER','AUTHORIZER') AND gm.player_uuid_bin = s.owner_uuid_bin)))))";
+
+    /**
+     * Current-access rule for subscription rows read from {@code webhook_subscription}
+     * (alias {@code s}) while granular firm permissions are off (ADT-236): a key that
+     * created the row is not revoked, and the owner still holds what creating it needed.
+     * A firm row made with a key needs the current proprietor; a firm row made in the
+     * Explorer needs the proprietor or a current employee whose role carries the
+     * financial access the Explorer's firm gate uses (the {@code firm_financial_access_web}
+     * rule while the flag is off, written out here so the lookups stay on indexes).
+     */
+    String CURRENT_ACCESS_LEGACY =
+            "COALESCE((SELECT k.revoked FROM api_keys k WHERE k.key_id = s.api_key_id), 0) = 0 AND ("
+                    + "(s.firm_id IS NULL AND " + ACCOUNT_TIE + ") OR (s.firm_id IS NOT NULL AND EXISTS ("
+                    + "SELECT 1 FROM firm f WHERE f.firm_id = s.firm_id AND (f.proprietor_uuid_bin = s.owner_uuid_bin "
+                    + "OR (s.api_key_id IS NULL AND EXISTS (SELECT 1 FROM firm_employee e "
+                    + "JOIN firm_role r ON r.role_id = e.role_id AND r.firm_id = e.firm_id AND r.deleted_at IS NULL "
+                    + "JOIN firm_role_permission p ON p.role_id = r.role_id AND p.deleted_at IS NULL "
+                    + "WHERE e.firm_id = s.firm_id AND e.player_uuid_bin = s.owner_uuid_bin AND e.left_at IS NULL "
+                    + "AND p.permission IN ('FINANCIAL','ADMIN')))))))";
+
+    /**
+     * Extra rule on top of the {@code authorized_webhook} view (which already checks
+     * the key and the firm): account-scoped rows must also still be tied to their account.
+     */
+    String CURRENT_ACCESS_LIVE = "(s.firm_id IS NOT NULL OR " + ACCOUNT_TIE + ")";
+
     String COLS = "subscription_id, api_key_id AS apiKeyId, owner_uuid_bin AS ownerUuid, key_type AS keyType, "
             + "account_id AS accountId, firm_id AS firmId, target_url AS targetUrl, secret, active, "
             + "consecutive_failures AS consecutiveFailures, disabled_at AS disabledAt, "
@@ -78,14 +128,32 @@ public interface WebhookSubscriptionMapper {
 
     // ── Dispatcher: match new transactions' accounts to active subscriptions ──
 
-    /** Active subscriptions directly scoped (PERSONAL/GOVERNMENT) to any of the given accounts. */
     @Select("<script>"
-            + "SELECT subscription_id AS subscriptionId, account_id AS accountId "
-            + "FROM webhook_subscription "
-            + "WHERE active = 1 AND account_id IN "
+            + "SELECT s.subscription_id AS subscriptionId, s.account_id AS accountId "
+            + "FROM webhook_subscription s "
+            + "WHERE s.active = 1 AND s.account_id IN "
             + "<foreach item='id' collection='accountIds' open='(' separator=',' close=')'>#{id}</foreach>"
+            + " AND " + CURRENT_ACCESS_LEGACY
             + "</script>")
-    List<SubscriptionMatch> findAccountMatches(@Param("accountIds") List<Long> accountIds);
+    List<SubscriptionMatch> findAccountMatchesLegacy(@Param("accountIds") List<Long> accountIds);
+
+    @Select("<script>"
+            + "SELECT s.subscription_id AS subscriptionId, s.account_id AS accountId "
+            + "FROM authorized_webhook s "
+            + "WHERE s.active = 1 AND s.account_id IN "
+            + "<foreach item='id' collection='accountIds' open='(' separator=',' close=')'>#{id}</foreach>"
+            + " AND " + CURRENT_ACCESS_LIVE
+            + "</script>")
+    List<SubscriptionMatch> findAccountMatchesLive(@Param("accountIds") List<Long> accountIds);
+
+    /**
+     * Active subscriptions directly scoped (PERSONAL/GOVERNMENT) to any of the given
+     * accounts whose key and owner still have access (ADT-236), whatever the
+     * permissions flag says.
+     */
+    default List<SubscriptionMatch> findAccountMatches(List<Long> accountIds) {
+        return granularEnabled() ? findAccountMatchesLive(accountIds) : findAccountMatchesLegacy(accountIds);
+    }
 
     /** Active BUSINESS subscriptions whose firm currently owns any of the given accounts. */
     default List<SubscriptionMatch> findFirmMatches(List<Long> accountIds) {
@@ -110,6 +178,7 @@ public interface WebhookSubscriptionMapper {
             + "JOIN firm_accounts fa ON fa.firm_id = s.firm_id AND fa.removed_at IS NULL "
             + "WHERE s.active = 1 AND s.firm_id IS NOT NULL AND fa.account_id IN "
             + "<foreach item='id' collection='accountIds' open='(' separator=',' close=')'>#{id}</foreach>"
+            + " AND " + CURRENT_ACCESS_LEGACY
             + "</script>")
     List<SubscriptionMatch> findFirmMatchesLegacy(@Param("accountIds") List<Long> accountIds);
 

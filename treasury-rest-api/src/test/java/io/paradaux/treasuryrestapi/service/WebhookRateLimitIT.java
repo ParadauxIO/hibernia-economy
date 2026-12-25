@@ -43,7 +43,6 @@ import org.springframework.test.context.TestPropertySource;
         })
 class WebhookRateLimitIT extends EmbeddedDbIT {
 
-    private static final UUID OWNER = UUID.fromString("11111111-1111-1111-1111-111111111111");
     private static final UUID INITIATOR = UUID.fromString("99999999-9999-9999-9999-999999999999");
 
     /** Path → response headers and status. Each request is recorded in {@link #hits}. */
@@ -124,8 +123,9 @@ class WebhookRateLimitIT extends EmbeddedDbIT {
     }
 
     private long subscription(int accountId, String path) {
-        insertAccount(accountId, "PERSONAL", null, "Account " + accountId);
-        return insertSubscription(OWNER, "PERSONAL", accountId, null, url(path), "s".repeat(64), true, 0);
+        insertAccount(accountId, "PERSONAL", placeholderOwner(accountId), "Account " + accountId);
+        return insertSubscription(
+                placeholderOwner(accountId), "PERSONAL", accountId, null, url(path), "s".repeat(64), true, 0);
     }
 
     private long due(long subscription, int accountId) {

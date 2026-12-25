@@ -447,6 +447,11 @@ class JwtTokenVerifierTest {
             public int revoke(long keyId) {
                 throw new UnsupportedOperationException();
             }
+
+            @Override
+            public int deactivateWebhooks(long keyId) {
+                throw new UnsupportedOperationException();
+            }
         };
     }
 

@@ -59,4 +59,13 @@ public interface ApiKeyMapper {
     /** Revoke a key (ADT-14: replaces the explorer's direct UPDATE). Idempotent. */
     @Update("UPDATE api_keys SET revoked = 1 WHERE key_id = #{keyId}")
     int revoke(@Param("keyId") long keyId);
+
+    /**
+     * Marks the webhook subscriptions created with a key inactive, so a revoked key's
+     * owner sees them stopped rather than active but silent (ADT-236). Delivery
+     * already stops by itself once the key is revoked.
+     */
+    @Update("UPDATE webhook_subscription SET active = 0, disabled_at = NOW() "
+            + "WHERE api_key_id = #{keyId} AND active = 1")
+    int deactivateWebhooks(@Param("keyId") long keyId);
 }

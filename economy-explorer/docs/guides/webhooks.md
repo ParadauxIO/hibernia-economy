@@ -130,6 +130,21 @@ function isValid(rawBody, signatureHeader, secret) {
 Discord deliveries are the exception: they carry no signature (Discord can't verify it,
 and the body is Discord's embed shape, not our event) — so don't expect one there.
 
+## When a webhook stops delivering
+
+A webhook delivers only while the person who owns it still has access to what it watches.
+It stops delivering when:
+
+- the API key it was created with is **revoked**;
+- its owner is no longer the owner of the personal account, or no longer holds the
+  access it needed for a firm or department account (for example the firm changes
+  proprietor, or the owner's employment with the firm ends).
+
+Events that happen while a webhook is stopped are not delivered later, and deliveries
+that were already waiting are not sent while it is stopped. A stopped webhook shows as
+*auto-disabled* or still as *active*, and **Enable** does not resume delivery. To resume,
+create a new webhook with an API key or account that has current access.
+
 ## Reliability
 
 - **Settled only.** A transaction is delivered once it has fully settled, so you never
