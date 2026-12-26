@@ -192,8 +192,8 @@ What it does not do:
   account's UUID keep going to the government account.
 - It does not stop the player coming back yet. If that Minecraft account joins the
   server again, it takes the name back and the row returns. That stops once the name
-  namespace is enforced, which needs a later Treasury release. Until then, check this
-  page after a player of that name has joined.
+  namespace is enforced (`economy.name_namespace` on). Until then, check this page
+  after a player of that name has joined.
 
 The button needs `account_redirects.manage`. Without it the cell says so. It is
 also unavailable when this Explorer has no Treasury admin API configured, or when the
