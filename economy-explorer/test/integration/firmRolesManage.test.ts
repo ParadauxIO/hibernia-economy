@@ -46,7 +46,8 @@ describe.runIf(HAS_DB)('V75 firm.roles.manage', () => {
     expect(await holders('firm.roles.manage')).not.toContain('custom-other');
   });
 
-  it('reports the migration as not applied when the schema history has no such version', async () => {
-    expect(await firmRolesManageSeeded()).toBe(false);
+  it('does not guess when the schema history cannot be read', async () => {
+    // The test database has no flyway_schema_history table.
+    await expect(firmRolesManageSeeded()).rejects.toThrow();
   });
 });

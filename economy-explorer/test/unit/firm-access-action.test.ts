@@ -7,6 +7,7 @@ vi.mock('@/lib/auth/linked', () => ({ requireLinkedViewer: async () => ({ minecr
 vi.mock('@/lib/auth/access', () => ({ requirePermission: mocks.platform }));
 vi.mock('@/lib/sql/firmAccess', () => ({ hasFirmAction: mocks.check }));
 vi.mock('@/lib/treasury', () => ({ editFirmRole: mocks.edit }));
+vi.mock('@/lib/services/firmRoleEdit', () => ({ firmRoleEditPermission: async () => 'firm.roles.manage' }));
 
 const edit = { operation: 'SAVE', name: 'Lead', newName: 'Lead', actions: ['money.spend'], rank: 2, revision: 3 } as const;
 beforeEach(() => vi.resetAllMocks());

@@ -14,7 +14,15 @@ export default async function AccessPage({ params }: { params: Promise<{ firmNam
   const data = await accessSnapshot(firm.firm_id, viewer.minecraftUuid);
   if (!data) notFound();
   // The editor's controls follow the platform permission, as the action does.
-  const canEdit = data.canEdit && hasPermission(viewer, await firmRoleEditPermission());
+  // If the gate cannot be determined the page is read-only; the action itself fails.
+  let canEdit = false;
+  if (data.canEdit) {
+    try {
+      canEdit = hasPermission(viewer, await firmRoleEditPermission());
+    } catch (error) {
+      console.error('[firm access] could not determine the role-edit gate', error);
+    }
+  }
   return <>
     <FirmHeader loaded={loaded} tab="access" />
     <Editor id={firm.firm_id} data={{ ...data, canEdit }} />
