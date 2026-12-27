@@ -225,3 +225,97 @@ describe('standing among the players with a recap', () => {
     for (const p of players) assert.equal(p.cohort, 5);
   });
 });
+
+describe('flows staff reversed', () => {
+  const flow = (day, plugin, inflow, outflow, txns, extra = {}) => ({
+    account_id: 1, day, plugin_key: plugin, tax_kind: '', counterparty_type: 'PERSONAL', is_internal: 0,
+    inflow: inflow.toFixed(2), outflow: outflow.toFixed(2), txn_count: txns, ...extra,
+  });
+  const WRONG = { account: 1, day: '2026-05-03', plugin: 'examplejobs' };
+  /** Solo player (account 1) with a payout in error on 3 May and its reversal on 4 May, plus ordinary days. */
+  const rows = () => [
+    flow('2026-05-01', 'essentials', 20, 0, 2),
+    flow('2026-05-02', 'essentials', 30, 0, 3),
+    flow('2026-05-03', 'examplejobs', 5000, 0, 400),
+    flow('2026-05-03', 'examplejobs', 100, 0, 7, { counterparty_type: 'GOVERNMENT' }),
+    flow('2026-05-03', 'essentials', 10, 0, 1),
+    flow('2026-05-04', 'examplejobs', 0, 5100, 407),
+    flow('2026-05-10', 'essentials', 40, 0, 4),
+  ];
+  const solo = (exclusions) => {
+    const season = new Season([{ uuid: 'a'.repeat(32), accountId: 1, name: 'Solo', firstSeen: '2026-01-01', lastSeen: '2026-12-20' }], SEASON, { exclusions });
+    for (const row of rows()) season.addFlow(row);
+    return { season, facts: season.finish(() => null)[0] };
+  };
+  const reversal = { account: 1, day: '2026-05-04', plugin: 'examplejobs' };
+
+  test('left alone, the flows count', () => {
+    const { facts } = solo([]);
+    assert.deepEqual([facts.txns, facts.days, facts.busiestDay, facts.busiestTxns, facts.in.total, facts.out.total], [824, 5, '2026-05-03', 408, 5200, 5100]);
+    assert.equal('excluded' in facts, false);
+  });
+
+  test('a dropped flow changes the totals, the transactions and every figure about days', () => {
+    const { facts } = solo([WRONG, reversal]);
+    assert.deepEqual([facts.txns, facts.in.total, facts.out.total], [10, 100, 0]);
+    assert.deepEqual([facts.days, facts.firstDay, facts.lastDay], [4, '2026-05-01', '2026-05-10']);
+    assert.deepEqual([facts.busiestDay, facts.busiestTxns, facts.bestDay, facts.bestDayIncome], ['2026-05-10', 4, '2026-05-10', 40]);
+    assert.deepEqual([facts.streak, facts.streakStart, facts.streakEnd], [3, '2026-05-01', '2026-05-03']);
+    assert.equal(facts.weekday, 'Sunday');
+    assert.equal(facts.jobTxns, 0);
+    assert.equal(facts.in.jobs, 0);
+  });
+
+  test('a day that only held a dropped flow is not an active day', () => {
+    const { facts } = solo([reversal]);
+    assert.equal(facts.days, 4);
+    assert.equal(facts.out.total, 0);
+    assert.equal(facts.streak, 3, '1, 2 and 3 May still run together; 4 May is gone');
+  });
+
+  test('every row sharing the account, day and plugin is dropped, whatever its counterparty', () => {
+    const { facts, season } = solo([WRONG]);
+    assert.deepEqual([facts.in.total, facts.out.total, facts.txns], [100, 5100, 417]);
+    assert.equal(season.exclusionReport().rows, 2);
+  });
+
+  test('matching needs the account, the day and the plugin: a different one is kept', () => {
+    for (const miss of [{ ...WRONG, day: '2026-05-05' }, { ...WRONG, plugin: 'otherjobs' }, { ...WRONG, account: 2 }]) {
+      const { facts, season } = solo([miss]);
+      assert.equal(facts.txns, 824, JSON.stringify(miss));
+      assert.equal('excluded' in facts, false);
+      assert.deepEqual(season.exclusionReport().matched, [false]);
+    }
+  });
+
+  test('facts say only how many entries applied, for the players it applied to', () => {
+    const { facts } = solo([WRONG, reversal]);
+    assert.deepEqual(facts.excluded, { flows: 2 });
+    assert.equal(JSON.stringify(facts).includes('examplejobs'), false);
+    const apart = new Season(cohort, SEASON, { exclusions: [{ account: 9007, day: '2026-11-04', plugin: 'chestshop' }] });
+    for (const row of world().flows) if (cohort.some((p) => p.accountId === row.account_id) && row.day >= SEASON.from && row.day <= SEASON.until) apart.addFlow(row);
+    const built = apart.finish(() => null);
+    assert.deepEqual(built.filter((p) => p.excluded).map((p) => p.name), ['Shop']);
+  });
+
+  test('the report totals what was left out and says which entries matched', () => {
+    const { season } = solo([WRONG, reversal, { account: 1, day: '2026-06-01', plugin: 'essentials' }]);
+    assert.deepEqual(season.exclusionReport(), {
+      rows: 3, inCents: 510_000, outCents: 510_000, txns: 814, flows: 2, players: 1, matched: [true, true, false],
+    });
+  });
+
+  test('a dropped flow from an unknown plugin is not reported as unknown', () => {
+    const season = new Season([{ uuid: 'a'.repeat(32), accountId: 1, name: 'Solo', firstSeen: '2026-01-01', lastSeen: '2026-12-20' }], SEASON,
+      { exclusions: [{ account: 1, day: '2026-05-03', plugin: 'brandnew' }] });
+    season.addFlow(flow('2026-05-03', 'brandnew', 9, 0, 1));
+    season.addFlow(flow('2026-05-04', 'brandnew', 9, 0, 1));
+    assert.deepEqual([...season.unknownPlugins.entries()], [['brandnew', { rows: 1, inCents: 900, outCents: 0 }]]);
+  });
+
+  test('an entry for an account outside the cohort matches nothing', () => {
+    const season = new Season([], SEASON, { exclusions: [WRONG] });
+    season.addFlow(flow('2026-05-03', 'examplejobs', 1, 0, 1));
+    assert.deepEqual(season.exclusionReport().matched, [false]);
+  });
+});

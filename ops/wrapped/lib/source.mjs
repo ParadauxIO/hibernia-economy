@@ -116,9 +116,10 @@ export async function loadCohort(connection, season) {
  * @param options.batch     accounts per statement
  * @param options.pauseMs   wait between statements
  * @param options.progress  (label, done, total) => void
+ * @param options.exclusions  [{ account, day, plugin }] daily flows to leave out
  */
-export async function readSeason(connection, season, cohort, { batch = 500, pauseMs = 50, progress = () => {} } = {}) {
-  const collected = new Season(cohort, season);
+export async function readSeason(connection, season, cohort, { batch = 500, pauseMs = 50, progress = () => {}, exclusions = [] } = {}) {
+  const collected = new Season(cohort, season, { exclusions });
   const accountIds = cohort.map((player) => player.accountId);
   const batches = [...chunks(accountIds, batch)];
   const end = addDays(season.until, 1);
@@ -201,5 +202,5 @@ export async function readSeason(connection, season, cohort, { batch = 500, paus
   }
   const nameOf = (accountId) => firmOf(accountId)?.name ?? names.get(accountId) ?? null;
 
-  return { players: collected.finish(nameOf), unknownPlugins: collected.unknownPlugins };
+  return { players: collected.finish(nameOf), unknownPlugins: collected.unknownPlugins, excluded: collected.exclusionReport() };
 }

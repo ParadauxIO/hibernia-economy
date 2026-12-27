@@ -1,5 +1,9 @@
 import assert from 'node:assert/strict';
-import { describe, test } from 'node:test';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { after, describe, test } from 'node:test';
+import { unmatchedProblem } from '../lib/exclude.mjs';
 import { settleSeason } from '../lib/source.mjs';
 import { parseArgs, runBuild, runCaptions, runShow, runStatus } from '../wrapped.mjs';
 
@@ -59,6 +63,62 @@ describe('arguments', () => {
       assert.throws(() => parse(...args), (error) => error.usage === true && expected.test(error.message));
     });
   }
+});
+
+describe('--exclude', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'wrapped-exclude-'));
+  after(() => rmSync(dir, { recursive: true, force: true }));
+  let n = 0;
+  const file = (content) => {
+    const path = join(dir, `list-${n += 1}.json`);
+    writeFileSync(path, typeof content === 'string' ? content : JSON.stringify(content));
+    return path;
+  };
+  const entry = (extra = {}) => ({ account: 12345, day: '2026-05-03', plugin: 'examplejobs', ...extra });
+
+  test('a valid file is read, and the reason is not carried any further', () => {
+    const options = parse('build', '--exclude', file([entry({ reason: 'paid in error' }), entry({ day: '2026-05-04' })]));
+    assert.deepEqual(options.exclusions, [{ account: 12345, day: '2026-05-03', plugin: 'examplejobs' }, { account: 12345, day: '2026-05-04', plugin: 'examplejobs' }]);
+    assert.equal(JSON.stringify(options).includes('paid in error'), false);
+    assert.deepEqual(parse('build', '--exclude', file([])).exclusions, []);
+    assert.equal('exclusions' in parse('build'), false);
+  });
+
+  const refused = [
+    ['bad JSON', '{ not json', /--exclude: the file is not valid JSON/],
+    ['not an array', { account: 1 }, /must be a JSON array/],
+    ['an entry that is not an object', [7], /entry 1 must be an object/],
+    ['a bad day', [entry({ day: '2026-02-30' })], /entry 1: day must be written as YYYY-MM-DD/],
+    ['a day that is not text', [entry({ day: 20260503 })], /day must be written/],
+    ['an unknown key', [entry(), entry({ day: '2026-05-04', amount: 5 })], /entry 2 has a key that is not allowed: "amount"/],
+    ['an account that is not an integer', [entry({ account: '12345' })], /account must be a whole account id/],
+    ['a fractional account', [entry({ account: 1.5 })], /account must be a whole account id/],
+    ['an empty plugin', [entry({ plugin: '  ' })], /plugin must be a non-empty string/],
+    ['a missing plugin', [{ account: 1, day: '2026-05-03' }], /plugin must be a non-empty string/],
+    ['a reason that is not text', [entry({ reason: 5 })], /reason must be text/],
+    ['a duplicate', [entry({ reason: 'a' }), entry({ reason: 'b' })], /entry 2 repeats an earlier entry/],
+  ];
+  for (const [name, content, expected] of refused) {
+    test(`refuses ${name}`, () => {
+      assert.throws(() => parse('build', '--exclude', file(content)), (error) => error.usage === true && expected.test(error.message));
+    });
+  }
+
+  test('refuses a file that is not there, without echoing anything from it', () => {
+    assert.throws(() => parse('build', '--exclude', join(dir, 'missing.json')), (error) => error.usage === true && /cannot be read \(ENOENT\)/.test(error.message));
+  });
+
+  test('is a build option only', () => {
+    assert.throws(() => parse('captions', '--exclude', file([])), (error) => error.usage === true && /--exclude does not apply to captions/.test(error.message));
+  });
+
+  test('an entry that matched nothing is named by position, account, day and plugin, and never by its reason', () => {
+    const list = [entry({ reason: 'secret words' }), entry({ day: '2026-05-04', reason: 'more secret words' })];
+    const problem = unmatchedProblem(list, [true, false]);
+    assert.match(problem, /entry 2: account 12345, day 2026-05-04, plugin "examplejobs"/);
+    assert.doesNotMatch(problem, /entry 1|secret/);
+    assert.equal(unmatchedProblem(list, [true, true]), null);
+  });
 });
 
 describe('where a season starts', () => {

@@ -20,13 +20,14 @@ function text(value) {
 /** Tells an unchanged row from a changed one without fetching every recap back. */
 export const digestOf = (facts, recap) => createHash('md5').update(facts).update(recap).digest('hex');
 
-/** What an edition holds now: uuid → { digest, captions (as stored, or null), opened }. */
+/** What an edition holds now: uuid → { digest, captions (as stored, or null), opened, excluded }. */
 export async function existingRows(connection, edition) {
   const [rows] = await connection.query(
-    `SELECT LOWER(HEX(player_uuid_bin)) AS uuid, MD5(CONCAT(facts, recap)) AS digest, captions, opened_at IS NOT NULL AS opened
+    `SELECT LOWER(HEX(player_uuid_bin)) AS uuid, MD5(CONCAT(facts, recap)) AS digest, captions, opened_at IS NOT NULL AS opened,
+            JSON_EXTRACT(facts, '$.excluded') IS NOT NULL AS excluded
        FROM treasury_wrapped WHERE edition = ?`,
     [edition]);
-  return new Map(rows.map((row) => [row.uuid, { digest: row.digest, captions: text(row.captions), opened: Number(row.opened) === 1 }]));
+  return new Map(rows.map((row) => [row.uuid, { digest: row.digest, captions: text(row.captions), opened: Number(row.opened) === 1, excluded: Number(row.excluded) === 1 }]));
 }
 
 /**

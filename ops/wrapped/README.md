@@ -99,6 +99,40 @@ because players may already be reading what would be rewritten. `--allow-enabled
 overrides that. A player who comes back after the final seed, having been away
 for more than 90 days, has no recap until the build is run again.
 
+### Leaving out flows staff reversed
+
+Sometimes money is paid out in error and an admin takes it back. Both the payout
+and the reversal would otherwise count, and the player's recap would show a
+spike that never really happened. `build --exclude <file>` leaves such daily
+flows out as if neither had occurred: they are not in the totals, the
+transaction count, the active days, the busiest or best day, the streak or the
+weekday, and the standings of every other player are worked out without them.
+
+The file is JSON, an array with one entry per account, day and plugin:
+
+```json
+[
+  { "account": 12345, "day": "2026-06-01", "plugin": "examplejobs", "reason": "optional note for your own record" }
+]
+```
+
+`account` is the account id, `day` an ISO day, `plugin` the plugin key of the
+rollup row. Every row for that account, day and plugin is dropped, whoever it was
+with. Unknown keys and duplicate entries are refused before the database is
+touched. The `reason` is never printed or stored.
+
+- **Keep the file outside the repository.** It is a local record, and the
+  repository is public.
+- **Pass it on every later build of the edition.** A stored recap remembers only
+  that flows were left out for it (a count, nothing else). A later build without
+  the file would put them back, so it reports that player as a failure, leaves
+  the stored recap alone and exits with status 1.
+- **A typo stops the build.** An entry that matches no row, or whose account is
+  not among the players, is named by position, account, day and plugin, and
+  nothing is written.
+- The report says how much was left out: `Left out 2 flows for 1 player
+  (--exclude): $X in, $Y out, N transactions.`
+
 ## What a recap covers
 
 - **Who.** Players seen in the last 90 days of the season (`--eligible-days`) who
