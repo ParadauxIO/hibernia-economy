@@ -441,6 +441,25 @@ class MarketResyncServiceImplTest {
     }
 
     @Test
+    void discovery_waitsWhileShopWritesAreHeld_thenResumes() {
+        World world = discoverableWorld();
+        Chunk chunk = discoverable(world, 0, 0);
+        when(marketService.shopWritesHeld()).thenReturn(true);
+
+        service.discoverChunk(chunk);
+        for (int i = 0; i < 5; i++) {
+            nextTick();
+        }
+        verify(shopQueryApi, never()).locationsInChunk(any(), anyInt(), anyInt());
+        assertThat(cancelled).isFalse();
+
+        when(marketService.shopWritesHeld()).thenReturn(false);
+        driveScan();
+        verify(shopQueryApi).locationsInChunk("world", 0, 0);
+        verify(chunk).getTileEntities(any(), eq(false));
+    }
+
+    @Test
     void discovery_failureReadingOneChunkDoesNotStallLaterChunks() {
         World world = discoverableWorld();
         Chunk broken = discoverable(world, 0, 0);

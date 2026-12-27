@@ -179,7 +179,8 @@ public class MarketResyncServiceImpl implements MarketResyncService {
     }
 
     private void pumpDiscovery() {
-        if (discovery.isEmpty()) return;
+        // Queued chunks wait while registry writes are held; the timer keeps running and resumes.
+        if (discovery.isEmpty() || marketService.shopWritesHeld()) return;
         discoveryInFlight = true;
         var entry = discovery.entrySet().iterator().next();
         ChunkKey key = entry.getKey();

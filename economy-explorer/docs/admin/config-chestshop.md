@@ -144,7 +144,7 @@ alias value that starts with the text on a sign takes precedence over the vanill
 that name, so an edit can change what existing signs trade.
 
 After a server update that changes the data version, ChestShop reads the registry once at
-startup (shop discovery for the chunks loaded at startup waits for that), then re-reads the item
+startup (until that is done, shop registry updates from signs are paused and shop discovery waits), then re-reads the item
 line of each registered shop sign as its chunk loads, a few signs per tick. A shop whose sign now
 resolves to a different item than the one in the registry is logged (the first 50) and counted.
 Players with `ChestShop.admin` see a summary line when it is found and when they join. The shops

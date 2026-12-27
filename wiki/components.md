@@ -344,7 +344,9 @@ Treasury and Business so a sale can pay a player or a firm.
   (`ItemCodeService.migrateIfNeeded` returns true) and reports rows whose resolved
   `MarketService.itemKeyOf` differs from the stored key, without changing them: sign lines are
   read on the main thread in loaded chunks, parsing and keying run off it, and the pass ends after
-  30 minutes. Discovery of the chunks loaded at enable waits for its registry snapshot.
+  30 minutes. Until its registry snapshot is read, `MarketService.holdShopWrites` pauses sign-built registry
+  upserts and `MarketResyncServiceImpl` pauses discovery; every path out of the audit's snapshot
+  step releases the hold.
   Names are in code, not config,
   because a name is persisted on every sign that uses it;
   renaming one strands those signs. An item gets a shorthand only if

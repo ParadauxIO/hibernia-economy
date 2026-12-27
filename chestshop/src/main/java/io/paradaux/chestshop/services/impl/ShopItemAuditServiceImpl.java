@@ -72,6 +72,9 @@ public class ShopItemAuditServiceImpl implements ShopItemAuditService {
     private int ticks;
     private long startedAt;
     private int inFlight;
+    private boolean stopping;
+    private int notLoaded;
+    private int dropped;
     private volatile int mismatches;
     private long lastNotified = Long.MIN_VALUE / 2;
     private boolean listening;
@@ -109,8 +112,15 @@ public class ShopItemAuditServiceImpl implements ShopItemAuditService {
             return;
         }
         var scheduler = plugin.getServer().getScheduler();
+        AtomicBoolean afterRan = new AtomicBoolean();
+        Runnable afterOnce = () -> {
+            if (afterRan.compareAndSet(false, true)) {
+                afterSnapshot.run();
+            }
+        };
         scheduler.runTaskAsynchronously(plugin, () -> {
             Map<ChunkId, List<ShopResult>> snapshot = new LinkedHashMap<>();
+            boolean read = false;
             try {
                 market.awaitWrites();
                 Set<ChunkId> chunks = new LinkedHashSet<>();
@@ -120,16 +130,24 @@ public class ShopItemAuditServiceImpl implements ShopItemAuditService {
                 for (ChunkId chunk : chunks) {
                     snapshot.put(chunk, market.shopQuery().shopsInChunk(chunk.world(), chunk.x(), chunk.z()));
                 }
+                read = true;
             } catch (RuntimeException e) {
                 log.warn("Could not read the shop registry for the item check; it was not run", e);
-                running.set(false);
-                scheduler.runTask(plugin, afterSnapshot);
-                return;
+            } finally {
+                // Whatever went wrong, shop discovery must still be released.
+                if (read) {
+                    scheduler.runTask(plugin, () -> {
+                        try {
+                            begin(snapshot);
+                        } finally {
+                            afterOnce.run();
+                        }
+                    });
+                } else {
+                    running.set(false);
+                    scheduler.runTask(plugin, afterOnce);
+                }
             }
-            scheduler.runTask(plugin, () -> {
-                begin(snapshot);
-                afterSnapshot.run();
-            });
         });
     }
 
@@ -143,15 +161,20 @@ public class ShopItemAuditServiceImpl implements ShopItemAuditService {
                 if (ticks++ % CHUNK_SCAN_INTERVAL_TICKS == 0) {
                     queueLoadedChunks();
                 }
-                if (clock.getAsLong() - startedAt >= MAX_PASS_MILLIS) {
-                    cancel();
-                    finish(pendingRows() + ready.size());
-                    return;
+                if (!stopping && clock.getAsLong() - startedAt >= MAX_PASS_MILLIS) {
+                    // Stop reading signs; batches already with a worker still report back.
+                    stopping = true;
+                    notLoaded = pendingRows();
+                    dropped = ready.size();
+                    pending.clear();
+                    ready.clear();
                 }
-                readSigns();
+                if (!stopping) {
+                    readSigns();
+                }
                 if (pending.isEmpty() && ready.isEmpty() && inFlight == 0) {
                     cancel();
-                    finish(0);
+                    finish();
                 }
             }
         }.runTaskTimer(plugin, 1L, 1L);
@@ -275,12 +298,13 @@ public class ShopItemAuditServiceImpl implements ShopItemAuditService {
         }
     }
 
-    private void finish(int notChecked) {
-        if (notChecked > 0) {
+    private void finish() {
+        if (stopping) {
             log.warn(
-                    "The shop item check stopped after {} minutes; {} shops were not checked because their chunk was not loaded",
+                    "The shop item check stopped after {} minutes; {} shops were not checked because their chunk was not loaded and {} more were dropped from the queue",
                     MAX_PASS_MILLIS / 60_000L,
-                    notChecked);
+                    notLoaded,
+                    dropped);
         }
         if (mismatches > 0) {
             log.warn(

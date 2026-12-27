@@ -704,6 +704,29 @@ class MarketServiceImplTest extends ServerTest {
     }
 
     @Test
+    void upsertResolved_isSkippedWhileShopWritesAreHeld_andWorksAfterwards() {
+        MarketApi api = mock(MarketApi.class);
+        register(MarketApi.class, api);
+        market.init();
+        ChestShopShopRecord row = mock(ChestShopShopRecord.class);
+        boolean[] resolved = {false};
+
+        market.holdShopWrites(true);
+        assertThat(market.shopWritesHeld()).isTrue();
+        assertThat(market.upsertResolved(() -> {
+                    resolved[0] = true;
+                    return row;
+                }))
+                .isCompletedWithValue(false);
+        assertThat(resolved[0]).isFalse();
+        verify(api, never()).upsertShop(org.mockito.ArgumentMatchers.any());
+
+        market.holdShopWrites(false);
+        assertThat(market.upsertResolved(() -> row).join()).isTrue();
+        verify(api).upsertShop(row);
+    }
+
+    @Test
     void upsertResolved_resolvesOnTheOrderedWriterAndUpserts() {
         MarketApi api = mock(MarketApi.class);
         register(MarketApi.class, api);

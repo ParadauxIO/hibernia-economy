@@ -168,6 +168,11 @@ public class ChestShop extends JavaPlugin {
         loadConfig(true);
 
         boolean dataVersionChanged = itemCodes.migrateIfNeeded();
+        if (dataVersionChanged) {
+            // Keep registry item keys as stored until the item audit has read them: the listeners
+            // registered below would otherwise rewrite them as chunks load.
+            injector.getInstance(MarketService.class).holdShopWrites(true);
+        }
 
         if (!injector.getInstance(IntegrationRegistrar.class).hookAll()) {
             getServer().getPluginManager().disablePlugin(this);
@@ -202,7 +207,10 @@ public class ChestShop extends JavaPlugin {
                         .discoverLoadedChunks();
         if (dataVersionChanged) {
             injector.getInstance(io.paradaux.chestshop.services.ShopItemAuditService.class)
-                    .queue(discoverLoadedChunks);
+                    .queue(() -> {
+                        injector.getInstance(MarketService.class).holdShopWrites(false);
+                        discoverLoadedChunks.run();
+                    });
         } else {
             discoverLoadedChunks.run();
         }

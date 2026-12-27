@@ -59,6 +59,7 @@ class ShopItemAuditServiceImplTest {
     private Runnable timer;
     private final Runnable afterSnapshot = mock(Runnable.class);
     private volatile boolean onWorker;
+    private java.util.Deque<Runnable> deferredAsync;
     private ShopItemAuditServiceImpl service;
     private Field bukkitServer;
     private Server previousServer;
@@ -93,6 +94,10 @@ class ShopItemAuditServiceImplTest {
         lenient()
                 .when(scheduler.runTaskAsynchronously(eq(plugin), any(Runnable.class)))
                 .thenAnswer(inv -> {
+                    if (deferredAsync != null) {
+                        deferredAsync.add(inv.getArgument(1));
+                        return mock(BukkitTask.class);
+                    }
                     onWorker = true;
                     try {
                         ((Runnable) inv.getArgument(1)).run();
@@ -453,6 +458,47 @@ class ShopItemAuditServiceImplTest {
             timer.run();
         }
         assertThat(service.mismatchCount()).isZero();
+    }
+
+    @Test
+    void afterTheTimeLimitThePassWaitsForBatchesWithAWorkerBeforeItFinishes() {
+        shop(0, "Grass", "Grass", "Short_Grass");
+        shop(1, "Old", "Old", "Old");
+        when(query.activeShopLocations(null)).thenReturn(List.of(new ShopLocation("world", null, 0, 64, 0)));
+        when(query.shopsInChunk("world", 0, 0)).thenReturn(rows);
+        service.queue(afterSnapshot);
+        deferredAsync = new java.util.ArrayDeque<>();
+        timer.run(); // both signs are read; the worker has not run yet
+        assertThat(deferredAsync).hasSize(1);
+
+        clock.addAndGet(ShopItemAuditServiceImpl.MAX_PASS_MILLIS);
+        timer.run();
+        assertThat(finished()).as("a batch is still with a worker").isFalse();
+
+        onWorkerRun(deferredAsync.remove());
+        timer.run();
+        assertThat(finished()).isTrue();
+        assertThat(service.mismatchCount()).isEqualTo(1);
+    }
+
+    private void onWorkerRun(Runnable task) {
+        onWorker = true;
+        try {
+            task.run();
+        } finally {
+            onWorker = false;
+        }
+    }
+
+    @Test
+    void anErrorWhileReadingTheRegistryStillReleasesDiscoveryOnce() {
+        when(query.activeShopLocations(null)).thenThrow(new StackOverflowError("boom"));
+
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> service.queue(afterSnapshot))
+                .isInstanceOf(StackOverflowError.class);
+
+        verify(afterSnapshot, org.mockito.Mockito.times(1)).run();
+        assertThat(finished()).isTrue();
     }
 
     @Test

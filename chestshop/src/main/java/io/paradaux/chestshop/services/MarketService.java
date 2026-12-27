@@ -72,6 +72,15 @@ public interface MarketService {
      */
     String itemKeyOf(ItemStack item);
 
+    /**
+     * While held, registry upserts built from a sign or inventory are skipped and shop discovery
+     * waits, so the stored item keys stay as they were until the item audit has read them (ADT-265).
+     */
+    void holdShopWrites(boolean hold);
+
+    /** Whether {@link #holdShopWrites} is in effect. */
+    boolean shopWritesHeld();
+
     /** A shop's owning account, classified as personal / business firm / government / admin. */
     record Owner(Integer accountId, String type, Integer firmId, UUID ownerUuid, boolean admin) {}
 
