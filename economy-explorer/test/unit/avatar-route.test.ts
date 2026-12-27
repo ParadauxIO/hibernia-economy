@@ -35,10 +35,12 @@ describe('avatar proxy', () => {
     expect(res.status).toBe(200);
     expect(res.headers.get('content-type')).toBe('image/png');
     expect(res.headers.get('cache-control')).toContain('max-age=86400');
-    const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit & { next?: { revalidate?: number } }];
+    const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit & { next?: unknown }];
     expect(url).toBe('https://mc-heads.net/avatar/069a79f444e94726a5befca90e38aaf5/48');
     expect(JSON.stringify(init.headers)).not.toMatch(/203\.0\.113\.9|secret|economy\.example/);
-    expect(init.next?.revalidate).toBe(86400);
+    // Next's data cache (next.revalidate) buffers the whole body; the byte cap needs a stream.
+    expect(init.cache).toBe('no-store');
+    expect(init.next).toBeUndefined();
   });
 
   it('serves a neutral placeholder when the service fails or returns something that is not a PNG', async () => {

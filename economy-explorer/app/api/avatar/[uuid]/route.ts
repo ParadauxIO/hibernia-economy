@@ -78,7 +78,9 @@ export async function GET(request: Request, { params }: { params: Promise<{ uuid
       headers: { accept: 'image/png' },
       redirect: 'follow',
       signal: AbortSignal.timeout(4000),
-      next: { revalidate: DAY_S },
+      // Not Next's data cache: its patched fetch buffers the whole body, which would defeat
+      // the byte cap below. The response's own Cache-Control does the caching.
+      cache: 'no-store',
     });
     const type = upstream.headers.get('content-type') ?? '';
     if (!upstream.ok || !type.startsWith('image/png')) return fallback(size);
