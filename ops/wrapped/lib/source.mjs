@@ -46,14 +46,14 @@ export async function connect(env = process.env) {
   return { connection, target: `${env.DB_HOST}:${env.DB_PORT ?? 3306}/${env.DB_NAME}` };
 }
 
-export async function tableExists(connection) {
-  const [rows] = await connection.query("SELECT 1 FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name = 'treasury_wrapped'");
+export async function tableExists(connection, table = 'treasury_wrapped') {
+  const [rows] = await connection.query('SELECT 1 FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name = ?', [table]);
   return rows.length === 1;
 }
 
 /** { registered, enabled } for the release flag. */
-export async function flagState(connection) {
-  const [rows] = await connection.query('SELECT enabled FROM feature_flags WHERE name = ?', [FLAG]);
+export async function flagState(connection, flag = FLAG) {
+  const [rows] = await connection.query('SELECT enabled FROM feature_flags WHERE name = ?', [flag]);
   return { registered: rows.length === 1, enabled: rows.length === 1 && Number(rows[0].enabled) === 1 };
 }
 

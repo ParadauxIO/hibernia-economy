@@ -6,11 +6,16 @@ import { readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { parseArgs as parseCli } from 'node:util';
 import { parseExclusions, unmatchedProblem } from './lib/exclude.mjs';
-import { planBuild, renderPlayer, sampleOf } from './lib/build.mjs';
+import { FIRMS, PLAYERS, planBuild, renderFirm, renderPlayer, sampleOf } from './lib/build.mjs';
 import {
-  DEFAULT_MODEL, NO_USAGE, PRICES, SLOT_NAMES, addUsage, briefHash, callModel, costOf, mockAsk, namesIn, requestBody, writeLines,
+  DEFAULT_MODEL, NO_USAGE, PRICES, SLOT_NAMES, addUsage, callModel, costOf, hashOf, mockAsk, namesIn, promptOf, requestBody, writeLines,
 } from './lib/captions.mjs';
 import { addDays, count, fromCents, hexToUuid, isIsoDay, money } from './lib/format.mjs';
+import { buildFirmStory } from './lib/firm-story.mjs';
+import { FIRM_FLAG, FIRM_TABLE, loadFirms, loadTeams, readFirmSeason } from './lib/firm-source.mjs';
+import {
+  deleteFirmRows, existingFirmRows, findFirmRecap, firmEditionSummary, latestFirmEdition, storedFirmRecaps, writeFirmCaptions, writeFirmRows,
+} from './lib/firm-store.mjs';
 import { recapProblem, recapToText } from './lib/recap.mjs';
 import { FLAG, connect, flagState, loadCohort, readSeason, rollupCoverage, settleSeason, tableExists } from './lib/source.mjs';
 import { deleteRows, editionSummary, existingRows, findRecap, latestEdition, storedRecaps, writeCaptions, writeRows } from './lib/store.mjs';
@@ -23,6 +28,11 @@ Commands
   build              work out every eligible player's recap; writes only with --apply
   captions           have a language model write the closing lines; sends and writes only with --apply
   show <player>      print one player's stored recap; <player> is a name or a UUID
+
+Business Wrapped: build, captions and show --firm work on firms' recaps (business_wrapped) instead of players'
+  --firms                  build, captions: work on firms. A firm gets a recap if it is not archived and money moved on
+                           one of its own accounts during the season. Writes are checked against ${FIRM_FLAG}, not ${FLAG}.
+  show --firm <firm>       print one firm's stored recap; <firm> is its name or its id
 
 Season (build, status)
   --until <YYYY-MM-DD>     last day of the season. Default: yesterday (UTC), the last complete day.
@@ -60,13 +70,14 @@ const OPTIONS = {
   apply: { type: 'boolean' }, 'allow-enabled': { type: 'boolean' }, 'allow-prune': { type: 'boolean' }, exclude: { type: 'string' }, 'pause-ms': { type: 'string' },
   edition: { type: 'string' }, model: { type: 'string' }, effort: { type: 'string' }, limit: { type: 'string' },
   concurrency: { type: 'string' }, mock: { type: 'boolean' }, sample: { type: 'string' }, json: { type: 'boolean' },
+  firms: { type: 'boolean' }, firm: { type: 'string' },
   help: { type: 'boolean', short: 'h' },
 };
 const ALLOWED = {
   status: ['until', 'from', 'eligible-days', 'full-story-days'],
-  build: ['until', 'from', 'eligible-days', 'full-story-days', 'apply', 'allow-enabled', 'allow-prune', 'exclude', 'pause-ms', 'sample'],
-  captions: ['edition', 'apply', 'allow-enabled', 'model', 'effort', 'limit', 'concurrency', 'mock', 'sample'],
-  show: ['edition', 'json'],
+  build: ['until', 'from', 'eligible-days', 'full-story-days', 'apply', 'allow-enabled', 'allow-prune', 'exclude', 'pause-ms', 'sample', 'firms'],
+  captions: ['edition', 'apply', 'allow-enabled', 'model', 'effort', 'limit', 'concurrency', 'mock', 'sample', 'firms'],
+  show: ['edition', 'json', 'firm'],
 };
 
 function usage(message) {
@@ -90,7 +101,10 @@ export function parseArgs(argv, today = new Date().toISOString().slice(0, 10)) {
   if (!Object.hasOwn(ALLOWED, command)) throw usage(`Unknown command: ${command}`);
   const stray = Object.keys(values).filter((name) => !ALLOWED[command].includes(name));
   if (stray.length) throw usage(`--${stray[0]} does not apply to ${command}.`);
-  if (rest.length !== (command === 'show' ? 1 : 0)) throw usage(command === 'show' ? 'show takes one player: a name or a UUID.' : `${command} takes no arguments.`);
+  if (command === 'show' && values.firm !== undefined) {
+    if (rest.length) throw usage('show --firm takes the firm as its value: show --firm <name or id>.');
+    if (!values.firm.trim()) throw usage('--firm needs a firm name or id.');
+  } else if (rest.length !== (command === 'show' ? 1 : 0)) throw usage(command === 'show' ? 'show takes one player: a name or a UUID, or --firm <firm>.' : `${command} takes no arguments.`);
 
   const whole = (name, min, max, fallback) => {
     const text = values[name];
@@ -115,6 +129,7 @@ export function parseArgs(argv, today = new Date().toISOString().slice(0, 10)) {
     options.fullStoryDays = whole('full-story-days', 1, 366, DEFAULT_FULL_STORY_DAYS);
   }
   if (command === 'build' || command === 'captions') {
+    if (values.firms) options.firms = true;
     options.apply = Boolean(values.apply);
     options.allowEnabled = Boolean(values['allow-enabled']);
     options.sample = whole('sample', 0, 50, 0);
@@ -147,14 +162,35 @@ export function parseArgs(argv, today = new Date().toISOString().slice(0, 10)) {
     if (options.mock && options.apply) throw usage('A mock run never writes: use --mock or --apply, not both.');
   }
   if (command === 'show') {
-    [options.player] = rest;
+    if (values.firm !== undefined) {
+      options.firm = values.firm.trim();
+      options.firms = true;
+    } else [options.player] = rest;
     options.json = Boolean(values.json);
   }
   return options;
 }
 
 const NO_TABLE = 'The treasury_wrapped table is missing from this database: migration V68 has not been applied to it yet.';
+const NO_FIRM_TABLE = `The ${FIRM_TABLE} table is missing from this database: migration V78 has not been applied to it yet.`;
 const FLAG_ON = `The ${FLAG} flag is switched on, so players can already open their recaps and writing now changes what they see. Pass --allow-enabled if that is intended.`;
+const FIRM_FLAG_ON = `The ${FIRM_FLAG} flag is switched on, so the people who work at a firm can already open its recap and writing now changes what they see. Pass --allow-enabled if that is intended.`;
+
+/** What differs between the two editions of the script: tables, flags, wording and the functions that touch them. */
+const TARGETS = {
+  players: {
+    table: 'treasury_wrapped', noTable: NO_TABLE, flag: FLAG, flagOn: FLAG_ON,
+    existing: existingRows, write: writeRows, remove: deleteRows, kind: PLAYERS, story: buildStory,
+    latest: latestEdition, stored: storedRecaps, writeCaptions,
+  },
+  firms: {
+    table: FIRM_TABLE, noTable: NO_FIRM_TABLE, flag: FIRM_FLAG, flagOn: FIRM_FLAG_ON,
+    existing: existingFirmRows, write: writeFirmRows, remove: deleteFirmRows, kind: FIRMS, story: buildFirmStory,
+    latest: latestFirmEdition, stored: storedFirmRecaps, writeCaptions: writeFirmCaptions,
+  },
+};
+const targetOf = (options) => (options.firms ? TARGETS.firms : TARGETS.players);
+const idOf = (target, id) => (target === TARGETS.firms ? `firm ${id}` : hexToUuid(id));
 
 /**
  * Driver messages can carry connection details, so a database failure is
@@ -196,6 +232,25 @@ function progressTo(say, everyMs = 5000) {
 // ── status ────────────────────────────────────────────────────────────────
 
 export async function runStatus(connection, options, say = console.log) {
+  const players = await runPlayerStatus(connection, options, say);
+  return { ...players, business: await runFirmStatus(connection, say) };
+}
+
+async function runFirmStatus(connection, say) {
+  const present = await during('checking for the business table', () => tableExists(connection, FIRM_TABLE));
+  say(`Table ${FIRM_TABLE}: ${present ? 'present' : 'missing (migration V78 has not been applied)'}`);
+  const flag = await during('reading the business flag', () => flagState(connection, FIRM_FLAG));
+  say(`Flag ${FIRM_FLAG}: ${!flag.registered ? 'not registered' : flag.enabled ? 'ON (the people who work at a firm can open its recap)' : 'off'}`);
+  if (!present) return { present, flag, editions: [] };
+  const editions = await during('counting stored firm recaps', () => firmEditionSummary(connection));
+  if (!editions.length) say('No firm recaps are stored yet.');
+  for (const e of editions) {
+    say(`Edition ${e.edition}: ${count(e.recaps)} firm recaps, ${count(e.withCaptions)} with closing lines stored, opened by ${count(e.opened)} readers. Last change ${e.lastBuilt} UTC.`);
+  }
+  return { present, flag, editions };
+}
+
+async function runPlayerStatus(connection, options, say) {
   const present = await during('checking for the table', () => tableExists(connection));
   say(`Table treasury_wrapped: ${present ? 'present' : 'missing (migration V68 has not been applied)'}`);
   const flag = await during('reading the flag', () => flagState(connection));
@@ -221,53 +276,66 @@ export async function runStatus(connection, options, say = console.log) {
 
 /** @param deps.plan  planBuild, or a test's stand-in for it */
 export async function runBuild(connection, options, say = console.log, deps = {}) {
-  if (!(await during('checking for the table', () => tableExists(connection)))) throw new Error(NO_TABLE);
-  const flag = await during('reading the flag', () => flagState(connection));
-  if (options.apply && flag.enabled && !options.allowEnabled) throw new Error(FLAG_ON);
+  const target = targetOf(options);
+  const firms = target === TARGETS.firms;
+  if (!(await during('checking for the table', () => tableExists(connection, target.table)))) throw new Error(target.noTable);
+  const flag = await during('reading the flag', () => flagState(connection, target.flag));
+  if (options.apply && flag.enabled && !options.allowEnabled) throw new Error(target.flagOn);
 
   const season = seasonOf(options, await during('reading rollup coverage', () => rollupCoverage(connection)));
   say(`Edition ${season.edition}: ${season.from} to ${season.until} (${count(seasonDays(season))} days).`);
   if (season.from !== options.from) say(`The ledger starts on ${season.from}, so the season starts there and not on ${options.from}.`);
 
   const started = Date.now();
-  const { cohort, unnamed } = await during('reading the players', () => loadCohort(connection, season));
-  say(`${count(cohort.length)} players with a personal account were seen in the last ${count(season.eligibleDays)} days.`);
+  const loaded = firms
+    ? await during('reading the firms', async () => {
+      const list = await loadFirms(connection, season);
+      await loadTeams(connection, list, season, { pauseMs: options.pauseMs });
+      return { cohort: list, unnamed: 0 };
+    })
+    : await during('reading the players', () => loadCohort(connection, season));
+  const { cohort, unnamed } = loaded;
+  say(firms
+    ? `${count(cohort.length)} firms that are not archived had an account linked to them during the season.`
+    : `${count(cohort.length)} players with a personal account were seen in the last ${count(season.eligibleDays)} days.`);
   if (unnamed) {
     say(`${count(unnamed)} further ${unnamed === 1 ? 'player has' : 'players have'} no name on record and ${unnamed === 1 ? 'is' : 'are'} left out: `
       + 'nobody logged in on those accounts after their player row was created, so the date on it is not a visit.');
   }
   const exclusions = options.exclusions ?? [];
-  const { players, unknownPlugins, excluded } = cohort.length
-    ? await during('reading the season', () => readSeason(connection, season, cohort, { pauseMs: options.pauseMs, progress: progressTo(say), exclusions }))
-    : { players: [], unknownPlugins: new Map(), excluded: { matched: exclusions.map(() => false) } };
+  const read = cohort.length
+    ? await during('reading the season', () => (firms ? readFirmSeason : readSeason)(connection, season, cohort, { pauseMs: options.pauseMs, progress: progressTo(say), exclusions }))
+    : { players: [], firms: [], unknownPlugins: new Map(), excluded: { matched: exclusions.map(() => false) } };
+  const { unknownPlugins, excluded } = read;
+  const players = firms ? read.firms : read.players;
   say(`Read the season in ${elapsed(started)}.`);
   if (exclusions.length) {
     // An entry that matched nothing is almost certainly a typo, and the recaps would be wrong without saying so.
     const problem = unmatchedProblem(exclusions, excluded.matched);
     if (problem) throw new Error(problem);
-    say(`Left out ${count(excluded.flows)} ${excluded.flows === 1 ? 'flow' : 'flows'} for ${count(excluded.players)} ${excluded.players === 1 ? 'player' : 'players'} (--exclude): `
+    say(`Left out ${count(excluded.flows)} ${excluded.flows === 1 ? 'flow' : 'flows'} for ${count(excluded.players)} ${firms ? (excluded.players === 1 ? 'firm' : 'firms') : (excluded.players === 1 ? 'player' : 'players')} (--exclude): `
       + `${dollarsAndCents(excluded.inCents)} in, ${dollarsAndCents(excluded.outCents)} out, ${count(excluded.txns)} transactions.`);
   }
 
-  const existing = await during('reading the stored recaps', () => existingRows(connection, season.edition));
-  const plan = (deps.plan ?? planBuild)(players, existing);
+  const existing = await during('reading the stored recaps', () => target.existing(connection, season.edition));
+  const plan = (deps.plan ?? planBuild)(players, existing, target.kind);
   const { stats } = plan;
 
   say('');
   say(`Recaps: ${count(stats.recaps)} (${count(stats.full)} full, ${count(stats.short)} short). `
-    + `${count(cohort.length - players.length)} eligible players moved no money this season and get none.`);
+    + `${count(cohort.length - players.length)} eligible ${firms ? 'firms' : 'players'} moved no money this season and get none.`);
   if (stats.failed) {
-    say(`${count(stats.failed)} ${stats.failed === 1 ? 'recap' : 'recaps'} could not be built. Each is skipped, and anything already stored for that player is left as it is:`);
-    for (const failure of plan.failures.slice(0, 10)) say(`  ${hexToUuid(failure.uuid)}: ${failure.reason}`);
+    say(`${count(stats.failed)} ${stats.failed === 1 ? 'recap' : 'recaps'} could not be built. Each is skipped, and anything already stored for that ${firms ? 'firm' : 'player'} is left as it is:`);
+    for (const failure of plan.failures.slice(0, 10)) say(`  ${idOf(target, failure.uuid)}: ${failure.reason}`);
     if (stats.failed > 10) say(`  and ${count(stats.failed - 10)} more`);
   }
   if (stats.personas.length) say(`Personas: ${stats.personas.map(([title, n]) => `${title} ${count(n)}`).join(', ')}.`);
   if (stats.linesKept || stats.linesStale) {
-    say(`Closing lines: ${count(stats.linesKept)} players keep the lines stored for them. `
+    say(`Closing lines: ${count(stats.linesKept)} ${firms ? 'firms keep' : 'players keep'} the lines stored for them. `
       + `${count(stats.linesStale)} have a story that has changed since, so their lines are dropped until captions runs again.`);
   }
   if (unknownPlugins.size) {
-    say('Money moved by plugins this script does not know, told as "other" (add them to lib/categories.mjs):');
+    say('Money moved by plugins this script does not know, told as "other" (add them to lib/' + (firms ? 'firm-categories.mjs' : 'categories.mjs') + '):');
     const biggest = [...unknownPlugins.entries()].sort((a, b) => (b[1].inCents + b[1].outCents) - (a[1].inCents + a[1].outCents)).slice(0, 15);
     for (const [key, seen] of biggest) say(`  ${JSON.stringify(key)}: ${money(fromCents(seen.inCents))} in, ${money(fromCents(seen.outCents))} out, ${count(seen.rows)} rows`);
   }
@@ -278,7 +346,7 @@ export async function runBuild(connection, options, say = console.log, deps = {}
   }
   say('');
   say(`Against what is stored: ${count(stats.created)} new, ${count(stats.changed)} changed, ${count(stats.unchanged)} unchanged, ${count(stats.removed)} to remove.`);
-  if (stats.changedAfterOpening) say(`${count(stats.changedAfterOpening)} of the changed recaps have already been opened by their player.`);
+  if (stats.changedAfterOpening) say(`${count(stats.changedAfterOpening)} of the changed recaps have already been opened by ${firms ? 'someone at the firm' : 'their player'}.`);
 
   if (!options.apply) {
     say('Dry run: nothing was written. Run again with --apply to store these recaps.');
@@ -287,8 +355,8 @@ export async function runBuild(connection, options, say = console.log, deps = {}
   if (stats.removed > existing.size / 5 && existing.size >= 20 && !options.allowPrune) {
     throw new Error(`This build would remove ${count(stats.removed)} of the ${count(existing.size)} stored recaps. That usually means the season dates are wrong, so nothing was written. Pass --allow-prune if it is intended.`);
   }
-  await during('writing recaps', () => writeRows(connection, season.edition, plan.rows, { batch: 50, pauseMs: options.pauseMs, progress: progressTo(say) }));
-  await during('removing recaps', () => deleteRows(connection, season.edition, plan.removed));
+  await during('writing recaps', () => target.write(connection, season.edition, plan.rows, { batch: 50, pauseMs: options.pauseMs, progress: progressTo(say) }));
+  await during('removing recaps', () => target.remove(connection, season.edition, plan.removed));
   say(`Stored: ${count(plan.rows.length)} written, ${count(stats.removed)} removed. Edition ${season.edition} now holds ${count(existing.size + stats.created - stats.removed)} recaps.`);
   return { season, stats, applied: true, failed: stats.failed };
 }
@@ -310,7 +378,7 @@ async function pool(items, size, worker, halted) {
 /** An upper bound: list price with no prompt caching, a second request for a quarter of the players. */
 function estimateCost(model, effort, todo) {
   if (!PRICES[model]) return null;
-  const characters = todo.reduce((sum, player) => sum + JSON.stringify(requestBody(model, effort, player.story.brief)).length, 0);
+  const characters = todo.reduce((sum, player) => sum + JSON.stringify(requestBody(model, effort, player.story.brief, undefined, promptOf(player.story))).length, 0);
   const requests = todo.length * 1.25;
   return costOf(model, { input: (characters / 4) * 1.25, cached: 0, output: requests * 100, reasoning: 0 });
 }
@@ -323,24 +391,27 @@ const dollars = (cost) => (cost === null ? 'no price on file for this model' : c
  */
 export async function runCaptions(connection, options, say = console.log, deps = {}) {
   const env = deps.env ?? process.env;
-  if (!(await during('checking for the table', () => tableExists(connection)))) throw new Error(NO_TABLE);
-  const flag = await during('reading the flag', () => flagState(connection));
-  if (options.apply && flag.enabled && !options.allowEnabled) throw new Error(FLAG_ON);
-  const edition = options.edition ?? await during('finding the newest edition', () => latestEdition(connection));
+  const target = targetOf(options);
+  const firms = target === TARGETS.firms;
+  const noun = firms ? 'firms' : 'players';
+  if (!(await during('checking for the table', () => tableExists(connection, target.table)))) throw new Error(target.noTable);
+  const flag = await during('reading the flag', () => flagState(connection, target.flag));
+  if (options.apply && flag.enabled && !options.allowEnabled) throw new Error(target.flagOn);
+  const edition = options.edition ?? await during('finding the newest edition', () => target.latest(connection));
   if (edition === null) throw new Error('No recaps are stored yet: run build --apply first.');
 
   const pending = [];
   let short = 0;
   await during('reading the stored recaps', async () => {
-    for await (const row of storedRecaps(connection, edition, { onlyWithoutCaptions: true })) {
+    for await (const row of target.stored(connection, edition, { onlyWithoutCaptions: true })) {
       const facts = JSON.parse(row.facts);
-      const story = buildStory(facts, facts.season);
+      const story = target.story(facts, facts.season);
       // A short recap is told with the fixed lines: there is too little in it to write about.
       if (story.p.thin) short += 1;
       else pending.push({ uuid: row.uuid, facts, factsDigest: row.factsDigest, story });
     }
   });
-  say(`Edition ${edition}: ${count(pending.length)} players need closing lines. ${count(short)} short recaps keep the fixed lines.`);
+  say(`Edition ${edition}: ${count(pending.length)} ${noun} need closing lines. ${count(short)} short recaps keep the fixed lines.`);
   const todo = options.limit ? pending.slice(0, options.limit) : pending;
   if (!todo.length) return { edition, pending: 0, tally: null };
   if (todo.length < pending.length) say(`Taking the first ${count(todo.length)} (--limit).`);
@@ -394,12 +465,12 @@ export async function runCaptions(connection, options, say = console.log, deps =
       // Their name, or the name of someone they traded with, reads as an ordinary word in the brief.
       // Nothing is sent; the marker keeps them out of the queue until their story changes.
       tally.unsendable += 1;
-      stored = { v: 1, brief: briefHash(story.brief), skipped: 'privacy-gate', lines: {} };
+      stored = { v: 1, brief: hashOf(story), skipped: 'privacy-gate', lines: {} };
     }
-    const rendered = renderPlayer(facts, stored);
+    const rendered = target.kind.render(facts, stored);
     if (samples.length < options.sample && !stored.skipped) samples.push({ index, persona: story.who.title, scale: story.size, stored, story });
     if (options.apply) {
-      const updated = await during('storing closing lines', () => writeCaptions(connection, edition, player.uuid, {
+      const updated = await during('storing closing lines', () => target.writeCaptions(connection, edition, player.uuid, {
         factsDigest: player.factsDigest,
         captions: JSON.stringify(stored),
         recap: stored.skipped ? null : JSON.stringify(rendered.recap),
@@ -408,7 +479,7 @@ export async function runCaptions(connection, options, say = console.log, deps =
       else tally.moved += 1;
     }
     tally.done += 1;
-    progress('players', tally.done + tally.failed, todo.length);
+    progress(noun, tally.done + tally.failed, todo.length);
   }, () => halt !== null);
 
   if (halt !== null) throw new Error(`Stopped: the first ${count(tally.failed)} requests all failed (${halt}). Nothing was stored for them.`);
@@ -424,41 +495,42 @@ export async function runCaptions(connection, options, say = console.log, deps =
   }
   say('');
   const answered = tally.done - tally.unsendable;
-  say(`${count(answered)} players answered in ${elapsed(started)}: ${count(tally.sources.model)} lines accepted first time, `
+  say(`${count(answered)} ${noun} answered in ${elapsed(started)}: ${count(tally.sources.model)} lines accepted first time, `
     + `${count(tally.sources.retry)} after a second request, ${count(tally.sources.template)} replaced by the fixed line.`);
   if (tally.warnings.size) say(`Accepted with a note for a person to read: ${[...tally.warnings.entries()].map(([kind, n]) => `${kind} (${count(n)})`).join(', ')}.`);
-  if (tally.unsendable) say(`${count(tally.unsendable)} players were not sent because a name from their figures reads as an ordinary word in the brief. They keep the fixed lines.`);
-  if (tally.failed) say(`${count(tally.failed)} players got no answer and will be tried again on the next run (last failure: ${tally.lastError}).`);
-  if (tally.moved) say(`${count(tally.moved)} players' figures changed while this ran, so their lines were not stored. Run captions again.`);
+  if (tally.unsendable) say(`${count(tally.unsendable)} ${noun} were not sent because a name from their figures reads as an ordinary word in the brief. They keep the fixed lines.`);
+  if (tally.failed) say(`${count(tally.failed)} ${noun} got no answer and will be tried again on the next run (last failure: ${tally.lastError}).`);
+  if (tally.moved) say(`${count(tally.moved)} ${noun}' figures changed while this ran, so their lines were not stored. Run captions again.`);
   if (!options.mock && !deps.askFor) {
     say(`Tokens: ${count(tally.usage.input)} in (${count(tally.usage.cached)} cached), ${count(tally.usage.output)} out. Cost: ${dollars(costOf(options.model, tally.usage))}.`);
   }
-  say(options.apply ? `Stored closing lines for ${count(tally.written)} players.` : 'Mock run: nothing was sent and nothing was written.');
+  say(options.apply ? `Stored closing lines for ${count(tally.written)} ${noun}.` : 'Mock run: nothing was sent and nothing was written.');
   return { edition, pending: pending.length, tally };
 }
 
 // ── show ──────────────────────────────────────────────────────────────────
 
 export async function runShow(connection, options, say = console.log) {
-  if (!(await during('checking for the table', () => tableExists(connection)))) throw new Error(NO_TABLE);
-  const row = await during('reading the recap', () => findRecap(connection, options.player, options.edition));
-  if (!row) throw new Error(`No recap is stored for ${JSON.stringify(options.player)}${options.edition ? ` in edition ${options.edition}` : ''}.`);
+  const firms = Boolean(options.firms);
+  if (!(await during('checking for the table', () => tableExists(connection, firms ? FIRM_TABLE : 'treasury_wrapped')))) throw new Error(firms ? NO_FIRM_TABLE : NO_TABLE);
+  const who = firms ? options.firm : options.player;
+  const row = await during('reading the recap', () => (firms ? findFirmRecap : findRecap)(connection, who, options.edition));
+  if (!row) throw new Error(`No recap is stored for ${firms ? 'firm ' : ''}${JSON.stringify(who)}${options.edition ? ` in edition ${options.edition}` : ''}.`);
   const recap = JSON.parse(row.recap);
   const captions = row.captions === null ? null : JSON.parse(row.captions);
   if (options.json) {
-    say(JSON.stringify({
-      uuid: hexToUuid(row.uuid), edition: row.edition, built_at: row.builtAt, opened_at: row.openedAt,
-      facts: JSON.parse(row.facts), captions, recap,
-    }, null, 2));
+    say(JSON.stringify(firms
+      ? { firm_id: row.uuid, edition: row.edition, built_at: row.builtAt, readers_opened: row.readers, facts: JSON.parse(row.facts), captions, recap }
+      : { uuid: hexToUuid(row.uuid), edition: row.edition, built_at: row.builtAt, opened_at: row.openedAt, facts: JSON.parse(row.facts), captions, recap }, null, 2));
     return row;
   }
   say(recapToText(recap));
   say('');
   const problem = recapProblem(recap);
-  if (problem) say(`Treasury would refuse this recap: ${problem}.`);
-  say(`Edition ${row.edition}. Last changed ${row.builtAt} UTC. ${row.openedAt ? `Opened ${row.openedAt} UTC.` : 'Not opened yet.'}`);
+  if (problem) say(`${firms ? 'Business' : 'Treasury'} would refuse this recap: ${problem}.`);
+  say(`Edition ${row.edition}. Last changed ${row.builtAt} UTC. ${firms ? (row.readers ? `Opened by ${count(row.readers)} ${row.readers === 1 ? 'reader' : 'readers'}.` : 'Not opened yet.') : (row.openedAt ? `Opened ${row.openedAt} UTC.` : 'Not opened yet.')}`);
   if (!captions) say('Closing lines: the fixed ones.');
-  else if (captions.skipped) say('Closing lines: the fixed ones; this player\'s brief is never sent to a model.');
+  else if (captions.skipped) say('Closing lines: the fixed ones; this ' + (firms ? 'firm' : 'player') + '\'s brief is never sent to a model.');
   else say(`Closing lines: ${SLOT_NAMES.map((slot) => `${slot} from ${captions.lines?.[slot]?.source ?? 'template'}`).join(', ')} (${captions.model}).`);
   return row;
 }
