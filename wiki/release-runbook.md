@@ -62,12 +62,13 @@ rebuilds indexes and must be timed separately.
    real-provider, graphical and Bedrock acceptance needs explicit evidence or an
    agreed release disposition. See [PAR-520](https://app.taskl.ie/w/paradaux/issues/PAR-520).
 2. **Read each tenant's plan.** From a checkout of the frozen revision, run
-   `:economy-flyway:flywayInfo` and `:economy-flyway:flywayValidate` for
+   `:economy-flyway:flywayInfo` and
+   `:economy-flyway:flywayValidate '-Dflyway.ignoreMigrationPatterns=*:pending'` for
    `democracycraft` and `statecraft` (set `FLYWAY_URL`, `FLYWAY_USER`,
    `FLYWAY_PASSWORD` and `FLYWAY_SCHEMA`; see
    [database.md](database.md#deploying-a-schema-change)). Record the checkout
    SHA, actual applied/pending versions and compatibility-view state.
-   - Validation ignores **pending** migrations. It is **fatal** for checksum
+   - With that flag, validation ignores **pending** migrations. It is **fatal** for checksum
      mismatches, failed or missing migrations. An expected pending list does not
      make a failed validation acceptable.
    - V17/V18 were edited before release, and the historical V38 collision was

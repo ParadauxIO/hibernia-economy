@@ -75,7 +75,29 @@ jobs:
           echo "SHA_TAG=${ENV_NAME}-sha-${SHORT_SHA}" >> "$GITHUB_OUTPUT"
           echo "MUTABLE_TAG=${MUTABLE}" >> "$GITHUB_OUTPUT"
 
+      # A commit's image waits for its full CI, so images can finish out of merge
+      # order. Push only while the commit is still the head of main, so an older
+      # commit's image never replaces a newer one. Branch builds always push.
+      - name: Check the commit is still the head of main
+        id: head
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ "$GITHUB_REF_NAME" != "main" ]; then
+            echo "current=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          HEAD_SHA=$(gh api "repos/${GITHUB_REPOSITORY}/commits/main" --jq .sha)
+          if [ "$HEAD_SHA" = "$GITHUB_SHA" ]; then
+            echo "current=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "current=false" >> "$GITHUB_OUTPUT"
+            echo "Skipped: ${GITHUB_SHA} has been superseded on main by ${HEAD_SHA}." >> "$GITHUB_STEP_SUMMARY"
+            echo "Skipped: this commit has been superseded on main."
+          fi
+
       - name: Log in to Harbor registry
+        if: steps.head.outputs.current == 'true'
         uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
           registry: ${{ secrets.HARBOR_REGISTRY }}
@@ -83,6 +105,7 @@ jobs:
           password: ${{ secrets.HARBOR_PASSWORD }}
 
       - name: Build Docker image
+        if: steps.head.outputs.current == 'true'
         working-directory: economy-explorer
         env:
           IMAGE: ${{ secrets.HARBOR_REGISTRY }}/paradaux-public/economy-explorer
@@ -91,6 +114,7 @@ jobs:
         run: docker build -t "${IMAGE}:${SHA_TAG}" -t "${IMAGE}:${MUTABLE_TAG}" .
 
       - name: Push Docker image
+        if: steps.head.outputs.current == 'true'
         env:
           IMAGE: ${{ secrets.HARBOR_REGISTRY }}/paradaux-public/economy-explorer
           SHA_TAG: ${{ steps.tags.outputs.SHA_TAG }}

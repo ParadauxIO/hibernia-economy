@@ -331,18 +331,19 @@ or any service:
 - It logs `Economy schema ready: <n> migration(s) applied.` once migration finishes.
 
 For a rehearsal or a deliberate recovery, run the Gradle tasks yourself against
-a restored copy or the target, with `FLYWAY_URL`, `FLYWAY_USER`,
-`FLYWAY_PASSWORD` and `FLYWAY_SCHEMA` set (the tasks refuse the unconfigured
-defaults):
+a restored copy or the target, with `FLYWAY_URL`, `FLYWAY_USER` and
+`FLYWAY_PASSWORD` set (the tasks refuse the unconfigured defaults for those three).
+Set `FLYWAY_SCHEMA` too: when it is unset the tasks use the schema `economy`.
 
 ```bash
 sh ./gradlew :economy-flyway:flywayInfo      # the plan
-sh ./gradlew :economy-flyway:flywayValidate  # ignores pending, fails on drift
+sh ./gradlew :economy-flyway:flywayValidate '-Dflyway.ignoreMigrationPatterns=*:pending'  # fails on drift
 sh ./gradlew :economy-flyway:flywayMigrate
 ```
 
-`flywayInfo` never fails on pending migrations; `flywayValidate` fails on checksum
-drift or a missing applied script. Run them from the checkout of the release
+`flywayInfo` never fails on pending migrations. `flywayValidate` fails on pending
+migrations unless it is given `-Dflyway.ignoreMigrationPatterns=*:pending` as above;
+with it, it fails only on checksum drift or a missing applied script. Run them from the checkout of the release
 revision, because the tasks use that checkout's migrations. Pass
 `-Pbaseline=true` only for a database that has no Flyway history, and
 `-PflywayCleanEnabled=true` only for a disposable copy.

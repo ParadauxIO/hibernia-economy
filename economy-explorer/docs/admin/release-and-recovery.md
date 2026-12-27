@@ -85,7 +85,8 @@ use the database. If a migration fails, Treasury stops the server.
 Use this only for recovery from a failed migration, a deliberate rehearsal, or a
 release that is explicitly marked as needing a maintenance window.
 
-1. Run `:economy-flyway:flywayInfo` and `flywayValidate` for each tenant from a
+1. Run `:economy-flyway:flywayInfo` and
+   `flywayValidate '-Dflyway.ignoreMigrationPatterns=*:pending'` for each tenant from a
    checkout of the intended release. Reconcile checksum/version problems before proceeding. Never use
    `baseline`, `repair` or `clean` as a generic fix for a failed migration.
 2. Rehearse migrations and application acceptance on an isolated snapshot. Allow

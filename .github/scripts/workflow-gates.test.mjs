@@ -71,3 +71,17 @@ test('image builds state the test and gate results explicitly', () => {
     assert.match(build.text, /github\.ref != 'refs\/heads\/main' \|\| needs\.ci\.result == 'success'/, name);
   }
 });
+
+test('production image workflows push only while the commit is still the head of main', () => {
+  for (const name of ['treasury-rest-api-docker.yml', 'economy-explorer-docker.yml']) {
+    const text = workflows.find((w) => w.name === name)?.text;
+    assert.ok(text, `${name} exists`);
+    assert.match(text, /id: head\n/, `${name} checks the head of main`);
+    assert.match(text, /commits\/main/, `${name} reads the head of main`);
+    const harborSteps = text.split('\n      - name: ').filter((step) => step.includes('HARBOR_REGISTRY') && !step.startsWith('Check'));
+    assert.ok(harborSteps.length > 0, `${name} has registry steps`);
+    for (const step of harborSteps) {
+      assert.match(step, /if: steps\.head\.outputs\.current == 'true'/, `${name}: "${step.split('\n')[0]}" waits for the head check`);
+    }
+  }
+});
