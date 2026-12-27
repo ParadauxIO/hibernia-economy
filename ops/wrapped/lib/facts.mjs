@@ -17,7 +17,7 @@ const emptyTotals = () => ({ trades: 0, cents: 0, items: new Map() });
  * A trading partner's name as it is shown, or null when there is none to show.
  * Business accounts not linked to a firm carry the firm's name with a suffix.
  */
-const partnerName = (name) => (typeof name === 'string' ? shownName(name.replace(/ Corporate Account$/, '')) : null);
+export const partnerName = (name) => (typeof name === 'string' ? shownName(name.replace(/ Corporate Account$/, '')) : null);
 
 /**
  * Collects a season for a fixed set of players.
@@ -178,7 +178,7 @@ export class Season {
   }
 }
 
-function activity(days) {
+export function activity(days) {
   const ordered = [...days.entries()].sort((a, b) => (a[0] < b[0] ? -1 : 1));
   let busiest = null;
   let best = null;
@@ -203,7 +203,7 @@ function activity(days) {
  * the till. When that is a custom item it cannot be named, so there is no top
  * item at all rather than a runner-up dressed up as the winner.
  */
-function topItem(totals, thin) {
+export function topItem(totals, thin) {
   if (!totals.items.size) return null;
   const [ident, top] = [...totals.items.entries()]
     .sort((a, b) => b[1].cents - a[1].cents || b[1].trades - a[1].trades || (a[0] < b[0] ? -1 : 1))[0];

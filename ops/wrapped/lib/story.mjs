@@ -214,7 +214,7 @@ function traits(p, who, season) {
 // ── the figures a line may quote ──────────────────────────────────────────
 
 /** What sort of value a placeholder stands for, read off the last words of its description. */
-function kindOf(desc) {
+export function kindOf(desc) {
   if (/\(an amount\)$/.test(desc)) return 'amount';
   if (/\(a count[^)]*\)$/.test(desc)) return 'count';
   if (/\(a position\)$/.test(desc)) return 'rank';
