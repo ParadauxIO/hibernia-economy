@@ -274,6 +274,7 @@ if (errors.length) {
 if (upgradeExcludes) {
   if (collisionBase) console.log([...collisionRenames.keys()].join('\n'));
   if (namespaceBase) console.log([...withdrawn.keys()].join('\n'));
+  if (v75CollisionBase) console.log(v75Rename[0]);
   process.exit(0);
 }
 if (upgradeTarget) {
