@@ -182,6 +182,36 @@ class ExternalAnnouncementServiceIT extends IntegrationTestBase {
     }
 
     @Test
+    void aTransactionIsAnnouncedOnlyOnceOlderThanTheSettleWindow() throws Exception {
+        flags.set(FLAG, true);
+        var production = new ExternalAnnouncementService(
+                mapper,
+                fines,
+                flags,
+                webhook,
+                accounts,
+                message,
+                50,
+                ExternalAnnouncementService.DEFAULT_MAX_AGE_SECONDS,
+                ExternalAnnouncementService.DEFAULT_SETTLE_SECONDS);
+        production.runOnce();
+        transfer("rest-api", 1, 2, "1.00", 30);
+        production.runOnce();
+        verifyNoInteractions(message);
+
+        sql("UPDATE ledger_txns SET trade_time = NOW() - INTERVAL 90 SECOND WHERE plugin_system = 'rest-api'");
+        production.runOnce();
+        verify(message, times(1)).send(eq(BLAKE), eq("treasury.pay.received.api"), any(Object[].class));
+    }
+
+    @Test
+    void theSettleWindowDefaultExceedsTheLockWaitTimeoutAndTheAgeLimitExceedsTheWindow() {
+        assertThat(ExternalAnnouncementService.DEFAULT_SETTLE_SECONDS).isGreaterThanOrEqualTo(60);
+        assertThat(ExternalAnnouncementService.DEFAULT_MAX_AGE_SECONDS)
+                .isGreaterThanOrEqualTo(10 * ExternalAnnouncementService.DEFAULT_SETTLE_SECONDS);
+    }
+
+    @Test
     void onlyOneOfTwoConcurrentClaimsOfTheSameRangeWins() throws Exception {
         flags.set(FLAG, true);
         service().runOnce();

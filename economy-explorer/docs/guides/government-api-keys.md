@@ -120,8 +120,8 @@ afford it gets an error and no fine is recorded. Retrying with the same
 transaction IDs and revocations.
 
 The fined player's in-game notice and the post in the fines Discord channel are
-not sent by the request itself. The server sends them within about ten seconds
-of the request, and only while the `treasury.external_announcements` flag is on.
+not sent by the request itself. The server sends them about a minute
+after the request, and only while the `treasury.external_announcements` flag is on.
 A player who is offline when it runs gets no notice, as with `/fine`. With the
 flag off, the fine is still collected and recorded.
 

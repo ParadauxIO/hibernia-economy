@@ -279,3 +279,6 @@ salaries:
 external-announcements:
   # Seconds between runs. Read at startup.
   interval-seconds: 10
+  # Seconds a transaction must have existed before it is announced. Keep it above
+  # the database's innodb_lock_wait_timeout (60 by default). Read at startup.
+  settle-seconds: 60

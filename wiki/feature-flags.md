@@ -260,10 +260,16 @@ Discord, so an async task inside Treasury (`ExternalAnnouncementTask`, every
   skipped and the cursor moves past them.
 - **No double announcements.** A run reads up to 50 transactions after the cursor
   and moves the cursor with `UPDATE ... WHERE last_txn_id = <old>` before it sends
-  anything, so two servers on one database cannot both announce a transaction. A
-  failed announcement is logged and not retried. The cursor trails the newest
-  transactions by five seconds so a transaction that has not committed yet is not
-  passed.
+  anything, so a run that overlaps another run never announces a transaction
+  twice (each server has its own database, so this only guards against the task
+  overlapping itself). A failed announcement is logged and not retried.
+- **Delay.** The cursor trails the newest transactions by
+  `external-announcements.settle-seconds` (default 60), which must stay above
+  `innodb_lock_wait_timeout`. A REST transaction stamps its time when it starts and
+  can wait on locks before it commits, and the cursor must not pass one that is
+  still invisible. An announcement therefore arrives about a minute after the
+  request (the settle window plus the 10 second interval). The one hour age limit
+  is raised automatically if the settle window is set close to it.
 
 ## Business direct debits (PAR-557)
 

@@ -3,6 +3,7 @@ package io.paradaux.treasury.services.impl;
 import com.google.inject.Inject;
 import io.paradaux.hibernia.framework.i18n.Message;
 import io.paradaux.treasury.api.FeatureFlagApi;
+import io.paradaux.treasury.internal.model.config.ExternalAnnouncementConfiguration;
 import io.paradaux.treasury.mappers.ExternalAnnouncementMapper;
 import io.paradaux.treasury.mappers.GovernmentFineMapper;
 import io.paradaux.treasury.model.economy.GovernmentFine;
@@ -26,8 +27,8 @@ import lombok.extern.slf4j.Slf4j;
  * Offline players get no notice, as with {@code /fine} and {@code /pay}.
  *
  * <p>Each run claims its batch by moving the watermark with a compare-and-set before announcing, so
- * two servers on one database never announce the same transaction. A transaction whose announcement
- * fails is not retried.
+ * a run that overlaps another (or itself) never announces the same transaction twice. A transaction
+ * whose announcement fails is not retried.
  */
 @Slf4j
 public class ExternalAnnouncementService {
@@ -40,8 +41,13 @@ public class ExternalAnnouncementService {
     static final int DEFAULT_BATCH_SIZE = 50;
     /** Transactions older than this when first seen are skipped, so a long pause never announces late. */
     static final int DEFAULT_MAX_AGE_SECONDS = 3600;
-    /** Wait for a transaction to be this old, so a not yet committed earlier id is never passed. */
-    static final int DEFAULT_SETTLE_SECONDS = 5;
+    /**
+     * Wait for a transaction to be this old before the cursor may pass it. A REST transaction stamps its
+     * {@code trade_time} when it inserts the row and keeps working afterwards, so a lock wait can delay its
+     * commit by up to {@code innodb_lock_wait_timeout} (60 s by default). Until it commits it is invisible and
+     * a later id could be passed. The default exceeds that timeout.
+     */
+    static final int DEFAULT_SETTLE_SECONDS = 60;
 
     private final ExternalAnnouncementMapper mapper;
     private final GovernmentFineMapper fines;
@@ -60,7 +66,8 @@ public class ExternalAnnouncementService {
             FeatureFlagApi flags,
             FineWebhookService fineWebhook,
             AccountService accounts,
-            Message message) {
+            Message message,
+            ExternalAnnouncementConfiguration config) {
         this(
                 mapper,
                 fines,
@@ -70,7 +77,7 @@ public class ExternalAnnouncementService {
                 message,
                 DEFAULT_BATCH_SIZE,
                 DEFAULT_MAX_AGE_SECONDS,
-                DEFAULT_SETTLE_SECONDS);
+                config.getSettleSeconds());
     }
 
     ExternalAnnouncementService(
@@ -90,7 +97,8 @@ public class ExternalAnnouncementService {
         this.accounts = accounts;
         this.message = message;
         this.batchSize = batchSize;
-        this.maxAgeSeconds = maxAgeSeconds;
+        // The age limit always stays well above the settle window, or every transaction would be skipped.
+        this.maxAgeSeconds = Math.max(maxAgeSeconds, settleSeconds + DEFAULT_MAX_AGE_SECONDS);
         this.settleSeconds = settleSeconds;
     }
 

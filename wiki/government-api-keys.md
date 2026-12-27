@@ -141,8 +141,9 @@ API fine is announced by a Treasury task instead: see
 [External announcements](feature-flags.md#external-announcements-adt-310). While
 `treasury.external_announcements` is off, an API fine debits the player and is
 recorded, but the player gets no in-game notice and the fines Discord channel gets
-no post. Once it is on, both happen within about ten seconds, for online players
-only, as with `/fine`.
+no post. Once it is on, both happen about a minute after the request (the task
+waits 60 seconds for a transaction to settle, then runs every 10 seconds), for
+online players only, as with `/fine`.
 
 For department mandates, deploy the [Business job](direct-debits.md#verify-before-enabling)
 before REST. Pausing government keys blocks API calls. Existing agreements

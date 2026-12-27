@@ -38,7 +38,8 @@ public interface ExternalAnnouncementMapper {
      * The newest transaction older than {@code settleSeconds}. A transaction that took an earlier id but has not
      * committed yet lands inside that window, so the watermark never passes it.
      */
-    @Select("SELECT MAX(txn_id) FROM ledger_txns WHERE trade_time <= NOW() - INTERVAL #{settleSeconds} SECOND")
+    @Select("SELECT txn_id FROM ledger_txns WHERE trade_time <= NOW() - INTERVAL #{settleSeconds} SECOND "
+            + "ORDER BY txn_id DESC LIMIT 1")
     Long newestSettledTxnId(@Param("settleSeconds") int settleSeconds);
 
     /** Moves the watermark only if nobody else has since: the row count is the claim. */
