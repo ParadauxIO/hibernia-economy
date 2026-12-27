@@ -1202,15 +1202,28 @@ class FirmServiceImplTest {
     }
 
     @Test
-    void updateProprietor_setsFirmIdAndProprietorUuid() {
+    void updateProprietor_usesTheSharedHandover() {
         UUID newOwner = UUID.randomUUID();
+        UUID oldOwner = UUID.randomUUID();
+        Firm firm = new Firm();
+        firm.setFirmId(11);
+        firm.setProprietorUuid(oldOwner.toString());
+        when(firms.lockFirm(11)).thenReturn(firm);
         when(firms.updateFirm(any())).thenReturn(1);
-        svc.updateProprietor(11, newOwner);
+        when(requests.revokeBusinessKeysIssuedBy(11, oldOwner.toString())).thenReturn(3);
 
+        int revoked = svc.updateProprietor(11, newOwner);
+
+        assertThat(revoked).isEqualTo(3);
         ArgumentCaptor<Firm> cap = ArgumentCaptor.forClass(Firm.class);
         verify(firms).updateFirm(cap.capture());
         assertThat(cap.getValue().getFirmId()).isEqualTo(11);
         assertThat(cap.getValue().getProprietorUuid()).isEqualTo(newOwner.toString());
+        // Same effects as the admin transfer: both proprietors' employment ends and
+        // other in-flight transfers are cancelled.
+        verify(staffMapper).endCurrentEmployment(eq(11), eq(newOwner.toString()), any());
+        verify(staffMapper).endCurrentEmployment(eq(11), eq(oldOwner.toString()), any());
+        verify(requests).cancelActiveTransfers(11);
     }
 
     @Test

@@ -368,30 +368,17 @@ public class FirmRequestServiceImpl implements FirmRequestService {
             throw new BadCommandException("No confirmed proprietorship transfer to accept for this firm.");
         }
 
-        if (staff.isEmployedBy(firm.getFirmId(), newProprietorId)) {
-            staff.resignFromFirm(firmName, newProprietorId);
-        }
-
-        // A consented transfer ends the outgoing proprietor's own employment too, as
-        // the admin transfer does, so the roster and the access to the firm's
-        // accounts both follow the new ownership (ADT-240). Other employees are not
-        // touched.
-        if (staff.isEmployedBy(firm.getFirmId(), previousProprietor)) {
-            staff.resignFromFirm(firm.getFirmId(), previousProprietor);
-        }
-
-        firms.updateProprietor(firm.getFirmId(), newProprietorId);
+        // One handover shared with the admin transfer (ADT-303): ends both proprietors'
+        // employment, cancels other transfers and revokes the outgoing owner's firm keys
+        // in this transaction (ADT-240, ADT-234).
+        int revokedKeys = firms.updateProprietor(firm.getFirmId(), newProprietorId);
 
         // Reflect the ownership change in Treasury: hand the firm's accounts to
-        // the new proprietor and re-sync access. Done after updateProprietor so
+        // the new proprietor and re-sync access. Done after the handover so
         // the sync derives the new proprietor as owner. Without this the new
         // owner is locked out of the firm's accounts and the previous owner
         // keeps owner-level access (PAR-141).
         accounts.reassignAccountsToNewProprietor(firm.getFirmId(), newProprietorId);
-
-        // The previous proprietor's firm API keys end with their ownership, in the same
-        // transaction as the handover (ADT-234).
-        int revokedKeys = requests.revokeBusinessKeysIssuedBy(firm.getFirmId(), previousProprietor.toString());
 
         return new TransferCompletion(previousProprietor, revokedKeys);
     }

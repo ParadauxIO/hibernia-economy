@@ -541,35 +541,24 @@ class FirmRequestServiceImplTest {
     }
 
     @Test
-    void completeTransferProprietorship_resignsIfNewProprietorEmployed() {
+    void completeTransferProprietorship_handsOverThroughTheSharedHandover() {
         Firm f = firm();
         when(firms.getFirmByNameOrId("Acme")).thenReturn(f);
         when(requests.acceptTransfer(1, target.toString())).thenReturn(1);
-        when(staff.isEmployedBy(1, target)).thenReturn(true);
-
-        when(requests.revokeBusinessKeysIssuedBy(1, f.getProprietorUuid())).thenReturn(2);
+        when(firms.updateProprietor(1, target)).thenReturn(2);
 
         var completion = svc.completeTransferProprietorship("Acme", target);
         UUID old = completion.previousProprietor();
         assertThat(completion.revokedKeys()).isEqualTo(2);
         assertThat(old).isEqualTo(UUID.fromString(f.getProprietorUuid()));
 
-        verify(staff).resignFromFirm("Acme", target);
         verify(requests).acceptTransfer(1, target.toString());
         verify(firms).updateProprietor(1, target);
+        // Employment is ended by the handover itself, not by separate resignations.
+        verify(staff, never()).resignFromFirm(any(String.class), any());
+        verify(staff, never()).resignFromFirm(anyInt(), any());
         // Treasury access must be reconciled to the new proprietor (PAR-141).
         verify(accounts).reassignAccountsToNewProprietor(1, target);
-    }
-
-    @Test
-    void completeTransferProprietorship_skipsResignWhenNotEmployed() {
-        Firm f = firm();
-        when(firms.getFirmByNameOrId("Acme")).thenReturn(f);
-        when(requests.acceptTransfer(1, target.toString())).thenReturn(1);
-        when(staff.isEmployedBy(1, target)).thenReturn(false);
-
-        svc.completeTransferProprietorship("Acme", target);
-        verify(staff, never()).resignFromFirm(any(), any());
     }
 
     @Test

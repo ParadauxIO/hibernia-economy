@@ -32,8 +32,27 @@ public class FirmOwnershipService {
         this.mandates = mandates;
     }
 
+    /** Outcome of {@link #handover}: the owner the firm had, and the keys revoked with that ownership. */
+    public record Handover(UUID previousOwner, int revokedKeys) {}
+
+    /** Admin ownership change: the shared {@link #handover} plus the audit row. */
     @Transactional
     public void transfer(int firmId, UUID newOwner, UUID actor) {
+        Objects.requireNonNull(actor, "actor");
+        Handover done = handover(firmId, newOwner, actor);
+        requests.recordAdminOverride(
+                firmId, done.previousOwner().toString(), newOwner.toString(), actor.toString(), StringUtils.random32());
+    }
+
+    /**
+     * The one ownership handover, used by the admin transfer and by a completed consent
+     * transfer (ADT-303): sets the proprietor, ends employment for both the incoming and
+     * the outgoing proprietor (keeping the history rows, attributed to {@code actor}),
+     * cancels any other in-flight transfer, and revokes the outgoing proprietor's firm
+     * API keys (ADT-234). Other staff are untouched. Joins the caller's transaction.
+     */
+    @Transactional
+    public Handover handover(int firmId, UUID newOwner, UUID actor) {
         Objects.requireNonNull(newOwner, "newOwner");
         Objects.requireNonNull(actor, "actor");
         Firm current = firms.lockFirm(firmId);
@@ -46,15 +65,11 @@ public class FirmOwnershipService {
         if (firms.updateFirm(update) == 0) {
             throw new BadCommandException("Cannot transfer ownership of an archived or missing firm.");
         }
-        // End employee roles for both proprietors, including stale outgoing-owner
-        // employment. Preserve their history and attribute the change to the admin.
         staff.endCurrentEmployment(firmId, newOwner.toString(), actor.toString());
         staff.endCurrentEmployment(firmId, current.getProprietorUuid(), actor.toString());
         requests.cancelActiveTransfers(firmId);
-        requests.recordAdminOverride(
-                firmId, current.getProprietorUuid(), newOwner.toString(), actor.toString(), StringUtils.random32());
-        // The previous proprietor's firm API keys end with their ownership (ADT-234).
-        requests.revokeBusinessKeysIssuedBy(firmId, current.getProprietorUuid());
+        int revoked = requests.revokeBusinessKeysIssuedBy(firmId, current.getProprietorUuid());
+        return new Handover(UUID.fromString(current.getProprietorUuid()), revoked);
     }
 
     /**

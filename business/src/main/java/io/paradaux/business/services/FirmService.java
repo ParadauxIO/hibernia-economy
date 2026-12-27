@@ -96,7 +96,13 @@ public interface FirmService {
      */
     void updateDefaultAccount(Integer firmId, Integer accountId);
 
-    void updateProprietor(Integer firmId, UUID playerId);
+    /**
+     * Completes an ownership change to {@code playerId} through the shared handover
+     * (see {@code FirmOwnershipService#handover}).
+     *
+     * @return the number of the previous proprietor's firm API keys revoked
+     */
+    int updateProprietor(Integer firmId, UUID playerId);
 
     boolean isProprietor(String firmName, UUID playerId);
 

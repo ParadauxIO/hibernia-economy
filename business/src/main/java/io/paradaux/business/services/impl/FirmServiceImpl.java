@@ -520,15 +520,13 @@ public class FirmServiceImpl implements FirmService {
      * not yet authorized as the proprietor.
      */
     @Override
-    public void updateProprietor(Integer firmId, UUID playerId) {
-        Firm firm = new Firm();
-        firm.setFirmId(firmId);
-        firm.setProprietorUuid(playerId.toString());
-        if (firms.updateFirm(firm) == 0) {
-            throw new BadCommandException("Cannot transfer ownership of an archived or missing firm.");
-        }
+    public int updateProprietor(Integer firmId, UUID playerId) {
+        // The same handover as the admin transfer; the incoming owner is the actor of a
+        // consented transfer.
+        int revokedKeys = ownership.handover(firmId, playerId, playerId).revokedKeys();
         // The outgoing proprietor is no longer a member: re-check the firm's chat.
         chatProvider.get().membershipChanged(firmId);
+        return revokedKeys;
     }
 
     // ---- Staff/DOC administrative overrides (PAR-11) -------------------------
