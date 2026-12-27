@@ -148,3 +148,20 @@ online players only, as with `/fine`.
 For department mandates, deploy the [Business job](direct-debits.md#verify-before-enabling)
 before REST. Pausing government keys blocks API calls. Existing agreements
 remain subject to the separate direct debit flag.
+
+## Personal and business keys (ADT-296, ADT-307)
+
+While `treasury.key_owner_relationship_check` (V76, off by default, independent of the
+government flag) is on, REST also checks on every request that the key owner still holds
+the relationship the key was issued for, answering `403 KEY_OWNER_NO_ACCESS` otherwise:
+
+- **Personal key:** the owner owns the key's account, or has a current direct member or
+  authorizer row on it (`account_access`, not removed). Group grants are not read.
+- **Business key:** the owner is the proprietor of the key's firm and the firm is not
+  archived (`firm.proprietor_uuid_bin`, `is_archived = 0`). This is the rule
+  `ApiKeyServiceImpl` applies to issue and rotate a business key; employees and roles,
+  and so `business.permissions.enabled`, play no part.
+
+One primary-key lookup per request; nothing is cached. A missing flag row reads as off,
+so REST can deploy before V76 has run. The key stays valid and works again when the
+owner regains the relationship.

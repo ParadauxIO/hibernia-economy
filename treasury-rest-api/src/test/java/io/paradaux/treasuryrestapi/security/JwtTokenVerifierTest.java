@@ -171,6 +171,88 @@ class JwtTokenVerifierTest {
         org.mockito.Mockito.verifyNoInteractions(mapper);
     }
 
+    private static final String RELATIONSHIP_FLAG = "treasury.key_owner_relationship_check";
+
+    private JwtTokenVerifier relationshipVerifier(boolean checkOn, ApiKey key, GovernmentKeyAccessMapper access) {
+        var flags = enabledFlags();
+        org.mockito.Mockito.when(flags.isEnabled(RELATIONSHIP_FLAG)).thenReturn(checkOn);
+        return new JwtTokenVerifier(KEY, stub(id -> key), access, flags);
+    }
+
+    private static String personalAccountToken() {
+        return baseBuilder("PERSONAL", b -> b.claim("acc", ACC)).signWith(KEY).compact();
+    }
+
+    @Test
+    void personalKeyIsAcceptedWhileItsOwnerHoldsTheAccount() {
+        var mapper = org.mockito.Mockito.mock(GovernmentKeyAccessMapper.class);
+        org.mockito.Mockito.when(mapper.ownerHoldsAccountDirectly(ACC, OWNER)).thenReturn(true);
+        assertThat(relationshipVerifier(true, personalKey(), mapper)
+                        .verify(personalAccountToken())
+                        .accountId())
+                .isEqualTo(ACC);
+    }
+
+    @Test
+    void personalKeyIsRefusedWith403WhenItsOwnerNoLongerHoldsTheAccount() {
+        var mapper = org.mockito.Mockito.mock(GovernmentKeyAccessMapper.class);
+        JwtTokenVerifier verifier = relationshipVerifier(true, personalKey(), mapper);
+        TokenException ex = catchThrowableOfType(TokenException.class, () -> verifier.verify(personalAccountToken()));
+        assertThat(ex).isNotNull();
+        assertThat(ex.getStatus()).isEqualTo(HttpStatus.FORBIDDEN);
+        assertThat(ex.getErrorCode()).isEqualTo("KEY_OWNER_NO_ACCESS");
+    }
+
+    @Test
+    void personalKeyIsNotCheckedWhileTheRelationshipFlagIsOff() {
+        var mapper = org.mockito.Mockito.mock(GovernmentKeyAccessMapper.class);
+        assertThat(relationshipVerifier(false, personalKey(), mapper)
+                        .verify(personalAccountToken())
+                        .keyType())
+                .isEqualTo(KeyType.PERSONAL);
+        org.mockito.Mockito.verifyNoInteractions(mapper);
+    }
+
+    @Test
+    void businessKeyIsAcceptedWhileItsOwnerIsTheActiveProprietor() {
+        var mapper = org.mockito.Mockito.mock(GovernmentKeyAccessMapper.class);
+        org.mockito.Mockito.when(mapper.ownerIsActiveProprietor(FIRM, OWNER)).thenReturn(true);
+        assertThat(relationshipVerifier(true, businessKey(), mapper)
+                        .verify(businessToken(b -> {}))
+                        .firmId())
+                .isEqualTo(FIRM);
+    }
+
+    @Test
+    void businessKeyIsRefusedWith403WhenItsOwnerIsNotTheActiveProprietor() {
+        var mapper = org.mockito.Mockito.mock(GovernmentKeyAccessMapper.class);
+        JwtTokenVerifier verifier = relationshipVerifier(true, businessKey(), mapper);
+        TokenException ex = catchThrowableOfType(TokenException.class, () -> verifier.verify(businessToken(b -> {})));
+        assertThat(ex).isNotNull();
+        assertThat(ex.getStatus()).isEqualTo(HttpStatus.FORBIDDEN);
+        assertThat(ex.getErrorCode()).isEqualTo("KEY_OWNER_NO_ACCESS");
+    }
+
+    @Test
+    void businessKeyIsNotCheckedWhileTheRelationshipFlagIsOff() {
+        var mapper = org.mockito.Mockito.mock(GovernmentKeyAccessMapper.class);
+        assertThat(relationshipVerifier(false, businessKey(), mapper)
+                        .verify(businessToken(b -> {}))
+                        .keyType())
+                .isEqualTo(KeyType.BUSINESS);
+        org.mockito.Mockito.verifyNoInteractions(mapper);
+    }
+
+    @Test
+    void relationshipFlagDoesNotAffectServiceKeys() {
+        var mapper = org.mockito.Mockito.mock(GovernmentKeyAccessMapper.class);
+        assertThat(relationshipVerifier(true, serviceKey(), mapper)
+                        .verify(baseBuilder("SERVICE", b -> {}).signWith(KEY).compact())
+                        .keyType())
+                .isEqualTo(KeyType.SERVICE);
+        org.mockito.Mockito.verifyNoInteractions(mapper);
+    }
+
     @Test
     void governmentTokenRequiresExactlyOnePersistedAccount() {
         ApiKey key = personalKey();

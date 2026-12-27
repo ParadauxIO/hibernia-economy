@@ -31,6 +31,8 @@ import org.springframework.stereotype.Component;
  *   <li>Scoped claim present: {@code acc} for PERSONAL/GOVERNMENT, {@code firm} for BUSINESS</li>
  *   <li>GOVERNMENT only, while {@code treasury.government_key_access_check} is on: the key owner
  *       can currently spend from the key's account</li>
+ *   <li>PERSONAL and BUSINESS, while {@code treasury.key_owner_relationship_check} is on: the key
+ *       owner still holds the account (personal) or is the firm's active proprietor (business)</li>
  * </ol>
  */
 @Component
@@ -51,6 +53,9 @@ public class JwtTokenVerifier {
 
     /** Release flag for the owner-access check on government keys (ADT-269); registered by V73, off by default. */
     static final String ACCESS_CHECK_FLAG = "treasury.government_key_access_check";
+
+    /** Release flag for the owner-relationship check on personal and business keys; registered by V76, off by default. */
+    static final String RELATIONSHIP_CHECK_FLAG = "treasury.key_owner_relationship_check";
 
     private static final int MAX_TRACKED_WARNINGS = 1024;
     private static final long WARN_INTERVAL_NANOS =
@@ -135,6 +140,26 @@ public class JwtTokenVerifier {
                 HttpStatus.FORBIDDEN,
                 "KEY_OWNER_NO_ACCESS",
                 "The owner of this key no longer has access to its account.");
+    }
+
+    /**
+     * A personal key works only while its owner owns the key's account or holds a direct
+     * member or authorizer row on it. A business key works only while its owner is the
+     * active (not archived) proprietor of the key's firm, the rule that governs issuing
+     * and rotating it. One indexed read per request; nothing is cached.
+     */
+    private void requireOwnerRelationship(String keyType, UUID ownerUuid, Long accountId, Long firmId) {
+        boolean holds = switch (keyType) {
+            case "PERSONAL" -> accountId == null || accessMapper.ownerHoldsAccountDirectly(accountId, ownerUuid);
+            case "BUSINESS" -> firmId == null || accessMapper.ownerIsActiveProprietor(firmId, ownerUuid);
+            default -> true;
+        };
+        if (!holds) {
+            throw new TokenException(
+                    HttpStatus.FORBIDDEN,
+                    "KEY_OWNER_NO_ACCESS",
+                    "The owner of this key no longer has access to its account.");
+        }
     }
 
     public VerifiedToken verify(String token) {
@@ -334,6 +359,10 @@ public class JwtTokenVerifier {
                         keyId, apiKey.getOwnerUuid(), apiKey.getAccountId().longValue());
             }
             apiKeyMapper.recordGovernmentUse(keyId);
+        }
+        if (("PERSONAL".equals(claimedType) || "BUSINESS".equals(claimedType))
+                && flags.isEnabled(RELATIONSHIP_CHECK_FLAG)) {
+            requireOwnerRelationship(claimedType, ownerUuid, accountId, firmId);
         }
         return new VerifiedToken(keyId, ownerUuid, claimedType, accountId, firmId);
     }

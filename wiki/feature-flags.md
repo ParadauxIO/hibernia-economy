@@ -236,6 +236,12 @@ account, answering `403 KEY_OWNER_NO_ACCESS` otherwise, including on rotation.
 Group access is trusted only while `explorer_lp_group_member` has a row written in
 the last two hours. See [Key owner access check](government-api-keys.md#key-owner-access-check).
 
+V76 registers `treasury.key_owner_relationship_check` disabled (ADT-296, ADT-307). While
+it is on, REST accepts a personal key only while its owner holds the key's account and a
+business key only while its owner is the active proprietor of its firm, answering
+`403 KEY_OWNER_NO_ACCESS` otherwise. A missing row reads as off. See
+[Personal and business keys](government-api-keys.md#personal-and-business-keys-adt-296-adt-307).
+
 ## External announcements (ADT-310)
 
 V74 registers `treasury.external_announcements` disabled and creates the
