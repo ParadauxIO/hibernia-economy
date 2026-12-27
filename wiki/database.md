@@ -261,6 +261,24 @@ log, so `/treasury wrapped` reads one row by primary key and does no ledger work
 - **Runbook and format.** `ops/wrapped/README.md` is the operator runbook. The
   `recap` format is described at the top of `ops/wrapped/lib/recap.mjs`.
 
+## Business Wrapped (V78, PAR-657)
+
+`business_wrapped` is the firm counterpart of `treasury_wrapped`: one frozen
+year-end recap per firm and edition, seeded by `ops/wrapped` and shown by
+`/firm wrapped`. `facts`, `captions`, `recap` and `built_at` mean what they mean
+in `treasury_wrapped`.
+
+- **Opened per reader.** A firm's recap is read by everyone currently employed
+  there, so `business_wrapped_opened` holds one row per firm, edition and player
+  who has opened it. The Business plugin writes it and the script never does, so
+  reseeding an edition does not start the reminders again.
+- **The firm's money only.** A recap summarises the firm's own accounts. No
+  figure in it is added to a player's, or a player's to it.
+- **No foreign keys.** `firm_id` is a record of the year and must not block, or
+  be removed by, a later change to the firm.
+- **Release.** V78 registers `business.wrapped`, disabled. Nothing reads or
+  writes either table until an edition has been seeded and the flag enabled.
+
 ## Tax side table (V72, ADT-248)
 
 `ledger_txns.tax_kind` is a virtual column that classifies a txn as tax by

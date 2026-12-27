@@ -92,6 +92,18 @@ reminder is sent and the recap table is left alone. Turning the flag on shows
 whatever the newest edition in the table holds, so check a few seeded players
 first.
 
+## Business Wrapped
+
+`business.wrapped` switches on `/firm wrapped`, the year-end recap for each firm,
+and the login reminder that points a firm's employees to it.
+
+| Flag | Required migration | Before enabling |
+|---|---|---|
+| `business.wrapped` | V78 | Seed the edition with the operator script in `ops/wrapped`. Keep the flag off while an edition is being seeded. |
+
+While the flag is off, the command replies that Wrapped isn't available, no
+reminder is sent and the recap tables are left alone.
+
 ## Name features
 
 Both flags arrive with migration V69 and start off. With both off, names behave

@@ -227,6 +227,7 @@ firm_node_grant firm_properties firm_role firm_role_permission firm_shop_alias_r
 government_fines government_key_event government_key_limit_change government_key_payment
 government_key_policy government_payroll government_payroll_payment ledger_postings ledger_txn_tax ledger_txn_volume
 ledger_txns name_claim_events name_claims api_rate_limit_override treasury_wrapped
+business_wrapped business_wrapped_opened
 """.split())
 
 
