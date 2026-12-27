@@ -5,6 +5,8 @@ vi.mock('@/lib/services/rollup', () => ({ rollupHealth }));
 
 import { GET } from '@/app/healthz/route';
 
+import { isInternalRequest } from '@/lib/internalRequest';
+
 describe('/healthz', () => {
   beforeEach(() => { rollupHealth.mockReset(); });
 
@@ -37,5 +39,25 @@ describe('/healthz', () => {
       expect(body.rollup).toEqual({ unavailable: true });
       expect(JSON.stringify(body)).not.toContain('10.0.0.5');
     } finally { warn.mockRestore(); }
+  });
+
+  it.each([
+    { 'x-envoy-external-address': '203.0.113.5' },
+    { 'x-forwarded-for': '203.0.113.5' },
+    { 'x-forwarded-host': 'explorer.example' },
+    { 'x-real-ip': '203.0.113.5' },
+    { 'x-envoy-expected-rq-timeout-ms': '15000' },
+  ])('?rollup=1 gives a request that came through the gateway only the liveness answer (%o)', async (headers) => {
+    const res = await GET(new Request('http://explorer.test/healthz?rollup=1', { headers }));
+    expect(res.status).toBe(200);
+    expect(await res.text()).toBe('ok');
+    expect(rollupHealth).not.toHaveBeenCalled();
+  });
+});
+
+describe('isInternalRequest', () => {
+  it('is true for a request with no forwarding headers and false once one is present', () => {
+    expect(isInternalRequest(new Headers({ 'user-agent': 'kube-probe/1.31' }))).toBe(true);
+    expect(isInternalRequest(new Headers({ via: '1.1 gateway' }))).toBe(false);
   });
 });
