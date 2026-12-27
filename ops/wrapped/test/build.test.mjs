@@ -8,11 +8,11 @@ import { ADA, BRAM, CLEO, collect, factsOf, world } from './world.mjs';
 const { players } = collect(world());
 
 /** What the table would hold after these players were built with these stored lines. */
-function storedFor(list, captionsOf = () => null, opened = () => false) {
+function storedFor(list, captionsOf = () => null, opened = () => false, excluded = (facts) => Boolean(facts.excluded)) {
   return new Map(list.map((facts) => {
     const captions = captionsOf(facts);
     const { recap } = renderPlayer(facts, parseStored(captions));
-    return [facts.uuid, { digest: digestOf(JSON.stringify(facts), JSON.stringify(recap)), captions, opened: opened(facts) }];
+    return [facts.uuid, { digest: digestOf(JSON.stringify(facts), JSON.stringify(recap)), captions, opened: opened(facts), excluded: excluded(facts) }];
   }));
 }
 const linesFor = (facts, brief) => JSON.stringify({
@@ -105,6 +105,41 @@ describe('planning a build', () => {
   test('counts personas, most common first', () => {
     const { personas } = planBuild(players, new Map()).stats;
     assert.deepEqual(personas, [['The Minimalist', 2], ['Market Mogul', 1], ['Model Employee', 1], ['New Arrival', 1]]);
+  });
+});
+
+describe('flows left out of a recap', () => {
+  const left = (facts) => (facts.uuid === BRAM ? { ...facts, excluded: { flows: 1 } } : facts);
+
+  test('a stored recap that left flows out is a failure when the new build does not, and the row is not touched', () => {
+    const before = storedFor(players.map(left));
+    const plan = planBuild(players, before);
+    assert.deepEqual(plan.failures, [{ uuid: BRAM, reason: 'stored recap left flows out; run again with the same --exclude file' }]);
+    assert.equal(plan.stats.failed, 1);
+    assert.deepEqual(plan.rows, []);
+    assert.deepEqual(plan.removed, [], 'not removed as if the player had left');
+    assert.equal(plan.rendered.some((r) => r.uuid === BRAM), false);
+  });
+
+  test('the same exclusions both times is an ordinary build', () => {
+    const excluding = players.map(left);
+    const plan = planBuild(excluding, storedFor(excluding));
+    assert.deepEqual(plan.failures, []);
+    assert.deepEqual(plan.rows, []);
+    assert.equal(plan.stats.unchanged, 5);
+  });
+
+  test('a first exclusion on a recap stored without one just rewrites it', () => {
+    const plan = planBuild(players.map(left), storedFor(players));
+    assert.deepEqual(plan.failures, []);
+    assert.deepEqual(plan.rows.map((row) => row.uuid), [BRAM]);
+    assert.deepEqual(JSON.parse(plan.rows[0].facts).excluded, { flows: 1 });
+  });
+
+  test('a player dropped from the cohort is still removed, whatever was stored for them', () => {
+    const plan = planBuild(players.filter((facts) => facts.uuid !== BRAM), storedFor(players.map(left)));
+    assert.deepEqual(plan.removed, [BRAM]);
+    assert.deepEqual(plan.failures, []);
   });
 });
 

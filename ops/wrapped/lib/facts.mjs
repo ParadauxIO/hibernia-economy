@@ -1,6 +1,7 @@
 // Turns rows read from the database into one set of figures per player. Pure:
 // the rows are handed in by source.mjs, so everything here runs in a unit test.
 import { categoryOf, isKnownPlugin } from './categories.mjs';
+import { exclusionKey } from './exclude.mjs';
 import { addDays, fromCents, shownName, toCents, usableItem, weekdayOf } from './format.mjs';
 
 export const FACTS_VERSION = 1;
@@ -23,10 +24,15 @@ const partnerName = (name) => (typeof name === 'string' ? shownName(name.replace
  *
  * @param cohort  [{ uuid, accountId, name, firstSeen, lastSeen }]; uuid is 32 lower-case hex characters, the dates ISO days
  * @param season  { edition, from, until, eligibleDays, fullStoryDays }
+ * @param options.exclusions  [{ account, day, plugin }]: daily flows staff reversed, which are not counted at all
  */
 export class Season {
-  constructor(cohort, season) {
+  constructor(cohort, season, { exclusions = [] } = {}) {
     this.season = season;
+    this.exclusions = exclusions;
+    this.exclusionIndex = new Map(exclusions.map((entry, index) => [exclusionKey(entry.account, entry.day, entry.plugin), index]));
+    this.matched = exclusions.map(() => false);
+    this.left = { rows: 0, inCents: 0, outCents: 0, txns: 0 };
     this.byAccount = new Map();
     this.byUuid = new Map();
     this.unknownPlugins = new Map();
@@ -37,6 +43,7 @@ export class Season {
         days: new Map(),
         partners: 0, payee: null, payer: null,
         fines: null,
+        excludedFlows: new Set(),
         sales: { c0: emptyTotals(), c1: emptyTotals(), s0: emptyTotals(), s1: emptyTotals() },
       };
       this.byAccount.set(player.accountId, state);
@@ -48,6 +55,17 @@ export class Season {
   addFlow(row) {
     const state = this.byAccount.get(Number(row.account_id));
     if (!state) return;
+    const left = this.exclusionIndex.get(exclusionKey(state.accountId, row.day, row.plugin_key));
+    if (left !== undefined) {
+      // Dropped before anything else sees it, so no total, day, streak or unknown-plugin count carries a trace of it.
+      this.matched[left] = true;
+      state.excludedFlows.add(left);
+      this.left.rows += 1;
+      this.left.inCents += toCents(row.inflow);
+      this.left.outCents += toCents(row.outflow);
+      this.left.txns += Number(row.txn_count);
+      return;
+    }
     const category = categoryOf({
       pluginKey: row.plugin_key, taxKind: row.tax_kind, counterpartyType: row.counterparty_type, internal: Number(row.is_internal) === 1,
     });
@@ -135,6 +153,12 @@ export class Season {
       if (state.payer) ids.add(state.payer.id);
     }
     return [...ids];
+  }
+
+  /** What was left out: counts only, and which entries matched anything. */
+  exclusionReport() {
+    const players = [...this.byAccount.values()].filter((state) => state.excludedFlows.size > 0).length;
+    return { ...this.left, flows: this.matched.filter(Boolean).length, players, matched: [...this.matched] };
   }
 
   /**
@@ -247,6 +271,8 @@ function figures(state, season, nameOf) {
     partners: state.partners,
     payee: partner(state.payee),
     payer: partner(state.payer),
+    // Only for players something was left out for, and only a count: the facts are stored where Treasury can read them.
+    ...(state.excludedFlows.size ? { excluded: { flows: state.excludedFlows.size } } : {}),
   };
 }
 
