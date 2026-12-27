@@ -103,6 +103,11 @@ class ApiKeyServiceImplTest {
             }
 
             @Override
+            public List<Integer> findAccountsWithGovernmentKeys() {
+                return List.of();
+            }
+
+            @Override
             public List<ApiKey> findBusinessForProprietor(UUID playerUuid) {
                 return List.of();
             }
@@ -529,14 +534,9 @@ class ApiKeyServiceImplTest {
         when(mapper.findByOwnerAndType(player, KeyType.GOVERNMENT)).thenReturn(List.of(owned));
         when(mapper.findGovernmentByAccount(42)).thenReturn(List.of(ofAuthorizedAccount));
         when(mapper.findGovernmentByAccount(43)).thenReturn(List.of(ofMemberOnlyAccount));
-        when(treasuryApi.getAccountsByMember(player))
-                .thenReturn(List.of(
-                        govAccount(42),
-                        govAccount(43),
-                        io.paradaux.treasury.model.economy.Account.builder()
-                                .accountId(44)
-                                .accountType(io.paradaux.treasury.model.economy.AccountType.PERSONAL)
-                                .build()));
+        // The player holds no direct grant: access to account 42 comes only through a group.
+        when(mapper.findAccountsWithGovernmentKeys()).thenReturn(List.of(41, 42, 43));
+        when(mapper.findGovernmentByAccount(41)).thenReturn(List.of(owned));
         stubAuthorizers(42, player);
         stubAuthorizers(43, UUID.randomUUID());
 
@@ -545,13 +545,6 @@ class ApiKeyServiceImplTest {
                 service(mapper).listGovernmentKeys(player).stream()
                         .map(ApiKey::getKeyId)
                         .toList());
-    }
-
-    private static io.paradaux.treasury.model.economy.Account govAccount(int id) {
-        return io.paradaux.treasury.model.economy.Account.builder()
-                .accountId(id)
-                .accountType(io.paradaux.treasury.model.economy.AccountType.GOVERNMENT)
-                .build();
     }
 
     @Test
@@ -775,6 +768,11 @@ class ApiKeyServiceImplTest {
 
             @Override
             public List<ApiKey> findGovernmentByAccount(int accountId) {
+                return List.of();
+            }
+
+            @Override
+            public List<Integer> findAccountsWithGovernmentKeys() {
                 return List.of();
             }
 

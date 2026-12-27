@@ -94,6 +94,11 @@ public interface ApiKeyMapper {
     @ResultMap("apiKeyMap")
     List<ApiKey> findGovernmentByAccount(@Param("accountId") int accountId);
 
+    // ---- Accounts that have government keys (few rows: one per government account with a key) ----
+
+    @Select("SELECT DISTINCT account_id FROM api_keys WHERE key_type = 'GOVERNMENT' AND account_id IS NOT NULL")
+    List<Integer> findAccountsWithGovernmentKeys();
+
     // ---- Business keys of the firms the player currently owns (ADT-234) ----
 
     @Select("""

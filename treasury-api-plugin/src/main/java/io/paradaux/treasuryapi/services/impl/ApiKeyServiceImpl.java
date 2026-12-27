@@ -287,10 +287,12 @@ public class ApiKeyServiceImpl implements ApiKeyService {
         for (ApiKey key : apiKeyMapper.findByOwnerAndType(playerUuid, KeyType.GOVERNMENT)) {
             byId.put(key.getKeyId(), key);
         }
-        for (var account : treasuryApi.getAccountsByMember(playerUuid)) {
-            if (account.getAccountType() != AccountType.GOVERNMENT) continue;
-            if (!isAuthorizer(account.getAccountId(), playerUuid)) continue;
-            for (ApiKey key : apiKeyMapper.findGovernmentByAccount(account.getAccountId())) {
+        // Start from the accounts that have government keys, not from the player's account
+        // list: that list holds direct grants only, and an authorizer may hold the account
+        // through a LuckPerms group.
+        for (Integer accountId : apiKeyMapper.findAccountsWithGovernmentKeys()) {
+            if (!isAuthorizer(accountId, playerUuid)) continue;
+            for (ApiKey key : apiKeyMapper.findGovernmentByAccount(accountId)) {
                 byId.putIfAbsent(key.getKeyId(), key);
             }
         }
