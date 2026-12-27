@@ -335,6 +335,11 @@ Use `remove` in place of `add` to revoke access. Managing **viewers** and **memb
 needs account management rights (`treasury.gov.account.manage`); managing **authorizers**
 is operator-level (`treasury.gov.admin`).
 
+The `member list` and `auth list` commands show the access that is actually in force,
+the same rule that decides who can spend. Players come first; access granted to a
+LuckPerms group is listed as its own `[group]` entry, since the people it covers are
+decided by LuckPerms and change as players join or leave the group.
+
 You can also grant access to a whole **LuckPerms group** at once, rather than naming
 players one by one:
 
