@@ -246,6 +246,79 @@ class ReleaseFlagsTest {
         }
     }
 
+    /**
+     * Business reads its own flag for /firm wrapped. The firm's recap is stored the way the operator
+     * script stores it; the plugin only has to show it to the firm's people, mark it opened for the
+     * reader and remind a member who has not opened it.
+     */
+    @Test
+    void firmWrappedStaysOffUntilItsFlagIsEnabledThenShowsTheStoredRecap() throws SQLException {
+        String owner = Usernames.fresh("Own");
+        String outsider = Usernames.fresh("Out");
+        String firm = Usernames.fresh("Wrap");
+        String disabled = "Wrapped isn't available right now";
+        String none = "no Wrapped you can open";
+        int firmId;
+        try (MockPlayer proprietor = MockPlayer.connectLocal(owner)) {
+            Ledger.waitForPersonalBalance(proprietor.getUuid(), TIMEOUT);
+            Ops.run(owner, () -> {
+                proprietor.chatCommand("/firm create " + firm);
+                proprietor.awaitMessageContaining("Successfully created", TIMEOUT);
+            });
+            firmId = BusinessLedger.waitForFirm(firm, TIMEOUT);
+            // Seeded before release, as it will be in production: nothing reads it while the flag is off.
+            storeFirmRecap(firmId, firm);
+            command(proprietor, "/firm wrapped " + firm, disabled);
+            assertThat(firmRecapOpenedBy(firmId, proprietor.getUuid())).isFalse();
+        }
+        try {
+            // Bypass only GP's login cooldown for this fixture identity, which reconnects below.
+            Perms.grant(owner, "griefprevention.spam");
+            try (var flag = ReleaseFlags.enable("business.wrapped")) {
+                // Someone outside the firm gets the same answer as for a firm with no recap.
+                try (MockPlayer visitor = MockPlayer.connectLocal(outsider)) {
+                    Ledger.waitForPersonalBalance(visitor.getUuid(), TIMEOUT);
+                    awaitSwitch(visitor, "/firm wrapped " + firm, disabled, none);
+                    assertThat(firmRecapOpenedBy(firmId, visitor.getUuid())).isFalse();
+                }
+                Await.until("server observes disconnect", () -> Perms.check(owner, "business.wrapped"),
+                        "offline"::equals, TIMEOUT);
+
+                // The proprietor comes back to a recap they have not opened, and is told about it.
+                try (MockPlayer proprietor = MockPlayer.connectLocal(owner)) {
+                    assertThat(proprietor.awaitMessageContaining("Wrapped for", TIMEOUT))
+                            .contains("2026", firm, "/firm wrapped " + firmId);
+                    assertThat(firmRecapOpenedBy(firmId, proprietor.getUuid())).isFalse();
+
+                    NbtMap first = Dialogs.await(proprietor, () -> proprietor.chatCommand("/firm wrapped " + firm), d -> true);
+                    assertThat(Dialogs.title(first)).isEqualTo(firm + " in 2026");
+                    // The firm name is stored text and must arrive as text, not as a red word.
+                    assertThat(Dialogs.body(first)).containsExactly("Here is <red>Acme's year.", "1 of 2");
+                    assertThat(Dialogs.labels(first)).containsExactly("Next");
+                    UUID reader = proprietor.getUuid();
+                    Await.untilTrue("the recap to be marked opened", () -> firmRecapOpenedBy(firmId, reader), TIMEOUT);
+
+                    NbtMap second = Dialogs.await(proprietor, () -> Dialogs.click(proprietor, first, "Next", Map.of()),
+                            d -> Dialogs.title(d).equals("Closing lines"));
+                    assertThat(Dialogs.body(second)).containsExactly("Thanks for a good year.", "2 of 2");
+                    assertThat(Dialogs.labels(second)).containsExactly("Back");
+                    NbtMap again = Dialogs.await(proprietor, () -> Dialogs.click(proprietor, second, "Back", Map.of()),
+                            d -> Dialogs.title(d).equals(firm + " in 2026"));
+                    assertThat(Dialogs.labels(again)).containsExactly("Next");
+
+                    // Without a row the command answers in chat again, which is what shows the flag going off.
+                    removeFirmRecaps(firmId);
+                    command(proprietor, "/firm wrapped " + firm, none);
+                }
+            }
+            try (MockPlayer proprietor = MockPlayer.connectLocal(owner)) {
+                awaitSwitch(proprietor, "/firm wrapped " + firm, none, disabled);
+            }
+        } finally {
+            removeFirmRecaps(firmId);
+        }
+    }
+
     /** One player's recap, in the format ops/wrapped writes: two screens of styled text segments. */
     private static void storeRecap(UUID player, int account, String name) throws SQLException {
         String recap = """
@@ -291,6 +364,54 @@ class ReleaseFlagsTest {
                 if (player == null) continue;
                 delete.setString(1, player.toString());
                 delete.executeUpdate();
+            }
+        }
+    }
+
+    /** One firm's recap, in the format ops/wrapped writes: two screens of styled text segments. */
+    private static void storeFirmRecap(int firmId, String firm) throws SQLException {
+        String recap = """
+                {"v":1,"screens":[
+                  {"title":"%s in 2026","lines":[
+                    [{"t":"Here is "},{"t":"<red>Acme","s":"hl"},{"t":"'s year."}]]},
+                  {"title":"Closing lines","lines":[
+                    [{"t":"Thanks for a good year.","s":"strong"}]]}]}
+                """.formatted(firm);
+        try (var db = DriverManager.getConnection(DevServer.DB_URL, DevServer.DB_USER, DevServer.DB_PASSWORD);
+             var insert = db.prepareStatement("""
+                     INSERT INTO business_wrapped (firm_id, edition, facts, recap)
+                     VALUES (?, 2026, '{}', ?)
+                     """)) {
+            insert.setInt(1, firmId);
+            insert.setString(2, recap);
+            assertThat(insert.executeUpdate()).isOne();
+        }
+    }
+
+    private static boolean firmRecapOpenedBy(int firmId, UUID player) {
+        try (var db = DriverManager.getConnection(DevServer.DB_URL, DevServer.DB_USER, DevServer.DB_PASSWORD);
+             var query = db.prepareStatement("""
+                     SELECT COUNT(*) FROM business_wrapped_opened
+                      WHERE firm_id = ? AND edition = 2026 AND player_uuid_bin = UNHEX(REPLACE(?, '-', ''))
+                     """)) {
+            query.setInt(1, firmId);
+            query.setString(2, player.toString());
+            try (var rows = query.executeQuery()) {
+                rows.next();
+                return rows.getInt(1) > 0;
+            }
+        } catch (SQLException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    private static void removeFirmRecaps(int firmId) throws SQLException {
+        try (var db = DriverManager.getConnection(DevServer.DB_URL, DevServer.DB_USER, DevServer.DB_PASSWORD)) {
+            for (String table : new String[] {"business_wrapped_opened", "business_wrapped"}) {
+                try (var delete = db.prepareStatement("DELETE FROM " + table + " WHERE firm_id = ?")) {
+                    delete.setInt(1, firmId);
+                    delete.executeUpdate();
+                }
             }
         }
     }
