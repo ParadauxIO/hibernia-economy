@@ -1,9 +1,11 @@
 package io.paradaux.treasuryrestapi.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.doReturn;
 
 import io.paradaux.treasuryrestapi.dto.FirmDisbandResponse;
+import io.paradaux.treasuryrestapi.exception.ApiException;
 import io.paradaux.treasuryrestapi.mapper.FirmMapper;
 import io.paradaux.treasuryrestapi.model.FirmAccountSummary;
 import io.paradaux.treasuryrestapi.security.VerifiedToken;
@@ -13,6 +15,7 @@ import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpStatus;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 
 /**
@@ -84,5 +87,28 @@ class AdminFirmDisbandSweepIT extends EmbeddedDbIT {
         assertThat(matBalance(1)).isEqualByComparingTo("750.00");
         assertThat(isAccountArchived(2)).isTrue();
         assertThat(isFirmArchived(10)).isTrue();
+    }
+
+    @Test
+    void disband_refusedWhileAFirmAccountIsOverdrawn_andChangesNothing() {
+        insertAccount(1, "PERSONAL", PROPRIETOR, "Prop");
+        seedBalance(1, "0.00");
+        insertFirm(10, "Acme", PROPRIETOR, null);
+        insertAccount(2, "BUSINESS", null, "Acme Main");
+        linkFirmAccount(10, 2);
+        seedBalance(2, "100.00");
+        insertAccount(3, "BUSINESS", null, "Acme Overdrawn");
+        linkFirmAccount(10, 3);
+        seedBalance(3, "-5.00");
+
+        assertThatThrownBy(() -> adminFirmService.disband(serviceToken(), 10))
+                .isInstanceOfSatisfying(ApiException.class, e -> {
+                    assertThat(e.getStatus()).isEqualTo(HttpStatus.CONFLICT);
+                    assertThat(e.getMessage()).contains("3").contains("Acme Overdrawn");
+                });
+
+        assertThat(isFirmArchived(10)).isFalse();
+        assertThat(isAccountArchived(2)).isFalse();
+        assertThat(matBalance(2)).isEqualByComparingTo("100.00");
     }
 }

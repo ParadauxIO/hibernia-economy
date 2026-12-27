@@ -65,8 +65,11 @@ public interface FirmService {
     // These bypass the proprietor/firm-permission checks; the calling command is
     // responsible for gating them on the `business.admin.*` permission surface.
 
-    /** Force-disband a firm regardless of proprietorship (funds still returned to its proprietor). */
-    DisbandResult adminDisbandFirm(String firmName);
+    /**
+     * Force-disband a firm regardless of proprietorship (funds still returned to its proprietor).
+     * {@code staffId} is recorded as the party that ended employment and cancelled mandates.
+     */
+    DisbandResult adminDisbandFirm(String firmName, UUID staffId);
 
     /** Release a disbanded firm's name by immutable ID; command requires business.admin.releasename. */
     Firm adminReleaseFirmName(int firmId);

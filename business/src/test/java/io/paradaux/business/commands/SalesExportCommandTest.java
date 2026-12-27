@@ -70,4 +70,13 @@ class SalesExportCommandTest {
                         "url",
                         "https://explorer.example/chestshop/firms/12?days=3650");
     }
+
+    @Test
+    void configuredCapAboveTheHardBoundIsClampedToIt() {
+        when(config.getMaxSalesExportDays()).thenReturn(100_000);
+
+        commands.salesExport(player, new FirmName("Acme"), 5000);
+
+        verify(message).send(player, "business.sales.export.limit", "max", 3650);
+    }
 }

@@ -81,6 +81,21 @@ public class AdminFirmService {
             return new FirmDisbandResponse(firmId, firm.getDisplayName(), true, List.of());
         }
 
+        // An overdrawn account would be swept (moving nothing) and archived, discarding the
+        // debt, so refuse the whole disband first. The balance is read under the account's
+        // row lock, and the transaction rolls back on the refusal.
+        for (FirmAccountSummary account : accounts) {
+            BigDecimal lockedBalance = transferService.lockedBalance(account.getAccountId());
+            if (lockedBalance != null && lockedBalance.signum() < 0) {
+                throw new ApiException(
+                        HttpStatus.CONFLICT,
+                        "FIRM_ACCOUNT_NEGATIVE",
+                        "Firm account " + account.getAccountId()
+                                + (account.getDisplayName() == null ? "" : " (" + account.getDisplayName() + ")")
+                                + " has a negative balance. Clear it before disbanding the firm.");
+            }
+        }
+
         UUID proprietor = firm.getProprietorUuid();
         // Resolve the proprietor's PERSONAL account lazily — only needed if there is a
         // positive balance to move. Unlike the plugin we never MINT one via REST (no

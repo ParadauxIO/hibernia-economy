@@ -83,6 +83,9 @@ class FirmDisbandCleanupIT extends IntegrationTestBase {
                         bind(TreasuryApi.class).toInstance(treasury);
                         bind(FeatureFlagApi.class).toInstance(FeatureFlagApi.DISABLED);
                         bind(FirmService.class).to(FirmServiceImpl.class);
+                        bind(io.paradaux.business.threading.BusinessMessages.class)
+                                .toInstance(org.mockito.Mockito.mock(
+                                        io.paradaux.business.threading.BusinessMessages.class));
                         bind(FirmConfiguration.class).toInstance(mock(FirmConfiguration.class));
                         bind(FirmStaffService.class).to(FirmStaffServiceImpl.class);
                         bind(FirmRequestService.class).to(FirmRequestServiceImpl.class);
@@ -144,5 +147,22 @@ class FirmDisbandCleanupIT extends IntegrationTestBase {
         assertThat(requestMapper.acceptTransfer(id, buyer.toString())).isZero();
         assertThat(mandateMapper.findMandate(mandate).getStatus()).isEqualTo(DirectDebitStatus.CANCELLED);
         assertThat(mandateMapper.findMandate(otherMandate).getStatus()).isEqualTo(DirectDebitStatus.PENDING);
+    }
+
+    @Test
+    void insertEmployment_intoADisbandedFirm_writesNoRow() {
+        UUID owner = UUID.randomUUID();
+        UUID late = UUID.randomUUID();
+        Firm firm = firms.createFirm("Lateco", owner);
+        int id = firm.getFirmId();
+        assertThat(staffMapper.insertEmployment(id, UUID.randomUUID().toString(), "Proprietor", owner.toString()))
+                .isEqualTo(1);
+
+        firms.disbandFirm(id, owner);
+
+        assertThat(staffMapper.insertEmployment(id, late.toString(), "Proprietor", owner.toString()))
+                .isZero();
+        sqlSession.clearCache();
+        assertThat(staffMapper.listCurrentEmployeesByFirm(id)).isEmpty();
     }
 }

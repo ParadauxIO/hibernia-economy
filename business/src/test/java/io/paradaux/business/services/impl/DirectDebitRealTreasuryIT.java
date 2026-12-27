@@ -115,6 +115,8 @@ class DirectDebitRealTreasuryIT extends IntegrationTestBase {
                         bind(FirmAccountService.class).to(FirmAccountServiceImpl.class);
                         bind(FirmAreaShopService.class).toInstance(mock(FirmAreaShopService.class));
                         bind(FirmChatService.class).toInstance(mock(FirmChatService.class));
+                        bind(io.paradaux.business.threading.BusinessMessages.class)
+                                .toInstance(mock(io.paradaux.business.threading.BusinessMessages.class));
                         bind(FirmPlayerService.class).toInstance(mock(FirmPlayerService.class));
                     }
                 });

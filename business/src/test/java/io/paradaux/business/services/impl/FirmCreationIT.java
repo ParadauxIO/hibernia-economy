@@ -68,6 +68,8 @@ class FirmCreationIT extends IntegrationTestBase {
                                 bind(FirmAccountService.class).toInstance(mock(FirmAccountService.class));
                                 bind(FirmAreaShopService.class).toInstance(mock(FirmAreaShopService.class));
                                 bind(FirmChatService.class).toInstance(mock(FirmChatService.class));
+                                bind(io.paradaux.business.threading.BusinessMessages.class)
+                                        .toInstance(mock(io.paradaux.business.threading.BusinessMessages.class));
                             }
                         })
                 .getInstance(FirmServiceImpl.class);

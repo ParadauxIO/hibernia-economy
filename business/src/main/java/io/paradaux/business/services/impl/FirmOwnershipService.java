@@ -3,6 +3,7 @@ package io.paradaux.business.services.impl;
 import com.google.inject.Inject;
 import com.google.inject.Singleton;
 import io.paradaux.business.internal.model.Firm;
+import io.paradaux.business.internal.model.directdebit.DirectDebitMandate;
 import io.paradaux.business.mappers.DirectDebitMapper;
 import io.paradaux.business.mappers.FirmMapper;
 import io.paradaux.business.mappers.FirmRequestMapper;
@@ -11,6 +12,7 @@ import io.paradaux.hibernia.framework.exceptions.BadCommandException;
 import io.paradaux.hibernia.framework.utils.StringUtils;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
+import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
 import org.mybatis.guice.transactional.Transactional;
@@ -34,6 +36,9 @@ public class FirmOwnershipService {
 
     /** Outcome of {@link #handover}: the owner the firm had, and the keys revoked with that ownership. */
     public record Handover(UUID previousOwner, int revokedKeys) {}
+
+    /** Outcome of {@link #disband}: whether this call archived the firm, and the mandates it cancelled. */
+    public record DisbandOutcome(boolean archived, List<DirectDebitMandate> cancelledMandates) {}
 
     /** Admin ownership change: the shared handover plus the audit row. */
     @Transactional
@@ -98,19 +103,22 @@ public class FirmOwnershipService {
      * the firm (current employment, pending invites, in-flight ownership transfers and
      * open direct-debit mandates) in one transaction (ADT-234, ADT-302).
      *
-     * @return {@code true} if this call archived the firm, {@code false} if the
-     *         archive guard matched no row (nothing is revoked in that case)
+     * @return whether this call archived the firm (the archive guard matched no row
+     *         otherwise, and nothing is revoked) and the mandates it cancelled
      */
     @Transactional
-    public boolean disband(int firmId, String expectedOwner) {
+    public DisbandOutcome disband(int firmId, String expectedOwner, UUID actor) {
+        Objects.requireNonNull(actor, "actor");
         if (firms.archiveFirm(firmId, expectedOwner) == 0) {
-            return false;
+            return new DisbandOutcome(false, List.of());
         }
         firms.revokeAllBusinessKeys(firmId);
-        staff.endAllCurrentEmployment(firmId, expectedOwner);
+        staff.endAllCurrentEmployment(firmId, actor.toString());
         requests.cancelPendingInvites(firmId);
         requests.cancelActiveTransfers(firmId);
-        mandates.endOpenForFirm(firmId, expectedOwner, "Firm disbanded", LocalDateTime.now(ZoneOffset.UTC));
-        return true;
+        // Captured before the bulk update so the payers can be told after the commit.
+        List<DirectDebitMandate> open = List.copyOf(mandates.listOpenForFirm(firmId));
+        mandates.endOpenForFirm(firmId, actor.toString(), "Firm disbanded", LocalDateTime.now(ZoneOffset.UTC));
+        return new DisbandOutcome(true, open);
     }
 }

@@ -54,7 +54,7 @@ answers to `/firm`, `/company`, `/db`, and `/democracybusiness`.
 A firm with an overdrawn account (a negative balance) cannot be disbanded: the command
 names the account so it can be cleared first. Disbanding also ends the firm's current
 employment, withdraws pending invites and ownership transfers, and cancels its open
-direct-debit mandates.
+direct-debit mandates; each affected payer is told their direct debit was cancelled. A disbanded firm takes no new hires.
 
 If a payout fails, the firm can already be archived while the affected account
 remains linked. The command reports an incomplete disband rather than success.

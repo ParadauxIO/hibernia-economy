@@ -123,7 +123,7 @@ public class SalesCommands implements CommandHandler {
 
         int cap = config.getMaxSalesExportDays();
         if (days == null || days < 1) days = cap > 0 ? cap : DEFAULT_SUMMARY_DAYS;
-        int ceiling = cap > 0 ? cap : MAX_SUMMARY_DAYS;
+        int ceiling = cap > 0 ? Math.min(cap, MAX_SUMMARY_DAYS) : MAX_SUMMARY_DAYS;
         if (days > ceiling) {
             message.send(sender, "business.sales.export.limit", "max", ceiling);
             return;

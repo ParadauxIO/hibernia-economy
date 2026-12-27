@@ -211,7 +211,7 @@ class DisplacedFirmServiceIT extends NameNamespaceTestBase {
     @Test
     void releasesTheNameOfACompletelyDisbandedFirm() throws Exception {
         Firm tilly = firm("Tilly", proprietor);
-        firms.adminDisbandFirm("Tilly");
+        firms.adminDisbandFirm("Tilly", UUID.randomUUID());
         enforce();
         login("Tilly");
         assertThat(number("SELECT name_released FROM firm WHERE firm_id = " + tilly.getFirmId()))
