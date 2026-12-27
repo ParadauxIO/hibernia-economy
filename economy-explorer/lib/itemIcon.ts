@@ -9,9 +9,9 @@
 export const DEFAULT_BASE = 'https://static.minecraftitemids.com/64/';
 
 /** Only HTTPS, credential-free mirrors are trusted; bad config uses the default. */
-export function itemIconBase(): URL {
+export function itemIconBase(configured: string | undefined = process.env.ITEM_ICON_BASE): URL {
   try {
-    const base = new URL(process.env.ITEM_ICON_BASE || DEFAULT_BASE);
+    const base = new URL(configured || DEFAULT_BASE);
     if (base.protocol === 'https:' && !base.username && !base.password && !base.search && !base.hash) {
       base.pathname = base.pathname.replace(/\/?$/, '/');
       return base;

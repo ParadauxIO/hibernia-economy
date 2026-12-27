@@ -5,6 +5,7 @@ import './shell.css';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import Script from 'next/script';
+import { headers } from 'next/headers';
 import { Suspense } from 'react';
 import localFont from 'next/font/local';
 import { GeistMono } from 'geist/font/mono';
@@ -25,6 +26,8 @@ import { Footer } from '@/components/Footer';
 import { ItemIconProvider } from '@/components/market/ItemIcon';
 import { itemIconBase } from '@/lib/itemIcon';
 import { ViewerProvider } from '@/components/ViewerContext';
+import { CurrencyProvider } from '@/components/CurrencyContext';
+import { CspNonceProvider } from '@/components/CspNonce';
 import { ExplorerAnalytics } from '@/components/ExplorerAnalytics';
 import { FaroAnalytics } from '@/components/FaroAnalytics';
 import { brand, siteUrl } from '@/lib/metadata';
@@ -80,6 +83,8 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   // cookie overrides are applied before first paint by the inline script below
   // and by ModeToggle.
   const viewer = await getViewer();
+  // Set per request by proxy.ts for the Content-Security-Policy-Report-Only header.
+  const nonce = (await headers()).get('x-nonce') ?? undefined;
   const chrome = await chromeViewer(viewer);
   const theme = (process.env.THEME ?? 'blue').toLowerCase().trim() === 'red' ? 'red' : 'blue';
   const mode = 'dark';
@@ -109,12 +114,16 @@ export default async function RootLayout({ children }: { children: React.ReactNo
             next/script) so React 19 doesn't hoist it — that hoisting was the
             source of the old hydration error #418. */}
         <script
+          nonce={nonce}
+          suppressHydrationWarning
           dangerouslySetInnerHTML={{
             __html:
               "(function(){try{var m=document.cookie.match(/(?:^|; )mode=([^;]+)/);var c=m?decodeURIComponent(m[1]):'dark';if(c==='system'){c=window.matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-mode',c);var t=document.cookie.match(/(?:^|; )theme=([^;]+)/);if(t){var tv=decodeURIComponent(t[1]).toLowerCase();if(tv==='red'||tv==='blue')document.documentElement.setAttribute('data-theme',tv);}}catch(e){}})();",
           }}
         />
         <a href="#main-content" className="skip-link">Skip to content</a>
+        <CspNonceProvider value={nonce}>
+        <CurrencyProvider value={CURRENCY_SYMBOL}>
         <ItemIconProvider origin={itemIconBase().origin}>
           <ViewerProvider viewer={chrome}>
             <header className="shell-header">
@@ -140,10 +149,12 @@ export default async function RootLayout({ children }: { children: React.ReactNo
             <CommandPalette serverIp={server.ip} currency={CURRENCY_SYMBOL} />
           </ViewerProvider>
         </ItemIconProvider>
+        </CurrencyProvider>
+        </CspNonceProvider>
         <Footer server={server} />
         {umamiSrc && umamiId && (
           <>
-            <Script src={umamiSrc} data-website-id={umamiId} strategy="afterInteractive" />
+            <Script src={umamiSrc} data-website-id={umamiId} strategy="afterInteractive" nonce={nonce} />
             <ExplorerAnalytics />
           </>
         )}

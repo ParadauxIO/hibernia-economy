@@ -2,10 +2,10 @@ import 'server-only';
 import { binToUuid } from '@/lib/db';
 import { CATEGORIES, CATEGORY_LABELS, categorize, type AccountType, type Category } from '@/lib/categories';
 import { addDays, assertRange, eachDay, monthStart, utcDay, type DayRange } from '@/lib/rollup/days';
-import { parseMoney, toDbString } from '@/lib/money';
+import { parseMoney, toDbString, type Cents } from '@/lib/money';
 import type { RollupJob } from '@/lib/rollup/steps';
 import {
-  selectAccountDayTotals, selectAccountFlowGroups, selectAccountNetSince, selectCounterpartyMonths, selectCoverage,
+  inConsistentSnapshot, selectAccountDayMark, selectAccountDayTotals, selectAccountFlowGroups, selectAccountNetAfter, selectAccountNetSince, selectCounterpartyMonths, selectCoverage,
   selectCurrentBalance, selectEconomyDays, selectHeatmap, selectItemDays, selectRunSummary, selectTypeDays,
   selectWealthSnapshots, type CoverageRecord,
 } from '@/lib/sql/rollup';
@@ -130,6 +130,28 @@ export async function accountDaySeries(
   return { data, coverage };
 }
 
+/**
+ * The balance of `ids` as of the moment today's account_day rows were read
+ * (ACCOUNT_DAY_MARK_JOB): the live balance minus the postings settled after the
+ * mark. Subtracting the rollup's nets from this, never from the live balance,
+ * keeps a posting the rollup has not seen from shifting every past day. Call it
+ * inside `inConsistentSnapshot`, with the same `conn` as the rollup reads, so a
+ * rollup commit cannot fall between them.
+ *
+ * Boundary: the mark has milliseconds but settlement_time whole seconds. A
+ * posting stored at second S happened somewhere in [S, S + 1), so only seconds
+ * after the mark's own second are certainly later. The mark is floored to its
+ * second and postings with settlement_time strictly greater than that are
+ * subtracted; the mark's own second counts as already read. A posting is
+ * therefore never subtracted twice, and the rollup's own commit window is the
+ * only slack left.
+ */
+export async function balanceAtRollupMark(ids: readonly number[], conn: Parameters<typeof selectCurrentBalance>[1]): Promise<Cents> {
+  const [live, mark] = await Promise.all([selectCurrentBalance(ids, conn), selectAccountDayMark(conn)]);
+  const late = mark ? await selectAccountNetAfter(ids, new Date(Math.floor(mark.getTime() / 1000) * 1000), conn) : '0.00';
+  return parseMoney(live) - parseMoney(late);
+}
+
 export interface BalancePoint {
   day: string;
   /** Closing balance at the end of the day (UTC). */
@@ -138,13 +160,14 @@ export interface BalancePoint {
 
 /**
  * Closing balance per day over a set of accounts, derived without a snapshot
- * table: balance(end of d) = current balance − Σ net of every later day.
+ * table: balance(end of d) = balance at the rollup's mark − Σ net of every later
+ * day (see balanceAtRollupMark).
  * Grain: one point per day of the range.
  * Source: account_balances_mat + explorer_rollup_account_day.
  * Coverage: needs account_day from range.from through today, because every
  * later day's net is subtracted; otherwise `covered` is false and `data` is
- * empty. Within the one-tick rollup lag, transactions not yet rolled up shift
- * every point by their net.
+ * empty. A posting newer than the rollup's mark moves no point until the
+ * rollup has read it.
  */
 export async function balanceSeries(accountIds: readonly number[], range: DayRange): Promise<Covered<BalancePoint[]>> {
   assertRange(range);
@@ -152,13 +175,13 @@ export async function balanceSeries(accountIds: readonly number[], range: DayRan
   const coverage = rangeCoverage('account_day', (await rollupCoverage()).account_day,
     { from: range.from, to: range.to > today ? range.to : today });
   if (!coverage.covered || accountIds.length === 0) return { data: [], coverage };
-  const [current, nets] = await Promise.all([
-    selectCurrentBalance(accountIds),
-    selectAccountNetSince(accountIds, addDays(range.from, 1)),
-  ]);
+  const { current, nets } = await inConsistentSnapshot(async (conn) => ({
+    current: await balanceAtRollupMark(accountIds, conn),
+    nets: await selectAccountNetSince(accountIds, addDays(range.from, 1), conn),
+  }));
   const netByDay = new Map(nets.map((row) => [row.day, parseMoney(row.net)]));
-  // Walk backwards from now: closing(d) = closing(d + 1) − net(d + 1).
-  let balance = parseMoney(current);
+  // Walk backwards from the mark: closing(d) = closing(d + 1) − net(d + 1).
+  let balance = current;
   for (const [day, net] of netByDay) if (day > range.to) balance -= net;
   const data: BalancePoint[] = [];
   for (let day = range.to; day >= range.from; day = addDays(day, -1)) {

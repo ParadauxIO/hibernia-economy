@@ -1,6 +1,7 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { CurrencyProvider } from '@/components/CurrencyContext';
 import { FilterBar } from '@/components/FilterBar';
 import { accountsTable } from '@/lib/tables/accounts';
 import { navigation, resetNavigation } from './next-navigation';
@@ -256,5 +257,17 @@ describe('Search and date controls', () => {
     fireEvent.change(to, { target: { value: '2026-10-25' } });
     await user.click(screen.getByRole('button', { name: 'Apply' }));
     expect(pushed().f).toEqual(['created:between:2026-10-20,2026-10-25']);
+  });
+});
+
+describe('FilterBar currency', () => {
+  it("describes amounts with the tenant's symbol from the provider when no symbol is passed", () => {
+    resetNavigation('/accounts', 'f=balance:gt:10000');
+    render(
+      <CurrencyProvider value="£">
+        <FilterBar table={accountsTable} total={1204} />
+      </CurrencyProvider>,
+    );
+    expect(screen.getByRole('button', { name: 'Balance > £10k. Edit filter' })).toBeInTheDocument();
   });
 });

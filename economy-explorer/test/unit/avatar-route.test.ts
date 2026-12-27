@@ -1,6 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { avatarUpstreamUrl, GET } from '@/app/api/avatar/[uuid]/route';
 
+const known = vi.hoisted(() => ({ playerKnown: vi.fn<(uuid: string) => Promise<boolean>>(async () => true) }));
+vi.mock('@/lib/services/avatar', () => known);
+
 const UUID = '069a79f4-44e9-4726-a5be-fca90e38aaf5';
 const call = (uuid: string, query = '', headers: Record<string, string> = {}) =>
   GET(new Request(`http://explorer.test/api/avatar/${uuid}${query}`, { headers }), { params: Promise.resolve({ uuid }) });
@@ -9,7 +12,11 @@ function png(bytes = 64): Response {
   return new Response(new Uint8Array(bytes), { status: 200, headers: { 'content-type': 'image/png' } });
 }
 
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.unstubAllGlobals();
+  known.playerKnown.mockReset();
+  known.playerKnown.mockResolvedValue(true);
+});
 
 describe('avatar proxy', () => {
   it('rejects anything that is not a UUID before contacting the service', async () => {
@@ -28,10 +35,12 @@ describe('avatar proxy', () => {
     expect(res.status).toBe(200);
     expect(res.headers.get('content-type')).toBe('image/png');
     expect(res.headers.get('cache-control')).toContain('max-age=86400');
-    const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit & { next?: { revalidate?: number } }];
+    const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit & { next?: unknown }];
     expect(url).toBe('https://mc-heads.net/avatar/069a79f444e94726a5befca90e38aaf5/48');
     expect(JSON.stringify(init.headers)).not.toMatch(/203\.0\.113\.9|secret|economy\.example/);
-    expect(init.next?.revalidate).toBe(86400);
+    // Next's data cache (next.revalidate) buffers the whole body; the byte cap needs a stream.
+    expect(init.cache).toBe('no-store');
+    expect(init.next).toBeUndefined();
   });
 
   it('serves a neutral placeholder when the service fails or returns something that is not a PNG', async () => {
@@ -40,6 +49,77 @@ describe('avatar proxy', () => {
     expect(html.headers.get('content-type')).toBe('image/svg+xml');
     expect(html.headers.get('cache-control')).toBe('public, max-age=300');
     vi.stubGlobal('fetch', vi.fn(async () => { throw new Error('timeout'); }));
+    expect((await call(UUID)).headers.get('content-type')).toBe('image/svg+xml');
+  });
+
+  it('serves the placeholder without contacting the service for a UUID the directory does not know', async () => {
+    const fetchMock = vi.fn(async () => png());
+    vi.stubGlobal('fetch', fetchMock);
+    known.playerKnown.mockResolvedValue(false);
+    const res = await call(UUID.toUpperCase());
+    expect(res.headers.get('content-type')).toBe('image/svg+xml');
+    expect(res.headers.get('cache-control')).toBe('public, max-age=300');
+    expect(known.playerKnown).toHaveBeenCalledExactlyOnceWith('069a79f444e94726a5befca90e38aaf5');
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('serves the placeholder when the directory lookup fails', async () => {
+    const fetchMock = vi.fn(async () => png());
+    vi.stubGlobal('fetch', fetchMock);
+    known.playerKnown.mockRejectedValue(new Error('database down'));
+    expect((await call(UUID)).headers.get('content-type')).toBe('image/svg+xml');
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  /** An upstream body delivered in the given chunks, recording whether the reader cancelled it. */
+  function chunked(chunks: Uint8Array[], headers: Record<string, string> = {}) {
+    const state = { cancelled: false, pulled: 0 };
+    const body = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        const chunk = chunks[state.pulled++];
+        if (chunk) controller.enqueue(chunk);
+        else controller.close();
+      },
+      cancel() { state.cancelled = true; },
+    });
+    return { state, response: new Response(body, { status: 200, headers: { 'content-type': 'image/png', ...headers } }) };
+  }
+
+  it('passes the body through chunk by chunk with the same headers', async () => {
+    const parts = [Uint8Array.of(1, 2, 3), Uint8Array.of(4, 5), Uint8Array.of(6)];
+    const { response } = chunked(parts);
+    vi.stubGlobal('fetch', vi.fn(async () => response));
+    const res = await call(UUID);
+    expect(res.status).toBe(200);
+    expect(res.headers.get('content-type')).toBe('image/png');
+    expect(res.headers.get('cache-control')).toContain('max-age=86400');
+    expect(res.headers.get('x-content-type-options')).toBe('nosniff');
+    expect([...new Uint8Array(await res.arrayBuffer())]).toEqual([1, 2, 3, 4, 5, 6]);
+  });
+
+  it('does not read the rest of a body that declares more than the limit', async () => {
+    const { response, state } = chunked([new Uint8Array(1024)], { 'content-length': String(256 * 1024 + 1) });
+    vi.stubGlobal('fetch', vi.fn(async () => response));
+    const res = await call(UUID);
+    expect(res.headers.get('content-type')).toBe('image/svg+xml');
+    expect(state.cancelled).toBe(true);
+    expect(state.pulled).toBeLessThanOrEqual(1); // the stream's own priming read, nothing more
+  });
+
+  it('cuts off a body that grows past the limit without declaring a size, and stops reading upstream', async () => {
+    const chunk = new Uint8Array(100 * 1024);
+    const { response, state } = chunked([chunk, chunk, chunk, chunk, chunk]);
+    vi.stubGlobal('fetch', vi.fn(async () => response));
+    const res = await call(UUID);
+    expect(res.headers.get('content-type')).toBe('image/png');
+    await expect(res.arrayBuffer()).rejects.toThrow();
+    expect(state.cancelled).toBe(true);
+    expect(state.pulled).toBeLessThan(5);
+  });
+
+  it('serves the placeholder for a body whose first chunk is empty', async () => {
+    const { response } = chunked([new Uint8Array(0)]);
+    vi.stubGlobal('fetch', vi.fn(async () => response));
     expect((await call(UUID)).headers.get('content-type')).toBe('image/svg+xml');
   });
 

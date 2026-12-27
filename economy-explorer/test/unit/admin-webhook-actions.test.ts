@@ -42,3 +42,17 @@ it('rejects unsafe URLs before mutation and does not return a secret for a missi
   expect(await adminRotateWebhookSecretAction(17)).toEqual({ ok: false, error: 'Webhook not found.' });
   expect(auditMutation).not.toHaveBeenCalled();
 });
+it('still returns the rotated secret, with a note, when its audit row cannot be written', async () => {
+  vi.mocked(auditMutation).mockResolvedValue('The change was made, but it could not be recorded in the audit log.');
+  const result = await adminRotateWebhookSecretAction(17);
+  expect(result).toMatchObject({ ok: true, note: expect.stringContaining('audit log') });
+  expect(result.secret).toMatch(/^[0-9a-f]{64}$/);
+});
+it('still reports a changed URL as made when the after-state cannot be read', async () => {
+  vi.spyOn(console, 'error').mockImplementation(() => {});
+  const { findAdminWebhook } = await import('@/lib/sql/admin');
+  vi.mocked(findAdminWebhook).mockResolvedValueOnce(null).mockRejectedValueOnce(new Error('replica lag'));
+  expect(await adminSetWebhookUrlAction(17, 'https://example.com')).toMatchObject({ ok: true });
+  expect(setWebhookUrl).toHaveBeenCalledTimes(1);
+  expect(auditMutation).toHaveBeenCalledTimes(1);
+});

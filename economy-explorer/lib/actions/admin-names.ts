@@ -151,16 +151,16 @@ async function applyOne(viewer: Awaited<ReturnType<typeof requireLinkedViewer>>,
         : { state: 'unconfirmed' as const })
     : undefined;
 
-  // The firm is already changed: an audit failure must not turn into a failed fix.
-  let warning: string | undefined;
+  // The firm is already changed: an audit failure is reported as a warning, never as a failed fix.
+  let warning: string | null | undefined;
   try {
     if (fix.action === 'rename-firm') {
-      await auditMutation(viewer, {
+      warning = await auditMutation(viewer, {
         action: 'firm.rename', path: '/admin/names/rename', targetType: 'firm', targetId: fix.firmId,
         before, after: { displayName: (result as { displayName: string }).displayName, ...(labels?.state === 'renamed' && { renamedAccountIds: labels.accountIds }) },
       });
     } else {
-      await auditMutation(viewer, {
+      warning = await auditMutation(viewer, {
         action: 'firm.name.release', path: '/admin/names/release', targetType: 'firm', targetId: fix.firmId,
         before, after: { ...firmSnapshot(await getFirmHeader(fix.firmId)), ...await getFirmOperationState(fix.firmId), result },
       });

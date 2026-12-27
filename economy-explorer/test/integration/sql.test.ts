@@ -2,8 +2,10 @@ import { countRoleGrants, listRoleGrants } from '@/lib/sql/role-grants';
 import { sql } from 'kysely';
 import { db, uuidToBin } from '@/lib/db';
 import { getViewer } from '@/lib/auth/viewer';
+import { AuditWriteError, auditMutation } from '@/lib/audit';
+import { isManualGroupMember } from '@/lib/sql/group';
 import { createRole, updateRole, deleteRole, setDirectRoleMember, type RoleInput } from '@/lib/services/role';
-import { updateGroupMetadata, getGroup, setGroupCapabilities, addManualMember, setLuckpermsNode, deleteGroup, removeManualMember } from '@/lib/services/group';
+import { createGroup, updateGroupMetadata, getGroup, setGroupCapabilities, addManualMember, setLuckpermsNode, deleteGroup, removeManualMember } from '@/lib/services/group';
 import { resolveAuthorization, listRoleDefinitions, permissionsForRoles } from '@/lib/sql/role';
 vi.mock('@/lib/auth/viewer', () => ({ getViewer: vi.fn() }));
 import { permissionsFor } from '../role-fixtures';
@@ -19,6 +21,7 @@ import { activeGroupMembership } from '@/lib/sql/group-membership';
 import { findAccountsForPlayer } from '@/lib/sql/me';
 import { findIdentityBySub } from '@/lib/sql/identity';
 import { getDailyVolume, getActivityComparison } from './reference/liveBridgeVolume';
+import { rankingWindow } from '@/lib/marketWindow';
 import { listItemSales, getMarketFirm, listFirmMarketItems, listMarketFirms, countMarketFirms } from '@/lib/sql/market';
 import mysql from 'mysql2/promise';
 import { gini } from '@/lib/derived';
@@ -244,25 +247,57 @@ d('firm market drilldown honours the ?days window', () => {
     expect(items.map((i) => i.item_key).sort()).toEqual(['DIAMOND', 'GOLD_INGOT', 'IRON_INGOT']);
   });
 
-  it('ranks all-time firm totals before pagination and excludes non-firm sales', async () => {
-    expect(await listMarketFirms(10, 0)).toEqual([
-      { firm_id: 1, display_name: 'Acme Corp', sale_count: 3, total_quantity: 29, total_volume: '150.00' },
-      { firm_id: 2, display_name: 'TaxFree Co', sale_count: 1, total_quantity: 1, total_volume: '25.00' },
-    ]);
-    expect(await countMarketFirms()).toBe(2);
-    expect((await listMarketFirms(1, 0)).map((f) => f.firm_id)).toEqual([1]);
-    expect((await listMarketFirms(1, 1)).map((f) => f.firm_id)).toEqual([2]);
-    expect(await listMarketFirms(1, 2)).toEqual([]);
-  });
+  describe('firm ranking by income over the last 30 days', () => {
+    const window = rankingWindow(new Date());
+    const insertFlow = (account: number, dayExpr: string, inflow: string, internal = 0) =>
+      sql`INSERT INTO explorer_rollup_account_day (account_id, day, plugin_key, inflow, is_internal)
+           VALUES (${account}, ${sql.raw(dayExpr)}, '', ${inflow}, ${internal})`.execute(db);
 
-  it('breaks equal-volume ties by firm ID for stable pagination', async () => {
-    await sql`UPDATE chestshop_sale SET total_price = 150.00 WHERE shop_firm_id = 2`.execute(db);
-    try {
-      expect((await listMarketFirms(1, 0)).map((f) => f.firm_id)).toEqual([1]);
-      expect((await listMarketFirms(1, 1)).map((f) => f.firm_id)).toEqual([2]);
-    } finally {
-      await sql`UPDATE chestshop_sale SET total_price = 25.00 WHERE shop_firm_id = 2`.execute(db);
-    }
+    beforeAll(async () => {
+      await sql`INSERT INTO accounts (account_id, account_type, owner_uuid_bin, display_name, is_archived)
+        VALUES (90, 'BUSINESS', UNHEX('0000000000000000000000000000DA7E'), 'TaxFree Account', 0)`.execute(db);
+      await sql`INSERT INTO firm_accounts (firm_id, account_id) VALUES (2, 90)`.execute(db);
+    });
+    afterAll(async () => {
+      await sql`DELETE FROM explorer_rollup_account_day WHERE account_id IN (3, 90)`.execute(db);
+      await sql`DELETE FROM firm_accounts WHERE account_id = 90`.execute(db);
+      await sql`DELETE FROM accounts WHERE account_id = 90`.execute(db);
+    });
+
+    it('ranks by inflows in the window, ignoring internal transfers and older days, before pagination', async () => {
+      await insertFlow(3, 'CURRENT_DATE', '40.00');
+      await insertFlow(3, 'CURRENT_DATE', '500.00', 1);
+      await insertFlow(3, 'CURRENT_DATE - INTERVAL 40 DAY', '9999.00');
+      await insertFlow(90, 'CURRENT_DATE - INTERVAL 5 DAY', '100.00');
+      expect(await listMarketFirms(10, 0, window.from, window.to)).toEqual([
+        { firm_id: 2, display_name: 'TaxFree Co', income: '100.00', sale_count: 1, total_quantity: 1, total_volume: '25.00' },
+        { firm_id: 1, display_name: 'Acme Corp', income: '40.00', sale_count: 3, total_quantity: 29, total_volume: '150.00' },
+      ]);
+      expect(await countMarketFirms()).toBe(2);
+      expect((await listMarketFirms(1, 0, window.from, window.to)).map((f) => f.firm_id)).toEqual([2]);
+      expect((await listMarketFirms(1, 1, window.from, window.to)).map((f) => f.firm_id)).toEqual([1]);
+      expect(await listMarketFirms(1, 2, window.from, window.to)).toEqual([]);
+    });
+
+    it('breaks equal income by firm ID for stable pagination, and ranks a firm with none last', async () => {
+      await sql`DELETE FROM explorer_rollup_account_day WHERE account_id IN (3, 90)`.execute(db);
+      expect((await listMarketFirms(10, 0, window.from, window.to)).map((f) => [f.firm_id, f.income])).toEqual([[1, '0.00'], [2, '0.00']]);
+      await insertFlow(3, 'CURRENT_DATE', '10.00');
+      await insertFlow(90, 'CURRENT_DATE', '10.00');
+      expect((await listMarketFirms(1, 0, window.from, window.to)).map((f) => f.firm_id)).toEqual([1]);
+      expect((await listMarketFirms(1, 1, window.from, window.to)).map((f) => f.firm_id)).toEqual([2]);
+    });
+
+    it('does not count inflows to a removed firm account', async () => {
+      await sql`DELETE FROM explorer_rollup_account_day WHERE account_id IN (3, 90)`.execute(db);
+      await insertFlow(90, 'CURRENT_DATE', '75.00');
+      await sql`UPDATE firm_accounts SET removed_at = CURRENT_TIMESTAMP WHERE account_id = 90`.execute(db);
+      try {
+        expect((await listMarketFirms(10, 0, window.from, window.to)).find((f) => f.firm_id === 2)?.income).toBe('0.00');
+      } finally {
+        await sql`UPDATE firm_accounts SET removed_at = NULL WHERE account_id = 90`.execute(db);
+      }
+    });
   });
 
   it('a 30-day window excludes the 40-day-old sale from totals and items', async () => {
@@ -459,6 +494,28 @@ d('configurable authorization policy', () => {
     for (const key of ['player', 'government', 'moderator', 'admin']) {
       expect(roles.find(r => r.key === key)?.permissions.sort()).toEqual(permissionsFor(key).sort());
     }
+  });
+  describe('an audit row that cannot be written rolls the change back', () => {
+    const unwritable = () => vi.mocked(getViewer).mockResolvedValue({ anon: false, keycloakSub: 'x'.repeat(200), minecraftUuid: ALICE, minecraftName: 'Alice', linked: true, role: 'admin', capabilities: ['player', 'admin'], permissions: permissionsFor('admin') });
+
+    it('leaves no role behind when the role change cannot be recorded', async () => {
+      unwritable();
+      await expect(createRole(custom)).rejects.toBeInstanceOf(AuditWriteError);
+      const roles = await sql<{ role_key: string }>`SELECT role_key FROM explorer_role_definition WHERE role_key = 'auditor'`.execute(db);
+      expect(roles.rows).toEqual([]);
+    });
+
+    it('leaves the group unchanged when the change cannot be recorded', async () => {
+      unwritable();
+      const viewer = await getViewer();
+      const record = (trx: Parameters<typeof auditMutation>[2]) => auditMutation(viewer, { action: 'group.member.add', path: '/p', targetType: 'group', targetId: 1, before: null, after: null }, trx);
+      const stranger = '00000000-0000-0000-0000-00000000f00d';
+      await expect(addManualMember(1, stranger, ALICE, record)).rejects.toBeInstanceOf(AuditWriteError);
+      expect(await isManualGroupMember(1, stranger)).toBe(false);
+      await expect(createGroup({ name: 'Never made', description: null, createdBy: ALICE }, record)).rejects.toBeInstanceOf(AuditWriteError);
+      const made = await sql`SELECT 1 FROM explorer_group WHERE name = 'Never made'`.execute(db);
+      expect(made.rows).toEqual([]);
+    });
   });
   it('creates and assigns a custom role, then applies edited permissions on the next resolution', async () => {
     await createRole(custom);

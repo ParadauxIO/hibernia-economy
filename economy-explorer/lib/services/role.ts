@@ -40,7 +40,8 @@ async function directGrant(key: string, uuid: string, executor: Executor = db): 
 
 /**
  * Run a role change under the policy lock, then record it with its values
- * before and after (read inside the same transaction, so they are exact).
+ * before and after (read and written inside the same transaction, so they are
+ * exact and a failed audit row rolls the change back).
  */
 async function mutate<T>(
   permission: Permission,
@@ -48,18 +49,16 @@ async function mutate<T>(
   audit: { action: string; snapshot: (trx: Executor) => Promise<unknown> },
   operation: (trx: Executor, actor: Viewer) => Promise<T>,
 ): Promise<T> {
-  let before: unknown = null;
-  let after: unknown = null;
-  const result = await withPolicyMutation(permission, async (trx, actor) => {
-    before = await audit.snapshot(trx);
+  return withPolicyMutation(permission, async (trx, actor) => {
+    const before = await audit.snapshot(trx);
     const result = await operation(trx, actor);
     const remaining = await permissionsForRoles(actor.capabilities, trx);
     if (!remaining.includes(permission)) throw new ForbiddenError('This change would remove your own access to manage it. Grant another role first.');
-    after = await audit.snapshot(trx);
+    const after = await audit.snapshot(trx);
+    // In the same transaction: if the row cannot be written, the change rolls back.
+    await auditMutation(actor, { action: audit.action, path: `/admin/roles/${key}`, targetType: 'role', targetId: key, before, after }, trx);
     return result;
   });
-  await auditMutation(await getViewer(), { action: audit.action, path: `/admin/roles/${key}`, targetType: 'role', targetId: key, before, after });
-  return result;
 }
 
 export async function createRole(input: RoleInput): Promise<void> {

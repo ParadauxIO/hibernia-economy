@@ -112,27 +112,47 @@ export async function listItemSales(itemKey: string, limit: number, offset: numb
 
 // ── Market firms ─────────────────────────────────────────────────────────
 
-export async function listMarketFirms(limit: number, offset: number): Promise<MarketFirmRow[]> {
-  const r = await sql<{
-    firm_id: number;
-    display_name: string | null;
-    sale_count: string | number;
-    total_quantity: string | number;
-    total_volume: string;
-  }>`
-    SELECT cs.shop_firm_id AS firm_id, MAX(f.display_name) AS display_name, COUNT(*) AS sale_count,
-           COALESCE(SUM(cs.quantity),0) AS total_quantity, COALESCE(SUM(cs.total_price),0.00) AS total_volume
-    FROM chestshop_sale cs JOIN firm f ON f.firm_id = cs.shop_firm_id
-    WHERE cs.shop_firm_id IS NOT NULL GROUP BY cs.shop_firm_id
-    ORDER BY total_volume DESC, cs.shop_firm_id ASC LIMIT ${limit} OFFSET ${offset}
+/** A market firm with what it took in over a day window. */
+export interface RankedMarketFirmRow extends MarketFirmRow {
+  /** Inflows to the firm's active accounts over the window, leaving out transfers between its own accounts. */
+  income: string;
+}
+
+/**
+ * Firms that have run shops, ranked by income over [from, to] (inclusive
+ * 'YYYY-MM-DD' UTC days): the inflows to their active accounts in
+ * explorer_rollup_account_day, leaving out transfers between the firm's own
+ * accounts. Firms with none rank last, then by id. The all-time sale totals are
+ * read only for the page's firms.
+ */
+export async function listMarketFirms(limit: number, offset: number, from: string, to: string): Promise<RankedMarketFirmRow[]> {
+  const ranked = await sql<{ firm_id: number; display_name: string | null; income: string }>`
+    SELECT f.firm_id, f.display_name, COALESCE(SUM(d.inflow), 0.00) AS income
+    FROM firm f
+    LEFT JOIN firm_accounts fa ON fa.firm_id = f.firm_id AND fa.removed_at IS NULL
+    LEFT JOIN explorer_rollup_account_day d ON d.account_id = fa.account_id AND d.day BETWEEN ${from} AND ${to} AND d.is_internal = 0
+    WHERE EXISTS (SELECT 1 FROM chestshop_sale cs WHERE cs.shop_firm_id = f.firm_id)
+    GROUP BY f.firm_id, f.display_name
+    ORDER BY income DESC, f.firm_id ASC LIMIT ${limit} OFFSET ${offset}
   `.execute(db);
-  return r.rows.map((row) => ({
-    firm_id: row.firm_id,
-    display_name: row.display_name,
-    sale_count: Number(row.sale_count),
-    total_quantity: Number(row.total_quantity),
-    total_volume: row.total_volume,
-  }));
+  if (ranked.rows.length === 0) return [];
+  const totals = await sql<{ firm_id: number; sale_count: string | number; total_quantity: string | number; total_volume: string }>`
+    SELECT shop_firm_id AS firm_id, COUNT(*) AS sale_count,
+           COALESCE(SUM(quantity),0) AS total_quantity, COALESCE(SUM(total_price),0.00) AS total_volume
+    FROM chestshop_sale WHERE shop_firm_id IN (${sql.join(ranked.rows.map((r) => r.firm_id))}) GROUP BY shop_firm_id
+  `.execute(db);
+  const byFirm = new Map(totals.rows.map((t) => [t.firm_id, t]));
+  return ranked.rows.map((row) => {
+    const t = byFirm.get(row.firm_id);
+    return {
+      firm_id: row.firm_id,
+      display_name: row.display_name,
+      income: row.income,
+      sale_count: Number(t?.sale_count ?? 0),
+      total_quantity: Number(t?.total_quantity ?? 0),
+      total_volume: t?.total_volume ?? '0.00',
+    };
+  });
 }
 
 export async function countMarketFirms(): Promise<number> {

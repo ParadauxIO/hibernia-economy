@@ -58,6 +58,11 @@ jobs:
         run: npm run typecheck
       - name: Lint
         run: npm run lint
+      # Report only (ADT-285): unused files, exports and dependencies, configured in
+      # knip.json. Findings never fail the run; read them in the step log.
+      - name: Unused code report (knip)
+        continue-on-error: true
+        run: npx --yes knip@6.58.0
       - name: Rehearse identity repair and rollback
         run: node --test scripts/reconcile-identities.test.mjs
       # Thresholds live in vitest.config.mts.

@@ -513,6 +513,14 @@ input.filter-select { background-image: none; padding-right: var(--space-3); }
     font-size: var(--text-sm);
 }
 .state-error .state-title { color: var(--bad); }
+.state-warn {
+    padding: var(--space-3) var(--space-4);
+    border: 1px solid color-mix(in srgb, var(--warn) 45%, var(--border));
+    border-radius: var(--radius-sm);
+    background: color-mix(in srgb, var(--warn) 10%, var(--bg-card));
+    color: var(--fg);
+    font-size: var(--text-sm);
+}
 .state-ref { margin: var(--space-3) 0 0; color: var(--fg-muted); font-size: var(--text-xs); }
 
 .back-link {

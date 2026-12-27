@@ -21,12 +21,13 @@ export async function saveOversight(change: unknown) {
   if (!parsed.success) return { error: 'Check the reason and any limits. Use positive amounts or zero with up to two decimals.' };
   const input = parsed.data;
   try {
+    let note: string | null;
     if (input.type === 'mandate') {
       requirePermission(viewer, 'direct_debits.read');
       requirePermission(viewer, 'direct_debits.manage');
       await requireFeatureEnabled('business.direct_debits');
       await interveneDebit(input.id, input.expected, input.next, input.reason);
-      await auditMutation(viewer, { path: '/admin/direct-debits', targetType: 'direct_debit', targetId: input.id,
+      note = await auditMutation(viewer, { path: '/admin/direct-debits', targetType: 'direct_debit', targetId: input.id,
         action: 'direct_debit.update', before: { status: input.expected }, after: { status: input.next, reason: input.reason } });
       revalidatePath('/admin/direct-debits');
       revalidatePath('/me/direct-debits');
@@ -35,13 +36,13 @@ export async function saveOversight(change: unknown) {
       requirePermission(viewer, 'api_keys.limits');
       await requireFeatureEnabled('treasury.government_api_keys');
       await setKeyLimits(input.id, input.revision, input.payment, input.daily, input.reason);
-      await auditMutation(viewer, { path: '/admin/api-keys', targetType: 'api_key', targetId: input.id,
+      note = await auditMutation(viewer, { path: '/admin/api-keys', targetType: 'api_key', targetId: input.id,
         action: 'api_key.limits', before: { revision: input.revision },
         after: { payment: input.payment, daily: input.daily, reason: input.reason } });
       revalidatePath('/admin/api-keys/' + input.id);
       revalidatePath('/me/developer/keys/' + input.id);
     }
-    return { error: null };
+    return { error: null, ...(note ? { note } : {}) };
   } catch {
     return { error: 'Could not confirm the change. Refresh to check the latest state and your permissions before retrying.' };
   }

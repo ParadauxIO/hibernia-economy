@@ -2,6 +2,7 @@
 import { useState, useTransition } from 'react';
 import { Dialog } from '@democracycraft/design-system/popover';
 import { setRateLimitAction } from '@/lib/actions/admin';
+import { ActionNote } from '@/components/admin/ActionNote';
 import styles from '../admin.module.css';
 
 interface LimitDialogProps {
@@ -15,6 +16,7 @@ export function LimitDialog({ ownerUuid, ownerName, currentMultiplier }: LimitDi
   const [value, setValue] = useState(currentMultiplier);
   const [note, setNote] = useState('');
   const [err, setErr] = useState<string | null>(null);
+  const [auditNote, setAuditNote] = useState<string | null>(null);
   const [pending, start] = useTransition();
 
   function save() {
@@ -24,16 +26,18 @@ export function LimitDialog({ ownerUuid, ownerName, currentMultiplier }: LimitDi
       setErr('Enter a positive multiplier (1 = default).');
       return;
     }
+    setAuditNote(null);
     start(async () => {
       const r = await setRateLimitAction({ ownerUuid, multiplier: mult, note: note || null });
       if (!r.ok) setErr(r.error ?? 'Failed');
-      else { setErr(null); setOpen(false); }
+      else { setErr(null); setOpen(false); setAuditNote(r.note ?? null); }
     });
   }
 
   return (
     <>
       <button type="button" className="btn btn-quiet" onClick={() => setOpen(true)}>Limit</button>
+      <ActionNote note={auditNote} />
       {open && <Dialog
         open
         onClose={() => setOpen(false)}

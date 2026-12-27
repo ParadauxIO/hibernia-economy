@@ -369,6 +369,7 @@ npm ci
 npm run dev        # dev server at http://localhost:3000
 npm run build      # production build
 npm run typecheck && npm run lint
+npx knip@6.58.0   # unused files, exports and dependencies; report only in CI
 npm run coverage   # tests (uses a MariaDB service container in CI)
 ```
 

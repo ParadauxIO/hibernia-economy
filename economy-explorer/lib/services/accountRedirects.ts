@@ -160,15 +160,18 @@ function snapshot(value: AccountRedirectValue | null) {
   return value && { accountId: value.accountId, note: value.note };
 }
 
-/** Creates a redirect (`expectedAccountId` null) or changes the one that still points at `expectedAccountId`. */
-export async function saveAccountRedirect(viewer: SignedIn, input: unknown): Promise<void> {
+/**
+ * Creates a redirect (`expectedAccountId` null) or changes the one that still points at `expectedAccountId`.
+ * Returns the audit note when the change was made but its audit row was not written.
+ */
+export async function saveAccountRedirect(viewer: SignedIn, input: unknown): Promise<string | null> {
   requirePermission(viewer, 'account_redirects.manage');
   const { playerUuid, accountId: targetId, note, expectedAccountId } = parse(saveInput, input);
   const trimmed = note?.trim() || null;
   if (trimmed && trimmed.length > MAX_NOTE_LENGTH) throw new Error(`A note can be at most ${MAX_NOTE_LENGTH} characters.`);
   const uuid = playerUuid.toLowerCase();
   const change = await setAccountRedirect(uuid, { accountId: targetId, note: trimmed, expectedAccountId });
-  await auditMutation(viewer, {
+  return auditMutation(viewer, {
     action: change.previous ? 'account_redirect.update' : 'account_redirect.create',
     path: PAGE, targetType: 'account_redirect', targetId: uuid,
     before: snapshot(change.previous), after: snapshot(change.current),
@@ -176,12 +179,12 @@ export async function saveAccountRedirect(viewer: SignedIn, input: unknown): Pro
 }
 
 /** Removes a redirect, provided it still points at `expectedAccountId`. */
-export async function removeAccountRedirect(viewer: SignedIn, input: unknown): Promise<void> {
+export async function removeAccountRedirect(viewer: SignedIn, input: unknown): Promise<string | null> {
   requirePermission(viewer, 'account_redirects.manage');
   const { playerUuid, expectedAccountId } = parse(removeInput, input);
   const uuid = playerUuid.toLowerCase();
   const change = await deleteAccountRedirect(uuid, expectedAccountId);
-  await auditMutation(viewer, {
+  return auditMutation(viewer, {
     action: 'account_redirect.delete', path: PAGE, targetType: 'account_redirect', targetId: uuid,
     before: snapshot(change.previous), after: null,
   });

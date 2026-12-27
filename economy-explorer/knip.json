@@ -1,0 +1,14 @@
+{
+  "$schema": "https://unpkg.com/knip@6/schema.json",
+  "ignoreExportsUsedInFile": { "interface": true, "type": true },
+  "workspaces": {
+    ".": {
+      "entry": ["playwright*.config.ts", "scripts/*.mjs", "test/**/*.{ts,tsx}"],
+      "project": ["**/*.{ts,tsx,mts,mjs}", "!.next/**", "!packages/**", "!lib/db.generated.ts"]
+    },
+    "packages/design-system": {
+      "entry": ["src/*/index.ts"],
+      "project": ["src/**/*.{ts,tsx}"]
+    }
+  }
+}

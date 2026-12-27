@@ -10,6 +10,8 @@ import { useMemo, useOptimistic, useRef, useState, useSyncExternalStore, useTran
 import { Popover } from '@democracycraft/design-system/popover';
 import type { ColumnOption } from '@democracycraft/design-system/table';
 import { FilterEditor } from '@/components/FilterBarEditors';
+import { useCspNonce } from '@/components/CspNonce';
+import { useCurrency } from '@/components/CurrencyContext';
 import {
   cleared,
   describeFilter,
@@ -116,7 +118,7 @@ function PlusIcon() {
 }
 
 export function FilterBar({
-  table, total, totalIsFloor = false, counts, entityLabels, searchEntity, columns, tableId, currency = '$', exportSlot,
+  table, total, totalIsFloor = false, counts, entityLabels, searchEntity, columns, tableId, currency: currencyProp, exportSlot,
 }: FilterBarProps) {
   const router = useRouter();
   const params = useSearchParams();
@@ -124,6 +126,9 @@ export function FilterBar({
   const [pending, startTransition] = useTransition();
   const [state, setOptimistic] = useOptimistic<TableState>(urlState);
 
+  const nonce = useCspNonce();
+  const contextCurrency = useCurrency();
+  const currency = currencyProp ?? contextCurrency;
   const [text, setText] = useState(urlState.q);
   const [syncedQ, setSyncedQ] = useState(urlState.q);
   if (syncedQ !== urlState.q) {
@@ -221,7 +226,7 @@ export function FilterBar({
   return (
     <div className="fb" aria-busy={pending || undefined}>
       {showColumns && hiddenColumns.length > 0 && (
-        <style>{hiddenColumns.filter((k) => SAFE_ID.test(k)).map((k) => `#${tableId} [data-col="${k}"]`).join(',\n') + '{display:none}'}</style>
+        <style nonce={nonce} suppressHydrationWarning>{hiddenColumns.filter((k) => SAFE_ID.test(k)).map((k) => `#${tableId} [data-col="${k}"]`).join(',\n') + '{display:none}'}</style>
       )}
       <div className="fb-row">
         <form className="fb-search" role="search" aria-label={`Search and filter ${table.noun.many}`} onSubmit={(event) => { event.preventDefault(); commitSearch(); }}>

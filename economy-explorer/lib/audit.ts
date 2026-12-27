@@ -1,6 +1,6 @@
 import 'server-only';
 import { headers } from 'next/headers';
-import { sql } from 'kysely';
+import { sql, type Kysely } from 'kysely';
 import { db, uuidToBin } from '@/lib/db';
 import type { Viewer } from '@/lib/auth/viewer';
 import { auditRole, hasFirmFinancialAccess } from '@/lib/auth/access';
@@ -22,8 +22,12 @@ import {
 //   * relationship reads: GOVERNMENT and BUSINESS accounts read through an
 //     account or firm relationship rather than a global `.all` permission
 //     (auditRelationshipRead), throttled to one row per viewer, account and hour.
-// Every write is fail-open: an audit failure is logged and counted in
+// Views and relationship reads are fail-open: a failure is logged and counted in
 // explorer_audit_writes_total{outcome="error"}, and never fails the request.
+// A mutation written inside the change's own transaction (auditMutation with an
+// executor) is fail-closed: AuditWriteError rolls the change back. A mutation
+// whose change is already committed (REST calls) returns a note instead of
+// throwing.
 
 export type AuditTargetType =
   | 'account' | 'transaction' | 'firm' | 'player' | 'chestshop' | 'global'
@@ -59,20 +63,49 @@ function rowValues(r: AuditRow) {
     ${serializeAuditValue(r.before)}, ${serializeAuditValue(r.after)})`;
 }
 
-async function insertRows(kind: AuditWriteKind, rows: readonly AuditRow[]): Promise<void> {
-  if (rows.length === 0) return;
+/**
+ * Thrown when the audit row for a change made inside the Explorer's own
+ * database transaction cannot be written. The transaction rolls back, so the
+ * change was not made.
+ */
+export class AuditWriteError extends Error {
+  constructor(options?: ErrorOptions) {
+    super('The change was not made: it could not be recorded in the audit log. Try again.', options);
+    this.name = 'AuditWriteError';
+  }
+}
+
+/**
+ * What an action tells the admin when the change was already committed (through
+ * the REST API, say) and only its audit row failed. It is a success with a note,
+ * never a failure: a retry would repeat the change.
+ */
+export const AUDIT_NOTE = 'The change was made, but it could not be recorded in the audit log. Check the audit log before repeating it.';
+
+/**
+ * Views and relationship reads are fail-open: a failed insert is logged and
+ * counted and the page still works. A mutation row has two modes (see
+ * {@link auditMutation}); `failClosed` is the in-transaction one.
+ */
+async function insertRows(kind: AuditWriteKind, rows: readonly AuditRow[], failClosed = false, exec: Kysely<any> = db): Promise<boolean> { // eslint-disable-line @typescript-eslint/no-explicit-any
+  if (rows.length === 0) return true;
   try {
     await sql`
       INSERT INTO explorer_audit
         (actor_sub, actor_uuid_bin, actor_name, actor_role, action,
          method, path, target_type, target_id, outcome, source_ip, before_json, after_json)
       VALUES ${sql.join(rows.map(rowValues))}
-    `.execute(db);
+    `.execute(exec);
     recordAuditWrite(kind, 'ok');
+    return true;
   } catch (err) {
-    // Fail-open: log and count, never interrupt the request.
     recordAuditWrite(kind, 'error');
-    console.warn('[audit] insert failed:', err);
+    if (failClosed) {
+      console.warn('[audit] insert failed; rolling the change back:', err);
+      throw new AuditWriteError({ cause: err });
+    }
+    console.error('[audit] insert failed:', err);
+    return false;
   }
 }
 
@@ -100,18 +133,11 @@ export async function audit(args: {
 async function sourceIp(): Promise<string | null> {
   try {
     const h = await headers();
-    // Prefer the trusted gateway's address over the client-controlled
-    // X-Forwarded-For leftmost hop, which is spoofable — a caller could otherwise
-    // forge the source IP recorded against their own audited actions (same reasoning
-    // as the rate-limiter, ADT-15/124). x-envoy-external-address is set by the Envoy
-    // gateway and x-real-ip by the ingress; the XFF leftmost hop is a last-resort,
-    // best-effort fallback only.
-    return (
-      h.get('x-envoy-external-address')?.trim() ||
-      h.get('x-real-ip')?.trim() ||
-      h.get('x-forwarded-for')?.split(',')[0]?.trim() ||
-      null
-    );
+    // Only the address the trusted Envoy gateway sets is used. Every other
+    // forwarding header is client-controlled, so a caller could otherwise forge
+    // the source IP recorded against their own audited actions (same reasoning
+    // as the rate-limiter, ADT-15/124). Without it the row records no address.
+    return h.get('x-envoy-external-address')?.trim() || null;
   } catch {
     return null; // headers() unavailable outside a request
   }
@@ -152,8 +178,14 @@ export async function auditView(
  * succeeded, with the value as it was read just before (`before`) and as the
  * write returned or left it (`after`). Either may be null: a create has no
  * before, a delete no after. Values are stored as JSON, capped at 16 KiB each.
- * Fail-open.
- */
+ *
+ * Pass `executor` (the transaction the change is made in) for a change to the
+ * Explorer's own database: the row is written in that transaction and, if it
+ * cannot be, throws {@link AuditWriteError} so the change rolls back. Without
+ * it the change is already committed (a REST call): a failed insert is logged
+ * at error level and the note {@link AUDIT_NOTE} is returned for the action to
+ * show next to its success; it is null when the row was written.
+  */
 export async function auditMutation(
   viewer: Viewer,
   opts: {
@@ -167,9 +199,10 @@ export async function auditMutation(
     after: unknown;
     outcome?: number;
   },
-): Promise<void> {
-  if (viewer.anon) return;
-  await insertRows('mutation', [{
+  executor?: Kysely<any>, // eslint-disable-line @typescript-eslint/no-explicit-any
+): Promise<string | null> {
+  if (viewer.anon) return null;
+  const ok = await insertRows('mutation', [{
     viewer,
     method: 'POST',
     path: opts.path,
@@ -180,7 +213,8 @@ export async function auditMutation(
     sourceIp: await sourceIp(),
     before: opts.before ?? null,
     after: opts.after ?? null,
-  }]);
+  }], executor !== undefined, executor);
+  return ok ? null : AUDIT_NOTE;
 }
 
 /** An account read through a relationship. */

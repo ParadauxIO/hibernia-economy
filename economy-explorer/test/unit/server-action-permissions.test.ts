@@ -55,6 +55,7 @@ vi.mock('@/lib/sql/accountRedirects', () => boundary.redirect);
 vi.mock('@/lib/sql/players', () => boundary.player);
 vi.mock('@/lib/sql/me', () => boundary.me);
 vi.mock('@/lib/audit', () => boundary.audit);
+vi.mock('@/lib/services/firmRoleEdit', () => ({ firmRoleEditPermission: async () => 'firm.roles.manage' }));
 vi.mock('@/lib/util/ssrf', () => boundary.ssrf);
 vi.mock('next/cache', () => boundary.cache);
 vi.mock('next/navigation', () => ({
@@ -164,7 +165,7 @@ const cases: ActionCase[] = [
   { name: 'activate own webhook', permission: 'webhooks.manage', invoke: () => webhooks.setWebhookActiveAction(5, true), write: boundary.rest.setWebhookActive!, withId: [(id) => webhooks.setWebhookActiveAction(id, true)] },
   { name: 'update own webhook URL', permission: 'webhooks.manage', invoke: () => webhooks.setWebhookUrlAction(5, url), write: boundary.rest.setWebhookUrl!, withId: [(id) => webhooks.setWebhookUrlAction(id, url)] },
   { name: 'rotate own webhook secret', permission: 'webhooks.manage', invoke: () => webhooks.rotateWebhookSecretAction(5), write: boundary.rest.setWebhookSecret!, withId: [(id) => webhooks.rotateWebhookSecretAction(id)] },
-  { name: 'edit firm role', permission: 'firm.read', invoke: () => saveRole(7), write: boundary.rest.editFirmRole!, withId: [(id) => saveRole(id)] },
+  { name: 'edit firm role', permission: 'firm.roles.manage', invoke: () => saveRole(7), write: boundary.rest.editFirmRole!, withId: [(id) => saveRole(id)] },
   { name: 'delete own webhook', permission: 'webhooks.manage', invoke: () => webhooks.deleteWebhookAction(5), write: boundary.rest.deleteWebhook!, withId: [(id) => webhooks.deleteWebhookAction(id)] },
 ];
 

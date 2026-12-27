@@ -20,7 +20,7 @@ Plenty is public:
   Select **Tax exempt** to see firms exempt from the weekly corporate balance tax.
   Edit the filter and choose **No** to see firms without an exemption.
   Internal accounts and activity require permission.
-- **Market** — ChestShop prices, top items, and sales volume.
+- **Market** — ChestShop prices, top items, and sales volume. The firms list ranks firms that run shops by their income over the last 30 days (inflows to the firm’s accounts, not counting transfers between its own accounts); the figures are visible to staff.
 - **Money flow** and other economy-wide charts.
 - **Search** — press **Ctrl K** (**⌘K** on a Mac), **/**, or the **Search** button
   in the top bar. Type two or more letters to find players, accounts (by name or

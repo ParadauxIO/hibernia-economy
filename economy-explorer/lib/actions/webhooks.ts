@@ -6,6 +6,7 @@ import { requireLinkedViewer } from '@/lib/auth/linked';
 import { ForbiddenError } from '@/lib/errors';
 import { requirePermission } from '@/lib/auth/access';
 import { auditMutation, auditView } from '@/lib/audit';
+import { readAfter } from '@/lib/auditAfter';
 import { findAdminWebhook } from '@/lib/sql/admin';
 import type { AdminWebhookRow } from '@/lib/sql/webhook';
 import { assertPublicHttpsUrl } from '@/lib/util/ssrf';
@@ -22,7 +23,7 @@ import {
 } from '@/lib/treasury';
 import { actionError } from '@/lib/actionError';
 
-export type WebhookActionResult = { ok: boolean; error?: string; secret?: string };
+export type WebhookActionResult = { ok: boolean; error?: string; secret?: string; /** Set when the change was made but its audit row could not be written. */ note?: string };
 
 // An action receives whatever its caller posts: the id is checked before it is used.
 const INVALID: WebhookActionResult = { ok: false, error: 'Invalid request.' };
@@ -198,12 +199,12 @@ export async function adminCreateWebhookAction(args: { accountId: number; url: s
       targetUrl: args.url.trim(),
       secret,
     });
-    await auditMutation(viewer, {
+    const note = await auditMutation(viewer, {
       action: 'webhook.create', path: '/admin/webhooks/create', targetType: 'account', targetId: args.accountId,
       before: null, after: { accountId: args.accountId, ownerUuid, url: args.url.trim(), active: true },
     });
     revalidatePath('/admin/webhooks');
-    return { ok: true, secret };
+    return { ok: true, secret, ...(note ? { note } : {}) };
   } catch (e) {
     return { ok: false, error: actionError(e) };
   }
@@ -217,12 +218,12 @@ export async function adminSetWebhookActiveAction(id: number, active: boolean): 
     const before = webhookSnapshot(await findAdminWebhook(id));
     const { affected: n } = await setWebhookActive(id, active, 'any-owner');
     if (n === 0) return { ok: false, error: 'Webhook not found.' };
-    await auditMutation(viewer, {
+    const note = await auditMutation(viewer, {
       action: 'webhook.active', path: '/admin/webhooks/active', targetType: 'webhook', targetId: id,
-      before, after: webhookSnapshot(await findAdminWebhook(id)),
+      before, after: await readAfter(async () => webhookSnapshot(await findAdminWebhook(id))),
     });
     revalidatePath('/admin/webhooks');
-    return { ok: true };
+    return { ok: true, ...(note ? { note } : {}) };
   } catch (e) {
     return { ok: false, error: actionError(e) };
   }
@@ -236,9 +237,9 @@ export async function adminDeleteWebhookAction(id: number): Promise<WebhookActio
     const before = webhookSnapshot(await findAdminWebhook(id));
     const { affected: n } = await deleteWebhook(id, 'any-owner');
     if (n === 0) return { ok: false, error: 'Webhook not found.' };
-    await auditMutation(viewer, { action: 'webhook.delete', path: '/admin/webhooks/delete', targetType: 'webhook', targetId: id, before, after: null });
+    const note = await auditMutation(viewer, { action: 'webhook.delete', path: '/admin/webhooks/delete', targetType: 'webhook', targetId: id, before, after: null });
     revalidatePath('/admin/webhooks');
-    return { ok: true };
+    return { ok: true, ...(note ? { note } : {}) };
   } catch (e) {
     return { ok: false, error: actionError(e) };
   }
@@ -253,13 +254,13 @@ export async function adminSetWebhookUrlAction(id: number, url: string): Promise
     const before = webhookSnapshot(await findAdminWebhook(id));
     const { affected } = await setWebhookUrl(id, url.trim(), 'any-owner');
     if (!affected) return { ok: false, error: 'Webhook not found.' };
-    await auditMutation(viewer, {
+    const note = await auditMutation(viewer, {
       action: 'webhook.url', path: `/admin/webhooks/${id}`, targetType: 'webhook', targetId: id,
-      before, after: webhookSnapshot(await findAdminWebhook(id)),
+      before, after: await readAfter(async () => webhookSnapshot(await findAdminWebhook(id))),
     });
     revalidatePath('/admin/webhooks');
     revalidatePath(`/admin/webhooks/${id}`);
-    return { ok: true };
+    return { ok: true, ...(note ? { note } : {}) };
   } catch (e) { return { ok: false, error: actionError(e) }; }
 }
 
@@ -271,11 +272,11 @@ export async function adminRotateWebhookSecretAction(id: number): Promise<Webhoo
     const secret = newSecret();
     const { affected } = await setWebhookSecret(id, secret, 'any-owner');
     if (!affected) return { ok: false, error: 'Webhook not found.' };
-    await auditMutation(viewer, {
+    const note = await auditMutation(viewer, {
       action: 'webhook.secret.rotate', path: `/admin/webhooks/${id}`, targetType: 'webhook', targetId: id,
       before: { secret: '[redacted]' }, after: { secret: '[rotated]' },
     });
     revalidatePath(`/admin/webhooks/${id}`);
-    return { ok: true, secret };
+    return { ok: true, secret, ...(note ? { note } : {}) };
   } catch (e) { return { ok: false, error: actionError(e) }; }
 }

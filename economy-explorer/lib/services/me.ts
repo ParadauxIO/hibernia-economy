@@ -7,13 +7,13 @@ import type { Viewer } from '@/lib/auth/viewer';
 import { parseMoney, toDbString } from '@/lib/money';
 import { addDays, utcDay, type DayRange } from '@/lib/rollup/days';
 import type { RollupJob } from '@/lib/rollup/steps';
-import { coveredPart, rangeCoverage, rollupCoverage, type CoverageMap, type RangeCoverage } from '@/lib/services/rollup';
+import { balanceAtRollupMark, coveredPart, rangeCoverage, rollupCoverage, type CoverageMap, type RangeCoverage } from '@/lib/services/rollup';
 import {
   selectAccountRelations, selectFirmRoles, selectMonthlyFlowGroups, selectPostings, selectTopCounterparties,
   type AccountRelationRow, type FirmRoleRow, type SubjectAccount, type TopCounterpartyRow,
 } from '@/lib/sql/me';
 import { govUnitsForAccounts } from '@/lib/sql/govUnits';
-import { selectAccountNetSince } from '@/lib/sql/rollup';
+import { inConsistentSnapshot, selectAccountNetSince } from '@/lib/sql/rollup';
 import { groupAccounts, personalOf, toAccounts, type AccountGroup, type MyAccount } from './meGroups';
 import {
   addMonths, changeFraction, monthFirstDay, monthOf, monthOrEmpty, summariseMonths, toFeedRow, type FeedRow, type MonthFlows,
@@ -154,6 +154,14 @@ export async function getMeOverview(viewer: Viewer, uuid: string, range: DayRang
   return memo(key, ME_CACHE_MS, () => computeOverview(viewer, uuid, range, now), { maxStaleMs: ME_MAX_STALE_MS });
 }
 
+/** The balance at the rollup's mark and the daily nets after `from`, from one snapshot. */
+function balanceHistory(ids: readonly number[], from: string) {
+  return inConsistentSnapshot(async (conn) => ({
+    atMark: await balanceAtRollupMark(ids, conn),
+    nets: await selectAccountNetSince(ids, addDays(from, 1), conn),
+  }));
+}
+
 async function computeOverview(viewer: Viewer, uuid: string, range: DayRange, now: Date): Promise<MeOverview> {
   const today = utcDay(now);
   const thisMonth = monthOf(today);
@@ -166,8 +174,8 @@ async function computeOverview(viewer: Viewer, uuid: string, range: DayRange, no
   const flowCoverage = coverageOf(map, 'account_day', monthRange);
   const flowPart = coveredPart(flowCoverage, monthRange);
   const pairCoverage = coverageOf(map, 'pair_month', { from: monthFirstDay(thisMonth), to: today });
-  const [nets, flows, top, recent, units] = await Promise.all([
-    balanceCoverage.covered && ids.length ? selectAccountNetSince(ids, addDays(range.from, 1)) : Promise.resolve(null),
+  const [history, flows, top, recent, units] = await Promise.all([
+    balanceCoverage.covered && ids.length ? balanceHistory(ids, range.from) : Promise.resolve(null),
     flowPart ? selectMonthlyFlowGroups(ids, flowPart.from, flowPart.to) : Promise.resolve([]),
     pairCoverage.coveredTo ? selectTopCounterparties(ids, monthFirstDay(thisMonth), monthFirstDay(thisMonth), TOP_LIMIT) : Promise.resolve([]),
     selectPostings({
@@ -177,7 +185,7 @@ async function computeOverview(viewer: Viewer, uuid: string, range: DayRange, no
     govUnitsForAccounts(accounts.filter((a) => a.type === 'GOVERNMENT').map((a) => a.id)),
   ]);
 
-  const points = nets ? deriveBalances(current, nets, range) : [];
+  const points = history ? deriveBalances(history.atMark, history.nets, range) : [];
   const opening = points[0] ? parseMoney(points[0].balance) : null;
   const months = summariseMonths(flows);
   return {

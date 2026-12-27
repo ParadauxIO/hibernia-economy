@@ -4,6 +4,7 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<string, readonly Permission[]> = {
     "player.read",
     "account.read",
     "firm.read",
+    "firm.roles.manage",
     "firm.financials.read",
     "webhooks.read",
     "webhooks.manage"

@@ -25,6 +25,8 @@ These are the initial role settings; administrators can change their permissions
 | **moderator** | Read-only investigation of all accounts, firms, transactions and sales, with privileged reads audited. No administrative controls or writes. |
 | **admin** | Every permission, including administration of access, accounts, firms, API keys, webhooks and government units (`gov_units.manage`). |
 
+Editing a firm's roles on the website (the firm's Access tab) needs `firm.roles.manage` as well as the firm's own `roles.manage` permission. The player role holds it by default, so removing it from a role stops that role's holders editing firm roles on the web without touching their roster reads (`firm.read`). Until the migration that adds the permission has run on the server, the editor keeps using `firm.read`.
+
 Roles combine. Government is not a rank above player or below moderator: someone
 may hold both government and moderator. Public balances and aggregate market data
 remain public. In game, a firm's staff list, its account list and each account's members

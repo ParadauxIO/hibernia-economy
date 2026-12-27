@@ -14,6 +14,8 @@ export function actionError(error: unknown, fallback = 'Request failed. Try agai
 }
 
 function isInfrastructureError(error: Error): boolean {
+  // Its message is written for people, and its cause is the database error it wraps.
+  if (error.name === 'AuditWriteError') return false;
   // The API client's own errors have an application `code` and a message meant for people.
   if (error.name === 'TreasuryApiError') return false;
   const e = error as Error & { code?: unknown; errno?: unknown; sqlState?: unknown; sqlMessage?: unknown; cause?: unknown };

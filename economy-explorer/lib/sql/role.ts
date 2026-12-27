@@ -73,3 +73,29 @@ export async function listDirectRoleMemberPage(key: string, state: AdminRoleMemb
   `.execute(db);
   return result.rows.map(row => ({ uuid: binToUuid(row.player_uuid_bin), name: row.name }));
 }
+
+/**
+ * Whether the migration that seeds `firm.roles.manage` (V75) has been applied.
+ * The Explorer is deployed before the migration runs, so until then web role
+ * editing keeps its earlier `firm.read` gate. If the schema history cannot be
+ * read, the seeded permission row itself is the evidence: V75 inserts it for every
+ * role that holds firm.read, and nothing else creates it. Only if both reads fail
+ * does this throw: the caller must not guess which gate applies.
+ */
+export async function firmRolesManageSeeded(): Promise<boolean> {
+  try {
+    const r = await sql<{ applied: number }>`
+      SELECT COUNT(*) AS applied FROM flyway_schema_history WHERE version = '75' AND success = 1
+    `.execute(db);
+    return Number(r.rows[0]?.applied) > 0;
+  } catch (historyError) {
+    try {
+      const r = await sql<{ present: number }>`
+        SELECT COUNT(*) AS present FROM explorer_role_permission WHERE permission = 'firm.roles.manage'
+      `.execute(db);
+      return Number(r.rows[0]?.present) > 0;
+    } catch {
+      throw historyError;
+    }
+  }
+}

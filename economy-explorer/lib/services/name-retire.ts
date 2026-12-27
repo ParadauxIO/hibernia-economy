@@ -51,14 +51,10 @@ export async function retireLinkedPlayerName(viewer: SignedIn, raw: unknown): Pr
     throw e;
   }
 
-  // The name is already retired: an audit failure must not turn into a failure.
-  try {
-    await auditMutation(viewer, {
-      action: 'player.name.retire', path: '/admin/names/retire', targetType: 'player', targetId: player.uuid,
-      before: { name: player.name, accountId: government.id }, after: { name: null, accountId: government.id },
-    });
-  } catch (e) {
-    return { warning: `The name was retired but could not be recorded in the audit log: ${e instanceof Error ? e.message : String(e)}` };
-  }
-  return {};
+  // The name is already retired: an audit failure is reported as a warning, never as a failure.
+  const warning = await auditMutation(viewer, {
+    action: 'player.name.retire', path: '/admin/names/retire', targetType: 'player', targetId: player.uuid,
+    before: { name: player.name, accountId: government.id }, after: { name: null, accountId: government.id },
+  });
+  return warning ? { warning } : {};
 }

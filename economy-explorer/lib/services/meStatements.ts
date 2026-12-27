@@ -1,10 +1,10 @@
 import 'server-only';
 import type { Viewer } from '@/lib/auth/viewer';
 import { NotFoundError } from '@/lib/errors';
-import { parseMoney, toDbString, type Cents } from '@/lib/money';
+import { toDbString, type Cents } from '@/lib/money';
 import { utcDay } from '@/lib/rollup/days';
-import type { RangeCoverage } from '@/lib/services/rollup';
-import { inConsistentSnapshot, selectAccountDayMark, selectAccountNetAfter, selectCurrentBalance } from '@/lib/sql/rollup';
+import { balanceAtRollupMark, type RangeCoverage } from '@/lib/services/rollup';
+import { inConsistentSnapshot } from '@/lib/sql/rollup';
 import { selectFirstTxnIdsAtOrAfter, selectMonthlyFlowGroups, selectPostings, type MonthFlowGroupRow } from '@/lib/sql/me';
 import type { MyAccount } from './meGroups';
 import { addMonths, monthFirstDay, monthLastDay, monthOf, monthOrEmpty, summariseMonths, toFeedRow, type CategoryFlow, type FeedRow } from './meFlows';
@@ -83,24 +83,15 @@ function stepsOf(categories: readonly CategoryFlow[]): StatementStep[] {
 const LARGEST_LIMIT = 10;
 
 /**
- * The balance of `ids` as of the moment today's account_day rows were read, and
- * the monthly flows for `flowRange` (null: none), from one read-only snapshot
- * so a rollup commit cannot fall between the reads.
- *
- * Boundary: the mark has milliseconds but settlement_time whole seconds. A
- * posting stored at second S happened somewhere in [S, S + 1), so only seconds
- * after the mark's own second are certainly later. The mark is floored to its
- * second and postings with settlement_time strictly greater than that are
- * subtracted; the mark's own second counts as already read. A posting is
- * therefore never subtracted twice, and the rollup's own commit window is the
- * only slack left.
+ * The balance of `ids` at the rollup's mark (balanceAtRollupMark), and the monthly
+ * flows for `flowRange` (null: none), from one read-only snapshot so a rollup
+ * commit cannot fall between the reads.
  */
 async function readStatementFigures(ids: readonly number[], flowRange: { from: string; to: string } | null): Promise<{ current: Cents; flows: MonthFlowGroupRow[] }> {
   return inConsistentSnapshot(async (conn) => {
-    const [live, mark] = await Promise.all([selectCurrentBalance(ids, conn), selectAccountDayMark(conn)]);
-    const late = mark ? await selectAccountNetAfter(ids, new Date(Math.floor(mark.getTime() / 1000) * 1000), conn) : '0.00';
+    const current = await balanceAtRollupMark(ids, conn);
     const flows = flowRange ? await selectMonthlyFlowGroups(ids, flowRange.from, flowRange.to, conn) : [];
-    return { current: parseMoney(live) - parseMoney(late), flows };
+    return { current, flows };
   });
 }
 

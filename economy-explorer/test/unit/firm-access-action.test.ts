@@ -7,6 +7,7 @@ vi.mock('@/lib/auth/linked', () => ({ requireLinkedViewer: async () => ({ minecr
 vi.mock('@/lib/auth/access', () => ({ requirePermission: mocks.platform }));
 vi.mock('@/lib/sql/firmAccess', () => ({ hasFirmAction: mocks.check }));
 vi.mock('@/lib/treasury', () => ({ editFirmRole: mocks.edit }));
+vi.mock('@/lib/services/firmRoleEdit', () => ({ firmRoleEditPermission: async () => 'firm.roles.manage' }));
 
 const edit = { operation: 'SAVE', name: 'Lead', newName: 'Lead', actions: ['money.spend'], rank: 2, revision: 3 } as const;
 beforeEach(() => vi.resetAllMocks());
@@ -51,10 +52,9 @@ it('refuses a viewer without the platform permission before any check', async ()
   expect(mocks.edit).not.toHaveBeenCalled();
 });
 
-it('reports a saved change as saved when the audit write throws', async () => {
-  vi.spyOn(console, 'warn').mockImplementation(() => {});
+it('still reports the saved change as a success when its audit row cannot be written', async () => {
   mocks.check.mockResolvedValueOnce(true);
-  mocks.audit.mockRejectedValueOnce(new Error('audit store down'));
+  mocks.audit.mockResolvedValueOnce('The change was made, but it could not be recorded in the audit log.');
   expect(await saveFirmRole(1, { ...edit, actions: [] })).toBeNull();
   expect(mocks.edit).toHaveBeenCalledTimes(1);
 });

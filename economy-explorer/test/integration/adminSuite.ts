@@ -2,10 +2,10 @@
 // Registered from sql.test.ts so it shares that file's single resetDb() and runs
 // serially with it.
 import { sql } from 'kysely';
-import { afterAll, beforeAll, expect, it } from 'vitest';
+import { afterAll, beforeAll, expect, it, vi } from 'vitest';
 import { db, uuidToBin } from '@/lib/db';
 import type { Viewer } from '@/lib/auth/viewer';
-import { audit, auditMutation, auditRelationshipRead, setRelationshipReadThrottleForTests } from '@/lib/audit';
+import { audit, AUDIT_NOTE, AuditWriteError, auditMutation, auditRelationshipRead, setRelationshipReadThrottleForTests } from '@/lib/audit';
 import { memoryThrottleStore } from '@/lib/auditThrottle';
 import { parseAuditValue } from '@/lib/auditDiff';
 import { countAuditByAction, findAuditEntry, listAuditPage } from '@/lib/sql/audit';
@@ -89,9 +89,24 @@ export function adminSuite(d: (name: string, fn: () => void) => void): void {
       expect(rows.at(-1)).toMatchObject({ action: 'view', before_json: null, after_json: null });
     });
 
-    it('is fail-open: an insert error never throws', async () => {
+    it('fails closed for a mutation inside a transaction: an insert error throws AuditWriteError', async () => {
+      await expect(db.transaction().execute((trx) => auditMutation(viewer({ keycloakSub: 'x'.repeat(200) }), {
+        action: 'account.rename', path: '/p', targetType: 'account', targetId: 1, before: null, after: null,
+      }, trx))).rejects.toBeInstanceOf(AuditWriteError);
+    });
+
+    it('returns a note for a mutation that is already committed: an insert error never throws', async () => {
+      const spy = vi.spyOn(console, 'error').mockImplementation(() => {});
       await expect(auditMutation(viewer({ keycloakSub: 'x'.repeat(200) }), {
         action: 'account.rename', path: '/p', targetType: 'account', targetId: 1, before: null, after: null,
+      })).resolves.toBe(AUDIT_NOTE);
+      expect(spy).toHaveBeenCalled();
+      spy.mockRestore();
+    });
+
+    it('stays fail-open for a view: an insert error never throws', async () => {
+      await expect(audit({
+        viewer: viewer({ keycloakSub: 'x'.repeat(200) }), method: 'GET', path: '/p', targetType: 'global', targetId: null, outcome: 200, sourceIp: null,
       })).resolves.toBeUndefined();
     });
 

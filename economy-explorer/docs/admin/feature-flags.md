@@ -31,8 +31,8 @@ The flag list itself requires the initial V52 migration.
 
 If another operator changed the flag while your page was open, the save is
 rejected. Refresh and review the current value before trying again. Changes are
-recorded in the existing audit trail; audit storage failures follow the existing
-fail-open audit policy.
+recorded in the existing audit trail. The flag and its audit row are saved in one transaction, so if the audit row
+cannot be written the save is rolled back and reports that the change was not made.
 
 Disabling stops new operations after propagation. Transactions already underway
 finish normally, and past changes are not rolled back. Services without a fresh

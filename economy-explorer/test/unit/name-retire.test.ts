@@ -140,9 +140,9 @@ describe('retireLinkedPlayerName', () => {
   });
 
   it('returns a warning, not a failure, when the audit log cannot record a change that was made', async () => {
-    vi.mocked(auditMutation).mockRejectedValue(new Error('db down'));
+    vi.mocked(auditMutation).mockResolvedValue('The change was made, but it could not be recorded.');
     await expect(retireLinkedPlayerName(viewer(), { key: KEY, confirmation: 'Sheriff' })).resolves.toEqual({
-      warning: 'The name was retired but could not be recorded in the audit log: db down',
+      warning: 'The change was made, but it could not be recorded.',
     });
     expect(retirePlayerName).toHaveBeenCalledTimes(1);
   });

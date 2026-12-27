@@ -5,6 +5,7 @@ import { revalidatePath } from 'next/cache';
 import { requireLinkedViewer } from '@/lib/auth/linked';
 import { requirePermission } from '@/lib/auth/access';
 import { auditMutation } from '@/lib/audit';
+import { readAfter } from '@/lib/auditAfter';
 import { changeFirmProprietor, releaseFirmName, setFirmTaxExempt, syncFirmAccounts, type FirmOperationResult, disbandFirm, renameFirm, updateFirmDetails, type DisbandResult, type FirmResult } from '@/lib/treasury';
 import { getFirmOperationState, findFirmById, getFirmHeader } from '@/lib/sql/firm';
 import { firmSnapshot } from '@/lib/actions/firm-snapshot';
@@ -23,7 +24,7 @@ const INVALID = { ok: false, error: 'Invalid request.' };
 export async function disbandFirmAction(
   firmId: number,
   confirmName: string,
-): Promise<{ ok: boolean; error?: string; result?: DisbandResult }> {
+): Promise<{ ok: boolean; error?: string; note?: string; result?: DisbandResult }> {
   const viewer = await requireLinkedViewer();
   requirePermission(viewer, 'firm.disband');
   if (!isId(firmId)) return INVALID;
@@ -36,12 +37,12 @@ export async function disbandFirmAction(
     }
     const before = firmSnapshot(await getFirmHeader(firmId));
     const result = await disbandFirm(firmId);
-    await auditMutation(viewer, {
+    const note = await auditMutation(viewer, {
       action: 'firm.disband', path: '/admin/firms/disband', targetType: 'firm', targetId: firmId,
-      before, after: { ...firmSnapshot(await getFirmHeader(firmId)), sweep: result.accounts },
+      before, after: { ...(await readAfter(async () => firmSnapshot(await getFirmHeader(firmId)))), sweep: result.accounts },
     });
     revalidatePath('/admin/firms');
-    return { ok: true, result };
+    return { ok: true, result, ...(note ? { note } : {}) };
   } catch (e) {
     return { ok: false, error: actionError(e) };
   }
@@ -52,7 +53,7 @@ export async function disbandFirmAction(
 export async function renameFirmAction(
   firmId: number,
   newName: string,
-): Promise<{ ok: boolean; error?: string; result?: FirmResult }> {
+): Promise<{ ok: boolean; error?: string; note?: string; result?: FirmResult }> {
   const viewer = await requireLinkedViewer();
   requirePermission(viewer, 'firm.rename');
   if (!isId(firmId)) return INVALID;
@@ -61,12 +62,12 @@ export async function renameFirmAction(
     if (!name) return { ok: false, error: 'A new name is required.' };
     const before = firmSnapshot(await getFirmHeader(firmId));
     const result = await renameFirm(firmId, name);
-    await auditMutation(viewer, {
+    const note = await auditMutation(viewer, {
       action: 'firm.rename', path: '/admin/firms/rename', targetType: 'firm', targetId: firmId,
       before: before && { displayName: before.displayName }, after: { displayName: result.displayName },
     });
     revalidatePath('/admin/firms');
-    return { ok: true, result };
+    return { ok: true, result, ...(note ? { note } : {}) };
   } catch (e) {
     return { ok: false, error: actionError(e) };
   }
@@ -76,21 +77,21 @@ export async function renameFirmAction(
 export async function updateFirmDetailsAction(
   firmId: number,
   body: { discordUrl: string | null; hqRegion: string | null },
-): Promise<{ ok: boolean; error?: string; result?: FirmResult }> {
+): Promise<{ ok: boolean; error?: string; note?: string; result?: FirmResult }> {
   const viewer = await requireLinkedViewer();
   requirePermission(viewer, 'firm.details.update');
   if (!isId(firmId)) return INVALID;
   try {
     const before = firmSnapshot(await getFirmHeader(firmId));
     const result = await updateFirmDetails(firmId, body);
-    const after = firmSnapshot(await getFirmHeader(firmId));
-    await auditMutation(viewer, {
+    const after = await readAfter(async () => firmSnapshot(await getFirmHeader(firmId)));
+    const note = await auditMutation(viewer, {
       action: 'firm.details.update', path: '/admin/firms/details', targetType: 'firm', targetId: firmId,
       before: before && { discordUrl: before.discordUrl, hqRegion: before.hqRegion },
       after: after && { discordUrl: after.discordUrl, hqRegion: after.hqRegion },
     });
     revalidatePath('/admin/firms');
-    return { ok: true, result };
+    return { ok: true, result, ...(note ? { note } : {}) };
   } catch (e) {
     return { ok: false, error: actionError(e) };
   }
@@ -102,7 +103,7 @@ const firmOperationSchema = z.discriminatedUnion('operation', [
   z.object({ operation: z.literal('tax-exemption'), exempt: z.boolean() }),
   z.object({ operation: z.literal('sync-accounts') }),
 ]);
-export async function operateFirmAction(firmId: number, raw: unknown): Promise<{ ok: boolean; error?: string; result?: FirmOperationResult }> {
+export async function operateFirmAction(firmId: number, raw: unknown): Promise<{ ok: boolean; error?: string; note?: string; result?: FirmOperationResult }> {
   const viewer = await requireLinkedViewer();
   const permissions = {
     proprietor: 'firm.owner.change', 'release-name': 'firm.name.release',
@@ -126,13 +127,13 @@ export async function operateFirmAction(firmId: number, raw: unknown): Promise<{
       case 'tax-exemption': result = await setFirmTaxExempt(firmId, input.exempt); break;
       case 'sync-accounts': result = await syncFirmAccounts(firmId); break;
     }
-    await auditMutation(viewer, {
+    const note = await auditMutation(viewer, {
       action: permissions[input.operation], path: `/admin/firms/${firmId}`, targetType: 'firm', targetId: firmId,
-      before, after: { ...firmSnapshot(await getFirmHeader(firmId)), ...await getFirmOperationState(firmId), result },
+      before, after: { ...(await readAfter(async () => ({ ...firmSnapshot(await getFirmHeader(firmId)), ...await getFirmOperationState(firmId) }))), result },
     });
     revalidatePath('/admin/firms');
     revalidatePath(`/admin/firms/${firmId}`);
     revalidatePath('/admin/accounts');
-    return { ok: true, result };
+    return { ok: true, result, ...(note ? { note } : {}) };
   } catch (e) { return { ok: false, error: actionError(e) }; }
 }

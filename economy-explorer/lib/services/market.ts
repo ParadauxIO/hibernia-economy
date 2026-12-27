@@ -1,3 +1,4 @@
+import { rankingWindow } from '@/lib/marketWindow';
 import 'server-only';
 import { auditView } from '@/lib/audit';
 import { hasPermission } from '@/lib/auth/access';
@@ -9,7 +10,7 @@ import { addDays, utcDay, type DayRange } from '@/lib/rollup/days';
 import {
   countCatalogue, countItemsTraded, countMarketFirms, countShopDirectory, countShops, listMarketFirms, findItemIdentities, findShopItemsByPrefix, listCatalogue, listItemSales, listNewestShops,
   getMarketFirm, getMarketFirmIdentity, listFirmMarketItems, listShopDirectory, listShops, selectItemMovers, selectItemWindow, selectMarketDays,
-  type ItemIdentityRow, type MarketItemRow, type ItemWindowRow, type MarketDayRow, type MarketFirmRow, type MarketSaleRow, type MarketShopRow,
+  type ItemIdentityRow, type MarketItemRow, type ItemWindowRow, type MarketDayRow, type MarketFirmRow, type RankedMarketFirmRow, type MarketSaleRow, type MarketShopRow,
 } from '@/lib/sql/market';
 import { hasFirmAction } from '@/lib/sql/firmAccess';
 import { itemDays, rangeCoverage, rollupCoverage, type ItemDay, type RangeCoverage } from '@/lib/services/rollup';
@@ -219,15 +220,16 @@ export async function getRecentItemSales(itemKey: string, limit: number): Promis
 }
 
 /**
- * Firms ranked by all-time ChestShop volume. One grouped pass over
- * chestshop_sale by shop_firm_id using the covering idx_cs_firm_totals index.
- * The rollups have no firm dimension, so it is cached for ten minutes and served
- * stale while it refreshes. Pagination limits results, not the aggregation work.
+ * Firms ranked by income over the last 30 days (inflows to their accounts, from
+ * explorer_rollup_account_day). The all-time sale totals are read for the page's
+ * firms only. It is cached for ten minutes and served stale while it refreshes,
+ * so the window moves at most a few minutes late.
  */
-export async function getMarketFirms(limit: number, offset: number): Promise<{ firms: MarketFirmRow[]; total: number }> {
+export async function getMarketFirms(limit: number, offset: number): Promise<{ firms: RankedMarketFirmRow[]; total: number }> {
   await requireLinkedViewer();
-  return memo(`market-firms:v2:${limit}:${offset}`, 10 * 60_000, async () => {
-    const [firms, total] = await Promise.all([listMarketFirms(limit, offset), countMarketFirms()]);
+  return memo(`market-firms:v3:${limit}:${offset}`, 10 * 60_000, async () => {
+    const { from, to } = rankingWindow(new Date());
+    const [firms, total] = await Promise.all([listMarketFirms(limit, offset, from, to), countMarketFirms()]);
     return { firms, total };
   });
 }

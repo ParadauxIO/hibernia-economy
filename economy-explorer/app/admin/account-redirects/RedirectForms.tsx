@@ -7,6 +7,7 @@ import { DescriptionList, Tag, When } from '@democracycraft/design-system';
 import { Dialog } from '@democracycraft/design-system/popover';
 import { removeAccountRedirectAction, reviewAccountRedirectAction, saveAccountRedirectAction } from '@/lib/actions/accountRedirects';
 import type { RedirectReview } from '@/lib/services/accountRedirects';
+import { ActionNote } from '@/components/admin/ActionNote';
 import { useRefocusAfterRefusal } from '../_components/useRefocusAfterRefusal';
 import styles from '../admin.module.css';
 
@@ -65,6 +66,7 @@ export function SaveRedirectButton({ targets, player, current, suggestedAccountI
   const [target, setTarget] = useState('');
   const [note, setNote] = useState('');
   const [review, setReview] = useState<RedirectReview | null>(null);
+  const [auditNote, setAuditNote] = useState<string | null>(null);
   const formRef = useRef<HTMLFormElement>(null);
   const reviewRef = useRef<HTMLDivElement>(null);
   const primaryRef = useRefocusAfterRefusal(error);
@@ -94,6 +96,7 @@ export function SaveRedirectButton({ targets, player, current, suggestedAccountI
     setNote(current?.note ?? '');
     setReview(null);
     setError(null);
+    setAuditNote(null);
     setOpen(true);
   };
   // The last refusal is cleared before the transition starts: React holds updates
@@ -113,6 +116,7 @@ export function SaveRedirectButton({ targets, player, current, suggestedAccountI
       const r = await saveAccountRedirectAction({ playerUuid: reviewed.player.uuid, accountId: reviewed.target.accountId, note: cleanNote, expectedAccountId });
       start(() => {
         if (!r.ok) { setError(r.error); return; }
+        setAuditNote(r.note ?? null);
         setOpen(false);
         router.refresh();
       });
@@ -124,6 +128,7 @@ export function SaveRedirectButton({ targets, player, current, suggestedAccountI
     <button type="button" className={player ? 'btn btn-quiet' : 'btn btn-primary'} onClick={show} aria-label={player ? title : undefined}>
       {current ? 'Edit' : player ? 'Add redirect' : 'New redirect'}
     </button>
+    <ActionNote note={auditNote} />
     <Dialog open={open} onClose={close} title={title} size="md"
       description={review ? 'Check the account and what changes, then confirm.' : 'A redirect sends a Minecraft account’s Vault payments to a government account instead of its personal wallet.'}
       actions={review
@@ -174,6 +179,7 @@ export function RemoveRedirectButton({ player, accountId, accountLabel: account,
   const [open, setOpen] = useState(false);
   const [pending, start] = useTransition();
   const [error, setError] = useState<string | null>(null);
+  const [auditNote, setAuditNote] = useState<string | null>(null);
   const confirmRef = useRefocusAfterRefusal(error);
   const close = () => { if (!pending) setOpen(false); };
   // See SaveRedirectButton for why the error is cleared outside the action and the outcome applied in its own transition.
@@ -183,6 +189,7 @@ export function RemoveRedirectButton({ player, accountId, accountLabel: account,
       const r = await removeAccountRedirectAction({ playerUuid: player.uuid, expectedAccountId: accountId });
       start(() => {
         if (!r.ok) { setError(r.error); return; }
+        setAuditNote(r.note ?? null);
         setOpen(false);
         router.refresh();
       });
@@ -190,7 +197,8 @@ export function RemoveRedirectButton({ player, accountId, accountLabel: account,
   };
   const title = `Remove redirect for ${playerLabel(player)}`;
   return <>
-    <button type="button" className="btn btn-quiet" aria-label={title} onClick={() => { setError(null); setOpen(true); }}>Remove</button>
+    <button type="button" className="btn btn-quiet" aria-label={title} onClick={() => { setError(null); setAuditNote(null); setOpen(true); }}>Remove</button>
+    <ActionNote note={auditNote} />
     <Dialog open={open} onClose={close} title={`${title}?`} size="md"
       description={`Vault stops sending this Minecraft account’s payments to ${account}.`}
       actions={<>
