@@ -2,6 +2,7 @@ import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { FirmAdminPanel } from '@/app/admin/firms/firm-admin-panel';
+import { CurrencyProvider } from '@/components/CurrencyContext';
 import { disbandFirmAction, renameFirmAction, updateFirmDetailsAction } from '@/lib/actions/admin-firms';
 import type { DisbandResult, FirmResult } from '@/lib/treasury';
 import type { Permission } from '@/lib/auth/policy';
@@ -207,5 +208,13 @@ describe('FirmAdminPanel as admin', () => {
     await user.click(button('Disband'));
     expect(await screen.findByText('Disband failed.')).toHaveClass('state-error');
     expect(input('Type firm name to confirm')).toHaveValue('Acme');
+  });
+});
+
+describe('FirmAdminPanel currency', () => {
+  it("shows the disband sweep total with the tenant's symbol from the provider", () => {
+    setViewer('admin');
+    render(<CurrencyProvider value="£"><FirmAdminPanel {...PROPS} /></CurrencyProvider>);
+    expect(document.body.textContent).toMatch(/Sweeps every account’s balance \(£1\.23M\)/);
   });
 });

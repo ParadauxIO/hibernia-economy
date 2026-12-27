@@ -11,6 +11,7 @@ import { Popover } from '@democracycraft/design-system/popover';
 import type { ColumnOption } from '@democracycraft/design-system/table';
 import { FilterEditor } from '@/components/FilterBarEditors';
 import { useCspNonce } from '@/components/CspNonce';
+import { useCurrency } from '@/components/CurrencyContext';
 import {
   cleared,
   describeFilter,
@@ -117,7 +118,7 @@ function PlusIcon() {
 }
 
 export function FilterBar({
-  table, total, totalIsFloor = false, counts, entityLabels, searchEntity, columns, tableId, currency = '$', exportSlot,
+  table, total, totalIsFloor = false, counts, entityLabels, searchEntity, columns, tableId, currency: currencyProp, exportSlot,
 }: FilterBarProps) {
   const router = useRouter();
   const params = useSearchParams();
@@ -126,6 +127,8 @@ export function FilterBar({
   const [state, setOptimistic] = useOptimistic<TableState>(urlState);
 
   const nonce = useCspNonce();
+  const contextCurrency = useCurrency();
+  const currency = currencyProp ?? contextCurrency;
   const [text, setText] = useState(urlState.q);
   const [syncedQ, setSyncedQ] = useState(urlState.q);
   if (syncedQ !== urlState.q) {

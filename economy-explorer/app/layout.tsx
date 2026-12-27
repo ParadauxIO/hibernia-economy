@@ -26,6 +26,7 @@ import { Footer } from '@/components/Footer';
 import { ItemIconProvider } from '@/components/market/ItemIcon';
 import { itemIconBase } from '@/lib/itemIcon';
 import { ViewerProvider } from '@/components/ViewerContext';
+import { CurrencyProvider } from '@/components/CurrencyContext';
 import { CspNonceProvider } from '@/components/CspNonce';
 import { ExplorerAnalytics } from '@/components/ExplorerAnalytics';
 import { FaroAnalytics } from '@/components/FaroAnalytics';
@@ -122,6 +123,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
         />
         <a href="#main-content" className="skip-link">Skip to content</a>
         <CspNonceProvider value={nonce}>
+        <CurrencyProvider value={CURRENCY_SYMBOL}>
         <ItemIconProvider origin={itemIconBase().origin}>
           <ViewerProvider viewer={chrome}>
             <header className="shell-header">
@@ -147,6 +149,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
             <CommandPalette serverIp={server.ip} currency={CURRENCY_SYMBOL} />
           </ViewerProvider>
         </ItemIconProvider>
+        </CurrencyProvider>
         </CspNonceProvider>
         <Footer server={server} />
         {umamiSrc && umamiId && (
