@@ -170,6 +170,10 @@ public interface FirmMapper {
     @Update("UPDATE firm SET is_archived = 1, default_account_id = NULL WHERE firm_id = #{firmId}")
     int archiveFirm(@Param("firmId") long firmId);
 
+    /** Revokes every BUSINESS API key of a firm being disbanded, as the plugin's disband does. */
+    @Update("UPDATE api_keys SET revoked = 1 WHERE key_type = 'BUSINESS' AND firm_id = #{firmId} AND revoked = 0")
+    int revokeAllBusinessKeys(@Param("firmId") long firmId);
+
     /**
      * Ids of the accounts live-linked to the firm ({@code removed_at IS NULL}) whose label is exactly
      * {@code <oldName> Corporate Account} or {@code <oldName> Corporate Account (<firmId>)}, the two

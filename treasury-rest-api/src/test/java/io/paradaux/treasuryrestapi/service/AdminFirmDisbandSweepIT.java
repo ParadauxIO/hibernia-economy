@@ -111,4 +111,45 @@ class AdminFirmDisbandSweepIT extends EmbeddedDbIT {
         assertThat(isAccountArchived(2)).isFalse();
         assertThat(matBalance(2)).isEqualByComparingTo("100.00");
     }
+
+    private void insertFirmKey(int keyId, int firmId, UUID owner) {
+        insertApiKey(keyId, "BUSINESS", owner, "jti-" + keyId, false, java.time.LocalDateTime.now().plusDays(30));
+        exec("UPDATE api_keys SET firm_id = ? WHERE key_id = ?", ps -> {
+            ps.setInt(1, firmId);
+            ps.setInt(2, keyId);
+        });
+    }
+
+    @Test
+    void disband_revokesEveryBusinessKeyOfTheFirm_andNoOtherFirmsKeys() {
+        UUID formerOwner = UUID.fromString("22222222-2222-2222-2222-222222222222");
+        insertAccount(1, "PERSONAL", PROPRIETOR, "Prop");
+        seedBalance(1, "0.00");
+        insertFirm(10, "Acme", PROPRIETOR, null);
+        insertAccount(2, "BUSINESS", null, "Acme Main");
+        linkFirmAccount(10, 2);
+        seedBalance(2, "0.00");
+        insertFirm(11, "Other", formerOwner, null);
+        insertFirmKey(501, 10, PROPRIETOR);
+        insertFirmKey(502, 10, formerOwner);
+        insertFirmKey(503, 11, formerOwner);
+
+        adminFirmService.disband(serviceToken(), 10);
+
+        assertThat(isKeyRevoked(501)).isTrue();
+        assertThat(isKeyRevoked(502)).isTrue();
+        assertThat(isKeyRevoked(503)).isFalse();
+    }
+
+    @Test
+    void disband_ofAnAlreadyArchivedFirm_stillRevokesItsKeys() {
+        insertFirm(10, "Acme", PROPRIETOR, null);
+        archiveFirm(10);
+        insertFirmKey(501, 10, PROPRIETOR);
+
+        FirmDisbandResponse resp = adminFirmService.disband(serviceToken(), 10);
+
+        assertThat(resp.accounts()).isEmpty();
+        assertThat(isKeyRevoked(501)).isTrue();
+    }
 }

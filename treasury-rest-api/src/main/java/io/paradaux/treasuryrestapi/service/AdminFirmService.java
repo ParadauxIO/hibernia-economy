@@ -76,7 +76,9 @@ public class AdminFirmService {
         }
         List<FirmAccountSummary> accounts = firmMapper.listFirmAccounts(firmId); // live links only
         if (firm.isArchived() && accounts.isEmpty()) {
-            // Already disbanded — idempotent no-op so a retried request is safe.
+            // Already disbanded — idempotent no-op so a retried request is safe. Keys are
+            // still revoked, so a firm archived without that step ends up the same.
+            firmMapper.revokeAllBusinessKeys(firmId);
             log.info("Disband no-op: firmId={} already archived", firmId);
             return new FirmDisbandResponse(firmId, firm.getDisplayName(), true, List.of());
         }
@@ -145,6 +147,8 @@ public class AdminFirmService {
         }
 
         firmMapper.archiveFirm(firmId);
+        int revokedKeys = firmMapper.revokeAllBusinessKeys(firmId);
+        log.info("Revoked {} business key(s) of disbanded firmId={}", revokedKeys, firmId);
         log.info("Disbanded firmId={} ({} account(s) processed) by keyId={}", firmId, results.size(), verified.keyId());
 
         return new FirmDisbandResponse(firmId, firm.getDisplayName(), true, results);
