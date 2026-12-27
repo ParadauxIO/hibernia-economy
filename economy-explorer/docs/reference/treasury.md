@@ -355,6 +355,9 @@ players one by one:
 ```
 
 Creating an account may be limited to certain roles, and archiving is admin-only.
+System accounts cannot be archived: `Eco`, `TreasuryIngest`, the starting-balances, tax-income
+and fines accounts, and any account named as a destination or source in the balance-tax,
+source-income-tax or salary configuration.
 
 ## Fines
 

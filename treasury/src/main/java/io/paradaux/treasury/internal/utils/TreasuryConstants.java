@@ -34,5 +34,8 @@ public final class TreasuryConstants {
      */
     public static final String ECO_ACCOUNT_NAME = "Eco";
 
+    /** GOVERNMENT account the legacy-economy ingest mints from; a system account like {@link #ECO_ACCOUNT_NAME}. */
+    public static final String INGEST_ACCOUNT_NAME = "TreasuryIngest";
+
     private TreasuryConstants() {}
 }
