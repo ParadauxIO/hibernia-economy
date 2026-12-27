@@ -230,6 +230,12 @@ continues queuing events while paused. Explorer-created webhooks keep delivering
 Disabling the flag leaves existing keys valid when the feature returns.
 See [Government API keys](government-api-keys.md) for verification and queue checks.
 
+V73 registers `treasury.government_key_access_check` disabled (ADT-269). While it is
+on, REST accepts a government key only while its owner can spend from the key's
+account, answering `403 KEY_OWNER_NO_ACCESS` otherwise, including on rotation.
+Group access is trusted only while `explorer_lp_group_member` has a row written in
+the last two hours. See [Key owner access check](government-api-keys.md#key-owner-access-check).
+
 ## Business direct debits (PAR-557)
 
 V54 creates `direct_debit_mandate` and `direct_debit_collection` and registers

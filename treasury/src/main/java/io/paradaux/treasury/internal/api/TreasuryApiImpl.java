@@ -130,6 +130,11 @@ public class TreasuryApiImpl implements TreasuryApi {
     }
 
     @Override
+    public boolean isAccountAuthorizer(UUID uuid, int accountId) {
+        return membershipService.isAuthorizer(accountId, uuid);
+    }
+
+    @Override
     public boolean canSpendFromAccount(UUID uuid, int accountId) {
         return membershipService.canSpend(accountId, uuid);
     }

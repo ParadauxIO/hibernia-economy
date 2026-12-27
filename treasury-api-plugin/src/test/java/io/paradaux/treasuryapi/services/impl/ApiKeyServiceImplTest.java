@@ -103,6 +103,11 @@ class ApiKeyServiceImplTest {
             }
 
             @Override
+            public List<Integer> findAccountsWithGovernmentKeys() {
+                return List.of();
+            }
+
+            @Override
             public List<ApiKey> findBusinessForProprietor(UUID playerUuid) {
                 return List.of();
             }
@@ -459,18 +464,17 @@ class ApiKeyServiceImplTest {
         return k;
     }
 
+    /**
+     * The given players are authorizers of the account. Only the group-aware check answers
+     * true; the direct-rows list stays empty, so a test passes only when the service asks
+     * the group-aware question (an authorizer reached through a LuckPerms group has no row).
+     */
     private void stubAuthorizers(int accountId, UUID... uuids) {
-        when(treasuryApi.getAuthorizers(accountId))
-                .thenReturn(java.util.Arrays.stream(uuids)
-                        .map(u -> io.paradaux.treasury.model.economy.AccountMember.builder()
-                                .accountId(accountId)
-                                .memberUuid(u)
-                                .build())
-                        .toList());
+        for (UUID u : uuids) when(treasuryApi.isAccountAuthorizer(u, accountId)).thenReturn(true);
     }
 
     @Test
-    void revokeKey_government_currentAuthorizerWhoDidNotIssueIt_revokes() {
+    void revokeKey_government_authorizerThroughAGroupWhoDidNotIssueIt_revokes() {
         UUID issuer = UUID.randomUUID();
         UUID authorizer = UUID.randomUUID();
         stubAuthorizers(42, authorizer);
@@ -520,7 +524,7 @@ class ApiKeyServiceImplTest {
     }
 
     @Test
-    void listGovernmentKeys_includesOwnedKeysAndKeysOfAccountsTheCallerAuthorizes() {
+    void listGovernmentKeys_includesOwnedKeysAndKeysOfAccountsTheCallerAuthorizesThroughAGroup() {
         UUID player = UUID.randomUUID();
         UUID issuer = UUID.randomUUID();
         ApiKey owned = governmentKey(3, 41, player);
@@ -530,14 +534,9 @@ class ApiKeyServiceImplTest {
         when(mapper.findByOwnerAndType(player, KeyType.GOVERNMENT)).thenReturn(List.of(owned));
         when(mapper.findGovernmentByAccount(42)).thenReturn(List.of(ofAuthorizedAccount));
         when(mapper.findGovernmentByAccount(43)).thenReturn(List.of(ofMemberOnlyAccount));
-        when(treasuryApi.getAccountsByMember(player))
-                .thenReturn(List.of(
-                        govAccount(42),
-                        govAccount(43),
-                        io.paradaux.treasury.model.economy.Account.builder()
-                                .accountId(44)
-                                .accountType(io.paradaux.treasury.model.economy.AccountType.PERSONAL)
-                                .build()));
+        // The player holds no direct grant: access to account 42 comes only through a group.
+        when(mapper.findAccountsWithGovernmentKeys()).thenReturn(List.of(41, 42, 43));
+        when(mapper.findGovernmentByAccount(41)).thenReturn(List.of(owned));
         stubAuthorizers(42, player);
         stubAuthorizers(43, UUID.randomUUID());
 
@@ -546,13 +545,6 @@ class ApiKeyServiceImplTest {
                 service(mapper).listGovernmentKeys(player).stream()
                         .map(ApiKey::getKeyId)
                         .toList());
-    }
-
-    private static io.paradaux.treasury.model.economy.Account govAccount(int id) {
-        return io.paradaux.treasury.model.economy.Account.builder()
-                .accountId(id)
-                .accountType(io.paradaux.treasury.model.economy.AccountType.GOVERNMENT)
-                .build();
     }
 
     @Test
@@ -776,6 +768,11 @@ class ApiKeyServiceImplTest {
 
             @Override
             public List<ApiKey> findGovernmentByAccount(int accountId) {
+                return List.of();
+            }
+
+            @Override
+            public List<Integer> findAccountsWithGovernmentKeys() {
                 return List.of();
             }
 

@@ -75,13 +75,21 @@ use **key ID 17**, even though the account ID is 42.
 
 A key stays active until it is revoked, including after its issuer leaves the
 department. When you remove someone from a department account, revoke the keys
-they issued. The owner, a current authorizer of the account or an admin in
-Explorer under **Admin → API keys** can do this. Authorizer access held only
-through a group does not allow revoking.
+they issued. The owner, a current authorizer of the account (directly or through a group) or an
+admin in Explorer under **Admin → API keys** can do this.
 
 Tokens last 180 days. Both replacement methods invalidate the previous token.
 If you see `TOKEN_SUPERSEDED`, check that every instance of the app has the
 replacement.
+
+## When the key owner loses access
+
+When staff have turned on the key owner check, a government key works only while
+its owner can spend from the account. That means the owner holds the account or is
+a member or authorizer of it, directly or through a group. Otherwise requests,
+including `POST /api/v1/auth/rotate`, return HTTP 403 with `KEY_OWNER_NO_ACCESS`.
+The key is not revoked: it works again when the owner's access returns. Ask an
+authorizer of the account to restore access, or to revoke the key and issue a new one.
 
 ## When the server pauses government keys
 
