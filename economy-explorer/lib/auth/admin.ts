@@ -23,6 +23,7 @@ export const ADMIN_TOOLS: AdminTool[] = [
   { href: '/admin/names', title: 'Names', permission: 'firm.admin.read', alsoRequires: ['account.admin.read'], desc: 'Names shared by players, firms and government accounts, with the recommended fix for each.', group: 'Economy' },
   { href: '/admin/account-redirects', title: 'Account redirects', permission: 'account_redirects.read', desc: 'Send a legacy government player’s Vault payments to its government account.', group: 'Economy' },
   { href: '/transactions', title: 'Transactions', permission: 'transactions.read', desc: 'The global ledger and transaction details.', group: 'Economy' },
+  { href: '/admin/wrapped', title: 'Treasury Wrapped', permission: 'wrapped.read', desc: 'Read every player’s stored year-end recap, before and after release.', group: 'Economy' },
   { href: '/admin/groups', title: 'Groups', permission: 'groups.read', desc: 'Manual, LuckPerms, firm and region groups, and the roles they grant.', group: 'Access' },
   { href: '/admin/roles', title: 'Roles', permission: 'roles.read', desc: 'Role definitions, their permissions and direct assignments.', group: 'Access' },
   { href: '/admin/role-grants', title: 'Role grants', permission: 'roles.read', alsoRequires: ['groups.read'], desc: 'Every role each user holds, and where it comes from.', group: 'Access' },

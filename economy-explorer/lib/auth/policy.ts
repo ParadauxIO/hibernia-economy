@@ -60,6 +60,7 @@ export const PERMISSION_DESCRIPTIONS = {
   "roles.delete": "Delete roles and their assignments.",
   "roles.assign": "Manage direct role assignments, limited to permissions you hold.",
   "docs.admin.read": "Read administrator documentation.",
+  "wrapped.read": "Read every player's stored Treasury Wrapped recap, including their year's income, spending and trading partners.",
   "audit.read": "Read the full explorer audit log, including what each admin change altered."
 } as const;
 export type Permission = keyof typeof PERMISSION_DESCRIPTIONS;
