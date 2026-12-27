@@ -1,6 +1,6 @@
 # Economy Explorer redesign: specification
 
-Status: decisions recorded (§14), 2026-10-26. Ready to break into Tesks tickets.
+Status: decisions recorded (§14), 2026-10-26. Ready to break into taskl.ie tickets.
 Supersedes nothing. Builds on [`design-audit.md`](design-audit.md); its agreed "public data dashboard" direction still holds.
 
 This redesign is the last piece of polish before `develop` is released. Production stays on its current build until the redesign lands.
@@ -173,7 +173,7 @@ These are not negotiable, and every agent brief must restate them.
 10. **Accessibility is a gate.** The existing axe suite (`test/e2e/a11y.spec.ts`) must stay green, and new routes are added to it.
 11. **Process.**
    - Branch and open a PR into `develop`, which is protected by ci-gate.
-   - Every commit subject cites its Tesks ref (`PAR-…`).
+   - Every commit subject cites its taskl.ie ref (`PAR-…`).
    - Commits have no co-author trailers.
    - Player-facing changes update `economy-explorer/docs/`. Developer-facing changes update `wiki/`.
 
@@ -899,7 +899,7 @@ Wave 2 (serial)
           remove dead CSS/components, Umami goals for single-page bounce
 ```
 
-**Tesks tickets.** The epic is PAR-530. Every commit cites its workstream's ticket.
+**taskl.ie tickets.** The epic is PAR-530. Every commit cites its workstream's ticket.
 
 | Workstream | Ticket | Workstream | Ticket |
 |---|---|---|---|
@@ -958,7 +958,7 @@ Wave 1 workstreams start only after these exist on `develop`.
   - Screenshots in the PR for UI changes.
   - Before and after numbers for performance changes, against `ops/perf-baseline.md`.
 - **Docs:** the user guide is updated for player-visible changes.
-- **Commits:** the Tesks `PAR-…` ref is in every commit subject, and there are no co-author trailers.
+- **Commits:** the taskl.ie `PAR-…` ref is in every commit subject, and there are no co-author trailers.
 
 ---
 

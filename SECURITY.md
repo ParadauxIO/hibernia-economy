@@ -6,7 +6,7 @@ so we take security reports seriously. Thank you for helping keep it safe.
 ## Reporting a vulnerability
 
 **Please do not report security issues in public** — not in a public Discord
-channel, not in a pull request, and not via a Tesks issue that others can see.
+channel, not in a pull request, and not via a public taskl.ie task.
 
 Instead, report it privately:
 

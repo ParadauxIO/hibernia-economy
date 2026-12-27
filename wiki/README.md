@@ -49,7 +49,8 @@ the code.
 - [Repository README](../README.md)
 - [Contributing](../CONTRIBUTING.md) · [Security](../SECURITY.md)
 - [Discord (Hibernia Economy)](https://discord.gg/b88K3ETeHS) — support, ideas, and
-  issue tracking (we use **Tesks**, not GitHub Issues)
+  issue tracking
+- [Issue tracker (taskl.ie)](https://app.taskl.ie/w/paradaux) — we use taskl.ie, not GitHub Issues
 
 ## Orientation in 60 seconds
 
