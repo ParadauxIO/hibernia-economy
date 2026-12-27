@@ -39,6 +39,7 @@ answers to `/firm`, `/company`, `/db`, and `/democracybusiness`.
 | `/business disband <firm> confirm` | Confirm and actually close the firm. Its money returns to you and the firm is archived. |
 | `/business attribute set hq <firm> <plot>` | Set the firm's headquarters to a plot you own. |
 | `/business attribute set discord <firm> <url>` | Set the firm's Discord invite link. |
+| `/business wrapped [firm]` | Open a firm's year-end Wrapped recap — see [Firm Wrapped](#firm-wrapped). |
 
 ```text
 /business create Acme
@@ -77,6 +78,30 @@ moderation — see [Permission nodes](#permission-nodes).
 | `/business admin set discord <firm> <url>` | Set any firm's Discord invite. |
 | `/business admin set proprietor <firm> <player>` | Transfer the firm and its linked account ownership and access to a new proprietor. |
 | `/business admin chatspy [firm]` | Toggle chat oversight for all firms or the named firm; requires CarbonChat and `business.admin.chatspy` (operator default). |
+
+### Firm Wrapped
+
+Your firm's year in review. Firm Wrapped is a short recap of the firm's season on its own
+accounts: money in and out, chest shops, and a closing summary. It opens as a window with
+several pages and Back, Next and Close buttons.
+
+```text
+/firm wrapped Acme
+/firm wrapped
+```
+
+The firm's owner and its current staff can open it. With no firm name, the command opens
+the recap if you are in exactly one firm that has one, and lists your firms to pick from
+if there are several. If you aren't in the firm, or it has no recap, the command says
+there is no Wrapped you can open for that firm; it doesn't say which.
+
+Firm Wrapped appears when staff release it at the end of the year. Until then the command
+says it isn't available. The recap is a snapshot taken at release and only covers the
+firm's own accounts. Nothing in it is added to anyone's personal figures.
+
+Once a firm's Wrapped is ready, each member is reminded when they log in, until they open
+it or about two weeks after release. Each person is reminded separately: one member
+opening it doesn't stop the reminder for the others.
 
 ## Staff
 
@@ -334,6 +359,7 @@ in-firm role.
 | `/business create` | `business.create` | — |
 | `/business disband` | `business.disband` | owner only |
 | `/business info` | `business.info` | — |
+| `/business wrapped` | `business.wrapped` | owner or current staff of the firm |
 | `/business list` · `list <player>` · `list all` | `business.list` · `business.list.other` · `business.list.all` | — |
 | `/business balance` · `withdraw` · `pay player` · `pay business` · `pay government` · `pay account` · `send` · `transactions` | `business.finance` | `finance.history` for history, `money.spend` to spend |
 | `/business pay` (into a firm) · `deposit` | `business.pay` | — |
