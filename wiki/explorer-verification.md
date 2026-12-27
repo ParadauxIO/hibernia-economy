@@ -51,7 +51,7 @@ capacity results. The cold government integration check initially failed at
 bounds brings it within the ten-query limit.
 
 For deployment checks, use a new dev pod for cold-process measurements and inspect
-`/healthz?rollup=1` for worker freshness and coverage. Do not flush a shared Redis
+`/healthz?rollup=1` (signed in with `feature_flags.read`; otherwise it answers plain `ok`) for worker freshness and coverage. Do not flush a shared Redis
 database. Any deliberate cache eviction must be restricted to the dev Explorer's
 cache keys and preserve its worker lease. Verify migrations through the approved
 plugin deployment workflow, retaining the previous approved bundle for rollback.
