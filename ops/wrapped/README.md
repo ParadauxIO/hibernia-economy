@@ -1,4 +1,4 @@
-# Treasury Wrapped seeding script (PAR-654)
+# Treasury Wrapped and Business Wrapped seeding script (PAR-654, PAR-657)
 
 `/treasury wrapped` shows each player a recap of their season. Treasury does no
 arithmetic for it: it shows what is stored in `treasury_wrapped`. This script is
@@ -9,6 +9,10 @@ player.
 It writes to `treasury_wrapped` and to nothing else. Every other statement is a
 `SELECT`. Without `--apply` it writes nothing at all, and sends nothing to a
 language model.
+
+The same script also builds Business Wrapped, the recap for each firm: see
+[Business Wrapped](#business-wrapped-par-657) below. Everything above this heading
+is about the players' recaps and applies to firms only where that section says so.
 
 ## Before you start
 
@@ -226,6 +230,144 @@ Every statement is limited to 120 seconds.
 
 Writes go 50 rows at a time, each batch its own statement. A run that stops
 part-way is finished by running it again.
+
+## Business Wrapped (PAR-657)
+
+`/firm wrapped` shows the people who work at a firm a recap of the firm's season.
+It is built by the same script, from the same rollups, into `business_wrapped`.
+Migration V78 creates that table and registers the `business.wrapped` flag,
+switched off. The script never writes `business_wrapped_opened`, where the
+plugin records who has opened a recap, so building again does not remind anyone
+who has already read it.
+
+```bash
+node ops/wrapped/wrapped.mjs status                       # both tables, both flags, both editions
+node ops/wrapped/wrapped.mjs build --firms                # dry run
+node ops/wrapped/wrapped.mjs build --firms --apply
+node ops/wrapped/wrapped.mjs captions --firms             # how many firms need lines, and the cost
+node ops/wrapped/wrapped.mjs captions --firms --mock --sample 5
+node ops/wrapped/wrapped.mjs captions --firms --apply
+node ops/wrapped/wrapped.mjs show --firm <name or id>     # one stored recap as text
+```
+
+`--firms` is accepted by `build` and `captions`; `show` takes `--firm`. Without
+them every command works on players, exactly as above. The season options,
+`--exclude`, `--pause-ms`, `--sample`, `--edition`, `--mock`, `--limit` and the
+rest mean the same for firms. Both writing commands check `business.wrapped`,
+not `treasury.wrapped`, and refuse while it is on unless `--allow-enabled` is
+given.
+
+### Which firms, and which money
+
+- **Who.** A firm that is not archived and had an account linked to it during the
+  season, on which money moved during it. A firm with nothing but the balance it
+  carried over when the ledger opened gets no recap.
+- **Which money.** The firm's own accounts only, and only on the days each was
+  linked to it: money moved on an account after it was unlinked is not the
+  firm's. Nothing of a firm's is ever added to a player's figures, or the other
+  way round. Transfers between two accounts of the same firm are left out of both
+  money in and money out.
+- **Which days.** The same season as the players': the edition is the year of the
+  last complete UTC day, and it starts on 1 January or the day the ledger starts
+  (30 May 2026), whichever is later. `--exclude` applies to firm accounts; its
+  `account` is the firm account's id.
+- **Full and short recaps.** Seven active days (`--full-story-days`) for the full
+  recap, seven screens at most; fewer gets two screens and always the fixed
+  lines. Only full recaps are sent to a model. On 27 December 2026 production
+  had about 4,020 firms with movement, about 1,283 of them with seven or more
+  active days.
+- **Standings.** Among firms that have a recap, and only a place in the top ten or
+  the top one per cent is ever mentioned. Raw money in is deliberately never
+  ranked, because a bank's deposits would top it. The rankings are active days,
+  chest-shop sales, shop customers and money paid into employees' accounts.
+
+### What the screens say
+
+The voice is "your firm", spoken to whoever works there. Screens, in order, each
+left out when it would be empty: the opening (dates covered, active days,
+transactions, streak and busiest day), money in, money out, shops, customers and
+partners, your team, and the finale with the persona.
+
+- **Money is not told as revenue.** The rollup cannot tell an owner's deposit from
+  a customer's payment, because the Business plugin logs both the same way. Money
+  moving with players is labelled "Deposits and payments from players", and the
+  money-in screen says that deposits by the team are not sales. Sales come from
+  the ChestShop sale log, for the firm's own shop accounts, on the Shops screen.
+- **Banks and bots.** Money moved through the REST API is "Bank and automated
+  payments". A firm whose money is mostly that (at least half of everything
+  that moved, and at least $10,000) is "The Clearing House", is never told it
+  earned the money, and is never offered the total as a figure for a closing line.
+- **Customers and partners.** The biggest customer is whoever paid the firm the
+  most, and the biggest supplier whoever the firm paid the most, among players and
+  firms other than the firm's own accounts, its proprietor and the people who work
+  or have worked there this season. A name that is not a real name (a player who
+  has never logged in) is left out, and not replaced by the runner-up.
+- **Your team.** Counts only: the people who work at the firm now, and how many
+  of them joined this season. The money paid into employees' own accounts is
+  worked out from the pair rollup, so it includes anything sent to them, not only
+  wages. The proprietor is not counted as an employee for that figure.
+- **Personas.** In this order: a short history is "New Venture" in the firm's first
+  month and "Quiet Operator" after it; mostly bank traffic is "The Clearing
+  House"; a shop with 20 sales and $1,000 behind it is "Main Street Merchant", or
+  "Market Leader" in the top ten or top one per cent for shop sales; at least $1,000
+  paid to employees, and a quarter of everything that went out, is "Pay Day
+  Provider"; 25 or more different partners is "Well Connected"; everything else is
+  "Steady Operator".
+
+### Closing lines for firms
+
+The same rules as the players': the model never sees a name, an id or a figure,
+every line is checked, placeholders are filled in afterwards, a line rejected twice
+is replaced by the fixed one, and the last screen says "Closing lines written by AI
+from your firm's totals." when a model wrote any of them. The prompt is the firm's
+own, so a firm's lines are never written to a player prompt and the two are never
+mistaken for each other's when a build looks for stale lines. Beyond the player
+checks, a line is rejected when it talks about shops for a firm with none, speaks
+of profit or loss, says the reader made or earned the firm's money, speaks as "we",
+calls the money that came in revenue or sales, or boasts about money that only
+passed through. A firm whose own name, or its biggest customer's or supplier's,
+reads as an ordinary word in its brief is not sent at all and keeps the fixed lines.
+
+### Releasing Business Wrapped
+
+Business Wrapped does not wait for the new year. The season is the same rule as
+ever: it ends on the last complete UTC day, and the edition is the year of that day.
+
+1. Deploy migration V78 and the Business plugin with `business.wrapped` off.
+2. Read what a build would do, and the recaps of a few firms you know:
+
+   ```bash
+   node ops/wrapped/wrapped.mjs status
+   node ops/wrapped/wrapped.mjs build --firms --sample 8
+   node ops/wrapped/wrapped.mjs build --firms --apply
+   node ops/wrapped/wrapped.mjs captions --firms --mock --sample 5
+   node ops/wrapped/wrapped.mjs captions --firms --apply --limit 20 --sample 20   # read the lines
+   node ops/wrapped/wrapped.mjs captions --firms --apply
+   node ops/wrapped/wrapped.mjs show --firm <a firm you know>
+   ```
+
+3. The build report lists plugin keys the script does not classify. The empty
+   plugin key is always among them on purpose, because nothing says what it is;
+   it is told as "other". Add a key to `lib/firm-categories.mjs` if one matters.
+4. Switch the flag on, from `economy-explorer`:
+
+   ```bash
+   node scripts/feature-flags.mjs set business.wrapped on PAR-657
+   ```
+
+After the flag is on, both writing commands refuse to run unless `--allow-enabled`
+is given, because people may already be reading what would be rewritten.
+
+### Business Wrapped in tests
+
+`node --test ops/wrapped/test/*.test.mjs` covers firms with the fixture in
+`test/firm-world.mjs`. `test/firm-integration.test.mjs` runs the firm SQL against
+a migrated database the way `test/integration.test.mjs` does; run the two with
+`--test-concurrency=1`, because they share a schema. The recap format is the same
+v1 as the players'. `test/firm-contract.test.mjs` keeps
+`business/src/test/resources/wrapped/firm-recap-samples.json` equal to what the
+script produces; rewrite it with `WRAPPED_UPDATE_SAMPLES=1` and run the Business
+tests.
 
 ## Tests
 
