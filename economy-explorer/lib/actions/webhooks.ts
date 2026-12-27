@@ -6,6 +6,7 @@ import { requireLinkedViewer } from '@/lib/auth/linked';
 import { ForbiddenError } from '@/lib/errors';
 import { requirePermission } from '@/lib/auth/access';
 import { auditMutation, auditView } from '@/lib/audit';
+import { readAfter } from '@/lib/auditAfter';
 import { findAdminWebhook } from '@/lib/sql/admin';
 import type { AdminWebhookRow } from '@/lib/sql/webhook';
 import { assertPublicHttpsUrl } from '@/lib/util/ssrf';
@@ -219,7 +220,7 @@ export async function adminSetWebhookActiveAction(id: number, active: boolean): 
     if (n === 0) return { ok: false, error: 'Webhook not found.' };
     const note = await auditMutation(viewer, {
       action: 'webhook.active', path: '/admin/webhooks/active', targetType: 'webhook', targetId: id,
-      before, after: webhookSnapshot(await findAdminWebhook(id)),
+      before, after: await readAfter(async () => webhookSnapshot(await findAdminWebhook(id))),
     });
     revalidatePath('/admin/webhooks');
     return { ok: true, ...(note ? { note } : {}) };
@@ -255,7 +256,7 @@ export async function adminSetWebhookUrlAction(id: number, url: string): Promise
     if (!affected) return { ok: false, error: 'Webhook not found.' };
     const note = await auditMutation(viewer, {
       action: 'webhook.url', path: `/admin/webhooks/${id}`, targetType: 'webhook', targetId: id,
-      before, after: webhookSnapshot(await findAdminWebhook(id)),
+      before, after: await readAfter(async () => webhookSnapshot(await findAdminWebhook(id))),
     });
     revalidatePath('/admin/webhooks');
     revalidatePath(`/admin/webhooks/${id}`);

@@ -8,6 +8,7 @@ import {
   rotateApiKey,
 } from '@/lib/treasury';
 import { auditMutation } from '@/lib/audit';
+import { readAfter } from '@/lib/auditAfter';
 import {
   updateGroupMetadata,
   createGroup,
@@ -206,7 +207,7 @@ export async function revokeApiKeyAction(keyId: number): Promise<ActionResult> {
     await revokeApiKey(keyId);
     const note = await auditMutation(viewer, {
       action: 'api_key.revoke', path: '/admin/api-keys/revoke', targetType: 'api_key', targetId: keyId,
-      before, after: keySnapshot(await findAdminApiKey(keyId)),
+      before, after: await readAfter(async () => keySnapshot(await findAdminApiKey(keyId))),
     });
     revalidatePath('/admin/api-keys');
     return { ok: true, ...withNote(note) };

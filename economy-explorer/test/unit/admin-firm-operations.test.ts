@@ -40,3 +40,13 @@ it('reports a committed handover as made, with a note and a refresh, when its au
   expect(result).toMatchObject({ ok: true, note: expect.stringContaining('audit log') });
   expect(revalidatePath).toHaveBeenCalled();
 });
+it('still reports a committed handover as made when the after-state cannot be read', async () => {
+  vi.spyOn(console, 'error').mockImplementation(() => {});
+  vi.mocked(getFirmHeader).mockResolvedValueOnce({ firm_id: 1, display_name: 'Acme', archived: 0, discord_url: null, hq_region: null, proprietor_uuid: 'old', proprietor_name: null, total_balance: '10.00' });
+  vi.mocked(getFirmHeader).mockRejectedValueOnce(new Error('replica lag'));
+  const result = await operateFirmAction(1, { operation: 'proprietor', owner: 'Next', confirmName: 'Acme' });
+  expect(result).toMatchObject({ ok: true });
+  expect(changeFirmProprietor).toHaveBeenCalledTimes(1);
+  expect(auditMutation).toHaveBeenCalledTimes(1);
+  expect(revalidatePath).toHaveBeenCalled();
+});

@@ -6,6 +6,7 @@ import { requireLinkedViewer } from '@/lib/auth/linked';
 import { requirePermission } from '@/lib/auth/access';
 import type { Permission } from '@/lib/auth/policy';
 import { auditMutation } from '@/lib/audit';
+import { readAfter } from '@/lib/auditAfter';
 import { findAccount, type ExplorerAccountRow } from '@/lib/sql/ledger';
 import {
   adminTransfer, renameAccount, changeAccountOwner, archiveAccount, unarchiveAccount,
@@ -40,7 +41,7 @@ async function run<T>(
     const result = await op(viewer);
     const note = await auditMutation(viewer, {
       action: audit.action, path: audit.path, targetType: 'account', targetId: audit.targetId,
-      before, after: await audit.after(result),
+      before, after: await readAfter(() => audit.after(result)),
     });
     revalidatePath('/admin/accounts');
     return { ok: true, result, ...(note ? { note } : {}) };
@@ -54,7 +55,7 @@ function accountAudit(action: string, path: string, accountId: number) {
   return {
     action, path, targetId: String(accountId),
     before: async () => accountSnapshot(await findAccount(accountId)),
-    after: async () => accountSnapshot(await findAccount(accountId)),
+    after: () => readAfter(async () => accountSnapshot(await findAccount(accountId))),
   };
 }
 
@@ -76,7 +77,7 @@ export async function adminTransferAction(args: {
       path: '/admin/accounts/transfer',
       targetId: `${args.fromAccountId}->${args.toAccountId}`,
       before: balances,
-      after: async (r) => ({ txnId: r.txnId, amount: r.amount, memo: r.memo, ...(await balances()) }),
+      after: async (r) => ({ txnId: r.txnId, amount: r.amount, memo: r.memo, ...(await readAfter(balances)) }),
     },
     () => adminTransfer(body, idempotencyKey),
   );

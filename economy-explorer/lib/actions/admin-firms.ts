@@ -5,6 +5,7 @@ import { revalidatePath } from 'next/cache';
 import { requireLinkedViewer } from '@/lib/auth/linked';
 import { requirePermission } from '@/lib/auth/access';
 import { auditMutation } from '@/lib/audit';
+import { readAfter } from '@/lib/auditAfter';
 import { changeFirmProprietor, releaseFirmName, setFirmTaxExempt, syncFirmAccounts, type FirmOperationResult, disbandFirm, renameFirm, updateFirmDetails, type DisbandResult, type FirmResult } from '@/lib/treasury';
 import { getFirmOperationState, findFirmById, getFirmHeader } from '@/lib/sql/firm';
 import { firmSnapshot } from '@/lib/actions/firm-snapshot';
@@ -38,7 +39,7 @@ export async function disbandFirmAction(
     const result = await disbandFirm(firmId);
     const note = await auditMutation(viewer, {
       action: 'firm.disband', path: '/admin/firms/disband', targetType: 'firm', targetId: firmId,
-      before, after: { ...firmSnapshot(await getFirmHeader(firmId)), sweep: result.accounts },
+      before, after: { ...(await readAfter(async () => firmSnapshot(await getFirmHeader(firmId)))), sweep: result.accounts },
     });
     revalidatePath('/admin/firms');
     return { ok: true, result, ...(note ? { note } : {}) };
@@ -83,7 +84,7 @@ export async function updateFirmDetailsAction(
   try {
     const before = firmSnapshot(await getFirmHeader(firmId));
     const result = await updateFirmDetails(firmId, body);
-    const after = firmSnapshot(await getFirmHeader(firmId));
+    const after = await readAfter(async () => firmSnapshot(await getFirmHeader(firmId)));
     const note = await auditMutation(viewer, {
       action: 'firm.details.update', path: '/admin/firms/details', targetType: 'firm', targetId: firmId,
       before: before && { discordUrl: before.discordUrl, hqRegion: before.hqRegion },
@@ -128,7 +129,7 @@ export async function operateFirmAction(firmId: number, raw: unknown): Promise<{
     }
     const note = await auditMutation(viewer, {
       action: permissions[input.operation], path: `/admin/firms/${firmId}`, targetType: 'firm', targetId: firmId,
-      before, after: { ...firmSnapshot(await getFirmHeader(firmId)), ...await getFirmOperationState(firmId), result },
+      before, after: { ...(await readAfter(async () => ({ ...firmSnapshot(await getFirmHeader(firmId)), ...await getFirmOperationState(firmId) }))), result },
     });
     revalidatePath('/admin/firms');
     revalidatePath(`/admin/firms/${firmId}`);
