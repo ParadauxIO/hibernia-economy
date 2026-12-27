@@ -51,6 +51,9 @@ permissions:
     business.menu:
         description: Open the firm menu.
         default: true
+    business.wrapped:
+        description: Open a firm's year-end Wrapped recap.
+        default: true
     business.help:
         description: View Business help.
         default: true

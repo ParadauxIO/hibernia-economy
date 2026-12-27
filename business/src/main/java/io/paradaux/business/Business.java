@@ -71,8 +71,9 @@ public class Business extends JavaPlugin {
                         TaxCommands.class,
                         SalesCommands.class,
                         ChatCommands.class,
-                        io.paradaux.business.commands.DirectDebitCommands.class)
-                .dialogs(io.paradaux.business.dialogs.FirmMenu.class)
+                        io.paradaux.business.commands.DirectDebitCommands.class,
+                        io.paradaux.business.commands.WrappedCommands.class)
+                .dialogs(io.paradaux.business.dialogs.FirmMenu.class, io.paradaux.business.dialogs.WrappedDialog.class)
                 .menus(io.paradaux.business.dialogs.FirmDashboard.class)
                 .resolvers(
                         FirmPlayerResolver.class,
@@ -85,7 +86,8 @@ public class Business extends JavaPlugin {
                         ChestShopSaleListener.class,
                         OnlineRosterListener.class,
                         io.paradaux.business.listeners.DebitReminders.class,
-                        io.paradaux.business.listeners.DisplacedFirmNotices.class)
+                        io.paradaux.business.listeners.DisplacedFirmNotices.class,
+                        io.paradaux.business.listeners.WrappedReminders.class)
                 .build();
 
         // Pull the typed DatabaseConfiguration out of the (already-loaded)

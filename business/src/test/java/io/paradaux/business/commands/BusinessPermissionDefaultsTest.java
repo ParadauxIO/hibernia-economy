@@ -22,6 +22,7 @@ class BusinessPermissionDefaultsTest {
     private static final Set<String> OPEN_BY_DEFAULT = Set.of(
             "business.use",
             "business.menu",
+            "business.wrapped",
             "business.help",
             "business.pay",
             "business.create",
