@@ -10,6 +10,7 @@ import { cardTarget, fallbackCardUrl, isUnfurlAgent, unfurlAgent, unfurlHtml, un
 import { metrics } from '@/lib/metrics';
 import { claimUnfurlCard, type UnfurlClaim } from '@/lib/unfurlBudget';
 import { siteUrl } from '@/lib/siteUrl';
+import { buildCspReportOnly, generateNonce } from '@/lib/csp';
 
 const blockRequest = createRequestBlocker(process.env);
 
@@ -54,7 +55,24 @@ function accessPrompt(req: NextRequest, callbackUrl: string) {
   return NextResponse.redirect(url, { headers: { 'Cache-Control': 'private, no-store' } });
 }
 
+/**
+ * Every response carries a Content-Security-Policy-Report-Only header with a
+ * per-request nonce. The nonce and the policy are also set on the request that
+ * reaches the app: Next reads the nonce from that header and applies it to its
+ * own inline scripts, and the layout reads `x-nonce` for the theme script and
+ * the FilterBar style element.
+ */
 export default async function proxy(req: NextRequest, event: NextFetchEvent) {
+  const nonce = generateNonce();
+  const policy = buildCspReportOnly({ nonce });
+  req.headers.set('x-nonce', nonce);
+  req.headers.set('content-security-policy-report-only', policy);
+  const res = await route(req, event);
+  res?.headers.set('Content-Security-Policy-Report-Only', policy);
+  return res;
+}
+
+async function route(req: NextRequest, event: NextFetchEvent) {
   const decision = blockRequest(req.headers);
   if (decision.reason) {
     console.log(JSON.stringify({
@@ -195,7 +213,7 @@ function handleRequest(req: NextRequest) {
     return redirect;
   }
 
-  const res = NextResponse.next();
+  const res = NextResponse.next({ request: { headers: req.headers } });
   if (isQuietPath(req.nextUrl.pathname)) return res;
 
   // Structured access log — one line, JSON, picked up by Loki/Grafana.

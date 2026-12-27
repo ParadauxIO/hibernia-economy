@@ -43,7 +43,7 @@ for every variable and default. Required connection/sign-in settings are:
 | Admin API | `TREASURY_API_BASE_URL` and `TREASURY_ADMIN_TOKEN`; missing either disables admin writes and webhook management. |
 | Maps/assets/status | `MAP_URL`, `MAP_ZOOM`, `ITEM_ICON_BASE`, `MC_STATUS_API`; verify links against this server's worlds and assets. `ITEM_ICON_BASE` must be an absolute HTTPS directory URL without credentials, query, or fragment; invalid values use the default public mirror. The configured origin is also enforced by the item-icon component at runtime. |
 | Cache | `REDIS_HOST`, `REDIS_PORT`, `REDIS_PASSWORD`; without Redis, the app uses an in-process cache. |
-| Observability | `PROMETHEUS_URL` for API-key usage; `UMAMI_SCRIPT_URL` plus `UMAMI_WEBSITE_ID` for analytics; `FARO_COLLECTOR_URL` for browser telemetry. Unset disables each integration. `BUILD_YEAR` is optional footer metadata. |
+| Observability | `PROMETHEUS_URL` for API-key usage; `UMAMI_SCRIPT_URL` plus `UMAMI_WEBSITE_ID` for analytics; `FARO_COLLECTOR_URL` for browser telemetry. Unset disables each integration. Each configured origin, and `ITEM_ICON_BASE`, is also named in the Content-Security-Policy-Report-Only header. `BUILD_YEAR` is optional footer metadata. |
 
 **API base URL:** use the origin plus any gateway prefix, without `/api/v1`:
 `http://treasury-rest-api:8080` internally, or `https://api.example/economy`

@@ -68,4 +68,11 @@ test('pages deny framing and send transport security headers', async ({ context 
   expect(headers['x-content-type-options']).toBe('nosniff');
   expect(headers['strict-transport-security']).toBe('max-age=31536000');
   expect(headers['referrer-policy']).toBe('strict-origin-when-cross-origin');
+  const policy = headers['content-security-policy-report-only']!;
+  const nonce = /script-src [^;]*'nonce-([^']+)'/.exec(policy)?.[1];
+  expect(nonce).toBeTruthy();
+  expect(policy).toContain(`style-src 'self' 'nonce-${nonce}'`);
+  expect(policy).toContain("frame-ancestors 'none'");
+  const second = (await context.request.get('/')).headers()['content-security-policy-report-only'];
+  expect(second).not.toContain(`'nonce-${nonce}'`);
 });
