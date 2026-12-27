@@ -170,7 +170,7 @@ public class JwtTokenVerifier {
         // The signed subject should be the key row's owner: ledger initiators, webhook
         // ownership and acting-player attribution all derive from it.
         if (!ownerUuid.equals(apiKey.getOwnerUuid())) {
-            mismatch(keyId, "sub", "Token subject does not match the issued key. Reissue the key in game.");
+            mismatch(keyId, "sub", "Token subject does not match the issued key. Reissue the key.");
         }
         Long accountId = null;
         Long firmId = null;
