@@ -1221,8 +1221,9 @@ class FirmServiceImplTest {
         assertThat(cap.getValue().getProprietorUuid()).isEqualTo(newOwner.toString());
         // Same effects as the admin transfer: both proprietors' employment ends and
         // other in-flight transfers are cancelled.
-        verify(staffMapper).endCurrentEmployment(eq(11), eq(newOwner.toString()), any());
-        verify(staffMapper).endCurrentEmployment(eq(11), eq(oldOwner.toString()), any());
+        verify(staffMapper).endCurrentEmployment(11, newOwner.toString(), newOwner.toString());
+        // The outgoing owner's employment ends in their own name.
+        verify(staffMapper).endCurrentEmployment(11, oldOwner.toString(), oldOwner.toString());
         verify(requests).cancelActiveTransfers(11);
     }
 

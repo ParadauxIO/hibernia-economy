@@ -523,7 +523,7 @@ public class FirmServiceImpl implements FirmService {
     public int updateProprietor(Integer firmId, UUID playerId) {
         // The same handover as the admin transfer; the incoming owner is the actor of a
         // consented transfer.
-        int revokedKeys = ownership.handover(firmId, playerId, playerId).revokedKeys();
+        int revokedKeys = ownership.consentHandover(firmId, playerId).revokedKeys();
         // The outgoing proprietor is no longer a member: re-check the firm's chat.
         chatProvider.get().membershipChanged(firmId);
         return revokedKeys;

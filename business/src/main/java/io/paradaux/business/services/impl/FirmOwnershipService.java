@@ -35,11 +35,11 @@ public class FirmOwnershipService {
     /** Outcome of {@link #handover}: the owner the firm had, and the keys revoked with that ownership. */
     public record Handover(UUID previousOwner, int revokedKeys) {}
 
-    /** Admin ownership change: the shared {@link #handover} plus the audit row. */
+    /** Admin ownership change: the shared handover plus the audit row. */
     @Transactional
     public void transfer(int firmId, UUID newOwner, UUID actor) {
         Objects.requireNonNull(actor, "actor");
-        Handover done = handover(firmId, newOwner, actor);
+        Handover done = handover(firmId, newOwner, actor, actor);
         requests.recordAdminOverride(
                 firmId, done.previousOwner().toString(), newOwner.toString(), actor.toString(), StringUtils.random32());
     }
@@ -53,8 +53,26 @@ public class FirmOwnershipService {
      */
     @Transactional
     public Handover handover(int firmId, UUID newOwner, UUID actor) {
+        return handover(firmId, newOwner, actor, actor);
+    }
+
+    /**
+     * The handover of a completed consent transfer: the incoming owner ends their own
+     * employment, and the outgoing owner's employment ends in their own name.
+     */
+    @Transactional
+    public Handover consentHandover(int firmId, UUID newOwner) {
+        return handover(firmId, newOwner, newOwner, null);
+    }
+
+    /**
+     * @param incomingEndedBy recorded as having ended the incoming owner's employment
+     * @param outgoingEndedBy recorded as having ended the outgoing owner's employment;
+     *     {@code null} records the outgoing owner themself
+     */
+    private Handover handover(int firmId, UUID newOwner, UUID incomingEndedBy, UUID outgoingEndedBy) {
         Objects.requireNonNull(newOwner, "newOwner");
-        Objects.requireNonNull(actor, "actor");
+        Objects.requireNonNull(incomingEndedBy, "incomingEndedBy");
         Firm current = firms.lockFirm(firmId);
         if (current == null || Boolean.TRUE.equals(current.getArchived())) {
             throw new BadCommandException("Cannot transfer ownership of an archived or missing firm.");
@@ -65,8 +83,11 @@ public class FirmOwnershipService {
         if (firms.updateFirm(update) == 0) {
             throw new BadCommandException("Cannot transfer ownership of an archived or missing firm.");
         }
-        staff.endCurrentEmployment(firmId, newOwner.toString(), actor.toString());
-        staff.endCurrentEmployment(firmId, current.getProprietorUuid(), actor.toString());
+        staff.endCurrentEmployment(firmId, newOwner.toString(), incomingEndedBy.toString());
+        staff.endCurrentEmployment(
+                firmId,
+                current.getProprietorUuid(),
+                outgoingEndedBy == null ? current.getProprietorUuid() : outgoingEndedBy.toString());
         requests.cancelActiveTransfers(firmId);
         int revoked = requests.revokeBusinessKeysIssuedBy(firmId, current.getProprietorUuid());
         return new Handover(UUID.fromString(current.getProprietorUuid()), revoked);
