@@ -520,6 +520,12 @@ export interface ExplorerWatchlist {
   viewerUuidBin: Buffer;
 }
 
+export interface ExternalAnnouncementCursor {
+  id: number;
+  lastTxnId: number;
+  updatedAt: Generated<Date>;
+}
+
 export interface FeatureFlags {
   description: string;
   enabled: Generated<number>;
@@ -963,6 +969,7 @@ export interface DB {
   explorerRollupTypeDay: ExplorerRollupTypeDay;
   explorerSnapshotWealthDay: ExplorerSnapshotWealthDay;
   explorerWatchlist: ExplorerWatchlist;
+  externalAnnouncementCursor: ExternalAnnouncementCursor;
   featureFlags: FeatureFlags;
   firm: Firm;
   firmAccessCutover: FirmAccessCutover;

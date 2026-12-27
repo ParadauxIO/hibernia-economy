@@ -206,7 +206,8 @@ def import_dump(connection, schema, path, defaults):
 CLEARED_TABLES = frozenset((
     "webhook_delivery", "webhook_subscription", "explorer_link_code", "explorer_identity",
     "explorer_identity_review", "explorer_identity_backup_v63", "explorer_password_recovery",
-    "api_keys", "firm_transfer_requests", "webhook_cursor", "explorer_audit"))
+    "api_keys", "firm_transfer_requests", "webhook_cursor", "explorer_audit",
+    "external_announcement_cursor"))
 # Reviewed as holding no credentials, webhook targets or personal identifiers beyond what the
 # ledger itself carries. A table that is in neither set stops the refresh until it is reviewed
 # and added to one of them (ADT-289).
@@ -249,6 +250,9 @@ def sanitize(connection, extra_known=frozenset()):
         statements.append("UPDATE firm_transfer_requests SET token=SHA2(UUID(),256);")
     if "webhook_cursor" in tables:
         statements.append("UPDATE webhook_cursor SET last_dispatched_txn_id=(SELECT COALESCE(MAX(txn_id),0) FROM ledger_txns);")
+    if "external_announcement_cursor" in tables:
+        # The task recreates the row at the newest transaction, so nothing copied is announced.
+        statements.append("DELETE FROM external_announcement_cursor;")
     if "explorer_audit" in tables:
         statements.append("UPDATE explorer_audit SET source_ip = NULL;")
     query(connection, "START TRANSACTION;\n" + "\n".join(statements) + "\nCOMMIT;", schema)
