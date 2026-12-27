@@ -34,7 +34,7 @@ const OUT_LABELS = [
 const MAX_ROWS = 6;
 
 /** The biggest sources or destinations, largest first, with whatever is left over as one last row. */
-function breakdown(amounts, labels, total) {
+export function breakdown(amounts, labels, total) {
   const rows = labels.map(([key, label]) => ({ key, label, amount: amounts[key] ?? 0 }))
     .filter((row) => row.amount >= 1)
     .sort((a, b) => b.amount - a.amount)

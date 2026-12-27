@@ -8,6 +8,7 @@
 // wording; a line that is still rejected falls back to its template.
 import { createHash } from 'node:crypto';
 import { FIGURE_KINDS, ownsShop } from './story.mjs';
+import { FIRM_EXAMPLES, FIRM_FEEDBACK, FIRM_PROMPT, FIRM_PROMPT_VERSION, firmChecks, firmTemplates } from './firm-captions.mjs';
 
 /** Bump when the prompt, the brief or the checks change in a way that should make stored lines stale. */
 export const PROMPT_VERSION = 1;
@@ -77,13 +78,19 @@ export const SCHEMA = {
 };
 
 /** Changes whenever what would be sent for this player changes, so stored lines can be told from stale ones. */
-export function briefHash(brief) {
+export function briefHash(brief, firm = false) {
+  if (firm) return createHash('sha256').update(`firm${FIRM_PROMPT_VERSION}\n${FIRM_PROMPT}\n${JSON.stringify(brief)}`).digest('hex').slice(0, 16);
   return createHash('sha256').update(`${PROMPT_VERSION}\n${DEVELOPER_PROMPT}\n${JSON.stringify(brief)}`).digest('hex').slice(0, 16);
 }
 
+/** The hash a story's lines were written for: a firm's story has its own prompt. */
+export const hashOf = (story) => briefHash(story.brief, Boolean(story.firm));
+export const promptOf = (story) => (story.firm ? FIRM_PROMPT : DEVELOPER_PROMPT);
+
 // ── templates: the lines for thin histories, and the fallback for a rejected line ──
 
-export function templates(who, ph) {
+export function templates(who, ph, firm = false) {
+  if (firm) return firmTemplates(who, ph);
   const has = (...names) => names.every((n) => n in ph);
   const plain = has('days_active') ? 'Money moved on your account on {days_active} days this season.'
     : has('money_in') ? '{money_in} has come into your account so far.' : 'Your ledger is open and waiting.';
@@ -182,6 +189,7 @@ function sharedRun(a, b) {
 }
 
 const EXAMPLE_WORDS = EXAMPLES.map(([, text]) => wordsOf(text));
+const FIRM_EXAMPLE_WORDS = [...EXAMPLE_WORDS, ...FIRM_EXAMPLES.map(([, text]) => wordsOf(text))];
 const COPY_RUN = 5;
 
 /**
@@ -216,7 +224,8 @@ export function validateLine(slot, text, ph, context = {}) {
   if (RUDE.test(prose)) errors.push(`unkind or rude word: ${prose.match(RUDE)[0]}`);
   if (SENSITIVE.test(prose)) errors.push(`could imply wrongdoing: ${prose.match(SENSITIVE)[0]}`);
   if ((context.names ?? []).some((name) => asWord(name).test(prose))) errors.push('contains a real name');
-  if (context.checkCopies !== false && EXAMPLE_WORDS.some((example) => sharedRun(wordsOf(text), example) >= COPY_RUN)) errors.push('copies an example line');
+  const examples = context.firm ? FIRM_EXAMPLE_WORDS : EXAMPLE_WORDS;
+  if (context.checkCopies !== false && examples.some((example) => sharedRun(wordsOf(text), example) >= COPY_RUN)) errors.push('copies an example line');
   if (used.length > 2) errors.push('more than two placeholders in one line');
   const figures = new Set(used.filter((name) => FIGURE_KINDS.has(ph[name]?.kind)));
   if (figures.size >= 2 && COMPARISON.test(prose)) errors.push(`compares two figures: ${prose.match(COMPARISON)[0]}`);
@@ -224,6 +233,7 @@ export function validateLine(slot, text, ph, context = {}) {
   if (title && asWord(title).test(prose)) errors.push('repeats the persona title');
   if (/\byears?\b/i.test(prose)) errors.push('says year');
 
+  if (context.firm) firmChecks(context.firm, text, prose, errors, warnings);
   const p = context.player;
   if (p) {
     if (!ownsShop(p) && OWN_SHOP.test(prose)) errors.push('talks about their own shop, but they do not run one');
@@ -262,6 +272,7 @@ const FEEDBACK = [
   [/says year/, 'said year instead of season'],
   [/their own shop/, 'spoke of the player\'s own shop, but shop_role says they do not run one'],
   [/goodbye/, 'said goodbye, but the player has only just come back'],
+  ...FIRM_FEEDBACK,
 ];
 
 export function feedbackFor(lines) {
@@ -276,11 +287,16 @@ export function feedbackFor(lines) {
 
 const UNREADABLE = 'Your previous attempt for this player could not be read. Write all three lines again.';
 
+/** What validateLine is told about whoever the lines are for. */
+const contextOf = (story, names) => (story.firm
+  ? { firm: story, title: story.who.title, names }
+  : { player: story.p, title: story.who.title, names });
+
 function judge(captions, slots, story, names) {
   const lines = {};
   for (const slot of slots) {
     const raw = captions?.[slot];
-    const check = validateLine(slot, raw, story.ph, { player: story.p, title: story.who.title, names });
+    const check = validateLine(slot, raw, story.ph, contextOf(story, names));
     lines[slot] = { raw, ok: check.errors.length === 0, errors: check.errors, warnings: check.warnings };
   }
   return lines;
@@ -290,9 +306,9 @@ const mentionsFines = (raw) => typeof raw === 'string' && /\bfine[sd]?\b|\{fines
 
 /** A template that cannot be rendered is a bug in this script, so it fails loudly. */
 export function checkedTemplates(story) {
-  const lines = templates(story.who, story.ph);
+  const lines = templates(story.who, story.ph, Boolean(story.firm));
   for (const slot of SLOT_NAMES) {
-    const check = validateLine(slot, lines[slot], story.ph, { checkCopies: false });
+    const check = validateLine(slot, lines[slot], story.ph, { checkCopies: false, ...(story.firm ? { firm: story } : {}) });
     if (check.errors.length) throw new Error(`template ${story.who.key}.${slot} is invalid: ${check.errors.join('; ')}`);
   }
   return lines;
@@ -340,9 +356,9 @@ export function costOf(model, usage) {
   return ((usage.input - usage.cached) * price.input + usage.cached * price.cached + usage.output * price.output) / 1e6;
 }
 
-export function requestBody(model, effort, brief, feedback) {
+export function requestBody(model, effort, brief, feedback, prompt = DEVELOPER_PROMPT) {
   const input = [
-    { role: 'developer', content: DEVELOPER_PROMPT },
+    { role: 'developer', content: prompt },
     { role: 'user', content: JSON.stringify(brief) },
   ];
   if (feedback) input.push({ role: 'user', content: feedback });
@@ -425,7 +441,7 @@ export async function callModel(serialised, { apiKey, baseUrl = 'https://api.ope
  */
 export async function writeLines(story, names, { model, effort, ask }) {
   const fallback = checkedTemplates(story);
-  const request = (feedback) => assertSafeToSend(requestBody(model, effort, story.brief, feedback), names);
+  const request = (feedback) => assertSafeToSend(requestBody(model, effort, story.brief, feedback, promptOf(story)), names);
   // Both requests are checked before the first is sent, so a player is either sendable or not.
   const first = request();
   request(feedbackFor({ tagline: { ok: false, errors: ['empty'] } }));
@@ -454,7 +470,7 @@ export async function writeLines(story, names, { model, effort, ask }) {
   }
   const fined = SLOT_NAMES.filter((slot) => lines[slot].source !== 'template' && mentionsFines(lines[slot].text));
   if (fined.length > 1) lines[fined.at(-1)].warnings.push('fines mentioned in more than one line');
-  return { captions: { v: 1, model, effort, prompt: PROMPT_VERSION, brief: briefHash(story.brief), lines }, usage, retried };
+  return { captions: { v: 1, model, effort, prompt: PROMPT_VERSION, brief: hashOf(story), lines }, usage, retried };
 }
 
 /**
@@ -464,13 +480,13 @@ export async function writeLines(story, names, { model, effort, ask }) {
  */
 export function linesToShow(story, stored, names) {
   const fallback = checkedTemplates(story);
-  const fresh = stored && stored.v === 1 && stored.brief === briefHash(story.brief);
+  const fresh = stored && stored.v === 1 && stored.brief === hashOf(story);
   const shown = {};
   let fromModel = 0;
   for (const slot of SLOT_NAMES) {
     const line = fresh ? stored.lines?.[slot] : null;
     const usable = line && line.source !== 'template'
-      && validateLine(slot, line.text, story.ph, { player: story.p, title: story.who.title, names }).errors.length === 0;
+      && validateLine(slot, line.text, story.ph, contextOf(story, names)).errors.length === 0;
     if (usable) fromModel += 1;
     shown[slot] = render(usable ? line.text : fallback[slot], story.ph);
   }
@@ -483,7 +499,7 @@ export function mockAsk(story, index) {
   const places = ['ledger', 'market', 'treasury', 'counting house', 'bank'];
   const adjective = adjectives[index % 10];
   const place = places[Math.floor(index / 10) % 5];
-  const main = ['shop_sales', 'item_sales', 'wages', 'money_in'].find((n) => n in story.ph);
+  const main = (story.firm ? ['shop_sales', 'shop_customers', 'staff_paid', 'transactions'] : ['shop_sales', 'item_sales', 'wages', 'money_in']).find((n) => n in story.ph);
   let calls = 0;
   return async () => {
     calls += 1;
