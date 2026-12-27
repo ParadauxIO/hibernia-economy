@@ -17,7 +17,9 @@ The money you're holding is taxed a small amount each week. A few things to know
 - It's **based on your balance** — the more you're sitting on, the more tax applies,
   and higher balances are taxed at a higher rate.
 - It's applied when you **log in**, prorated by elapsed time since your previous
-  login, including time offline. A longer absence can therefore mean a larger charge.
+  login, including time offline. A longer absence means a larger charge, but a single
+  charge never covers more than 4 weeks (Taxation Act, s.7(3)) and never takes more
+  than your balance.
 - Spending and using your money normally is the point — parking a huge balance and
   never touching it is what the tax gently discourages.
 

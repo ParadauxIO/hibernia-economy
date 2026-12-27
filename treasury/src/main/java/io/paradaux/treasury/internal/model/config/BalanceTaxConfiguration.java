@@ -26,8 +26,11 @@ import org.bukkit.configuration.file.FileConfiguration;
  * </pre>
  *
  * <p>{@code tax.balance.max-proration-weeks} limits how many weeks of absence a single
- * login charge covers; {@code 0} (the default) means no limit. When a limit is set the
- * charge is also capped at the taxable balance.
+ * login charge covers; defaults to {@value #DEFAULT_MAX_PRORATION_WEEKS} weeks and
+ * {@code 0} means no limit. The default follows the Taxation Act, s.7(3): a charge for
+ * a gap of more than a week is calculated on the elapsed time and may not exceed the
+ * amount that would be charged over 4 weeks. When a limit is set the charge is also
+ * capped at the taxable balance.
  *
  * <p>The bracket model (defaults, parsing, rate lookup) lives in the shared,
  * framework-free {@link BalanceTaxBrackets} (ADT-186); this class only reads the
@@ -41,9 +44,9 @@ public class BalanceTaxConfiguration {
     /** Immutable values retained by an operation even when a reload publishes newer values. */
     public record Snapshot(
             boolean enabled, String governmentAccount, BalanceTaxBrackets brackets, long maxProrationWeeks) {
-        /** Snapshot with no proration limit. */
+        /** Snapshot with the default proration limit. */
         public Snapshot(boolean enabled, String governmentAccount, BalanceTaxBrackets brackets) {
-            this(enabled, governmentAccount, brackets, 0L);
+            this(enabled, governmentAccount, brackets, DEFAULT_MAX_PRORATION_WEEKS);
         }
 
         public BigDecimal getWeeklyRate(BigDecimal balance) {
@@ -62,6 +65,9 @@ public class BalanceTaxConfiguration {
             return brackets;
         }
     }
+
+    /** Taxation Act, s.7(3): at most 4 weeks of tax per login charge. */
+    public static final long DEFAULT_MAX_PRORATION_WEEKS = 4L;
 
     private static final String MAX_PRORATION_WEEKS_KEY = "tax.balance.max-proration-weeks";
 
@@ -87,7 +93,7 @@ public class BalanceTaxConfiguration {
     /** Test-only factory: bypasses Bukkit config parsing. Production code uses the {@code @Inject} ctor. */
     public static BalanceTaxConfiguration forTesting(
             boolean enabled, String governmentAccount, NavigableMap<BigDecimal, BigDecimal> brackets) {
-        return new BalanceTaxConfiguration(enabled, governmentAccount, brackets, 0L);
+        return new BalanceTaxConfiguration(enabled, governmentAccount, brackets, DEFAULT_MAX_PRORATION_WEEKS);
     }
 
     /** Test-only factory with a proration limit in weeks ({@code 0} = unlimited). */
@@ -128,14 +134,17 @@ public class BalanceTaxConfiguration {
         }
     }
 
-    /** Reads the proration limit; a missing, non-numeric or negative value means unlimited. */
+    /** Reads the proration limit; a missing, non-numeric or negative value means the default. */
     private static long readMaxProrationWeeks(FileConfiguration cfg) {
         Object value = cfg.get(MAX_PRORATION_WEEKS_KEY);
-        if (value instanceof Number n && n.longValue() > 0) return n.longValue();
+        if (value instanceof Number n && n.longValue() >= 0) return n.longValue();
         if (value != null && !(value instanceof Number)) {
-            log.warn("{} must be a whole number of weeks; ignoring it", MAX_PRORATION_WEEKS_KEY);
+            log.warn(
+                    "{} must be a whole number of weeks; using the default of {}",
+                    MAX_PRORATION_WEEKS_KEY,
+                    DEFAULT_MAX_PRORATION_WEEKS);
         }
-        return 0L;
+        return DEFAULT_MAX_PRORATION_WEEKS;
     }
 
     public void publish(Snapshot replacement) {

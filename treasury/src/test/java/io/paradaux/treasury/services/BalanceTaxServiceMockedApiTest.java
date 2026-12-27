@@ -326,6 +326,18 @@ class BalanceTaxServiceMockedApiTest {
     }
 
     @Test
+    void defaultConfiguration_capsALongAbsenceAtFourWeeks() {
+        UUID player = UUID.randomUUID();
+        long now = 1_700_000_000L;
+        long sixtyWeeks = 60L * 7 * 24 * 3600;
+
+        TaxCollection c = collectedFor(player, "100000.00", now - sixtyWeeks, now);
+
+        // 100000 x 1% x 4 weeks
+        assertThat(c.amount()).isEqualTo(new BigDecimal("4000.00"));
+    }
+
+    @Test
     void sixSeconds_roundsHalfEvenUpToExactlyOneCent_andIsCollected() {
         // 100000 * 1% * 6/604800 = 0.00992 -> 0.01: exactly the minimum, which is
         // collected (the floor is "below one cent", not "one cent or less").

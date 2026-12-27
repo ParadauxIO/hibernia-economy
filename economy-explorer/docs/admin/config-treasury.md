@@ -81,7 +81,7 @@ A wealth tax charged when a player logs in, prorated by time since their last lo
 |---|---|---|
 | `tax.balance.enabled` | `true` | Master switch. **If you delete the key it defaults to `false`** — set it explicitly. |
 | `tax.balance.government-account` | `DCGovernment` | Government account that receives the tax. |
-| `tax.balance.max-proration-weeks` | `0` | Longest absence, in whole weeks, that one login charge covers. `0` means no limit. When set, the charge is also capped at the balance. |
+| `tax.balance.max-proration-weeks` | `4` | Longest absence, in whole weeks, that one login charge covers. The default follows the Taxation Act, s.7(3): a charge for a gap of more than a week is calculated on the elapsed time and may not exceed the amount that would be charged over 4 weeks. `0` means no limit. The charge is also capped at the balance. |
 | `tax.balance.brackets` | *(see below)* | Balance-floor → weekly-rate table. |
 
 Shipped brackets (rate is per week, applied to the **whole** balance — flat, not
