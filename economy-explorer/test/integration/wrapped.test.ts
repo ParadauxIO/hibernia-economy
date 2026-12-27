@@ -73,7 +73,7 @@ d('Treasury Wrapped staff page against migrated MariaDB', () => {
   });
   afterAll(async () => { await db.destroy(); });
 
-  it('V77 grants wrapped.read to the admin role and to no other role', async () => {
+  it('V75 grants wrapped.read to the admin role and to no other role', async () => {
     const granted = await sql<{ role_key: string }>`SELECT role_key FROM explorer_role_permission WHERE permission = 'wrapped.read'`.execute(db);
     expect(granted.rows).toEqual([{ role_key: 'admin' }]);
   });
