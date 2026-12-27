@@ -29,11 +29,11 @@ class FirmBalanceRankingTest {
             String first = Usernames.fresh("FTopA");
             String second = Usernames.fresh("FTopB");
             Ops.run(owner.getUsername(), () -> {
-                command(owner, "/eco set " + owner.getUsername() + " " + baseline.add(new BigDecimal("1000")));
+                ecoSet(owner, baseline.add(new BigDecimal("1000")));
                 seedFirm(owner, root, first, baseline.add(new BigDecimal("20")), new BigDecimal("80"));
             });
             Ops.run(secondOwner.getUsername(), () -> {
-                command(secondOwner, "/eco set " + secondOwner.getUsername() + " " + baseline.add(new BigDecimal("1000")));
+                ecoSet(secondOwner, baseline.add(new BigDecimal("1000")));
                 seedFirm(secondOwner, root, second, baseline.add(new BigDecimal("70")), new BigDecimal("10"));
             });
             assertThat(Ledger.personalBalance(owner.getUuid()).orElseThrow()).isEqualByComparingTo("900");
@@ -95,6 +95,13 @@ class FirmBalanceRankingTest {
 
     private static List<String> rows(List<String> messages) {
         return messages.stream().filter(m -> m.matches("\\d+\\. .* - .*" )).toList();
+    }
+
+    /** {@code /eco set} previews first; the same command with confirm applies it. */
+    private static void ecoSet(MockPlayer player, BigDecimal amount) {
+        String command = "/eco set " + player.getUsername() + " " + amount;
+        command(player, command);
+        command(player, command + " confirm");
     }
 
     private static List<String> command(MockPlayer player, String command) {

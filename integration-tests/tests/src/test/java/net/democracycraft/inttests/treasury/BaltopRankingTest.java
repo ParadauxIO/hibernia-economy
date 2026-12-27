@@ -38,6 +38,9 @@ class BaltopRankingTest {
                         balances.add(amount);
                         admin.drainMessages();
                         admin.chatCommand("/eco set " + players.get(i).getUsername() + " " + amount.toPlainString());
+                        admin.awaitMessageContaining("confirm", TIMEOUT);
+                        admin.chatCommand("/eco set " + players.get(i).getUsername() + " " + amount.toPlainString()
+                                + " confirm");
                         admin.awaitMessageContaining("Set", TIMEOUT);
                         Ledger.waitForPersonalBalance(players.get(i).getUuid(), amount, TIMEOUT);
                     }
@@ -55,8 +58,11 @@ class BaltopRankingTest {
                     excludedAccounts.add(Ledger.governmentAccountId(government).orElseThrow());
                     BigDecimal excludedAmount = highest.add(new BigDecimal("10000"));
                     admin.drainMessages();
-                    admin.chatCommand("/eco set " + admin.getUsername() + " "
-                            + excludedAmount.multiply(new BigDecimal("2")).add(new BigDecimal("10000")).toPlainString());
+                    String adminSet = "/eco set " + admin.getUsername() + " "
+                            + excludedAmount.multiply(new BigDecimal("2")).add(new BigDecimal("10000")).toPlainString();
+                    admin.chatCommand(adminSet);
+                    admin.awaitMessageContaining("confirm", TIMEOUT);
+                    admin.chatCommand(adminSet + " confirm");
                     admin.awaitMessageContaining("Set", TIMEOUT);
                     for (String target : List.of("business " + firm, "government " + government)) {
                         admin.drainMessages();

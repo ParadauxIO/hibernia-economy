@@ -187,4 +187,38 @@ public interface MembershipMapper {
       """)
     @ResultMap("accessMap")
     List<AccountMember> getViewers(@Param("accountId") int accountId);
+
+    // ---- Effective listings (what enforcement reads) ----
+
+    /**
+     * Members and authorizers as {@code effective_account_access} resolves them, the
+     * same view {@link #isAuthorizer} and the read rule use. Under firm permission mode
+     * a firm account's access comes from the firm's roles rather than from stored
+     * {@code account_access} rows; those subjects have no stored row, so the stored
+     * columns are optional.
+     */
+    @Select("""
+      SELECT e.account_id, e.subject_uuid_bin, a.added_by_uuid_bin, a.created_at
+        FROM effective_account_access e
+        LEFT JOIN account_access a
+          ON a.account_id = e.account_id AND a.subject_uuid_bin = e.subject_uuid_bin
+         AND a.removed_at IS NULL
+       WHERE e.account_id = #{accountId} AND e.level IN ('MEMBER','AUTHORIZER')
+       ORDER BY a.created_at, e.subject_uuid_bin
+      """)
+    @ResultMap("accessMap")
+    List<AccountMember> getEffectiveMembers(@Param("accountId") int accountId);
+
+    /** {@link #getEffectiveMembers} restricted to the AUTHORIZER level. */
+    @Select("""
+      SELECT e.account_id, e.subject_uuid_bin, a.added_by_uuid_bin, a.created_at
+        FROM effective_account_access e
+        LEFT JOIN account_access a
+          ON a.account_id = e.account_id AND a.subject_uuid_bin = e.subject_uuid_bin
+         AND a.removed_at IS NULL
+       WHERE e.account_id = #{accountId} AND e.level = 'AUTHORIZER'
+       ORDER BY a.created_at, e.subject_uuid_bin
+      """)
+    @ResultMap("accessMap")
+    List<AccountMember> getEffectiveAuthorizers(@Param("accountId") int accountId);
 }

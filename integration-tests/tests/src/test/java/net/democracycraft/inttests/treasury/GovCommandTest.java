@@ -112,7 +112,7 @@ class GovCommandTest {
             Ops.run(admin, () -> {
                 a.drainMessages();
                 a.chatCommand("/gov account archive DCGovernment");
-                a.awaitMessageContaining("Primitive", TIMEOUT);
+                a.awaitMessageContaining("cannot be archived", TIMEOUT);
             });
             assertThat(Ledger.governmentAccountIsArchived("DCGovernment")).isFalse();
         }

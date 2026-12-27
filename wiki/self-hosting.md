@@ -186,7 +186,7 @@ Nothing else needs seeding:
 
 There is no built-in importer for balances. You can:
 
-- Set balances by hand once players have joined: `/eco set <player> <amount>`
+- Set balances by hand once players have joined: `/eco set <player> <amount>`, then the same command with `confirm` on the end
   from the console, scripted over RCON for many players. Each one is an `Eco`
   transfer with a full audit trail.
 - Write a provider for Treasury's `IngestApi` (in the `treasury-api` jar) and

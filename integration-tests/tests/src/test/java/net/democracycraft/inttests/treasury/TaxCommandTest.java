@@ -44,7 +44,7 @@ class TaxCommandTest {
     void taxTriggerDailyDoesNotErrorOnEmptyState() {
         // Trigger via RCON (console has treasury.admin.tax via op-bypass for op
         // permissions, and 'tax trigger' is op-default).
-        String out = RconClient.send("tax trigger daily");
+        String out = RconClient.send("tax trigger daily confirm");
         assertThat(out).doesNotContain("Exception").doesNotContain("Internal");
     }
 

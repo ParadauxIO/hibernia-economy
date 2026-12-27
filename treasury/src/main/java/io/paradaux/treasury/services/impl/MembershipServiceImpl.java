@@ -134,6 +134,18 @@ public class MembershipServiceImpl implements MembershipService {
     }
 
     @Override
+    @Transactional
+    public List<AccountMember> getEffectiveMembers(int accountId) {
+        return membershipMapper.getEffectiveMembers(accountId);
+    }
+
+    @Override
+    @Transactional
+    public List<AccountMember> getEffectiveAuthorizers(int accountId) {
+        return membershipMapper.getEffectiveAuthorizers(accountId);
+    }
+
+    @Override
     public Map<Integer, List<AccountMember>> getMembersByAccountIds(Collection<Integer> accountIds) {
         if (accountIds.isEmpty()) return Map.of();
         return byAccount(membershipMapper.getMembersByAccountIds(List.copyOf(accountIds)));

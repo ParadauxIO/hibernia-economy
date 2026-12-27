@@ -79,7 +79,7 @@ class StockAndPriceEdgeTest {
             shop.setupSellShop(seller, QTY, PRICE, "dirt"); // plenty of stock
             int initialStock = Inv.chestCount(shop.chestPos(), "DIRT");
             RconClient.send("diag warmname " + seller);
-            RconClient.send("eco set " + buyer + " " + budget.toPlainString());
+            RconClient.send("eco set " + buyer + " " + budget.toPlainString() + " confirm");
             Ledger.waitForPersonalBalance(b.getUuid(), budget, TIMEOUT);
 
             shop.clickBuy(b, buyer);
@@ -108,7 +108,7 @@ class StockAndPriceEdgeTest {
             shop.setupSellShop(seller, QTY, PRICE, "dirt");
             int initialStock = Inv.chestCount(shop.chestPos(), "DIRT");
             RconClient.send("diag warmname " + seller);
-            RconClient.send("eco set " + buyer + " " + budget.toPlainString());
+            RconClient.send("eco set " + buyer + " " + budget.toPlainString() + " confirm");
             Ledger.waitForPersonalBalance(b.getUuid(), budget, TIMEOUT);
 
             shop.clickBuy(b, buyer);

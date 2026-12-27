@@ -198,4 +198,44 @@ class MembershipServiceIT extends IntegrationTestBase {
     private Account createGovAccount(String name) {
         return accountService.createAccount(AccountType.GOVERNMENT, TreasuryConstants.VIRTUAL_TREASURY_OWNER, name);
     }
+
+    // ---- Effective listings (ADT-300) ----
+
+    @Test
+    void effectiveListings_followFirmPermissionModeWhileStoredListingsDoNot() throws Exception {
+        int accountId = createGovAccount("Dept-Eff").getAccountId();
+        UUID stored = UUID.randomUUID();
+        UUID proprietor = UUID.randomUUID();
+        membership.addMember(accountId, stored, UUID.randomUUID());
+        membership.addAuthorizer(accountId, stored, UUID.randomUUID());
+        sql("INSERT INTO firm (firm_id, display_name, proprietor_uuid_bin) VALUES (91001, 'EffFirm', UNHEX('"
+                + proprietor.toString().replace("-", "") + "'))");
+        sql("INSERT INTO firm_accounts (firm_id, account_id) VALUES (91001, " + accountId + ")");
+        sql("INSERT INTO feature_flags (name, description, enabled) VALUES "
+                + "('business.permissions.enabled', 'test', 1) ON DUPLICATE KEY UPDATE enabled = 1");
+        try {
+            // Under firm permission mode the firm's roles decide; the stored row is stale.
+            assertThat(membership.getEffectiveMembers(accountId))
+                    .extracting(m -> m.getMemberUuid())
+                    .containsExactly(proprietor);
+            assertThat(membership.getEffectiveAuthorizers(accountId))
+                    .extracting(m -> m.getMemberUuid())
+                    .containsExactly(proprietor);
+            assertThat(membership.getMembers(accountId))
+                    .extracting(m -> m.getMemberUuid())
+                    .containsExactly(stored);
+        } finally {
+            sql("UPDATE feature_flags SET enabled = 0 WHERE name = 'business.permissions.enabled'");
+        }
+        assertThat(membership.getEffectiveMembers(accountId))
+                .extracting(m -> m.getMemberUuid())
+                .containsExactly(stored);
+    }
+
+    private void sql(String statement) throws java.sql.SQLException {
+        try (var c = dataSource.getConnection();
+                var s = c.createStatement()) {
+            s.execute(statement);
+        }
+    }
 }

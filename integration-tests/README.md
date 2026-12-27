@@ -219,8 +219,8 @@ duration to `tests/build/reports/test-timings.txt`.
 
 - Op'ing / deop'ing players
 - Teleporting players (`teleport <player> x y z` or `execute as <player> run teleport ...`)
-- Triggering tax cycles (`tax trigger daily`)
-- Setting balances during seed phase (`eco set <player> <amount>`)
+- Triggering tax cycles (`tax trigger daily confirm`)
+- Setting balances during seed phase (`eco set <player> <amount> confirm`)
 - Anything else the console can do
 
 ### Affected tests in CI

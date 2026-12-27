@@ -9,6 +9,7 @@ import io.paradaux.treasury.internal.api.TaxApiImpl;
 import io.paradaux.treasury.internal.model.config.BalanceTaxConfiguration;
 import io.paradaux.treasury.internal.model.config.EconomyConfiguration;
 import io.paradaux.treasury.internal.model.config.GovernmentConfiguration;
+import io.paradaux.treasury.internal.model.config.SalaryConfiguration;
 import io.paradaux.treasury.internal.model.config.SourceIncomeTaxConfiguration;
 import io.paradaux.treasury.internal.model.config.TaxCycleConfiguration;
 import io.paradaux.treasury.services.AccountService;
@@ -121,5 +122,12 @@ public class TestServicesModule extends AbstractModule {
     SourceIncomeTaxConfiguration sourceIncomeTaxConfig() {
         // Disabled by default — tests that need it on should override this binding.
         return SourceIncomeTaxConfiguration.forTesting(false, BigDecimal.ZERO, "DCGovernment", Map.of());
+    }
+
+    @Provides
+    @Singleton
+    SalaryConfiguration salaryConfig() {
+        // Disabled by default; GovServiceImpl only reads its account name.
+        return SalaryConfiguration.forTesting(false, "DCGovernment", 900, Map.of());
     }
 }

@@ -55,7 +55,23 @@ class GovServiceImplTest {
 
     @BeforeEach
     void setUp() {
-        svc = new GovServiceImpl(accountService, ledgerService, fineMapper, govConfig, playerDirectory, accountMapper);
+        svc = serviceWith("DCGovernment", "DCGovernment", "DCGovernment");
+    }
+
+    private GovServiceImpl serviceWith(String balanceTaxAccount, String sourceTaxAccount, String salaryAccount) {
+        return new GovServiceImpl(
+                accountService,
+                ledgerService,
+                fineMapper,
+                govConfig,
+                playerDirectory,
+                accountMapper,
+                io.paradaux.treasury.internal.model.config.BalanceTaxConfiguration.forTesting(
+                        true, balanceTaxAccount, new java.util.TreeMap<>()),
+                io.paradaux.treasury.internal.model.config.SourceIncomeTaxConfiguration.forTesting(
+                        true, java.math.BigDecimal.ZERO, sourceTaxAccount, java.util.Map.of()),
+                io.paradaux.treasury.internal.model.config.SalaryConfiguration.forTesting(
+                        true, salaryAccount, 900, java.util.Map.of()));
     }
 
     @Test
@@ -126,5 +142,36 @@ class GovServiceImplTest {
         assertThat(request.getValue().dedupKey()).isNull();
         assertThat(fine.getTxnId()).isEqualTo(900L);
         verify(fineMapper).insertFine(fine);
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"Eco", "eco", "TreasuryIngest", "tax-income"})
+    void archiveDepartmentAccount_refusesSystemAccounts(String name) {
+        when(govConfig.getTaxIncomeAccount()).thenReturn("tax-income");
+
+        assertThatThrownBy(() -> svc.archiveDepartmentAccount(name, actor))
+                .isInstanceOf(io.paradaux.treasury.services.exceptions.PrimitiveAccountException.class);
+        verify(accountService, never()).archiveAccount(org.mockito.ArgumentMatchers.anyInt());
+    }
+
+    @Test
+    void archiveDepartmentAccount_refusesAccountsNamedInTheTaxAndSalaryConfiguration() {
+        svc = serviceWith("BalanceTaxDest", "SourceTaxDest", "SalaryPot");
+
+        for (String name : new String[] {"BalanceTaxDest", "sourcetaxdest", "SalaryPot"}) {
+            assertThatThrownBy(() -> svc.archiveDepartmentAccount(name, actor))
+                    .isInstanceOf(io.paradaux.treasury.services.exceptions.PrimitiveAccountException.class);
+        }
+        verify(accountService, never()).archiveAccount(org.mockito.ArgumentMatchers.anyInt());
+    }
+
+    @Test
+    void archiveDepartmentAccount_stillArchivesAnOrdinaryDepartment() {
+        when(accountService.getGovernmentAccountByName("Justice"))
+                .thenReturn(Account.builder().accountId(9).build());
+
+        svc.archiveDepartmentAccount("Justice", actor);
+
+        verify(accountService).archiveAccount(9);
     }
 }

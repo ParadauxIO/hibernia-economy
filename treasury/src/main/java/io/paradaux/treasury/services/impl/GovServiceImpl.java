@@ -2,7 +2,10 @@ package io.paradaux.treasury.services.impl;
 
 import com.google.inject.Inject;
 import io.paradaux.common.OverdraftPolicy;
+import io.paradaux.treasury.internal.model.config.BalanceTaxConfiguration;
 import io.paradaux.treasury.internal.model.config.GovernmentConfiguration;
+import io.paradaux.treasury.internal.model.config.SalaryConfiguration;
+import io.paradaux.treasury.internal.model.config.SourceIncomeTaxConfiguration;
 import io.paradaux.treasury.internal.utils.Money;
 import io.paradaux.treasury.internal.utils.TreasuryConstants;
 import io.paradaux.treasury.mappers.AccountMapper;
@@ -37,6 +40,9 @@ public class GovServiceImpl implements GovService {
     private final GovernmentConfiguration govConfig;
     private final PlayerDirectoryService playerDirectory;
     private final AccountMapper accountMapper;
+    private final BalanceTaxConfiguration balanceTaxConfig;
+    private final SourceIncomeTaxConfiguration sourceIncomeTaxConfig;
+    private final SalaryConfiguration salaryConfig;
 
     @Inject
     public GovServiceImpl(
@@ -45,13 +51,19 @@ public class GovServiceImpl implements GovService {
             GovernmentFineMapper fineMapper,
             GovernmentConfiguration govConfig,
             PlayerDirectoryService playerDirectory,
-            AccountMapper accountMapper) {
+            AccountMapper accountMapper,
+            BalanceTaxConfiguration balanceTaxConfig,
+            SourceIncomeTaxConfiguration sourceIncomeTaxConfig,
+            SalaryConfiguration salaryConfig) {
         this.accountService = accountService;
         this.ledgerService = ledgerService;
         this.fineMapper = fineMapper;
         this.govConfig = govConfig;
         this.playerDirectory = playerDirectory;
         this.accountMapper = accountMapper;
+        this.balanceTaxConfig = balanceTaxConfig;
+        this.sourceIncomeTaxConfig = sourceIncomeTaxConfig;
+        this.salaryConfig = salaryConfig;
     }
 
     // ---- Account management ----
@@ -342,9 +354,27 @@ public class GovServiceImpl implements GovService {
 
     // ---- Private helpers ----
 
+    /**
+     * System and routing accounts that must not be archived: the primitive government
+     * accounts (starting balances, tax income, fines), the {@code Eco} and ingest mint
+     * accounts, and any account the loaded tax or salary configuration pays into or
+     * out of. Names are compared case-insensitively.
+     */
     private boolean isPrimitiveName(String name) {
-        return name.equalsIgnoreCase(govConfig.getStartingBalancesAccount())
-                || name.equalsIgnoreCase(govConfig.getTaxIncomeAccount())
-                || name.equalsIgnoreCase(govConfig.getFinesAccount());
+        return protectedNames().stream().anyMatch(name::equalsIgnoreCase);
+    }
+
+    private List<String> protectedNames() {
+        List<String> names = new java.util.ArrayList<>(java.util.Arrays.asList(
+                TreasuryConstants.ECO_ACCOUNT_NAME,
+                TreasuryConstants.INGEST_ACCOUNT_NAME,
+                govConfig.getStartingBalancesAccount(),
+                govConfig.getTaxIncomeAccount(),
+                govConfig.getFinesAccount()));
+        names.add(balanceTaxConfig.getGovernmentAccount());
+        names.add(sourceIncomeTaxConfig.getGovernmentAccount());
+        names.add(salaryConfig.getGovernmentAccount());
+        names.removeIf(n -> n == null || n.isBlank());
+        return names;
     }
 }

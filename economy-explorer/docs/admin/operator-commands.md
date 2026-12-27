@@ -16,8 +16,10 @@ economy, so use it deliberately.
 ```text
 /eco give Steve 1000        # add money
 /eco take Steve 250         # remove money
-/eco set Steve 0            # set to an exact amount
-/eco reset Steve            # back to the starting balance
+/eco set Steve 0            # preview setting an exact amount
+/eco set Steve 0 confirm    # apply it (within 30 seconds of the preview)
+/eco reset Steve            # preview a reset to the starting balance
+/eco reset Steve confirm    # apply it
 /eco give DCGovernment 1e6  # top up a government account
 ```
 
@@ -32,13 +34,18 @@ for topping up a department or a faucet account); a same-named government accoun
 precedence over a player. `reset` is players-only. The affected player is notified
 in-game when their own balance is changed this way.
 
+`set` and `reset` only print what they would do. Run the same command again with
+`confirm` on the end within 30 seconds to apply it. From the server console or RCON,
+the `confirm` form works in one call without a preview.
+
 ## Tax cycles — `/tax`
 
 Inspect and test the automatic tax cycles.
 
 ```text
 /tax status                 # config + next-fire times for every cycle
-/tax trigger weekly         # fire a cycle now (testing)
+/tax trigger weekly         # preview firing a cycle now
+/tax trigger weekly confirm # fire it (within 30 seconds of the preview)
 ```
 
 | Argument | What it is |
@@ -48,7 +55,7 @@ Inspect and test the automatic tax cycles.
 
 `/tax status` is the quickest way to confirm the cycles are scheduled and which plugins
 are registered with each. `/tax trigger` runs one early without waiting for the
-schedule. Each manual trigger uses the current instant as a new period identifier,
+schedule, once confirmed the same way as `/eco set`. Each manual trigger uses the current instant as a new period identifier,
 so repeating it can collect tax again. It is a real charge, not a dry run or a safe
 retry of a missed scheduled cycle. There is no `/tax trigger balance` command.
 
