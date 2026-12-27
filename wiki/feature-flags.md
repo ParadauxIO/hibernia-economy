@@ -342,3 +342,21 @@ text.
 The `treasury.wrapped.none` reply states the rule the script applies by default:
 played in the last 90 days of the season, and money moved on the personal account.
 If an edition is built with another `--eligible-days`, change the message to match.
+
+## Business Wrapped (PAR-657)
+
+V78 creates `business_wrapped` and `business_wrapped_opened` and registers
+`business.wrapped` disabled. The operator script in `ops/wrapped` writes one row
+per firm and edition, with the recap already worded and formatted. The Business
+plugin only reads it, and records in `business_wrapped_opened` which current
+employees have opened it.
+
+Seed the edition before enabling, and keep the flag off while it is being seeded,
+for the same reasons as `treasury.wrapped`. Enable it with
+`node scripts/feature-flags.mjs set business.wrapped on PAR-657` from
+`economy-explorer`, or in Explorer Admin → Feature flags.
+
+While disabled, `/firm wrapped` replies that Wrapped isn't available, the login
+reminder sends nothing and neither table is read or written. Disabling again
+clears nothing, so employees who opened a recap are not reminded after a later
+re-enable.

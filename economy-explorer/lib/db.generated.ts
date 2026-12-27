@@ -134,6 +134,22 @@ export interface AuthorizedWebhook {
   updatedAt: Generated<Date>;
 }
 
+export interface BusinessWrapped {
+  builtAt: Generated<Date>;
+  captions: Generated<string | null>;
+  edition: number;
+  facts: string;
+  firmId: number;
+  recap: string;
+}
+
+export interface BusinessWrappedOpened {
+  edition: number;
+  firmId: number;
+  openedAt: Generated<Date>;
+  playerUuidBin: Buffer;
+}
+
 export interface ChestshopPreviewPreference {
   playerUuidBin: Buffer;
   visible: Generated<number>;
@@ -932,6 +948,8 @@ export interface DB {
   apiKeys: ApiKeys;
   apiRateLimitOverride: ApiRateLimitOverride;
   authorizedWebhook: AuthorizedWebhook;
+  businessWrapped: BusinessWrapped;
+  businessWrappedOpened: BusinessWrappedOpened;
   chestshopPreviewPreference: ChestshopPreviewPreference;
   chestshopSale: ChestshopSale;
   chestshopShop: ChestshopShop;
