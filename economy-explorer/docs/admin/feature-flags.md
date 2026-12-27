@@ -55,7 +55,7 @@ before enabling either feature.
 | `treasury.external_announcements` | V74 | Deploy the plugins first. Starts at the newest transaction, so nothing earlier is announced. Players who receive an API transfer or fine get an in-game notice, and API fines are posted to the fines Discord channel. |
 | `treasury.government_api_keys` | V53 through V60 | Deploy TreasuryAPI, REST and Explorer. Check issuance permissions. New keys have no default spending ceiling. |
 | `treasury.government_key_access_check` | V73 | Needs `treasury.government_api_keys`. Confirm the LuckPerms group sync is running (`MAX(synced_at)` in `explorer_lp_group_member` is recent). A government key then works only while its owner can spend from the key's account; otherwise REST returns `403 KEY_OWNER_NO_ACCESS`, including on rotation. |
-| `treasury.key_owner_relationship_check` | V76 | A personal key then works only while its owner still owns the key's account, and a business key only while its owner is the proprietor of its active firm; otherwise REST returns `403 KEY_OWNER_NO_ACCESS`. |
+| `treasury.key_owner_relationship_check` | V77 | A personal key then works only while its owner still owns the key's account, and a business key only while its owner is the proprietor of its active firm; otherwise REST returns `403 KEY_OWNER_NO_ACCESS`. |
 
 Pausing hides the new activity views and blocks oversight changes. Government
 keys can still be listed and revoked. A pause preserves earlier limits and

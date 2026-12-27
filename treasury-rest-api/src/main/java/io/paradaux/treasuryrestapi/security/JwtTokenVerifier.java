@@ -54,7 +54,7 @@ public class JwtTokenVerifier {
     /** Release flag for the owner-access check on government keys (ADT-269); registered by V73, off by default. */
     static final String ACCESS_CHECK_FLAG = "treasury.government_key_access_check";
 
-    /** Release flag for the owner-relationship check on personal and business keys; registered by V76, off by default. */
+    /** Release flag for the owner-relationship check on personal and business keys; registered by V77, off by default. */
     static final String RELATIONSHIP_CHECK_FLAG = "treasury.key_owner_relationship_check";
 
     private static final int MAX_TRACKED_WARNINGS = 1024;
