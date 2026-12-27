@@ -57,6 +57,8 @@ class ShopItemAuditServiceImplTest {
     private Player member;
     private final AtomicLong clock = new AtomicLong(1_000_000L);
     private Runnable timer;
+    private final Runnable afterSnapshot = mock(Runnable.class);
+    private volatile boolean onWorker;
     private ShopItemAuditServiceImpl service;
     private Field bukkitServer;
     private Server previousServer;
@@ -91,7 +93,12 @@ class ShopItemAuditServiceImplTest {
         lenient()
                 .when(scheduler.runTaskAsynchronously(eq(plugin), any(Runnable.class)))
                 .thenAnswer(inv -> {
-                    ((Runnable) inv.getArgument(1)).run();
+                    onWorker = true;
+                    try {
+                        ((Runnable) inv.getArgument(1)).run();
+                    } finally {
+                        onWorker = false;
+                    }
                     return mock(BukkitTask.class);
                 });
         lenient().when(scheduler.runTask(eq(plugin), any(Runnable.class))).thenAnswer(inv -> {
@@ -152,12 +159,23 @@ class ShopItemAuditServiceImplTest {
         Sign sign = mock(Sign.class);
         when(sign.getLines()).thenReturn(new String[] {"Owner", "1", "B 10", itemLine});
         Block block = mock(Block.class);
-        when(block.getState(false)).thenReturn(sign);
+        when(block.getState(false)).thenAnswer(inv -> {
+            assertThat(onWorker).as("sign read on the main thread").isFalse();
+            return sign;
+        });
         when(world.getBlockAt(x, 64, 0)).thenReturn(block);
         ItemStack stack = mock(ItemStack.class);
-        when(items.parse(itemLine)).thenReturn(now == null ? null : stack);
+        org.mockito.Mockito.doAnswer(inv -> {
+                    assertThat(onWorker).as("item parse off the main thread").isTrue();
+                    return now == null ? null : stack;
+                })
+                .when(items)
+                .parse(itemLine);
         if (now != null) {
-            when(market.itemKeyOf(stack)).thenReturn(now);
+            when(market.itemKeyOf(stack)).thenAnswer(inv -> {
+                assertThat(onWorker).as("item key off the main thread").isTrue();
+                return now;
+            });
         }
         rows.add(row(x, registeredKey));
     }
@@ -167,7 +185,7 @@ class ShopItemAuditServiceImplTest {
     private void run() {
         when(query.activeShopLocations(null)).thenReturn(List.of(new ShopLocation("world", null, 0, 64, 0)));
         when(query.shopsInChunk("world", 0, 0)).thenReturn(rows);
-        service.queue();
+        service.queue(afterSnapshot);
         for (int i = 0; i < 100 && timer != null && !finished(); i++) {
             timer.run();
         }
@@ -221,7 +239,7 @@ class ShopItemAuditServiceImplTest {
         when(world.isChunkLoaded(0, 0)).thenReturn(false);
         when(query.activeShopLocations(null)).thenReturn(List.of(new ShopLocation("world", null, 0, 64, 0)));
         when(query.shopsInChunk("world", 0, 0)).thenReturn(rows);
-        service.queue();
+        service.queue(afterSnapshot);
 
         for (int i = 0; i < 60; i++) {
             timer.run();
@@ -242,7 +260,7 @@ class ShopItemAuditServiceImplTest {
         }
         when(query.activeShopLocations(null)).thenReturn(List.of(new ShopLocation("world", null, 0, 64, 0)));
         when(query.shopsInChunk("world", 0, 0)).thenReturn(rows);
-        service.queue();
+        service.queue(afterSnapshot);
 
         timer.run(); // loads the chunk and checks the first batch
         assertThat(service.mismatchCount()).isEqualTo(ShopItemAuditServiceImpl.CHECKS_PER_TICK);
@@ -270,8 +288,8 @@ class ShopItemAuditServiceImplTest {
         when(query.activeShopLocations(null)).thenReturn(List.of(new ShopLocation("world", null, 0, 64, 0)));
         when(query.shopsInChunk("world", 0, 0)).thenReturn(rows);
 
-        service.queue();
-        service.queue();
+        service.queue(afterSnapshot);
+        service.queue(afterSnapshot);
 
         verify(query, org.mockito.Mockito.times(1)).activeShopLocations(null);
     }
@@ -280,7 +298,7 @@ class ShopItemAuditServiceImplTest {
     void aRegistryReadFailureEndsThePassWithoutAnError() {
         when(query.activeShopLocations(null)).thenThrow(new IllegalStateException("registry unavailable"));
 
-        service.queue();
+        service.queue(afterSnapshot);
 
         assertThat(finished()).isTrue();
         assertThat(timer).isNull();
@@ -336,7 +354,7 @@ class ShopItemAuditServiceImplTest {
         }
         when(query.activeShopLocations(null)).thenReturn(List.of(new ShopLocation("world", null, 0, 64, 0)));
         when(query.shopsInChunk("world", 0, 0)).thenReturn(rows);
-        service.queue();
+        service.queue(afterSnapshot);
 
         timer.run();
         clock.addAndGet(ShopItemAuditServiceImpl.NOTIFY_INTERVAL_MILLIS);
@@ -357,7 +375,7 @@ class ShopItemAuditServiceImplTest {
         when(server.getWorld("world")).thenReturn(null);
         when(query.activeShopLocations(null)).thenReturn(List.of(new ShopLocation("world", null, 0, 64, 0)));
         when(query.shopsInChunk("world", 0, 0)).thenReturn(rows);
-        service.queue();
+        service.queue(afterSnapshot);
 
         for (int i = 0; i < 60; i++) {
             timer.run();
@@ -367,10 +385,81 @@ class ShopItemAuditServiceImplTest {
     }
 
     @Test
+    void discoveryMayStartOnlyAfterTheRegistryRowsAreRead() {
+        shop(0, "Grass", "Grass", "Short_Grass");
+        when(query.activeShopLocations(null)).thenReturn(List.of(new ShopLocation("world", null, 0, 64, 0)));
+        when(query.shopsInChunk("world", 0, 0)).thenReturn(rows);
+
+        service.queue(afterSnapshot);
+
+        org.mockito.InOrder order = org.mockito.Mockito.inOrder(query, afterSnapshot);
+        order.verify(query).shopsInChunk("world", 0, 0);
+        order.verify(afterSnapshot).run();
+    }
+
+    @Test
+    void discoveryStillStartsWhenTheRegistryCannotBeRead() {
+        when(query.activeShopLocations(null)).thenThrow(new IllegalStateException("registry unavailable"));
+
+        service.queue(afterSnapshot);
+
+        verify(afterSnapshot).run();
+    }
+
+    @Test
+    void discoveryStartsAtOnceWhenNoPassStarts() {
+        when(market.searchEnabled()).thenReturn(false);
+
+        service.queue(afterSnapshot);
+
+        verify(afterSnapshot).run();
+    }
+
+    @Test
+    void aRowWhoseChunkUnloadedBeforeItsSignWasReadIsQueuedAgain() {
+        shop(0, "Grass", "Grass", "Short_Grass");
+        // loaded when the chunk is selected, unloaded when the sign would be read, loaded after
+        when(world.isChunkLoaded(0, 0)).thenReturn(true, false, true);
+        when(query.activeShopLocations(null)).thenReturn(List.of(new ShopLocation("world", null, 0, 64, 0)));
+        when(query.shopsInChunk("world", 0, 0)).thenReturn(rows);
+        service.queue(afterSnapshot);
+
+        timer.run();
+        assertThat(service.mismatchCount()).isZero();
+        for (int i = 0; i < ShopItemAuditServiceImpl.CHUNK_SCAN_INTERVAL_TICKS; i++) {
+            timer.run();
+        }
+
+        assertThat(service.mismatchCount()).isEqualTo(1);
+        verify(world.getBlockAt(0, 64, 0), org.mockito.Mockito.times(1)).getState(false);
+    }
+
+    @Test
+    void thePassStopsAfterItsTimeLimitAndChecksNothingMore() {
+        shop(0, "Grass", "Grass", "Short_Grass");
+        when(world.isChunkLoaded(0, 0)).thenReturn(false);
+        when(query.activeShopLocations(null)).thenReturn(List.of(new ShopLocation("world", null, 0, 64, 0)));
+        when(query.shopsInChunk("world", 0, 0)).thenReturn(rows);
+        service.queue(afterSnapshot);
+        timer.run();
+        assertThat(finished()).isFalse();
+
+        clock.addAndGet(ShopItemAuditServiceImpl.MAX_PASS_MILLIS);
+        timer.run();
+        assertThat(finished()).isTrue();
+
+        when(world.isChunkLoaded(0, 0)).thenReturn(true);
+        for (int i = 0; i < 60; i++) {
+            timer.run();
+        }
+        assertThat(service.mismatchCount()).isZero();
+    }
+
+    @Test
     void nothingRunsWhenThePluginMarketIsDisabled() {
         when(market.enabled()).thenReturn(false);
 
-        service.queue();
+        service.queue(afterSnapshot);
 
         verify(scheduler, never()).runTaskAsynchronously(any(), any(Runnable.class));
     }
@@ -379,7 +468,7 @@ class ShopItemAuditServiceImplTest {
     void nothingRunsWhenTheRegistryIsOff() {
         when(market.searchEnabled()).thenReturn(false);
 
-        service.queue();
+        service.queue(afterSnapshot);
 
         verify(scheduler, never()).runTaskAsynchronously(any(), any(Runnable.class));
     }

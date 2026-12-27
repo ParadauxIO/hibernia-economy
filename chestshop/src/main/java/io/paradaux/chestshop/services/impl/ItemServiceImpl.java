@@ -137,9 +137,7 @@ public class ItemServiceImpl implements ItemService {
         com.Acrobot.ChestShop.Events.ItemParseEvent event = new com.Acrobot.ChestShop.Events.ItemParseEvent(itemString);
         io.paradaux.chestshop.integration.LegacyCompatibility.fire(event);
         if (event.getItem() != null) item = event.getItem();
-        // An exact alias overrides a custom-item match; a partial one applies only when no custom
-        // item or vanilla material has this exact name (ADT-265).
-        ItemStack alias = resolveAlias(itemString, item == null && !namesVanillaMaterial(itemString));
+        ItemStack alias = resolveAlias(itemString); // a configured alias overrides a custom-item match
         if (alias != null) {
             item = alias;
         }
@@ -466,15 +464,9 @@ public class ItemServiceImpl implements ItemService {
 
     private static final java.util.regex.Pattern NAME_SEPARATORS = java.util.regex.Pattern.compile("[ _\\-]");
 
-    /** Whether the material part of a sign item string is exactly a vanilla material name. */
-    private static boolean namesVanillaMaterial(String itemString) {
-        String[] parts = itemString.split("[:#]", 2);
-        return !parts[0].isBlank() && Material.matchMaterial(parts[0].trim()) != null;
-    }
-
-    private ItemStack resolveAlias(String itemString, boolean allowPrefix) {
+    private ItemStack resolveAlias(String itemString) {
         String code = aliases.inverse().get(itemString);
-        if (code == null && allowPrefix && !aliases.isEmpty()) {
+        if (code == null && !aliases.isEmpty()) {
             String[] typeParts = NAME_SEPARATORS.split(
                     WORD_BREAK.matcher(itemString).replaceAll("_$1").toUpperCase(Locale.ROOT));
             int length = Short.MAX_VALUE;
