@@ -14,6 +14,7 @@ import io.paradaux.business.services.FirmPlayerService;
 import io.paradaux.business.services.FirmService;
 import io.paradaux.business.services.FirmTransactionService;
 import io.paradaux.business.threading.BusinessMessages;
+import io.paradaux.business.threading.MainThreadAccess;
 import io.paradaux.hibernia.framework.commander.annotations.*;
 import io.paradaux.hibernia.framework.commander.spi.CommandHandler;
 import io.paradaux.treasury.api.TreasuryApi;
@@ -42,6 +43,7 @@ public class AccountCommands implements CommandHandler {
     private final BusinessMessages message;
     private final FirmNotificationService notifications;
     private final FirmPlayerService firmPlayers;
+    private final MainThreadAccess mainThread;
 
     @Inject
     public AccountCommands(
@@ -52,7 +54,8 @@ public class AccountCommands implements CommandHandler {
             TreasuryApi treasury,
             BusinessMessages message,
             FirmNotificationService notifications,
-            FirmPlayerService firmPlayers) {
+            FirmPlayerService firmPlayers,
+            MainThreadAccess mainThread) {
         this.accounts = accounts;
         this.firms = firms;
         this.firmGate = firmGate;
@@ -61,6 +64,7 @@ public class AccountCommands implements CommandHandler {
         this.message = message;
         this.notifications = notifications;
         this.firmPlayers = firmPlayers;
+        this.mainThread = mainThread;
     }
 
     /**
@@ -223,11 +227,21 @@ public class AccountCommands implements CommandHandler {
     @Async
     @Description("Manually sync firm staff to a Treasury account based on their roles")
     public void syncAccount(@Sender Player sender, @Arg("firm") FirmName firmRef, @Arg("accountId") Integer accountId) {
-        String firmName = firmRef.value();
-        Firm firm = firms.getFirmByNameOrId(firmName);
-        if (firm == null) {
-            message.send(sender, "business.general.firm-not-found");
-            return;
+        // Relationship check (ADT-293): the proprietor or staff who manage the firm's
+        // accounts, or staff holding the admin override node. Anyone else is refused.
+        Firm firm;
+        if (mainThread.read(() -> sender.hasPermission("business.admin.sync"))) {
+            firm = firms.getFirmByNameOrId(firmRef.value());
+            if (firm == null) {
+                message.send(sender, "business.general.firm-not-found");
+                return;
+            }
+        } else {
+            firm = firmGate.resolveForAction(sender, firmRef.value(), RolePermission.ACCOUNT_CREATE)
+                    .orElse(null);
+            if (firm == null) {
+                return;
+            }
         }
 
         accounts.syncAccountMembers(firm.getFirmId(), accountId);

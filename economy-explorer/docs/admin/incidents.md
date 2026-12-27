@@ -61,7 +61,8 @@ Do not delete a suspected orphan account until its ledger and links are understo
 Business repairs incomplete account membership updates at startup and roughly
 once per minute. Restore Treasury/DB availability, observe the next recovery pass,
 and verify the proprietor, ADMIN staff and FINANCIAL members have their expected
-access. `/business account sync <firm> <accountId>` is an operator command that
+access. `/business account sync <firm> <accountId>` is a command for the firm's proprietor,
+its account managers and operators (`business.admin.sync`) that
 recomputes access from staff roles; record manual grants before using it. Check
 Explorer LP reconciliation separately from in-game Business access.
 

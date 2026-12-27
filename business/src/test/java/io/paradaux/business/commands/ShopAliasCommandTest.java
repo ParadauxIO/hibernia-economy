@@ -23,7 +23,7 @@ class ShopAliasCommandTest {
         Firm firm = new Firm();
         firm.setFirmId(12);
         when(firms.getFirmByNameOrId("Acme")).thenReturn(firm);
-        var command = new AccountCommands(accounts, firms, null, null, null, message, null, null);
+        var command = new AccountCommands(accounts, firms, null, null, null, message, null, null, null);
         command.setShopAlias(player, new FirmName("Acme"), 46, "acme");
         verify(accounts).setShopAlias(12, 46, "acme", actor);
         verify(message).send(player, "business.account.alias.set", "accountId", 46, "alias", "acme");
