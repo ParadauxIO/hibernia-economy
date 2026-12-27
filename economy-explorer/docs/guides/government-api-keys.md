@@ -119,6 +119,12 @@ afford it gets an error and no fine is recorded. Retrying with the same
 `GET /fines` to see the fines issued through the API with their payment
 transaction IDs and revocations.
 
+The fined player's in-game notice and the post in the fines Discord channel are
+not sent by the request itself. The server sends them about a minute
+after the request, and only while the `treasury.external_announcements` flag is on.
+A player who is offline when it runs gets no notice, as with `/fine`. With the
+flag off, the fine is still collected and recorded.
+
 ### Payroll
 
 Use `PUT /payroll/{playerUuid}` with `{"amount":"100.00"}` to set the amount

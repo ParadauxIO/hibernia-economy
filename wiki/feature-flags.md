@@ -236,6 +236,41 @@ account, answering `403 KEY_OWNER_NO_ACCESS` otherwise, including on rotation.
 Group access is trusted only while `explorer_lp_group_member` has a row written in
 the last two hours. See [Key owner access check](government-api-keys.md#key-owner-access-check).
 
+## External announcements (ADT-310)
+
+V74 registers `treasury.external_announcements` disabled and creates the
+single-row `external_announcement_cursor` table, which stays empty until the flag is
+on. The REST API is a separate process and cannot message players or post to
+Discord, so an async task inside Treasury (`ExternalAnnouncementTask`, every
+`external-announcements.interval-seconds`, default 10) announces what it wrote.
+
+- **Which transactions.** Those whose `ledger_txns.plugin_system` is `rest-api`,
+  the only ledger writer outside the plugins (Explorer writes none). Every in-game
+  writer (`Treasury-Pay`, `Treasury-Core`, `Eco`, `business-direct-debit`,
+  ChestShop and the rest) notifies for itself and is never announced by the task.
+  Adding an external writer means adding its `plugin_system` to
+  `ExternalAnnouncementService`.
+- **What is sent.** A fine (a `government_fines` row with `api_key_id` set) posts to
+  the fines webhook and notices the fined player, as `/fine` does. A transfer into a
+  personal account notices the owner, as `/pay` does, labelled "via the API".
+  Offline players get nothing; there is no mailbox.
+- **First enable.** With no cursor row, the first run creates it at the newest
+  `txn_id` and announces nothing. After the flag has been off for a while, a
+  transaction is announced only if it is less than an hour old; older ones are
+  skipped and the cursor moves past them.
+- **No double announcements.** A run reads up to 50 transactions after the cursor
+  and moves the cursor with `UPDATE ... WHERE last_txn_id = <old>` before it sends
+  anything, so a run that overlaps another run never announces a transaction
+  twice (each server has its own database, so this only guards against the task
+  overlapping itself). A failed announcement is logged and not retried.
+- **Delay.** The cursor trails the newest transactions by
+  `external-announcements.settle-seconds` (default 60), which must stay above
+  `innodb_lock_wait_timeout`. A REST transaction stamps its time when it starts and
+  can wait on locks before it commits, and the cursor must not pass one that is
+  still invisible. An announcement therefore arrives about a minute after the
+  request (the settle window plus the 10 second interval). The one hour age limit
+  is raised automatically if the settle window is set close to it.
+
 ## Business direct debits (PAR-557)
 
 V54 creates `direct_debit_mandate` and `direct_debit_collection` and registers

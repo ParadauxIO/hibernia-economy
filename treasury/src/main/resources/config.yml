@@ -270,3 +270,15 @@ salaries:
     administrator: 0
     moderator: 0
     trialmoderator: 0
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Announcements for money moved outside the game (the REST API). While the
+# treasury.external_announcements release flag is on, an async task posts API
+# fines to the fines webhook and tells the fined player, and tells a player who
+# received an API transfer. Offline players are not told.
+external-announcements:
+  # Seconds between runs. Read at startup.
+  interval-seconds: 10
+  # Seconds a transaction must have existed before it is announced. Keep it above
+  # the database's innodb_lock_wait_timeout (60 by default). Read at startup.
+  settle-seconds: 60
