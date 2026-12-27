@@ -122,7 +122,7 @@ export async function readFirmSeason(connection, season, firms, { batch = 500, p
     await sleep(pauseMs);
   }
 
-  // The sale log, a day at a time through idx_cs_time, joined to firm_accounts so that only firm shops travel.
+  // The sale log, a day at a time through idx_cs_time, restricted to firm accounts (EXISTS, so an account with two firm_accounts rows does not double its sales) so that only firm shops travel.
   const days = [];
   for (let day = season.from; day <= season.until; day = addDays(day, 1)) days.push(day);
   done = 0;
@@ -133,8 +133,8 @@ export async function readFirmSeason(connection, season, firms, { batch = 500, p
               MAX(s.item_custom) AS custom, MIN(s.material) AS material,
               COUNT(*) AS trades, SUM(s.total_price) AS amount
          FROM chestshop_sale s
-         JOIN firm_accounts fa ON fa.account_id = s.shop_account_id
         WHERE s.occurred_at >= ? AND s.occurred_at < ?
+          AND EXISTS (SELECT 1 FROM firm_accounts fa WHERE fa.account_id = s.shop_account_id)
         GROUP BY s.customer_uuid_bin, s.shop_account_id, s.direction, IF(s.item_custom = 0, s.material, s.item_key)`,
       [`${day} 00:00:00`, `${addDays(day, 1)} 00:00:00`]);
     for (const row of rows) collected.addSales(row, day);

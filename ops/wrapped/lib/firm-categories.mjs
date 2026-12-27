@@ -26,9 +26,12 @@ const BY_PLUGIN = new Map([
 ]);
 
 /** Plugins whose money moves between people and firms; where it goes depends on who is on the other side. */
-const PAYMENT_PLUGINS = new Set(['businessplugin', 'business', 'treasury-core', 'treasury', 'treasury-pay', 'essentials']);
+// The empty key is a player's payment to a business logged without a plugin ("Payment from <player> to business <X>"),
+// so it is told exactly as the Business plugin's is.
+const PAYMENT_PLUGINS = new Set(['', 'businessplugin', 'business', 'treasury-core', 'treasury', 'treasury-pay', 'essentials']);
+const TREASURY_CORE = new Set(['treasury-core', 'treasury']);
 
-export const FIRM_CATEGORIES = ['shop', 'players', 'firms', 'api', 'property', 'wages', 'taxes', 'fines', 'other', 'opening', 'internal'];
+export const FIRM_CATEGORIES = ['shop', 'players', 'firms', 'api', 'property', 'wages', 'government', 'taxes', 'fines', 'other', 'opening', 'internal'];
 
 /**
  * The category of one explorer_rollup_account_day row of a firm's account.
@@ -44,6 +47,9 @@ export function firmCategoryOf({ pluginKey, taxKind, counterpartyType, internal 
   // Shop tax and business tax are paid to the government whether or not the rollup names a tax kind.
   if ((key === 'chestshop' || key === 'business') && counterpartyType === 'GOVERNMENT') return 'taxes';
   if (BY_PLUGIN.has(key)) return BY_PLUGIN.get(key);
+  // Treasury's own transfers from the government are payouts (grants, reserve withdrawals). Only the money in is told as
+  // such: FirmSeason counts what Treasury sent the other way as "other".
+  if (TREASURY_CORE.has(key) && counterpartyType === 'GOVERNMENT') return 'government';
   if (PAYMENT_PLUGINS.has(key)) {
     if (counterpartyType === 'PERSONAL') return 'players';
     if (counterpartyType === 'BUSINESS') return 'firms';
@@ -51,12 +57,8 @@ export function firmCategoryOf({ pluginKey, taxKind, counterpartyType, internal 
   return 'other';
 }
 
-/**
- * False for a plugin key nobody has classified. The empty key is one of them on purpose:
- * on production it is money that only ever comes in, and nothing says what it is, so it
- * is told as "other" and the build report lists it.
- */
+/** False for a plugin key nobody has classified; the build reports those so they can be mapped. */
 export const isKnownFirmPlugin = (pluginKey) => {
   const key = String(pluginKey ?? '').trim().toLowerCase();
-  return key !== '' && (BY_PLUGIN.has(key) || PAYMENT_PLUGINS.has(key));
+  return BY_PLUGIN.has(key) || PAYMENT_PLUGINS.has(key);
 };

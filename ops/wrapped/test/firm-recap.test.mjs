@@ -46,7 +46,7 @@ describe('the screens', () => {
 
   test('deposits are labelled and flagged as not sales', () => {
     const text = recapToText(render(firmFactsOf(firms, ACME)).recap);
-    assert.match(text, /Deposits and payments from players: \$5,000/);
+    assert.match(text, /Deposits and payments from players: \$12,000/);
     assert.match(text, /Deposits by your team are not sales/);
   });
 

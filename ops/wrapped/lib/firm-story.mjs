@@ -113,7 +113,7 @@ function traits(p, who, season) {
   }
   for (const r of firmRankings(p, season)) out.push(`${TIER_PHRASE[r.tier]} for ${r.what}`);
   if (p.passThrough) {
-    out.push('most of the money that moved through its accounts was bank or automated payments passing through; never say the firm earned, made or took in that money');
+    out.push('most of the money that moved through its accounts was automated payments that passed through; say it passed through or was handled, never that the firm earned, made or took in that money, and never call it a bank or deposits');
   } else if (!p.thin && p.in.total >= 1000 && p.in.players / p.in.total >= 0.5) {
     out.push('most of the money that came into its accounts was deposits and payments from players, not sales; never call it revenue, earnings or takings');
   }

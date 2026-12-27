@@ -102,6 +102,8 @@ export function firmWorld() {
     // Beta: twelve days of payments with other firms and players, and a supplier relationship with Acme.
     ...days('2026-11-01', 12).map((day) => flow(7201, day, 'BusinessPlugin', { with: 'BUSINESS', in: 400, out: 100 })),
     flow(7201, '2026-11-20', 'BusinessPlugin', { with: 'PERSONAL', in: 600 }),
+    // A government payout in, and something sent to the government the other way.
+    flow(7201, '2026-11-22', 'Treasury-Core', { with: 'GOVERNMENT', in: 800, out: 50 }),
     // River Bank: money that only passes through, over ten days, in the bank's own REST API calls.
     ...days('2026-11-10', 10).map((day) => flow(7301, day, 'rest-api', { with: 'PERSONAL', in: 50000, out: 48000, txns: 20 })),
     // Tiny Trade: one day, in its first month.
@@ -253,7 +255,7 @@ export function plainFirm(overrides = {}) {
   const base = {
     v: 1, kind: 'firm', season: SEASON, firmId: 900, name: 'Quill & Co', createdAt: '2026-01-05', accounts: 1,
     txns: 40, days: 20,
-    in: { total: 0, shop: 0, players: 0, firms: 0, api: 0, property: 0, wages: 0, other: 0, opening: 0 },
+    in: { total: 0, shop: 0, players: 0, firms: 0, api: 0, property: 0, wages: 0, government: 0, other: 0, opening: 0 },
     out: { total: 0, shop: 0, players: 0, firms: 0, api: 0, property: 0, wages: 0, taxes: 0, fines: 0, other: 0 },
     taxes: 0,
     shop: { ownSales: 0, ownTrades: 0, customers: 0, restock: 0, restockTrades: 0 },

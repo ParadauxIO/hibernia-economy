@@ -16,11 +16,11 @@ const plural = (n, one, many = `${one}s`) => `${count(n)} ${Math.round(n) === 1 
 
 const IN_LABELS = [
   ['shop', 'Chest shops'], ['players', 'Deposits and payments from players'], ['firms', 'Payments from other firms'],
-  ['api', 'Bank and automated payments'], ['property', 'Property'], ['wages', 'Wages'],
+  ['api', 'Automated payments'], ['government', 'Government payments'], ['property', 'Property'], ['wages', 'Wages'],
 ];
 const OUT_LABELS = [
   ['shop', 'Chest shops'], ['players', 'Withdrawals and payments to players'], ['firms', 'Payments to other firms'],
-  ['api', 'Bank and automated payments'], ['property', 'Property'], ['wages', 'Wages'], ['taxes', 'Taxes'], ['fines', 'Fines'],
+  ['api', 'Automated payments'], ['property', 'Property'], ['wages', 'Wages'], ['taxes', 'Taxes'], ['fines', 'Fines'],
 ];
 
 function opening(p, season) {

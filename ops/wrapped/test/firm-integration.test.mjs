@@ -67,7 +67,7 @@ describe('Business Wrapped against a migrated database', { skip: !enabled && 'se
     assert.equal((await stored()).size, 0);
     assert.ok(said.includes('5 firms that are not archived had an account linked to them during the season.'), 'neither the archived firm nor the one unlinked before the season is counted');
     assert.ok(said.some((line) => line.includes('"mysteryplugin"')), 'names the plugin key it could not classify');
-    assert.ok(said.some((line) => line.startsWith('  ""')), 'and the empty one');
+    assert.ok(!said.some((line) => line.startsWith('  ""')), 'the empty plugin key is a payment to a business, not an unknown');
     assert.ok(said.some((line) => line.includes('1 eligible firms moved no money')), 'the firm with only its opening balance');
     assert.ok(said.some((line) => line.startsWith('Dry run: nothing was written')));
   });
@@ -87,7 +87,7 @@ describe('Business Wrapped against a migrated database', { skip: !enabled && 'se
       assert.equal(recapProblem(row.recap), null);
     }
     const acme = rows.get(ACME).facts;
-    assert.deepEqual([acme.in.opening, acme.in.total, acme.in.players, acme.out.total], [20000, 22023, 5000, 4150]);
+    assert.deepEqual([acme.in.opening, acme.in.total, acme.in.players, acme.out.total], [20000, 22023, 12000, 4150]);
     assert.deepEqual(acme.shop, { ownSales: 2560, ownTrades: 27, customers: 3, restock: 1500, restockTrades: 6 });
     assert.deepEqual([acme.payer.name, acme.payee.name], ['Cass', 'Beta Supplies']);
     assert.deepEqual([acme.staff, acme.team], [{ paid: 3400, people: 2 }, { employees: 2, joined: 1 }]);

@@ -90,7 +90,7 @@ describe('what a model may be told', () => {
   test('a clearing house is never offered the total as a figure, and is told not to boast', () => {
     const s = buildFirmStory(firmFactsOf(firms, RIVER), SEASON);
     assert.equal('money_in' in s.ph, false);
-    assert.ok(s.brief.about_the_firm.some((line) => /never say the firm earned/.test(line)));
+    assert.ok(s.brief.about_the_firm.some((line) => /passed through or was handled/.test(line)));
   });
 
   test('when most of the money in was deposits the model is told it is not revenue', () => {

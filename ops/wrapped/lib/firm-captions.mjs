@@ -74,7 +74,7 @@ export function firmTemplates(who, ph) {
     },
     clearing: {
       tagline: 'Money passes through here.',
-      highlight: has('transactions') ? '{transactions} transactions went through your firm\'s accounts this season.' : plain,
+      highlight: has('transactions') ? '{transactions} transactions passed through your firm\'s accounts this season.' : plain,
       signoff: 'The ledger never sleeps.',
     },
     connected: {
@@ -112,6 +112,7 @@ export function firmChecks(story, text, prose, errors, warnings) {
   if (FIRST_PERSON.test(prose)) errors.push('speaks as the firm');
   // The total that came in is mostly deposits, and a bank's is mostly somebody else's money.
   if (/\{money_in\}/.test(text) && MONEY_WORDS.test(prose)) errors.push(`calls deposits and payments revenue: ${prose.match(MONEY_WORDS)[0]}`);
+  if (p.passThrough && /\b(bank\w*|deposits?)\b/i.test(prose)) errors.push('calls pass-through money a bank or deposits');
   if (p.passThrough && /\b(earn\w*|revenue|income|turnover|takings|profit\w*|made|took in|sales)\b/i.test(prose)) errors.push('boasts about money that only passed through');
   if (!p.streakLive && /streak|\{streak_days\}|\brun\b/i.test(text) && /\b(still|and counting|ticking|going strong|keeps going)\b/i.test(prose)) {
     warnings.push('the firm\'s streak is over, but the line may say it is running');
@@ -126,4 +127,5 @@ export const FIRM_FEEDBACK = [
   [/speaks as the firm/, 'used we or our (write "your firm" instead)'],
   [/calls deposits/, 'called deposits and payments sales, revenue or earnings'],
   [/boasts/, 'boasted about money that only passed through the firm'],
+  [/a bank or deposits/, 'called money that only passed through the firm a bank or deposits (say it passed through or was handled)'],
 ];

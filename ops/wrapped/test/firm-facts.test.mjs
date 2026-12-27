@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
+import { FirmSeason } from '../lib/firm-facts.mjs';
 import { ACME, BETA, RIVER, TINY, collectFirms, firmFactsOf, firmWorld } from './firm-world.mjs';
 
 const { firms, unknownPlugins } = collectFirms(firmWorld());
@@ -30,14 +31,14 @@ describe('one firm\'s money', () => {
   });
 
   test('deposits and payments with players are not shop money', () => {
-    assert.equal(acme.in.players, 5000);
+    assert.equal(acme.in.players, 12000, 'the owner\'s $5,000 and the $7,000 payment logged with no plugin');
     assert.equal(acme.out.players, 3800);
     assert.equal(acme.in.shop, 10000);
   });
 
-  test('the opening balance is not income, and the empty plugin key is "other"', () => {
+  test('the opening balance is not income', () => {
     assert.equal(acme.in.opening, 20000);
-    assert.equal(acme.in.other, 7003);
+    assert.equal(acme.in.other, 3);
     assert.equal(acme.in.total, 22023, 'shop, players and other; not the opening balance, and not the move between the firm\'s own accounts');
   });
 
@@ -49,8 +50,15 @@ describe('one firm\'s money', () => {
     assert.deepEqual([acme.out.taxes, acme.taxes, acme.out.fines], [250, 230, 100]);
   });
 
-  test('plugins nobody has classified are reported, with the empty key among them', () => {
-    assert.deepEqual([...unknownPlugins.keys()].sort(), ['', 'mysteryplugin']);
+  test('plugins nobody has classified are reported, and the empty key is not one of them', () => {
+    assert.deepEqual([...unknownPlugins.keys()], ['mysteryplugin']);
+  });
+
+  test('Treasury\'s government payouts are money in, and what went to the government through Treasury is "other" out', () => {
+    const beta = firmFactsOf(firms, BETA);
+    assert.equal(beta.in.government, 800);
+    assert.equal(beta.in.total, 6200);
+    assert.deepEqual([beta.out.other, beta.out.government], [50, undefined]);
   });
 
   test('a bank\'s money is API money', () => {
@@ -95,10 +103,44 @@ describe('--exclude', () => {
   test('leaves out a daily flow of a firm account as if neither side had occurred, and reports it', () => {
     const left = collectFirms(firmWorld(), undefined, { exclusions: [{ account: 7101, day: '2026-10-02', plugin: 'BusinessPlugin' }] });
     const facts = firmFactsOf(left.firms, ACME);
-    assert.equal(facts.in.players, 0);
+    assert.equal(facts.in.players, 7000, 'the $5,000 on that day is gone; the $7,000 on another day is not');
     assert.deepEqual(facts.excluded, { flows: 1 });
     assert.deepEqual(left.excluded.matched, [true]);
     assert.equal(left.excluded.inCents, 500000);
     assert.equal(firmFactsOf(left.firms, BETA).excluded, undefined);
+  });
+});
+
+describe('an account that changed firm during the season', () => {
+  const season = { edition: 2026, from: '2026-03-01', until: '2026-12-20', eligibleDays: 90, fullStoryDays: 7 };
+  const firm = (firmId, from, to, extra = {}) => ({ firmId, name: `Firm ${firmId}`, createdAt: '2026-01-01', proprietorAccount: null, accounts: [{ accountId: 500, from, to }], ...extra });
+  const flow = (day, inflow) => ({ account_id: 500, day, plugin_key: 'BusinessPlugin', tax_kind: '', counterparty_type: 'PERSONAL', is_internal: 0, inflow, outflow: '0.00', txn_count: 1 });
+  const sale = (account, trades) => ({ customer: 'AA', shop_account_id: account, direction: 'BUY', ident: 'BREAD', custom: 0, material: 'BREAD', trades, amount: `${trades * 10}.00` });
+  const build = () => {
+    const season2 = new FirmSeason([firm(1, '2026-01-01', '2026-06-30'), firm(2, '2026-07-01', null)], season);
+    season2.addFlow(flow('2026-06-30', '100.00'));
+    season2.addFlow(flow('2026-07-01', '200.00'));
+    season2.addFlow(flow('2026-08-01', '300.00'));
+    season2.addSales(sale(500, 2), '2026-06-15');
+    season2.addSales(sale(500, 3), '2026-09-15');
+    season2.addPair({ account_id: 500, counterparty_id: 600, account_type: 'PERSONAL', inflow: '20000.00', outflow: '0.00' });
+    return season2.finish(() => 'Cass');
+  };
+
+  test('each firm gets the days it held the account, and nobody gets them twice', () => {
+    const [one, two] = build();
+    assert.deepEqual([one.firmId, one.in.players, one.days], [1, 100, 1]);
+    assert.deepEqual([two.firmId, two.in.players, two.days], [2, 500, 2]);
+  });
+
+  test('sales go to the firm that held the account on the day', () => {
+    const [one, two] = build();
+    assert.deepEqual([one.shop.ownTrades, two.shop.ownTrades], [2, 3]);
+  });
+
+  test('a month of counterparties goes to the firm that held the account last', () => {
+    const [one, two] = build();
+    assert.deepEqual([one.partners, two.partners], [0, 1]);
+    assert.equal(two.payer.name, 'Cass');
   });
 });

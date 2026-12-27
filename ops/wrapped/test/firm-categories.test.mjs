@@ -37,14 +37,17 @@ describe('what a firm\'s money is told as', () => {
     assert.equal(category('BusinessPlugin', 'GOVERNMENT', { tax: 'income' }), 'taxes');
   });
 
-  test('government payments through Treasury and anything unclassified are "other"', () => {
-    assert.equal(category('Treasury-Core', 'GOVERNMENT'), 'other');
+  test('Treasury\'s transfers from the government are government payments, and anything unclassified is "other"', () => {
+    assert.equal(category('Treasury-Core', 'GOVERNMENT'), 'government');
+    assert.equal(category('Treasury-Core', 'SYSTEM'), 'other');
     assert.equal(category('mysteryplugin', 'PERSONAL'), 'other');
   });
 
-  test('the empty plugin key is not income from players: it is "other", and it is reported as unknown', () => {
-    assert.equal(category('', 'PERSONAL'), 'other');
-    assert.equal(isKnownFirmPlugin(''), false);
+  test('the empty plugin key is a player\'s payment to a business, told like the Business plugin\'s, and is not unknown', () => {
+    assert.equal(category('', 'PERSONAL'), 'players');
+    assert.equal(category('', 'BUSINESS'), 'firms');
+    assert.equal(category('', 'GOVERNMENT'), 'other');
+    assert.equal(isKnownFirmPlugin(''), true);
     assert.equal(isKnownFirmPlugin('mysteryplugin'), false);
     for (const key of ['BusinessPlugin', 'ChestShop', 'rest-api', 'TreasuryIngest', 'business', 'Treasury-Core']) assert.equal(isKnownFirmPlugin(key), true, key);
   });

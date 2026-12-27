@@ -46,14 +46,18 @@ export class FirmSeason {
         team: { employees: 0, joined: 0, staffAccounts: [], ...(firm.team ?? {}) },
       };
       this.byFirm.set(firm.firmId, state);
-      for (const account of firm.accounts) this.byAccount.set(account.accountId, { state, from: account.from, to: account.to ?? NEVER });
+      // An account can be linked to more than one firm over time, so each holds a window of days.
+      for (const account of firm.accounts) {
+        const windows = this.byAccount.get(account.accountId) ?? [];
+        windows.push({ state, from: account.from, to: account.to ?? NEVER });
+        this.byAccount.set(account.accountId, windows);
+      }
     }
   }
 
   /** The firm an account belonged to on a day, or undefined. */
   link(accountId, day) {
-    const link = this.byAccount.get(Number(accountId));
-    return link && day >= link.from && day <= link.to ? link.state : undefined;
+    return this.byAccount.get(Number(accountId))?.find((window) => day >= window.from && day <= window.to)?.state;
   }
 
   /** One explorer_rollup_account_day row of a firm account. */
@@ -85,8 +89,10 @@ export class FirmSeason {
       const seen = this.unknownPlugins.get(key) ?? { rows: 0, inCents: 0, outCents: 0 };
       this.unknownPlugins.set(key, { rows: seen.rows + 1, inCents: seen.inCents + inflow, outCents: seen.outCents + outflow });
     }
+    // Government payouts are money in; what went to the government through Treasury is not told as one.
+    const outCategory = category === 'government' ? 'other' : category;
     state.in[category] = (state.in[category] ?? 0) + inflow;
-    state.out[category] = (state.out[category] ?? 0) + outflow;
+    state.out[outCategory] = (state.out[outCategory] ?? 0) + outflow;
     state.txnsBy[category] = (state.txnsBy[category] ?? 0) + txns;
     state.txns += txns;
     const day = state.days.get(row.day) ?? { txns: 0, inflow: 0 };
@@ -101,9 +107,14 @@ export class FirmSeason {
    * that deals with two of the firm's accounts arrives twice and is added up.
    */
   addPair(row) {
-    const link = this.byAccount.get(Number(row.account_id));
+    // The pair rollup is by calendar month, which cannot be cut at the day an account changed firm. A pair
+    // belongs to the firm that held the account last (the one that holds it now, or the latest window).
+    const windows = this.byAccount.get(Number(row.account_id));
     const other = Number(row.counterparty_id);
-    if (!link || this.byAccount.get(other)?.state === link.state) return;
+    if (!windows) return;
+    const owner = [...windows].sort((a, b) => (a.to === b.to ? (a.from < b.from ? -1 : 1) : (a.to < b.to ? -1 : 1))).at(-1).state;
+    if (this.byAccount.get(other)?.some((window) => window.state === owner)) return;
+    const link = { state: owner };
     const seen = link.state.pairs.get(other) ?? { id: other, kind: row.account_type, inCents: 0, outCents: 0 };
     seen.inCents += toCents(row.inflow);
     seen.outCents += toCents(row.outflow);
@@ -214,8 +225,8 @@ function figures(state, season, nameOf) {
     days,
     in: {
       total: dollars(sum(state.in)), shop: dollars(state.in.shop), players: dollars(state.in.players), firms: dollars(state.in.firms),
-      api: dollars(state.in.api), property: dollars(state.in.property), wages: dollars(state.in.wages), other: dollars(state.in.other),
-      opening: dollars(state.openingCents),
+      api: dollars(state.in.api), property: dollars(state.in.property), wages: dollars(state.in.wages), government: dollars(state.in.government),
+      other: dollars(state.in.other), opening: dollars(state.openingCents),
     },
     out: {
       total: dollars(sum(state.out)), shop: dollars(state.out.shop), players: dollars(state.out.players), firms: dollars(state.out.firms),

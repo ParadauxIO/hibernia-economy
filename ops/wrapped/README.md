@@ -293,10 +293,18 @@ partners, your team, and the finale with the persona.
   moving with players is labelled "Deposits and payments from players", and the
   money-in screen says that deposits by the team are not sales. Sales come from
   the ChestShop sale log, for the firm's own shop accounts, on the Shops screen.
-- **Banks and bots.** Money moved through the REST API is "Bank and automated
+- **Money that passes through.** Money moved through the REST API is "Automated
   payments". A firm whose money is mostly that (at least half of everything
-  that moved, and at least $10,000) is "The Clearing House", is never told it
-  earned the money, and is never offered the total as a figure for a closing line.
+  that moved, and at least $10,000) is "The Clearing House". On 27 December 2026
+  that was 22 firms: the big banks and payment firms, but also a newspaper, two
+  law firms and a party, so the wording says the money "passed through" or was
+  "handled", never "bank" or "deposits". Such a firm is never told it earned the
+  money, and is never offered the total as a figure for a closing line.
+- **Payments with no plugin, and government payouts.** A player's payment to a
+  business is sometimes logged with no plugin name. It is told exactly as the
+  Business plugin's payments are. Treasury's transfers from the government to a
+  firm (grants, reserve withdrawals) are "Government payments" on the money-in
+  screen; money sent the other way through Treasury stays in "Everything else".
 - **Customers and partners.** The biggest customer is whoever paid the firm the
   most, and the biggest supplier whoever the firm paid the most, among players and
   firms other than the firm's own accounts, its proprietor and the people who work
@@ -324,8 +332,8 @@ own, so a firm's lines are never written to a player prompt and the two are neve
 mistaken for each other's when a build looks for stale lines. Beyond the player
 checks, a line is rejected when it talks about shops for a firm with none, speaks
 of profit or loss, says the reader made or earned the firm's money, speaks as "we",
-calls the money that came in revenue or sales, or boasts about money that only
-passed through. A firm whose own name, or its biggest customer's or supplier's,
+calls the money that came in revenue or sales, boasts about money that only
+passed through, or calls it a bank or deposits. A firm whose own name, or its biggest customer's or supplier's,
 reads as an ordinary word in its brief is not sent at all and keeps the fixed lines.
 
 ### Releasing Business Wrapped
@@ -346,9 +354,8 @@ ever: it ends on the last complete UTC day, and the edition is the year of that 
    node ops/wrapped/wrapped.mjs show --firm <a firm you know>
    ```
 
-3. The build report lists plugin keys the script does not classify. The empty
-   plugin key is always among them on purpose, because nothing says what it is;
-   it is told as "other". Add a key to `lib/firm-categories.mjs` if one matters.
+3. The build report lists plugin keys the script does not classify, told as
+   "other". Add a key to `lib/firm-categories.mjs` if one matters.
 4. Switch the flag on, from `economy-explorer`:
 
    ```bash
