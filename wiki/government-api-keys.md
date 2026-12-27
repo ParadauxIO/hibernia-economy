@@ -49,10 +49,13 @@ subscriptions use to stay tied to a government account.
 
 LuckPerms is the source of truth for group access. `GroupReconciliationTask` in
 TreasuryAPI copies group membership into `explorer_lp_group_member` about every 30
-minutes, including offline players. If no row in that table was written in the last
-two hours the sync is not running: REST then stops using group data, accepts the key
-and logs one WARN per key and hour (key id only). Ownership and direct rows are
-always checked.
+minutes, including offline players. REST counts a group membership only from a row
+written in the last two hours, so a membership the sync stopped refreshing expires.
+If no row in the table was written in the last two hours, the sync is not running and
+group membership can't be judged. A key whose owner fails the check is then still
+accepted when its account grants access to a group, and REST logs one WARN per key
+and hour (key id only). A key on an account with no group grant is always decided from
+ownership and direct rows.
 
 The flag is registered by V73 and is off by default. Before enabling it, confirm the
 sync is running:

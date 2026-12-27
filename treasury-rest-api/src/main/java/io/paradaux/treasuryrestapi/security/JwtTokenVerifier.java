@@ -115,13 +115,15 @@ public class JwtTokenVerifier {
     /**
      * A government key works only while its owner can spend from the key's account: the
      * account owner, a direct member or authorizer row, or a synced LuckPerms group
-     * grant. Direct rows and ownership are always authoritative. Group membership is
-     * trusted only while the sync job is writing; when it is not, the request is allowed
-     * and one WARN per key and hour is logged (key id only).
+     * grant. Group membership counts only from rows the sync wrote in the last two
+     * hours. When the sync has written nothing in that time and the account grants
+     * access to a group, group membership can't be judged: the request is allowed and
+     * one WARN per key and hour is logged (key id only). An account with no group grant
+     * is always decided from ownership and direct rows.
      */
     private void requireOwnerAccess(long keyId, UUID ownerUuid, long accountId) {
         if (accessMapper.ownerCanSpend(accountId, ownerUuid)) return;
-        if (!accessMapper.groupSyncFresh()) {
+        if (!accessMapper.groupSyncFresh() && accessMapper.accountHasGroupGrant(accountId)) {
             if (shouldWarn(keyId, "group-sync-stale")) {
                 log.warn(
                         "Group membership sync is stale; government key access not enforced for groups: keyId={}",

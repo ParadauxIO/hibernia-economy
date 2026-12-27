@@ -89,9 +89,14 @@ class JwtTokenVerifierTest {
     }
 
     private static GovernmentKeyAccessMapper access(boolean canSpend, boolean syncFresh) {
+        return access(canSpend, syncFresh, true);
+    }
+
+    private static GovernmentKeyAccessMapper access(boolean canSpend, boolean syncFresh, boolean groupGrant) {
         var mapper = org.mockito.Mockito.mock(GovernmentKeyAccessMapper.class);
         org.mockito.Mockito.when(mapper.ownerCanSpend(ACC, OWNER)).thenReturn(canSpend);
         org.mockito.Mockito.when(mapper.groupSyncFresh()).thenReturn(syncFresh);
+        org.mockito.Mockito.when(mapper.accountHasGroupGrant(ACC)).thenReturn(groupGrant);
         return mapper;
     }
 
@@ -130,6 +135,15 @@ class JwtTokenVerifierTest {
         });
         assertThat(warnings).hasSize(1);
         assertThat(warnings.get(0)).contains("keyId=" + KID);
+    }
+
+    @Test
+    void staleGroupSyncStillRefusesWhenTheAccountGrantsNoGroup() {
+        JwtTokenVerifier verifier = accessVerifier(true, access(false, false, false));
+        TokenException ex = catchThrowableOfType(TokenException.class, () -> verifier.verify(governmentToken()));
+        assertThat(ex).isNotNull();
+        assertThat(ex.getStatus()).isEqualTo(HttpStatus.FORBIDDEN);
+        assertThat(ex.getErrorCode()).isEqualTo("KEY_OWNER_NO_ACCESS");
     }
 
     @Test

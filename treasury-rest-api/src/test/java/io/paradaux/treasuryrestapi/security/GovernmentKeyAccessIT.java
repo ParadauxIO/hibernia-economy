@@ -166,6 +166,26 @@ class GovernmentKeyAccessIT extends EmbeddedDbIT {
     }
 
     @Test
+    void groupMembershipTheSyncStoppedRefreshingDoesNotCount() {
+        grantGroup("MEMBER");
+        syncMember(KEY_OWNER, "CURRENT_TIMESTAMP - INTERVAL 3 HOUR");
+        assertThat(keyOwnerCanSpend()).isFalse();
+        // The webhook rule is unchanged: it does not bound the synced row's age.
+        assertThat(webhookTieHolds()).isTrue();
+    }
+
+    @Test
+    void accountHasGroupGrantCountsOnlyActiveMemberOrAuthorizerGrants() {
+        assertThat(access.accountHasGroupGrant(ACCOUNT)).isFalse();
+        grantGroup("VIEWER");
+        assertThat(access.accountHasGroupGrant(ACCOUNT)).isFalse();
+        exec("UPDATE account_group_access SET level = 'MEMBER'", ps -> {});
+        assertThat(access.accountHasGroupGrant(ACCOUNT)).isTrue();
+        exec("UPDATE account_group_access SET removed_at = CURRENT_TIMESTAMP", ps -> {});
+        assertThat(access.accountHasGroupGrant(ACCOUNT)).isFalse();
+    }
+
+    @Test
     void groupSyncIsFreshOnlyForRowsWrittenInTheLastTwoHours() {
         assertThat(access.groupSyncFresh()).isFalse();
         syncMember(ACCOUNT_OWNER, "CURRENT_TIMESTAMP - INTERVAL 3 HOUR");
@@ -199,9 +219,17 @@ class GovernmentKeyAccessIT extends EmbeddedDbIT {
     }
 
     @Test
-    void staleGroupSyncDoesNotRefuseTheKey() throws Exception {
+    void staleGroupSyncDoesNotRefuseTheKeyWhenTheAccountGrantsAGroup() throws Exception {
+        grantGroup("MEMBER");
         mvc.perform(get(ME).header("Authorization", "Bearer " + tokens.government()))
                 .andExpect(status().isOk());
+    }
+
+    @Test
+    void staleGroupSyncStillRefusesTheKeyWhenTheAccountGrantsNoGroup() throws Exception {
+        mvc.perform(get(ME).header("Authorization", "Bearer " + tokens.government()))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.error").value("KEY_OWNER_NO_ACCESS"));
     }
 
     @Test

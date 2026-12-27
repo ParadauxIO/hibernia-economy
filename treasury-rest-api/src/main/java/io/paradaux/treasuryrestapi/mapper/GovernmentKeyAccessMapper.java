@@ -12,6 +12,17 @@ import org.apache.ibatis.annotations.Select;
 @Mapper
 public interface GovernmentKeyAccessMapper {
 
+    /** The owner and direct-row part of {@link #OWNER_CAN_SPEND}, opening the parenthesis. */
+    String OWNER_OR_DIRECT = "(a.owner_uuid_bin = s.owner_uuid_bin "
+            + "OR EXISTS (SELECT 1 FROM account_access x WHERE x.account_id = a.account_id "
+            + "AND x.subject_uuid_bin = s.owner_uuid_bin AND x.removed_at IS NULL "
+            + "AND x.level IN ('MEMBER','AUTHORIZER')) ";
+
+    /** The group part of {@link #OWNER_CAN_SPEND}, left open for an extra row condition. */
+    String GROUP_GRANT = "OR EXISTS (SELECT 1 FROM account_group_access g JOIN explorer_lp_group_member gm "
+            + "ON gm.lp_group = g.lp_group WHERE g.account_id = a.account_id AND g.removed_at IS NULL "
+            + "AND g.level IN ('MEMBER','AUTHORIZER') AND gm.player_uuid_bin = s.owner_uuid_bin ";
+
     /**
      * The spend-access rule for government and system accounts, written against the
      * alias {@code a} (the {@code accounts} row) and the alias {@code s} (a row with
@@ -20,17 +31,21 @@ public interface GovernmentKeyAccessMapper {
      * member or authorizer row, or a LuckPerms group (as synced into
      * {@code explorer_lp_group_member}) holding a member or authorizer grant.
      */
-    String OWNER_CAN_SPEND = "(a.owner_uuid_bin = s.owner_uuid_bin "
-            + "OR EXISTS (SELECT 1 FROM account_access x WHERE x.account_id = a.account_id "
-            + "AND x.subject_uuid_bin = s.owner_uuid_bin AND x.removed_at IS NULL "
-            + "AND x.level IN ('MEMBER','AUTHORIZER')) "
-            + "OR EXISTS (SELECT 1 FROM account_group_access g JOIN explorer_lp_group_member gm "
-            + "ON gm.lp_group = g.lp_group WHERE g.account_id = a.account_id AND g.removed_at IS NULL "
-            + "AND g.level IN ('MEMBER','AUTHORIZER') AND gm.player_uuid_bin = s.owner_uuid_bin))";
+    String OWNER_CAN_SPEND = OWNER_OR_DIRECT + GROUP_GRANT + "))";
 
-    /** True when {@code ownerUuid} can spend from {@code accountId} by {@link #OWNER_CAN_SPEND}. */
+    /**
+     * {@link #OWNER_CAN_SPEND} with group membership counted only from rows the sync
+     * wrote in the last two hours, so a membership the sync stopped refreshing expires.
+     */
+    String OWNER_CAN_SPEND_FRESH_GROUPS =
+            OWNER_OR_DIRECT + GROUP_GRANT + "AND gm.synced_at > CURRENT_TIMESTAMP - INTERVAL 2 HOUR))";
+
+    /**
+     * True when {@code ownerUuid} can spend from {@code accountId} by
+     * {@link #OWNER_CAN_SPEND_FRESH_GROUPS}.
+     */
     @Select("SELECT EXISTS (SELECT 1 FROM accounts a CROSS JOIN (SELECT #{ownerUuid} AS owner_uuid_bin) s "
-            + "WHERE a.account_id = #{accountId} AND " + OWNER_CAN_SPEND + ")")
+            + "WHERE a.account_id = #{accountId} AND " + OWNER_CAN_SPEND_FRESH_GROUPS + ")")
     boolean ownerCanSpend(@Param("accountId") long accountId, @Param("ownerUuid") UUID ownerUuid);
 
     /**
@@ -40,4 +55,9 @@ public interface GovernmentKeyAccessMapper {
     @Select("SELECT EXISTS (SELECT 1 FROM explorer_lp_group_member "
             + "WHERE synced_at > CURRENT_TIMESTAMP - INTERVAL 2 HOUR)")
     boolean groupSyncFresh();
+
+    /** True when the account grants member or authorizer access to at least one LuckPerms group. */
+    @Select("SELECT EXISTS (SELECT 1 FROM account_group_access WHERE account_id = #{accountId} "
+            + "AND removed_at IS NULL AND level IN ('MEMBER','AUTHORIZER'))")
+    boolean accountHasGroupGrant(@Param("accountId") long accountId);
 }
