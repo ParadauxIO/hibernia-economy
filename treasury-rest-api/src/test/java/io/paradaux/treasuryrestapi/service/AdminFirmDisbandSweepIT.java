@@ -113,7 +113,13 @@ class AdminFirmDisbandSweepIT extends EmbeddedDbIT {
     }
 
     private void insertFirmKey(int keyId, int firmId, UUID owner) {
-        insertApiKey(keyId, "BUSINESS", owner, "jti-" + keyId, false, java.time.LocalDateTime.now().plusDays(30));
+        insertApiKey(
+                keyId,
+                "BUSINESS",
+                owner,
+                "jti-" + keyId,
+                false,
+                java.time.LocalDateTime.now().plusDays(30));
         exec("UPDATE api_keys SET firm_id = ? WHERE key_id = ?", ps -> {
             ps.setInt(1, firmId);
             ps.setInt(2, keyId);
