@@ -59,7 +59,24 @@ function rowValues(r: AuditRow) {
     ${serializeAuditValue(r.before)}, ${serializeAuditValue(r.after)})`;
 }
 
-async function insertRows(kind: AuditWriteKind, rows: readonly AuditRow[]): Promise<void> {
+/**
+ * Thrown when the row for an admin change could not be written. The change itself
+ * has already been made by then, so the message says so.
+ */
+export class AuditWriteError extends Error {
+  constructor(options?: ErrorOptions) {
+    super('The change was made, but it could not be recorded in the audit log. Check the audit log before repeating it.', options);
+    this.name = 'AuditWriteError';
+  }
+}
+
+/**
+ * Views and relationship reads are fail-open: a failed insert is logged and
+ * counted and the page still works. The rows written by {@link auditMutation} are
+ * fail-closed: a failed insert throws {@link AuditWriteError}, so an admin change
+ * is never reported as done without its row.
+ */
+async function insertRows(kind: AuditWriteKind, rows: readonly AuditRow[], failClosed = false): Promise<void> {
   if (rows.length === 0) return;
   try {
     await sql`
@@ -70,9 +87,9 @@ async function insertRows(kind: AuditWriteKind, rows: readonly AuditRow[]): Prom
     `.execute(db);
     recordAuditWrite(kind, 'ok');
   } catch (err) {
-    // Fail-open: log and count, never interrupt the request.
     recordAuditWrite(kind, 'error');
     console.warn('[audit] insert failed:', err);
+    if (failClosed) throw new AuditWriteError({ cause: err });
   }
 }
 
@@ -100,16 +117,14 @@ export async function audit(args: {
 async function sourceIp(): Promise<string | null> {
   try {
     const h = await headers();
-    // Prefer the trusted gateway's address over the client-controlled
-    // X-Forwarded-For leftmost hop, which is spoofable — a caller could otherwise
-    // forge the source IP recorded against their own audited actions (same reasoning
-    // as the rate-limiter, ADT-15/124). x-envoy-external-address is set by the Envoy
-    // gateway and x-real-ip by the ingress; the XFF leftmost hop is a last-resort,
-    // best-effort fallback only.
+    // Only the headers the trusted gateway and ingress set are used.
+    // X-Forwarded-For is client-controlled, so it is never read: a caller could
+    // otherwise forge the source IP recorded against their own audited actions
+    // (same reasoning as the rate-limiter, ADT-15/124). x-envoy-external-address
+    // is set by the Envoy gateway and x-real-ip by the ingress.
     return (
       h.get('x-envoy-external-address')?.trim() ||
       h.get('x-real-ip')?.trim() ||
-      h.get('x-forwarded-for')?.split(',')[0]?.trim() ||
       null
     );
   } catch {
@@ -152,7 +167,7 @@ export async function auditView(
  * succeeded, with the value as it was read just before (`before`) and as the
  * write returned or left it (`after`). Either may be null: a create has no
  * before, a delete no after. Values are stored as JSON, capped at 16 KiB each.
- * Fail-open.
+ * Fail-closed: if the row cannot be written it throws {@link AuditWriteError}.
  */
 export async function auditMutation(
   viewer: Viewer,
@@ -180,7 +195,7 @@ export async function auditMutation(
     sourceIp: await sourceIp(),
     before: opts.before ?? null,
     after: opts.after ?? null,
-  }]);
+  }], true);
 }
 
 /** An account read through a relationship. */

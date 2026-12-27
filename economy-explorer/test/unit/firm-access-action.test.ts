@@ -51,10 +51,9 @@ it('refuses a viewer without the platform permission before any check', async ()
   expect(mocks.edit).not.toHaveBeenCalled();
 });
 
-it('reports a saved change as saved when the audit write throws', async () => {
-  vi.spyOn(console, 'warn').mockImplementation(() => {});
+it('fails the action when the audit write throws', async () => {
   mocks.check.mockResolvedValueOnce(true);
   mocks.audit.mockRejectedValueOnce(new Error('audit store down'));
-  expect(await saveFirmRole(1, { ...edit, actions: [] })).toBeNull();
+  expect(await saveFirmRole(1, { ...edit, actions: [] })).toBe('audit store down');
   expect(mocks.edit).toHaveBeenCalledTimes(1);
 });

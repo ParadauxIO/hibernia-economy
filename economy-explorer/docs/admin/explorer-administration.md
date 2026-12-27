@@ -144,9 +144,17 @@ Two kinds of read are recorded too:
   than a global `.all` permission. These are recorded at most once per person,
   account and hour, so refreshing a page does not flood the log.
 
-The log is fail-open: if a row can't be written the page still works, and the
-failure is counted in the `explorer_audit_writes_total{outcome="error"}` metric.
-Watch that metric; a log that silently stops writing looks the same as a quiet one.
+Views and relationship reads are fail-open: if a row can't be written the page
+still works, and the failure is counted in the
+`explorer_audit_writes_total{outcome="error"}` metric. Watch that metric; a log
+that silently stops writing looks the same as a quiet one. The row for an admin
+change is fail-closed: if it can't be written, the action reports an error that
+says the change was made but not recorded, so check the audit log before
+repeating it.
+
+The source address in a row comes only from the gateway's `x-envoy-external-address`
+or the ingress's `x-real-ip`; `X-Forwarded-For` is never read, so a row has no
+address when neither is present.
 
 Treasury admin calls also name the acting player. An admin transfer records the
 admin who made it as the ledger initiator (it used to record the owner of the
