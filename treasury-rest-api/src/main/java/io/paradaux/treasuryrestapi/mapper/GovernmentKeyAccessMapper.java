@@ -6,8 +6,9 @@ import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Select;
 
 /**
- * Current-access lookups for government API keys (ADT-269). A government key works
- * only while its owner can spend from the key's account.
+ * Current-access lookups for API keys (ADT-269, ADT-296, ADT-307). A government key works
+ * only while its owner can spend from the key's account; a personal key while its owner
+ * holds the account; a business key while its owner is the firm's active proprietor.
  */
 @Mapper
 public interface GovernmentKeyAccessMapper {
@@ -47,6 +48,19 @@ public interface GovernmentKeyAccessMapper {
     @Select("SELECT EXISTS (SELECT 1 FROM accounts a CROSS JOIN (SELECT #{ownerUuid} AS owner_uuid_bin) s "
             + "WHERE a.account_id = #{accountId} AND " + OWNER_CAN_SPEND_FRESH_GROUPS + ")")
     boolean ownerCanSpend(@Param("accountId") long accountId, @Param("ownerUuid") UUID ownerUuid);
+
+    /**
+     * True when {@code ownerUuid} owns {@code accountId} (personal keys, which are only issued
+     * on the owner's own personal account).
+     */
+    @Select("SELECT EXISTS (SELECT 1 FROM accounts WHERE account_id = #{accountId} "
+            + "AND owner_uuid_bin = #{ownerUuid})")
+    boolean ownerOwnsAccount(@Param("accountId") long accountId, @Param("ownerUuid") UUID ownerUuid);
+
+    /** True when {@code ownerUuid} is the proprietor of {@code firmId} and the firm is not archived (business keys). */
+    @Select("SELECT EXISTS (SELECT 1 FROM firm WHERE firm_id = #{firmId} AND is_archived = 0 "
+            + "AND proprietor_uuid_bin = #{ownerUuid})")
+    boolean ownerIsActiveProprietor(@Param("firmId") long firmId, @Param("ownerUuid") UUID ownerUuid);
 
     /**
      * True when the LuckPerms group sync has written a row in the last two hours; false
