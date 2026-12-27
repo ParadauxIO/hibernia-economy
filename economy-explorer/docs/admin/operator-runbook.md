@@ -32,9 +32,12 @@ section; it does not grant the permissions needed to perform the procedures.
 
 ## Before opening a new or restored tenant
 
-1. Apply the release's Flyway migrations before starting matching application
-   versions. Verify the target database explicitly; do not reuse another tenant's
-   credentials or service identity. Follow [release and recovery](/docs/admin/release-and-recovery).
+1. Point every component at the right database. Treasury applies the release's
+   migrations itself on first start, so start the server before the REST API and
+   Explorer. Do not reuse another tenant's credentials or service identity. Follow
+   [release and recovery](/docs/admin/release-and-recovery); a brand-new install is
+   covered end to end by the repository's
+   [self-hosting guide](https://github.com/ParadauxIO/hibernia-economy/blob/main/wiki/self-hosting.md).
 2. Configure Treasury, Business, ChestShop and TreasuryAPI for the same economy
    schema. Realty has its own configured database. Preserve world UUIDs, region
    definitions and plugin files when restoring game state.

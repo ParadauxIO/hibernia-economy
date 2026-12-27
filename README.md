@@ -119,6 +119,9 @@ There are two audiences, two doc sets:
 - **Developers & contributors → the [Wiki](wiki/README.md).** Architecture, the
   build system, the database, CI/CD, and the project conventions. It's a plain
   folder in this repo (not a GitHub wiki) so it versions with the code.
+- **Running your own server → [Self-hosting](wiki/self-hosting.md).** The
+  database, the plugins, the first start, how money first enters the ledger,
+  and the optional REST API and Explorer.
 
 ## Getting started (development)
 
@@ -126,8 +129,10 @@ There are two audiences, two doc sets:
 
 - **JDK 25** (Temurin recommended). The Gradle wrapper is included — you do **not**
   need a system Gradle.
-- **Node.js 22 + npm** — only for `economy-explorer`.
-- **MariaDB 10.11+ / MySQL** — to run the services, or for full integration tests.
+- **Node.js 22 + npm** — only for `economy-explorer` (CI builds with 22; the
+  Docker image runs Node 26).
+- **MariaDB 10.11+** — to run the services, or for full integration tests. The
+  migrations use MariaDB-only SQL, so MySQL won't work.
   (JVM integration tests can also spin up an embedded MariaDB via MariaDB4j, no
   install required.)
 - **git** with submodule support, if you need `realty`/`hibernia-framework` from
