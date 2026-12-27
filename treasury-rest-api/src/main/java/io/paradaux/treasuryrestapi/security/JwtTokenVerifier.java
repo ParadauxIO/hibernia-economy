@@ -41,9 +41,9 @@ public class JwtTokenVerifier {
 
     /**
      * Whether the consistency checks reject a token (true) or only log a warning (false).
-     * Enable once the logs show no mismatches for the keys in use.
+     * Set to false to go back to report-only if a legitimate key starts failing.
      */
-    private static final boolean ENFORCE = false;
+    private static final boolean ENFORCE = true;
 
     private static final int MAX_TRACKED_WARNINGS = 1024;
     private static final long WARN_INTERVAL_NANOS =
@@ -170,7 +170,7 @@ public class JwtTokenVerifier {
         // The signed subject should be the key row's owner: ledger initiators, webhook
         // ownership and acting-player attribution all derive from it.
         if (!ownerUuid.equals(apiKey.getOwnerUuid())) {
-            mismatch(keyId, "sub", "Token subject does not match the issued key.");
+            mismatch(keyId, "sub", "Token subject does not match the issued key. Reissue the key in game.");
         }
         Long accountId = null;
         Long firmId = null;
