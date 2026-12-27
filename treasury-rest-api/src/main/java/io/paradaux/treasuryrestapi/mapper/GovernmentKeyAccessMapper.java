@@ -50,12 +50,12 @@ public interface GovernmentKeyAccessMapper {
     boolean ownerCanSpend(@Param("accountId") long accountId, @Param("ownerUuid") UUID ownerUuid);
 
     /**
-     * True when {@code ownerUuid} owns {@code accountId} or holds a current direct member or
-     * authorizer row on it (personal keys; no group grants are read).
+     * True when {@code ownerUuid} owns {@code accountId} (personal keys, which are only issued
+     * on the owner's own personal account).
      */
-    @Select("SELECT EXISTS (SELECT 1 FROM accounts a CROSS JOIN (SELECT #{ownerUuid} AS owner_uuid_bin) s "
-            + "WHERE a.account_id = #{accountId} AND " + OWNER_OR_DIRECT + "))")
-    boolean ownerHoldsAccountDirectly(@Param("accountId") long accountId, @Param("ownerUuid") UUID ownerUuid);
+    @Select("SELECT EXISTS (SELECT 1 FROM accounts WHERE account_id = #{accountId} "
+            + "AND owner_uuid_bin = #{ownerUuid})")
+    boolean ownerOwnsAccount(@Param("accountId") long accountId, @Param("ownerUuid") UUID ownerUuid);
 
     /** True when {@code ownerUuid} is the proprietor of {@code firmId} and the firm is not archived (business keys). */
     @Select("SELECT EXISTS (SELECT 1 FROM firm WHERE firm_id = #{firmId} AND is_archived = 0 "

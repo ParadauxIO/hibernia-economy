@@ -186,7 +186,7 @@ class JwtTokenVerifierTest {
     @Test
     void personalKeyIsAcceptedWhileItsOwnerHoldsTheAccount() {
         var mapper = org.mockito.Mockito.mock(GovernmentKeyAccessMapper.class);
-        org.mockito.Mockito.when(mapper.ownerHoldsAccountDirectly(ACC, OWNER)).thenReturn(true);
+        org.mockito.Mockito.when(mapper.ownerOwnsAccount(ACC, OWNER)).thenReturn(true);
         assertThat(relationshipVerifier(true, personalKey(), mapper)
                         .verify(personalAccountToken())
                         .accountId())

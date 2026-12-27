@@ -136,22 +136,22 @@ class KeyOwnerRelationshipIT extends EmbeddedDbIT {
 
     @Test
     void personalAccountOwnerIsAccepted() throws Exception {
-        assertThat(access.ownerHoldsAccountDirectly(ACCOUNT, PERSONAL_OWNER)).isTrue();
+        assertThat(access.ownerOwnsAccount(ACCOUNT, PERSONAL_OWNER)).isTrue();
         expectAccepted(tokens.personal());
     }
 
     @Test
     void personalOwnerWhoLostTheAccountIsRefused() throws Exception {
         setAccountOwner(OTHER);
-        assertThat(access.ownerHoldsAccountDirectly(ACCOUNT, PERSONAL_OWNER)).isFalse();
+        assertThat(access.ownerOwnsAccount(ACCOUNT, PERSONAL_OWNER)).isFalse();
         expectRefused(tokens.personal());
     }
 
     @Test
-    void personalOwnerWithACurrentDirectMemberRowIsAccepted() throws Exception {
+    void personalFormerOwnerWithACurrentDirectMemberRowIsRefused() throws Exception {
         setAccountOwner(OTHER);
         grantDirect(PERSONAL_OWNER, "MEMBER");
-        expectAccepted(tokens.personal());
+        expectRefused(tokens.personal());
     }
 
     @Test

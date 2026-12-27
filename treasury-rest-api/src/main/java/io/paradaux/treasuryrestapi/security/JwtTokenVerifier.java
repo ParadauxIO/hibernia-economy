@@ -150,7 +150,7 @@ public class JwtTokenVerifier {
      */
     private void requireOwnerRelationship(String keyType, UUID ownerUuid, Long accountId, Long firmId) {
         boolean holds = switch (keyType) {
-            case "PERSONAL" -> accountId == null || accessMapper.ownerHoldsAccountDirectly(accountId, ownerUuid);
+            case "PERSONAL" -> accountId == null || accessMapper.ownerOwnsAccount(accountId, ownerUuid);
             case "BUSINESS" -> firmId == null || accessMapper.ownerIsActiveProprietor(firmId, ownerUuid);
             default -> true;
         };
@@ -362,7 +362,7 @@ public class JwtTokenVerifier {
         }
         if (("PERSONAL".equals(claimedType) || "BUSINESS".equals(claimedType))
                 && flags.isEnabled(RELATIONSHIP_CHECK_FLAG)) {
-            requireOwnerRelationship(claimedType, ownerUuid, accountId, firmId);
+            requireOwnerRelationship(claimedType, apiKey.getOwnerUuid(), accountId, firmId);
         }
         return new VerifiedToken(keyId, ownerUuid, claimedType, accountId, firmId);
     }

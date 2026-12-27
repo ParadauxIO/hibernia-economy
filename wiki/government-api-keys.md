@@ -155,8 +155,9 @@ While `treasury.key_owner_relationship_check` (V76, off by default, independent 
 government flag) is on, REST also checks on every request that the key owner still holds
 the relationship the key was issued for, answering `403 KEY_OWNER_NO_ACCESS` otherwise:
 
-- **Personal key:** the owner owns the key's account, or has a current direct member or
-  authorizer row on it (`account_access`, not removed). Group grants are not read.
+- **Personal key:** the owner still owns the key's account (`accounts.owner_uuid_bin`).
+  Personal keys are only issued on the owner's own personal account, so member and
+  authorizer rows are not read.
 - **Business key:** the owner is the proprietor of the key's firm and the firm is not
   archived (`firm.proprietor_uuid_bin`, `is_archived = 0`). This is the rule
   `ApiKeyServiceImpl` applies to issue and rotate a business key; employees and roles,
@@ -165,3 +166,16 @@ the relationship the key was issued for, answering `403 KEY_OWNER_NO_ACCESS` oth
 One primary-key lookup per request; nothing is cached. A missing flag row reads as off,
 so REST can deploy before V76 has run. The key stays valid and works again when the
 owner regains the relationship.
+
+Before turning the flag on, count the unrevoked keys it would refuse and tell their owners:
+
+```sql
+SELECT k.key_type, COUNT(*) FROM api_keys k
+  LEFT JOIN firm f ON f.firm_id = k.firm_id
+  LEFT JOIN accounts a ON a.account_id = k.account_id
+ WHERE k.revoked = 0 AND (k.expires_at IS NULL OR k.expires_at > NOW())
+   AND ((k.key_type = 'BUSINESS' AND (f.firm_id IS NULL OR f.is_archived = 1
+         OR f.proprietor_uuid_bin <> k.owner_uuid_bin))
+     OR (k.key_type = 'PERSONAL' AND (a.account_id IS NULL OR a.owner_uuid_bin <> k.owner_uuid_bin)))
+ GROUP BY k.key_type;
+```
