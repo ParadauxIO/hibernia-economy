@@ -14,8 +14,10 @@ import io.paradaux.business.services.FirmPlayerService;
 import io.paradaux.business.services.FirmService;
 import io.paradaux.business.services.FirmTransactionService;
 import io.paradaux.business.threading.BusinessMessages;
+import io.paradaux.business.threading.MainThreadAccess;
 import io.paradaux.hibernia.framework.commander.annotations.*;
 import io.paradaux.hibernia.framework.commander.spi.CommandHandler;
+import io.paradaux.treasury.api.FeatureFlagApi;
 import io.paradaux.treasury.api.TreasuryApi;
 import io.paradaux.treasury.model.Page;
 import io.paradaux.treasury.model.economy.Account;
@@ -42,6 +44,8 @@ public class AccountCommands implements CommandHandler {
     private final BusinessMessages message;
     private final FirmNotificationService notifications;
     private final FirmPlayerService firmPlayers;
+    private final MainThreadAccess mainThread;
+    private final FeatureFlagApi flags;
 
     @Inject
     public AccountCommands(
@@ -52,7 +56,9 @@ public class AccountCommands implements CommandHandler {
             TreasuryApi treasury,
             BusinessMessages message,
             FirmNotificationService notifications,
-            FirmPlayerService firmPlayers) {
+            FirmPlayerService firmPlayers,
+            MainThreadAccess mainThread,
+            FeatureFlagApi flags) {
         this.accounts = accounts;
         this.firms = firms;
         this.firmGate = firmGate;
@@ -61,6 +67,8 @@ public class AccountCommands implements CommandHandler {
         this.message = message;
         this.notifications = notifications;
         this.firmPlayers = firmPlayers;
+        this.mainThread = mainThread;
+        this.flags = flags;
     }
 
     /**
@@ -223,10 +231,21 @@ public class AccountCommands implements CommandHandler {
     @Async
     @Description("Manually sync firm staff to a Treasury account based on their roles")
     public void syncAccount(@Sender Player sender, @Arg("firm") FirmName firmRef, @Arg("accountId") Integer accountId) {
-        String firmName = firmRef.value();
-        Firm firm = firms.getFirmByNameOrId(firmName);
+        // Relationship check (ADT-293): the proprietor or staff who manage the firm's
+        // accounts, or staff holding the admin override node. With granular firm
+        // permissions off, no role holds account.create, so the legacy ADMIN role
+        // manages accounts instead. Anyone else is refused.
+        Firm firm = firms.getFirmByNameOrId(firmRef.value());
         if (firm == null) {
             message.send(sender, "business.general.firm-not-found");
+            return;
+        }
+        boolean allowed = mainThread.read(() -> sender.hasPermission("business.admin.sync"))
+                || firmGate.holds(sender, firm, RolePermission.ACCOUNT_CREATE)
+                || (!flags.isEnabled("business.permissions.enabled")
+                        && firmGate.holds(sender, firm, RolePermission.ADMIN));
+        if (!allowed) {
+            message.send(sender, "business.general.no-permission");
             return;
         }
 

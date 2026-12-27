@@ -116,6 +116,20 @@ public interface DirectDebitMapper {
             @Param("reason") String reason,
             @Param("now") LocalDateTime now);
 
+    /** Cancels every open mandate of a firm (used when the firm is disbanded); returns the number ended. */
+    @Update("""
+            UPDATE direct_debit_mandate
+               SET status = 'CANCELLED', ended_at = #{now}, ended_by_uuid_bin = uuid_to_bin(#{by}),
+                   end_reason = #{reason}, next_due_at = NULL
+             WHERE firm_id = #{firmId}
+               AND status IN ('PENDING','ACTIVE','SUSPENDED','HELD')
+            """)
+    int endOpenForFirm(
+            @Param("firmId") int firmId,
+            @Param("by") String byUuid,
+            @Param("reason") String reason,
+            @Param("now") LocalDateTime now);
+
     @Update("""
             UPDATE direct_debit_mandate
                SET status = 'SUSPENDED', next_due_at = NULL

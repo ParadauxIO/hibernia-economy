@@ -36,6 +36,11 @@ public final class FirmGate {
         return Optional.empty();
     }
 
+    /** Silent role-permission check for a firm member or the proprietor; sends nothing. */
+    public boolean holds(Player sender, Firm firm, RolePermission action) {
+        return staff.hasPermission(firm.getFirmId(), sender.getUniqueId(), action);
+    }
+
     public Optional<Firm> resolveForFinances(Player sender, String reference) {
         return resolveForFinances(sender, reference, false);
     }

@@ -62,8 +62,8 @@ class FinanceCommandGateTest {
     private final Player player = mock(Player.class);
     private final FirmGate gate = new FirmGate(firms, staff, message);
     private final FirmAccountService firmAccounts = mock(FirmAccountService.class);
-    private final AccountCommands accounts =
-            new AccountCommands(firmAccounts, firms, gate, transactions, treasury, message, notifications, null);
+    private final AccountCommands accounts = new AccountCommands(
+            firmAccounts, firms, gate, transactions, treasury, message, notifications, null, null, null);
     private final MiscCommands misc = new MiscCommands(firms, gate, transactions, treasury, message, notifications);
     private final SalesCommands salesCommands =
             new SalesCommands(sales, null, firms, staff, treasury, config, message, gate);

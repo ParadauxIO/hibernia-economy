@@ -10,6 +10,7 @@ import io.paradaux.business.internal.model.FirmRole;
 import io.paradaux.business.internal.model.FirmRoleDefaults;
 import io.paradaux.business.internal.model.FirmRolePermission;
 import io.paradaux.business.internal.model.config.FirmConfiguration;
+import io.paradaux.business.internal.model.directdebit.DirectDebitMandate;
 import io.paradaux.business.mappers.FirmAccountsMapper;
 import io.paradaux.business.mappers.FirmMapper;
 import io.paradaux.business.mappers.FirmRoleMapper;
@@ -18,6 +19,7 @@ import io.paradaux.business.services.FirmAccountService;
 import io.paradaux.business.services.FirmAreaShopService;
 import io.paradaux.business.services.FirmService;
 import io.paradaux.business.services.FirmStaffService;
+import io.paradaux.business.threading.BusinessMessages;
 import io.paradaux.business.utils.NameValidator;
 import io.paradaux.common.NameReservationErrors;
 import io.paradaux.common.flags.NameNamespaceFlags;
@@ -29,8 +31,10 @@ import io.paradaux.treasury.api.FeatureFlagApi;
 import io.paradaux.treasury.api.TreasuryApi;
 import io.paradaux.treasury.model.economy.Account;
 import io.paradaux.treasury.model.economy.AccountType;
+import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
@@ -61,6 +65,7 @@ public class FirmServiceImpl implements FirmService {
     private final Provider<FirmChatService> chatProvider;
 
     private final FeatureFlagApi flags;
+    private final BusinessMessages messages;
 
     /** Firms with a disband drain currently running in this JVM (see disbandInternal). */
     private final Set<Integer> draining = ConcurrentHashMap.newKeySet();
@@ -77,7 +82,8 @@ public class FirmServiceImpl implements FirmService {
             FirmConfiguration firmConfig,
             FirmAreaShopService areas,
             Provider<FirmChatService> chatProvider,
-            FeatureFlagApi flags) {
+            FeatureFlagApi flags,
+            BusinessMessages messages) {
         this.firms = firms;
         this.ownership = ownership;
         this.treasury = treasury;
@@ -89,6 +95,7 @@ public class FirmServiceImpl implements FirmService {
         this.areas = areas;
         this.chatProvider = chatProvider;
         this.flags = flags;
+        this.messages = messages;
     }
 
     /**
@@ -259,17 +266,17 @@ public class FirmServiceImpl implements FirmService {
         if (!isProprietor(firm.getFirmId(), actorId)) {
             throw new NoPermissionException("Only the proprietor can disband a firm.");
         }
-        return disbandInternal(firm);
+        return disbandInternal(firm, actorId);
     }
 
     @Override
-    public DisbandResult adminDisbandFirm(String firmName) {
+    public DisbandResult adminDisbandFirm(String firmName, UUID staffId) {
         Firm firm = getAnyFirmByNameOrId(firmName);
         if (firm == null) {
             throw new BadCommandException("Firm not found: " + firmName);
         }
         requireNotFullyDisbanded(firm, firmName);
-        return disbandInternal(firm);
+        return disbandInternal(firm, staffId);
     }
 
     @Override
@@ -321,7 +328,7 @@ public class FirmServiceImpl implements FirmService {
      * archived account and unlinking an unlinked one are no-ops — so a retry, or
      * two drains racing each other, can never pay the proprietor twice.
      */
-    private DisbandResult disbandInternal(Firm firm) {
+    private DisbandResult disbandInternal(Firm firm, UUID actorId) {
         int firmId = firm.getFirmId();
         // One drain per firm at a time in this JVM. Not needed for conservation (see
         // above), but two interleaved drains would each report the other's
@@ -330,13 +337,66 @@ public class FirmServiceImpl implements FirmService {
             throw new BadCommandException("A disband of " + firm.getDisplayName() + " is already in progress.");
         }
         try {
-            return drain(firm);
+            return drain(firm, actorId);
         } finally {
             draining.remove(firmId);
         }
     }
 
-    private DisbandResult drain(Firm firm) {
+    /**
+     * A disband sweeps and archives each account, which would silently discard an
+     * overdrawn one; refuse it up front, naming the account (ADT-302).
+     */
+    private void requireNoNegativeAccounts(List<FirmAccount> firmAccountList) {
+        if (firmAccountList.isEmpty()) {
+            return;
+        }
+        List<Integer> ids =
+                firmAccountList.stream().map(FirmAccount::getAccountId).toList();
+        Map<Integer, BigDecimal> balances = treasury.getBalancesByIds(ids);
+        for (Integer id : ids) {
+            String negative = negativeMessage(id, balances == null ? null : balances.get(id));
+            if (negative != null) {
+                throw new BadCommandException(negative);
+            }
+        }
+    }
+
+    /** The refusal text for an overdrawn account, or {@code null} when it is not overdrawn. */
+    private String negativeBalanceMessage(int accountId) {
+        Map<Integer, BigDecimal> balances = treasury.getBalancesByIds(List.of(accountId));
+        return negativeMessage(accountId, balances == null ? null : balances.get(accountId));
+    }
+
+    private String negativeMessage(int accountId, BigDecimal balance) {
+        if (balance == null || balance.signum() >= 0) {
+            return null;
+        }
+        Account account = treasury.getAccountById(accountId);
+        String label = account != null && account.getDisplayName() != null
+                ? account.getDisplayName() + " (#" + accountId + ")"
+                : "#" + accountId;
+        return "Account " + label + " has a negative balance. Clear it before disbanding the firm.";
+    }
+
+    /** Tells each payer their direct debit ended with the firm, as a firm cancellation does. */
+    private void notifyPayersOfCancelledMandates(Firm firm, List<DirectDebitMandate> cancelled) {
+        for (DirectDebitMandate mandate : cancelled) {
+            try {
+                messages.send(
+                        UUID.fromString(mandate.getPayerUuid()),
+                        "business.debit.notify.cancelled-by-firm",
+                        "id",
+                        mandate.getMandateId(),
+                        "firm",
+                        firm.getDisplayName());
+            } catch (RuntimeException e) {
+                LOG.log(Level.WARNING, "Could not notify the payer of cancelled mandate " + mandate.getMandateId(), e);
+            }
+        }
+    }
+
+    private DisbandResult drain(Firm firm, UUID actorId) {
         UUID proprietorUuid = UUID.fromString(firm.getProprietorUuid());
         boolean resumed = Boolean.TRUE.equals(firm.getArchived());
 
@@ -356,7 +416,10 @@ public class FirmServiceImpl implements FirmService {
         // flag was flipped by the run it is finishing. The owner comparison rejects
         // stale snapshots; archived ownership stays fixed for every resumed sweep.
         if (!resumed) {
-            if (!ownership.disband(firm.getFirmId(), firm.getProprietorUuid())) {
+            requireNoNegativeAccounts(firmAccountList);
+            FirmOwnershipService.DisbandOutcome outcome =
+                    ownership.disband(firm.getFirmId(), firm.getProprietorUuid(), actorId);
+            if (!outcome.archived()) {
                 Firm current = firms.getFirmById(firm.getFirmId());
                 if (current == null
                         || !Boolean.TRUE.equals(current.getArchived())
@@ -371,6 +434,7 @@ public class FirmServiceImpl implements FirmService {
             }
             // The firm no longer exists for its members: drop them out of its chat.
             chatProvider.get().membershipChanged(firm.getFirmId());
+            notifyPayersOfCancelledMandates(firm, outcome.cancelledMandates());
         }
 
         List<Integer> undrained = new ArrayList<>();
@@ -385,6 +449,18 @@ public class FirmServiceImpl implements FirmService {
                 // (business/behaviour/0003).
                 treasury.sweepAll(
                         fa.getAccountId(), personal.getAccountId(), "Firm disbanded", proprietorUuid, "BusinessPlugin");
+                // An overdrawn account is never archived: sweepAll moves nothing for it. This
+                // re-read also covers a resumed run and a balance that changed after the
+                // up-front check.
+                String negative = negativeBalanceMessage(fa.getAccountId());
+                if (negative != null) {
+                    undrained.add(fa.getAccountId());
+                    LOG.log(
+                            Level.WARNING,
+                            negative + " Firm " + firm.getFirmId()
+                                    + " stays linked to it until the disband is re-run.");
+                    continue;
+                }
                 treasury.archiveAccount(fa.getAccountId());
                 accounts.removeFirmAccount(firm.getFirmId(), fa.getAccountId());
             } catch (RuntimeException ex) {
@@ -493,15 +569,13 @@ public class FirmServiceImpl implements FirmService {
      * not yet authorized as the proprietor.
      */
     @Override
-    public void updateProprietor(Integer firmId, UUID playerId) {
-        Firm firm = new Firm();
-        firm.setFirmId(firmId);
-        firm.setProprietorUuid(playerId.toString());
-        if (firms.updateFirm(firm) == 0) {
-            throw new BadCommandException("Cannot transfer ownership of an archived or missing firm.");
-        }
+    public int updateProprietor(Integer firmId, UUID playerId) {
+        // The same handover as the admin transfer; the incoming owner is the actor of a
+        // consented transfer.
+        int revokedKeys = ownership.consentHandover(firmId, playerId).revokedKeys();
         // The outgoing proprietor is no longer a member: re-check the firm's chat.
         chatProvider.get().membershipChanged(firmId);
+        return revokedKeys;
     }
 
     // ---- Staff/DOC administrative overrides (PAR-11) -------------------------

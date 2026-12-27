@@ -66,7 +66,8 @@ class FirmMemoTest {
         var gate = new FirmGate(firms, mock(FirmStaffService.class), messages);
         var notifications = mock(FirmNotificationService.class);
         var misc = new MiscCommands(firms, gate, transfers, treasury, messages, notifications);
-        var accounts = new AccountCommands(null, firms, gate, transfers, treasury, messages, notifications, null);
+        var accounts =
+                new AccountCommands(null, firms, gate, transfers, treasury, messages, notifications, null, null, null);
         var source = new FirmName("Acme");
         var target = new OnlineFirmName("Globex");
         String memo = " Invoice   42 ";

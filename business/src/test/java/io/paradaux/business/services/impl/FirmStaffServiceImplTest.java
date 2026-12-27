@@ -147,6 +147,22 @@ class FirmStaffServiceImplTest {
     }
 
     @Test
+    void hireEmployeeFromInvite_firmDisbandedBeforeTheInsert_isReportedAsMissing() {
+        Firm firm = acme();
+        // Resolved live, then archived before the insert writes any row.
+        when(firms.getFirmById(1)).thenReturn(firm).thenReturn(null);
+        when(staff.isEmployedBy(1, target.toString())).thenReturn(false);
+        when(roles.findLowestRole(1)).thenReturn("Intern");
+        when(staff.insertEmployment(1, target.toString(), "Intern", actor.toString()))
+                .thenReturn(0);
+
+        assertThatThrownBy(() -> svc.hireEmployeeFromInvite(1, target, actor))
+                .isInstanceOf(BadCommandException.class)
+                .hasMessageContaining("No such firm");
+        verify(accounts, never()).syncAllFirmAccounts(1);
+    }
+
+    @Test
     void hireEmployeeFromInvite_usesConfiguredLowestRole() {
         Firm firm = acme();
         when(firms.getFirmById(1)).thenReturn(firm);

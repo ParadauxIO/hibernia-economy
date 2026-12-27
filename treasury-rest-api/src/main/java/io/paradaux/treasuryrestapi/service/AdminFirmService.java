@@ -76,9 +76,26 @@ public class AdminFirmService {
         }
         List<FirmAccountSummary> accounts = firmMapper.listFirmAccounts(firmId); // live links only
         if (firm.isArchived() && accounts.isEmpty()) {
-            // Already disbanded — idempotent no-op so a retried request is safe.
+            // Already disbanded — idempotent no-op so a retried request is safe. Keys are
+            // still revoked, so a firm archived without that step ends up the same.
+            firmMapper.revokeAllBusinessKeys(firmId);
             log.info("Disband no-op: firmId={} already archived", firmId);
             return new FirmDisbandResponse(firmId, firm.getDisplayName(), true, List.of());
+        }
+
+        // An overdrawn account would be swept (moving nothing) and archived, discarding the
+        // debt, so refuse the whole disband first. The balance is read under the account's
+        // row lock, and the transaction rolls back on the refusal.
+        for (FirmAccountSummary account : accounts) {
+            BigDecimal lockedBalance = transferService.lockedBalance(account.getAccountId());
+            if (lockedBalance != null && lockedBalance.signum() < 0) {
+                throw new ApiException(
+                        HttpStatus.CONFLICT,
+                        "FIRM_ACCOUNT_NEGATIVE",
+                        "Firm account " + account.getAccountId()
+                                + (account.getDisplayName() == null ? "" : " (" + account.getDisplayName() + ")")
+                                + " has a negative balance. Clear it before disbanding the firm.");
+            }
         }
 
         UUID proprietor = firm.getProprietorUuid();
@@ -130,6 +147,8 @@ public class AdminFirmService {
         }
 
         firmMapper.archiveFirm(firmId);
+        int revokedKeys = firmMapper.revokeAllBusinessKeys(firmId);
+        log.info("Revoked {} business key(s) of disbanded firmId={}", revokedKeys, firmId);
         log.info("Disbanded firmId={} ({} account(s) processed) by keyId={}", firmId, results.size(), verified.keyId());
 
         return new FirmDisbandResponse(firmId, firm.getDisplayName(), true, results);

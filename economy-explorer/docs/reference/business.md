@@ -51,6 +51,11 @@ answers to `/firm`, `/company`, `/db`, and `/democracybusiness`.
 > `disband` is permanent. Make sure the firm's accounts are emptied the way you want
 > first — see [Accounts](#accounts).
 
+A firm with an overdrawn account (a negative balance) cannot be disbanded: the command
+names the account so it can be cleared first. Disbanding also ends the firm's current
+employment, withdraws pending invites and ownership transfers, and cancels its open
+direct-debit mandates; each affected payer is told their direct debit was cancelled. A disbanded firm takes no new hires.
+
 If a payout fails, the firm can already be archived while the affected account
 remains linked. The command reports an incomplete disband rather than success.
 Have staff investigate the reported accounts, then rerun the disband to resume
@@ -161,7 +166,7 @@ members and **authorizers**, on every account.
 | `/business account transactions <firm> <accountId> [page]` | One account's history. |
 | `/business account members <firm> <accountId>` | List an account's members. |
 | `/business account authorizers <firm> <accountId>` | List an account's authorizers. |
-| `/business account sync <firm> <accountId>` | Re-sync members/authorizers to match staff roles. |
+| `/business account sync <firm> <accountId>` | Re-sync members/authorizers to match staff roles. Allowed for the proprietor, staff holding `account.create` (granular permissions on), staff with the legacy `ADMIN` role (granular permissions off, as no legacy role holds `account.create`), or staff with `business.admin.sync`. |
 
 > [!NOTE]
 > `/business staff list`, `/business account list`, `account members` and
@@ -345,7 +350,7 @@ in-firm role.
 | `/business staff role list` · `permission list` | `business.staff.role.list` · `business.staff.role.permission.list` | Firm member or proprietor (`roles.manage` until the Access tab appears) |
 | `/business account create` · `setdefault` · `archive` | `business.account.create` · `.setdefault` · `.archive` | `account.create`, `account.default`, `account.archive` |
 | `/business account alias` · `clearalias` | `business.account.alias` | `account.alias` |
-| `/business account sync` | `business.account.sync` | — (operator) |
+| `/business account sync` | `business.account.sync` | proprietor; `account.create` with `business.permissions.enabled` on, or the legacy `ADMIN` role with it off; `business.admin.sync` (operator) for any firm |
 | `/business account list` · `members` · `authorizers` | `business.account.list` · `.members` · `.authorizers` | — |
 | `/business account pay into` | `business.pay` | — |
 | `/business account deposit` · `withdraw` · `transfer` · `pay player` · `pay business` · `pay government` · `pay account` · `balance` · `transactions` | `business.account.finance` | `finance.balance` for balances, `finance.history` for history, `money.spend` for deposits and spending |

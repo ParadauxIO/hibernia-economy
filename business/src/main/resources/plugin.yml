@@ -31,6 +31,9 @@ permissions:
     business.admin.chatspy:
         description: Social-spy on firm chat — all firms or a specific one (staff/DOC override).
         default: op
+    business.admin.sync:
+        description: Re-sync any firm's Treasury account members (staff/DOC override).
+        default: op
     business.admin.reload:
         description: Reload the Business plugin configuration.
         default: op

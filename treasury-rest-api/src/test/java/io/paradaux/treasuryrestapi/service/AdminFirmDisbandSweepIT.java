@@ -1,9 +1,11 @@
 package io.paradaux.treasuryrestapi.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.doReturn;
 
 import io.paradaux.treasuryrestapi.dto.FirmDisbandResponse;
+import io.paradaux.treasuryrestapi.exception.ApiException;
 import io.paradaux.treasuryrestapi.mapper.FirmMapper;
 import io.paradaux.treasuryrestapi.model.FirmAccountSummary;
 import io.paradaux.treasuryrestapi.security.VerifiedToken;
@@ -13,6 +15,7 @@ import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpStatus;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 
 /**
@@ -84,5 +87,75 @@ class AdminFirmDisbandSweepIT extends EmbeddedDbIT {
         assertThat(matBalance(1)).isEqualByComparingTo("750.00");
         assertThat(isAccountArchived(2)).isTrue();
         assertThat(isFirmArchived(10)).isTrue();
+    }
+
+    @Test
+    void disband_refusedWhileAFirmAccountIsOverdrawn_andChangesNothing() {
+        insertAccount(1, "PERSONAL", PROPRIETOR, "Prop");
+        seedBalance(1, "0.00");
+        insertFirm(10, "Acme", PROPRIETOR, null);
+        insertAccount(2, "BUSINESS", null, "Acme Main");
+        linkFirmAccount(10, 2);
+        seedBalance(2, "100.00");
+        insertAccount(3, "BUSINESS", null, "Acme Overdrawn");
+        linkFirmAccount(10, 3);
+        seedBalance(3, "-5.00");
+
+        assertThatThrownBy(() -> adminFirmService.disband(serviceToken(), 10))
+                .isInstanceOfSatisfying(ApiException.class, e -> {
+                    assertThat(e.getStatus()).isEqualTo(HttpStatus.CONFLICT);
+                    assertThat(e.getMessage()).contains("3").contains("Acme Overdrawn");
+                });
+
+        assertThat(isFirmArchived(10)).isFalse();
+        assertThat(isAccountArchived(2)).isFalse();
+        assertThat(matBalance(2)).isEqualByComparingTo("100.00");
+    }
+
+    private void insertFirmKey(int keyId, int firmId, UUID owner) {
+        insertApiKey(
+                keyId,
+                "BUSINESS",
+                owner,
+                "jti-" + keyId,
+                false,
+                java.time.LocalDateTime.now().plusDays(30));
+        exec("UPDATE api_keys SET firm_id = ? WHERE key_id = ?", ps -> {
+            ps.setInt(1, firmId);
+            ps.setInt(2, keyId);
+        });
+    }
+
+    @Test
+    void disband_revokesEveryBusinessKeyOfTheFirm_andNoOtherFirmsKeys() {
+        UUID formerOwner = UUID.fromString("22222222-2222-2222-2222-222222222222");
+        insertAccount(1, "PERSONAL", PROPRIETOR, "Prop");
+        seedBalance(1, "0.00");
+        insertFirm(10, "Acme", PROPRIETOR, null);
+        insertAccount(2, "BUSINESS", null, "Acme Main");
+        linkFirmAccount(10, 2);
+        seedBalance(2, "0.00");
+        insertFirm(11, "Other", formerOwner, null);
+        insertFirmKey(501, 10, PROPRIETOR);
+        insertFirmKey(502, 10, formerOwner);
+        insertFirmKey(503, 11, formerOwner);
+
+        adminFirmService.disband(serviceToken(), 10);
+
+        assertThat(isKeyRevoked(501)).isTrue();
+        assertThat(isKeyRevoked(502)).isTrue();
+        assertThat(isKeyRevoked(503)).isFalse();
+    }
+
+    @Test
+    void disband_ofAnAlreadyArchivedFirm_stillRevokesItsKeys() {
+        insertFirm(10, "Acme", PROPRIETOR, null);
+        archiveFirm(10);
+        insertFirmKey(501, 10, PROPRIETOR);
+
+        FirmDisbandResponse resp = adminFirmService.disband(serviceToken(), 10);
+
+        assertThat(resp.accounts()).isEmpty();
+        assertThat(isKeyRevoked(501)).isTrue();
     }
 }

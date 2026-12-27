@@ -135,7 +135,13 @@ public class FirmStaffServiceImpl implements FirmStaffService {
         }
         String defaultRole = resolveDefaultRole(firm.getFirmId());
         int rows = staff.insertEmployment(firm.getFirmId(), playerId.toString(), defaultRole, actorId.toString());
-        if (rows != 1) throw new InternalException("Failed to hire employee.");
+        if (rows != 1) {
+            // A firm disbanded since it was resolved takes no new employees.
+            if (firms.getFirmById(firm.getFirmId()) == null) {
+                throw new BadCommandException("No such firm");
+            }
+            throw new InternalException("Failed to hire employee.");
+        }
         accounts.syncAllFirmAccounts(firm.getFirmId());
     }
 

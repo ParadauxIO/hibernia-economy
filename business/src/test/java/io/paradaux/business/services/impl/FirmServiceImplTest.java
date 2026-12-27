@@ -57,6 +57,12 @@ class FirmServiceImplTest {
     io.paradaux.business.mappers.FirmStaffMapper staffMapper;
 
     @Mock
+    io.paradaux.business.mappers.DirectDebitMapper mandates;
+
+    @Mock
+    io.paradaux.business.threading.BusinessMessages messages;
+
+    @Mock
     TreasuryApi treasury;
 
     @Mock
@@ -103,7 +109,7 @@ class FirmServiceImplTest {
     private FirmServiceImpl serviceWith(io.paradaux.treasury.api.FeatureFlagApi flags) {
         return new FirmServiceImpl(
                 firms,
-                new FirmOwnershipService(firms, staffMapper, requests),
+                new FirmOwnershipService(firms, staffMapper, requests, mandates),
                 treasury,
                 accounts,
                 roles,
@@ -112,7 +118,8 @@ class FirmServiceImplTest {
                 firmConfig,
                 areas,
                 () -> chat,
-                flags);
+                flags,
+                messages);
     }
 
     private void stubOfflinePlayer(UUID id, String name) {
@@ -437,6 +444,55 @@ class FirmServiceImplTest {
     }
 
     @Test
+    void disbandFirm_refusedWhileAnAccountIsNegative_namingTheAccount() {
+        UUID proprietor = UUID.randomUUID();
+        Firm firm = new Firm();
+        firm.setFirmId(1);
+        firm.setDisplayName("Acme");
+        firm.setProprietorUuid(proprietor.toString());
+        when(firms.getFirmByName("Acme")).thenReturn(firm);
+        when(firms.isProprietorByFirmId(1, proprietor.toString())).thenReturn(true);
+        when(treasury.resolveOrCreatePersonal(proprietor))
+                .thenReturn(Account.builder().accountId(99).build());
+        when(accounts.listAccountsByFirm(1))
+                .thenReturn(List.of(new FirmAccount(1, 10, null), new FirmAccount(1, 11, null)));
+        when(treasury.getBalancesByIds(List.of(10, 11)))
+                .thenReturn(java.util.Map.of(10, java.math.BigDecimal.TEN, 11, new java.math.BigDecimal("-5")));
+        when(treasury.getAccountById(11))
+                .thenReturn(
+                        Account.builder().accountId(11).displayName("Overdrawn").build());
+
+        assertThatThrownBy(() -> svc.disbandFirm("Acme", proprietor))
+                .isInstanceOf(BadCommandException.class)
+                .hasMessageContaining("Overdrawn")
+                .hasMessageContaining("negative");
+
+        verify(firms, never()).archiveFirm(anyInt(), anyString());
+        verify(treasury, never()).sweepAll(anyInt(), anyInt(), anyString(), any(), anyString());
+    }
+
+    @Test
+    void disbandFirm_endsEmploymentInvitesTransfersAndMandatesWithTheArchive() {
+        UUID proprietor = UUID.randomUUID();
+        Firm firm = new Firm();
+        firm.setFirmId(1);
+        firm.setDisplayName("Acme");
+        firm.setProprietorUuid(proprietor.toString());
+        when(firms.getFirmByName("Acme")).thenReturn(firm);
+        when(firms.isProprietorByFirmId(1, proprietor.toString())).thenReturn(true);
+        when(treasury.resolveOrCreatePersonal(proprietor))
+                .thenReturn(Account.builder().accountId(99).build());
+        when(firms.archiveFirm(1, proprietor.toString())).thenReturn(1);
+
+        svc.disbandFirm("Acme", proprietor);
+
+        verify(staffMapper).endAllCurrentEmployment(1, proprietor.toString());
+        verify(requests).cancelPendingInvites(1);
+        verify(requests).cancelActiveTransfers(1);
+        verify(mandates).endOpenForFirm(eq(1), eq(proprietor.toString()), anyString(), any());
+    }
+
+    @Test
     void disbandFirm_archivesFirmAndContinuesWhenOneAccountFails() {
         UUID proprietor = UUID.randomUUID();
         Firm firm = new Firm();
@@ -576,7 +632,7 @@ class FirmServiceImplTest {
         Account personal = Account.builder().accountId(99).build();
         when(treasury.resolveOrCreatePersonal(proprietor)).thenReturn(personal);
 
-        FirmService.DisbandResult result = svc.adminDisbandFirm("Acme");
+        FirmService.DisbandResult result = svc.adminDisbandFirm("Acme", UUID.randomUUID());
 
         assertThat(result.complete()).isTrue();
         assertThat(result.resumed()).isTrue();
@@ -595,7 +651,8 @@ class FirmServiceImplTest {
         when(accounts.listAccountsByFirm(1)).thenReturn(List.of()); // nothing left to drain
 
         assertThat(svc.isDisbandIncomplete(firm)).isFalse();
-        assertThatThrownBy(() -> svc.adminDisbandFirm("Acme")).isInstanceOf(BadCommandException.class);
+        assertThatThrownBy(() -> svc.adminDisbandFirm("Acme", UUID.randomUUID()))
+                .isInstanceOf(BadCommandException.class);
         verify(treasury, never()).sweepAll(anyInt(), anyInt(), any(), any(), any());
     }
 
@@ -615,17 +672,17 @@ class FirmServiceImplTest {
 
         Account personal = Account.builder().accountId(99).build();
         when(treasury.resolveOrCreatePersonal(proprietor)).thenAnswer(inv -> {
-            assertThatThrownBy(() -> svc.adminDisbandFirm("Acme"))
+            assertThatThrownBy(() -> svc.adminDisbandFirm("Acme", UUID.randomUUID()))
                     .isInstanceOf(BadCommandException.class)
                     .hasMessageContaining("already in progress");
             return personal;
         });
 
-        assertThat(svc.adminDisbandFirm("Acme").complete()).isTrue();
+        assertThat(svc.adminDisbandFirm("Acme", UUID.randomUUID()).complete()).isTrue();
         // Exactly one drain ran, and the guard was released afterwards.
         verify(treasury, times(1)).sweepAll(10, 99, "Firm disbanded", proprietor, "BusinessPlugin");
         firm.setArchived(true);
-        assertThat(svc.adminDisbandFirm("Acme").resumed()).isTrue();
+        assertThat(svc.adminDisbandFirm("Acme", UUID.randomUUID()).resumed()).isTrue();
     }
 
     @Test
@@ -725,7 +782,7 @@ class FirmServiceImplTest {
         when(firms.getFirmByName("Acme")).thenReturn(firm);
         when(accounts.listAccountsByFirm(1)).thenReturn(List.of());
 
-        svc.adminDisbandFirm("Acme");
+        svc.adminDisbandFirm("Acme", UUID.randomUUID());
 
         verify(firms).archiveFirm(org.mockito.ArgumentMatchers.eq(1), org.mockito.ArgumentMatchers.anyString());
         // Proprietorship is never consulted on the admin path.
@@ -734,9 +791,61 @@ class FirmServiceImplTest {
     }
 
     @Test
+    void adminDisbandFirm_attributesCleanupToStaff_andNotifiesPayersOfCancelledMandates() {
+        UUID proprietor = UUID.randomUUID();
+        UUID staffMember = UUID.randomUUID();
+        UUID payer = UUID.randomUUID();
+        Firm firm = new Firm();
+        firm.setFirmId(1);
+        firm.setDisplayName("Acme");
+        firm.setProprietorUuid(proprietor.toString());
+        when(firms.getFirmByName("Acme")).thenReturn(firm);
+        when(treasury.resolveOrCreatePersonal(proprietor))
+                .thenReturn(Account.builder().accountId(99).build());
+        when(firms.archiveFirm(1, proprietor.toString())).thenReturn(1);
+        io.paradaux.business.internal.model.directdebit.DirectDebitMandate open =
+                new io.paradaux.business.internal.model.directdebit.DirectDebitMandate();
+        open.setMandateId(5L);
+        open.setPayerUuid(payer.toString());
+        when(mandates.listOpenForFirm(1)).thenReturn(List.of(open));
+
+        svc.adminDisbandFirm("Acme", staffMember);
+
+        verify(staffMapper).endAllCurrentEmployment(1, staffMember.toString());
+        verify(mandates).endOpenForFirm(eq(1), eq(staffMember.toString()), anyString(), any());
+        verify(messages).send(payer, "business.debit.notify.cancelled-by-firm", "id", 5L, "firm", "Acme");
+    }
+
+    @Test
+    void disbandFirm_accountOverdrawnAfterTheSweep_staysLinkedAndUnarchived() {
+        UUID proprietor = UUID.randomUUID();
+        Firm firm = new Firm();
+        firm.setFirmId(1);
+        firm.setDisplayName("Acme");
+        firm.setProprietorUuid(proprietor.toString());
+        when(firms.getFirmByName("Acme")).thenReturn(firm);
+        when(firms.isProprietorByFirmId(1, proprietor.toString())).thenReturn(true);
+        when(treasury.resolveOrCreatePersonal(proprietor))
+                .thenReturn(Account.builder().accountId(99).build());
+        when(accounts.listAccountsByFirm(1)).thenReturn(List.of(new FirmAccount(1, 10, null)));
+        when(firms.archiveFirm(1, proprietor.toString())).thenReturn(1);
+        // Not overdrawn at the up-front check, overdrawn when re-read after the sweep.
+        when(treasury.getBalancesByIds(org.mockito.ArgumentMatchers.anyCollection()))
+                .thenReturn(java.util.Map.of(10, java.math.BigDecimal.ONE))
+                .thenReturn(java.util.Map.of(10, new java.math.BigDecimal("-5")));
+
+        FirmService.DisbandResult result = svc.disbandFirm("Acme", proprietor);
+
+        assertThat(result.undrainedAccountIds()).containsExactly(10);
+        verify(treasury, never()).archiveAccount(10);
+        verify(accounts, never()).removeFirmAccount(1, 10);
+    }
+
+    @Test
     void adminDisbandFirm_unknownFirm_throws() {
         when(firms.getFirmByName("Ghost")).thenReturn(null);
-        assertThatThrownBy(() -> svc.adminDisbandFirm("Ghost")).isInstanceOf(BadCommandException.class);
+        assertThatThrownBy(() -> svc.adminDisbandFirm("Ghost", UUID.randomUUID()))
+                .isInstanceOf(BadCommandException.class);
     }
 
     @Test
@@ -745,7 +854,8 @@ class FirmServiceImplTest {
         firm.setFirmId(1);
         firm.setArchived(true);
         when(firms.getFirmByName("Acme")).thenReturn(firm);
-        assertThatThrownBy(() -> svc.adminDisbandFirm("Acme")).isInstanceOf(BadCommandException.class);
+        assertThatThrownBy(() -> svc.adminDisbandFirm("Acme", UUID.randomUUID()))
+                .isInstanceOf(BadCommandException.class);
         verify(firms, never())
                 .archiveFirm(org.mockito.ArgumentMatchers.anyInt(), org.mockito.ArgumentMatchers.anyString());
     }
@@ -1150,15 +1260,29 @@ class FirmServiceImplTest {
     }
 
     @Test
-    void updateProprietor_setsFirmIdAndProprietorUuid() {
+    void updateProprietor_usesTheSharedHandover() {
         UUID newOwner = UUID.randomUUID();
+        UUID oldOwner = UUID.randomUUID();
+        Firm firm = new Firm();
+        firm.setFirmId(11);
+        firm.setProprietorUuid(oldOwner.toString());
+        when(firms.lockFirm(11)).thenReturn(firm);
         when(firms.updateFirm(any())).thenReturn(1);
-        svc.updateProprietor(11, newOwner);
+        when(requests.revokeBusinessKeysIssuedBy(11, oldOwner.toString())).thenReturn(3);
 
+        int revoked = svc.updateProprietor(11, newOwner);
+
+        assertThat(revoked).isEqualTo(3);
         ArgumentCaptor<Firm> cap = ArgumentCaptor.forClass(Firm.class);
         verify(firms).updateFirm(cap.capture());
         assertThat(cap.getValue().getFirmId()).isEqualTo(11);
         assertThat(cap.getValue().getProprietorUuid()).isEqualTo(newOwner.toString());
+        // Same effects as the admin transfer: both proprietors' employment ends and
+        // other in-flight transfers are cancelled.
+        verify(staffMapper).endCurrentEmployment(11, newOwner.toString(), newOwner.toString());
+        // The outgoing owner's employment ends in their own name.
+        verify(staffMapper).endCurrentEmployment(11, oldOwner.toString(), oldOwner.toString());
+        verify(requests).cancelActiveTransfers(11);
     }
 
     @Test

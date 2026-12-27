@@ -45,6 +45,9 @@ public class FirmAccountServiceImpl implements FirmAccountService {
 
     private static final Logger LOG = Logger.getLogger(FirmAccountServiceImpl.class.getName());
 
+    /** Linked accounts already reported as missing from Treasury, so the warning is logged once. */
+    private final Set<Integer> reportedMissingAccounts = ConcurrentHashMap.newKeySet();
+
     /** Links checked per batch read in the recovery sweep; bounds each IN list. */
     static final int SWEEP_BATCH = 500;
 
@@ -525,7 +528,18 @@ public class FirmAccountServiceImpl implements FirmAccountService {
             Firm firm = firmsById.get(link.getFirmId());
             UUID owner = UUID.fromString(firm.getProprietorUuid());
             Account account = accountsById.get(link.getAccountId());
-            if (account == null || !owner.equals(account.getOwnerUuid())) {
+            if (account == null) {
+                // The Treasury account is gone: nothing here can repair that, so report it
+                // once per link instead of retrying it on every pass until an operator acts.
+                if (reportedMissingAccounts.add(link.getAccountId())) {
+                    LOG.log(
+                            Level.WARNING,
+                            "Firm " + link.getFirmId() + " links Treasury account " + link.getAccountId()
+                                    + ", which does not exist; skipping it until the link is repaired.");
+                }
+                continue;
+            }
+            if (!owner.equals(account.getOwnerUuid())) {
                 drifted.add(link);
                 continue;
             }

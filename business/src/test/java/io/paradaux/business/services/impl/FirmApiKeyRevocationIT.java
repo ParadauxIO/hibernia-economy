@@ -70,6 +70,7 @@ class FirmApiKeyRevocationIT extends IntegrationTestBase {
                         addMapperClass(FirmAccountsMapper.class);
                         addMapperClass(FirmRoleMapper.class);
                         addMapperClass(FirmRequestMapper.class);
+                        addMapperClass(io.paradaux.business.mappers.DirectDebitMapper.class);
                     }
                 },
                 new AbstractModule() {
@@ -79,6 +80,9 @@ class FirmApiKeyRevocationIT extends IntegrationTestBase {
                         bind(TreasuryApi.class).toInstance(treasury);
                         bind(FeatureFlagApi.class).toInstance(FeatureFlagApi.DISABLED);
                         bind(FirmService.class).to(FirmServiceImpl.class);
+                        bind(io.paradaux.business.threading.BusinessMessages.class)
+                                .toInstance(org.mockito.Mockito.mock(
+                                        io.paradaux.business.threading.BusinessMessages.class));
                         bind(FirmConfiguration.class).toInstance(mock(FirmConfiguration.class));
                         bind(FirmStaffService.class).to(FirmStaffServiceImpl.class);
                         bind(FirmRequestService.class).to(FirmRequestServiceImpl.class);

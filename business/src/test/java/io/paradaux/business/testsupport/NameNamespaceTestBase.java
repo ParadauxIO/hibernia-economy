@@ -82,6 +82,7 @@ public abstract class NameNamespaceTestBase extends IntegrationTestBase {
                         addMapperClass(FirmAccountsMapper.class);
                         addMapperClass(FirmRoleMapper.class);
                         addMapperClass(FirmRequestMapper.class);
+                        addMapperClass(io.paradaux.business.mappers.DirectDebitMapper.class);
                     }
                 },
                 new AbstractModule() {
@@ -91,6 +92,9 @@ public abstract class NameNamespaceTestBase extends IntegrationTestBase {
                         bind(TreasuryApi.class).toInstance(treasury);
                         bind(FeatureFlagApi.class).toInstance(flags);
                         bind(FirmService.class).to(FirmServiceImpl.class);
+                        bind(io.paradaux.business.threading.BusinessMessages.class)
+                                .toInstance(org.mockito.Mockito.mock(
+                                        io.paradaux.business.threading.BusinessMessages.class));
                         bind(FirmConfiguration.class).toInstance(firmConfig);
                         bind(FirmStaffService.class).toInstance(mock(FirmStaffService.class));
                         bind(FirmAccountService.class).toInstance(mock(FirmAccountService.class));
