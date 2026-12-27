@@ -3,6 +3,8 @@
 // referrer. Responses are cached for 24 hours here (fetch data cache) and in
 // the browser.
 
+import { playerKnown } from '@/lib/services/avatar';
+
 const UUID = /^[0-9a-f]{8}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{12}$/i;
 const SIZES = [16, 24, 32, 48, 64, 96, 128];
 const DAY_S = 86_400;
@@ -30,6 +32,8 @@ export async function GET(request: Request, { params }: { params: Promise<{ uuid
   const size = SIZES.find((s) => s >= requested) ?? 128;
 
   try {
+    // Only players in the directory are fetched: any other UUID gets the placeholder.
+    if (!await playerKnown(uuid)) return fallback(size);
     // A fresh request: no visitor headers are forwarded, only what fetch sends itself.
     const upstream = await fetch(avatarUpstreamUrl(uuid, size), {
       headers: { accept: 'image/png' },

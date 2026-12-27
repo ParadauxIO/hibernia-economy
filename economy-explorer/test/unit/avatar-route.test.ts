@@ -1,6 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { avatarUpstreamUrl, GET } from '@/app/api/avatar/[uuid]/route';
 
+const known = vi.hoisted(() => ({ playerKnown: vi.fn<(uuid: string) => Promise<boolean>>(async () => true) }));
+vi.mock('@/lib/services/avatar', () => known);
+
 const UUID = '069a79f4-44e9-4726-a5be-fca90e38aaf5';
 const call = (uuid: string, query = '', headers: Record<string, string> = {}) =>
   GET(new Request(`http://explorer.test/api/avatar/${uuid}${query}`, { headers }), { params: Promise.resolve({ uuid }) });
@@ -9,7 +12,11 @@ function png(bytes = 64): Response {
   return new Response(new Uint8Array(bytes), { status: 200, headers: { 'content-type': 'image/png' } });
 }
 
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.unstubAllGlobals();
+  known.playerKnown.mockReset();
+  known.playerKnown.mockResolvedValue(true);
+});
 
 describe('avatar proxy', () => {
   it('rejects anything that is not a UUID before contacting the service', async () => {
@@ -41,6 +48,25 @@ describe('avatar proxy', () => {
     expect(html.headers.get('cache-control')).toBe('public, max-age=300');
     vi.stubGlobal('fetch', vi.fn(async () => { throw new Error('timeout'); }));
     expect((await call(UUID)).headers.get('content-type')).toBe('image/svg+xml');
+  });
+
+  it('serves the placeholder without contacting the service for a UUID the directory does not know', async () => {
+    const fetchMock = vi.fn(async () => png());
+    vi.stubGlobal('fetch', fetchMock);
+    known.playerKnown.mockResolvedValue(false);
+    const res = await call(UUID.toUpperCase());
+    expect(res.headers.get('content-type')).toBe('image/svg+xml');
+    expect(res.headers.get('cache-control')).toBe('public, max-age=300');
+    expect(known.playerKnown).toHaveBeenCalledExactlyOnceWith('069a79f444e94726a5befca90e38aaf5');
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('serves the placeholder when the directory lookup fails', async () => {
+    const fetchMock = vi.fn(async () => png());
+    vi.stubGlobal('fetch', fetchMock);
+    known.playerKnown.mockRejectedValue(new Error('database down'));
+    expect((await call(UUID)).headers.get('content-type')).toBe('image/svg+xml');
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 
   it('honours a configured template', () => {
