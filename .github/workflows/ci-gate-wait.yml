@@ -1,0 +1,30 @@
+name: Wait for full CI
+
+# Reusable gate shared by the production release paths (plugin release and the
+# REST API and Explorer images). It waits for this commit's full main-push CI
+# run and requires its `ci-gate` job to succeed (ops/plugin-deploy/ci_gate.py).
+# Callers run it only for main and make their publishing job depend on it.
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  gate:
+    name: Require full CI for release commit
+    runs-on: ubuntu-latest
+    # ci_gate.py waits up to 6,000 s for the CI run to finish.
+    timeout-minutes: 110
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - name: Checkout CI gate tooling
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: Wait for this commit's full main-push CI and ci-gate
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 ops/plugin-deploy/ci_gate.py
