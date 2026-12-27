@@ -17,9 +17,9 @@ API, the explorer — points at the same MariaDB and agrees on that schema.
   upgrade-tests every change from the previous schema (see
   [ci-cd.md](ci-cd.md#migration-safety)).
 - Treasury applies the migrations at startup with the MariaDB driver
-  (`jdbc:mariadb://`, `SchemaMigrator`). Only the Gradle Flyway tasks and the
-  manual workflows run with `mysql-connector-j` on their classpath
-  (wire-compatible with MariaDB).
+  (`jdbc:mariadb://`, `SchemaMigrator`). Only the Gradle Flyway tasks (local
+  rehearsals, CI and the dev-server agent) run with `mysql-connector-j` on
+  their classpath (wire-compatible with MariaDB).
 
 ## Migrations must be safe to merge
 
@@ -309,41 +309,48 @@ that alters it.
 
 ## Deploying a schema change
 
-Normal plugin releases are staged on `main` merges and **migrated by Treasury on
-next server startup**, before economy services are published. SQL remains in
-`economy-flyway`; Treasury bundles it unchanged and preserves the existing history.
-See [production staging](ci-cd.md#production-plugin-staging-on-merge) for target
+Plugin releases are staged on `main` merges and **migrated by Treasury on next
+server startup**, before economy services are published. There is no separate
+migration workflow. SQL remains in `economy-flyway`; Treasury bundles it
+unchanged and preserves the existing history. See
+[production staging](ci-cd.md#production-plugin-staging-on-merge) for target
 configuration, migration credentials, startup failures and shared-service ordering.
 
-The following manual workflows remain administrative tools for rehearsals and
-explicit recovery; they are not part of the normal release path.
-The workflows live at the repo root under `.github/workflows/` (see
-[ci-cd.md](ci-cd.md)):
+`SchemaMigrator` (`treasury/.../startup/SchemaMigrator.java`) builds the Flyway
+configuration that `Treasury.onEnable` runs before it creates the connection pool
+or any service:
 
-| Workflow | What it does |
-|---|---|
-| `economy-flyway-info` | Read-only `flywayInfo` + `flywayValidate` against a chosen target. Run any time to preview what's pending; validation ignores pending migrations and fails on checksum drift or a missing applied script. |
-| `economy-flyway-migrate` | Applies migrations to a target. Requires typing the target name to confirm; supports a `baseline` flag for a pre-existing DB. |
-| `economy-flyway-staging-clean` | Wipes the **staging** schema for reproducible dry runs. Cannot target production. |
+- It reads the same `flyway_schema_history` table and the bundled
+  `classpath:db/migration` scripts, with `validateOnMigrate` on. An applied
+  script whose checksum differs, or a database newer than the bundled scripts,
+  fails startup.
+- It never baselines, runs out of order, repairs or cleans.
+- It connects as `database.migrations.username` / `password` when both are set,
+  otherwise as the application user. Setting only one of the two is a
+  configuration error.
+- It logs `Economy schema ready: <n> migration(s) applied.` once migration finishes.
 
-For a deliberate administrative migration:
+For a rehearsal or a deliberate recovery, run the Gradle tasks yourself against
+a restored copy or the target, with `FLYWAY_URL`, `FLYWAY_USER`,
+`FLYWAY_PASSWORD` and `FLYWAY_SCHEMA` set (the tasks refuse the unconfigured
+defaults):
 
-1. Run **Info** against the target and read the plan.
-2. Run **Migrate** against the same target to apply it.
+```bash
+sh ./gradlew :economy-flyway:flywayInfo      # the plan
+sh ./gradlew :economy-flyway:flywayValidate  # ignores pending, fails on drift
+sh ./gradlew :economy-flyway:flywayMigrate
+```
 
-Per-target secrets (`FLYWAY_URL` / `FLYWAY_USER` / `FLYWAY_PASSWORD` /
-`FLYWAY_SCHEMA`) are configured as **GitHub Environments** — the targets the
-workflows offer are `democracycraft` and `statecraft`. The migrate workflow runs
-`flywayInfo` (the plan) immediately before applying, and again afterward as an
-audit trail.
-
-A manual run uses the migrations of the branch picked under *Use workflow from*
-(the repository default is `main`) — pick the ref you are actually deploying.
+`flywayInfo` never fails on pending migrations; `flywayValidate` fails on checksum
+drift or a missing applied script. Run them from the checkout of the release
+revision, because the tasks use that checkout's migrations. Pass
+`-Pbaseline=true` only for a database that has no Flyway history, and
+`-PflywayCleanEnabled=true` only for a disposable copy.
 
 > [!IMPORTANT]
 > Applying the schema and deploying the code are **separate, unsynchronised**
 > steps: images roll out on merge to `main`, plugins on a server restart, and
-> migrations on the next server startup (or through an explicit administrative run). A migration that drops or
+> migrations on the next server startup. A migration that drops or
 > renames something the running code still uses therefore needs a planned
 > stop — see the **[release runbook](release-runbook.md)** for the full order
 > of operations (backup → stop → migrate → deploy → verify → rollback).

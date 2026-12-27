@@ -29,6 +29,7 @@ jobs:
       group: treasury-publish-api-${{ github.ref == 'refs/heads/main' && 'production' || 'development' }}
       cancel-in-progress: false
     needs: test
+    environment: ${{ github.ref == 'refs/heads/main' && 'production-publish' || 'development-publish' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
 

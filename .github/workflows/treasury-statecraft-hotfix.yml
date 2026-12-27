@@ -12,6 +12,7 @@ permissions:
 jobs:
   build-and-push:
     if: github.ref == 'refs/heads/main'
+    environment: production-publish
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:

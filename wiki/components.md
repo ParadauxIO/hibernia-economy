@@ -292,9 +292,9 @@ A REST/HTTP surface over the ledger for tooling and integrations.
 ## `economy-flyway/` — the shared schema (Flyway)
 
 The **authoritative** database schema for the whole economy. Every schema change is
-a versioned `V<n>__*.sql` migration here. Deploys run through gated, manual
-workflows (info → migrate, plus a staging-clean for dry runs). See
-[database.md](database.md). Ships only `mysql-connector-j` on the Flyway classpath
+a versioned `V<n>__*.sql` migration here. Treasury applies the bundled migrations
+when the server starts; there is no migration workflow. See
+[database.md](database.md#deploying-a-schema-change). Ships only `mysql-connector-j` on the Flyway classpath
 (wire-compatible with MariaDB).
 
 ---

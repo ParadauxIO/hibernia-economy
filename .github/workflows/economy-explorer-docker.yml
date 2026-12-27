@@ -44,6 +44,7 @@ jobs:
     if: >-
       ${{ !cancelled() && needs.test.result == 'success'
       && (github.ref != 'refs/heads/main' || needs.ci.result == 'success') }}
+    environment: ${{ github.ref == 'refs/heads/main' && 'production-publish' || 'development-publish' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:

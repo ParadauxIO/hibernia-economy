@@ -13,6 +13,9 @@ Instead, report it privately:
 - **Preferred:** message a maintainer directly on the
   **[Hibernia Economy Discord](https://discord.gg/b88K3ETeHS)** and ask to open a
   private security report. We'll move the conversation somewhere confidential.
+- **Also accepted:** GitHub private vulnerability reporting. Open the
+  repository's **Security** tab, choose **Report a vulnerability**, and fill in
+  the form. Only the maintainers can see the report.
 
 When you report, please include as much of the following as you can:
 

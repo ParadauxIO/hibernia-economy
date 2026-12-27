@@ -19,7 +19,7 @@ against that runtime before choosing the maintenance window.
 ## Migration scope
 
 The migrations are the `V<n>__*.sql` files in the `economy-flyway` module; list
-them at your release SHA, and use **Economy Flyway · Info (read-only)** to see
+them at your release SHA, and use `:economy-flyway:flywayInfo` to see
 which are pending for each tenant. The repository's
 [database page](https://github.com/ParadauxIO/hibernia-economy/blob/main/wiki/database.md)
 describes the schema. V40 and V41 are withdrawn and their version numbers remain
@@ -85,8 +85,8 @@ use the database. If a migration fails, Treasury stops the server.
 Use this only for recovery from a failed migration, a deliberate rehearsal, or a
 release that is explicitly marked as needing a maintenance window.
 
-1. Run **Economy Flyway · Info (read-only)** for each tenant against the intended
-   release. Reconcile checksum/version problems before proceeding. Never use
+1. Run `:economy-flyway:flywayInfo` and `flywayValidate` for each tenant from a
+   checkout of the intended release. Reconcile checksum/version problems before proceeding. Never use
    `baseline`, `repair` or `clean` as a generic fix for a failed migration.
 2. Rehearse migrations and application acceptance on an isolated snapshot. Allow
    space/time for the slowest backfills and index replacements, and measure the
@@ -98,9 +98,9 @@ release that is explicitly marked as needing a maintenance window.
 4. Hold automatic deployment/image updates. Stop game servers, REST and Explorer
    for every tenant affected by the shared images. Confirm no application writers
    remain, then take and verify the coordinated backups.
-5. Run **Economy Flyway · Migrate** for the confirmed target, selecting the release
-   revision and matching `confirm_target`. Existing managed databases should not
-   be baselined. Require all expected migrations successful and none pending.
+5. Run `:economy-flyway:flywayMigrate` for the confirmed target from a checkout
+   of the release revision (or let Treasury apply the bundled migrations when it
+   starts). Existing managed databases should not be baselined. Require all expected migrations successful and none pending.
 6. Replace plugin jars and deploy matching images/configs. Rotate the signing
    secret and reissue tokens only if the release notes say the release changes
    them; if so, coordinate the rotation across TreasuryAPI and REST,
@@ -163,5 +163,5 @@ ChestShop, Realty and LuckPerms. Older three-database manifests are invalid.
    restricted; sanitization is not general anonymization.
 
 Use the tool's documented `restore --rollback` path while writers stay paused if
-recovery is needed. Restore matching worlds/configuration separately. Do not use
-Flyway staging-clean for a refresh or point these commands at production.
+recovery is needed. Restore matching worlds/configuration separately. Do not
+point these commands at production.
