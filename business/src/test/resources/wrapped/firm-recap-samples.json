@@ -1,0 +1,221 @@
+{
+  "about": "Real firm recaps from ops/wrapped, built from its test fixture. Written by ops/wrapped/test/firm-contract.test.mjs. Same format v1 as the players' recaps. Do not edit by hand.",
+  "version": 1,
+  "limits": {"screens":12,"lines":14,"segments":12,"text":300,"title":60},
+  "styles": ["hl","money","muted","strong"],
+  "samples": [
+    {
+      "name": "<red>Acme Goods: full recap, Market Leader, fixed closing lines",
+      "recap": {"v":1,"screens":[
+        {"title":"Your firm's 2026 Wrapped","lines":[
+          [{"t":"Here is your firm's season on the ledger, "},{"t":"<red>Acme Goods","s":"hl"},{"t":"."}],
+          [{"t":"Money moved on your firm's accounts on "},{"t":"41 days","s":"hl"},{"t":", in "},{"t":"134 transactions","s":"hl"},{"t":"."}],
+          [{"t":"Its longest run was "},{"t":"40 days","s":"hl"},{"t":" in a row, ending on "},{"t":"9 November","s":"hl"},{"t":"."}],
+          [{"t":"Your firm was busiest on "},{"t":"Sundays","s":"hl"},{"t":"."}],
+          [{"t":"Covers 1 March to 20 December, your firm's own accounts only.","s":"muted"}]
+        ]},
+        {"title":"Money in","lines":[
+          [{"t":"$22,023","s":"money"},{"t":" came into your firm's accounts."}],
+          [{"t":"Chest shops: "},{"t":"$10,000","s":"money"}],
+          [{"t":"Deposits and payments from players: "},{"t":"$5,000","s":"money"}],
+          [{"t":"Everything else: "},{"t":"$7,023","s":"money"}],
+          [{"t":"Deposits by your team are not sales. Shop sales are on the Shops screen.","s":"muted"}]
+        ]},
+        {"title":"Money out","lines":[
+          [{"t":"$4,150","s":"money"},{"t":" went out."}],
+          [{"t":"Withdrawals and payments to players: "},{"t":"$3,800","s":"money"}],
+          [{"t":"Taxes: "},{"t":"$230","s":"money"}],
+          [{"t":"Fines: "},{"t":"$100","s":"money"}],
+          [{"t":"Everything else: "},{"t":"$20","s":"money"}]
+        ]},
+        {"title":"Shops","lines":[
+          [{"t":"Your firm's shops made "},{"t":"27 sales","s":"hl"},{"t":", taking in "},{"t":"$2,560","s":"money"},{"t":"."}],
+          [{"t":"3 different players","s":"hl"},{"t":" shopped there."}],
+          [{"t":"Best seller: "},{"t":"diamonds","s":"hl"},{"t":"."}],
+          [{"t":"Its shops paid players "},{"t":"$1,500","s":"money"},{"t":" for stock, over "},{"t":"6 sales","s":"hl"},{"t":"."}]
+        ]},
+        {"title":"Customers and partners","lines":[
+          [{"t":"Your firm exchanged money with "},{"t":"3 different players and firms","s":"hl"},{"t":"."}],
+          [{"t":"Cass","s":"hl"},{"t":" paid your firm the most."}],
+          [{"t":"Your firm paid the most to "},{"t":"Beta Supplies","s":"hl"},{"t":"."}],
+          [{"t":"Your own team is not counted.","s":"muted"}]
+        ]},
+        {"title":"Your team","lines":[
+          [{"t":"Your firm has "},{"t":"2 employees","s":"hl"},{"t":" at the moment."}],
+          [{"t":"1 of them","s":"hl"},{"t":" joined this season."}],
+          [{"t":"$3,400","s":"money"},{"t":" was paid into employees' own accounts."}]
+        ]},
+        {"title":"Market Leader","lines":[
+          [{"t":"Your firm's 2026 persona","s":"muted"}],
+          [{"t":"The shelves were never empty.","s":"strong"}],
+          [{"t":"Your firm's shops took in $2,560. Best seller: diamonds."}],
+          [{"t":"#1","s":"hl"},{"t":" among firms for active days"}],
+          [{"t":"#1","s":"hl"},{"t":" among firms for chest-shop sales"}],
+          [{"t":"#1","s":"hl"},{"t":" among firms for shop customers"}],
+          [{"t":"Thanks for keeping the shop open."}],
+          [{"t":"Out of 4 firms with a 2026 Wrapped.","s":"muted"}]
+        ]}
+      ]}
+    },
+    {
+      "name": "Beta Supplies: full recap, Steady Operator, fixed closing lines",
+      "recap": {"v":1,"screens":[
+        {"title":"Your firm's 2026 Wrapped","lines":[
+          [{"t":"Here is your firm's season on the ledger, "},{"t":"Beta Supplies","s":"hl"},{"t":"."}],
+          [{"t":"Money moved on your firm's accounts on "},{"t":"13 days","s":"hl"},{"t":", in "},{"t":"13 transactions","s":"hl"},{"t":"."}],
+          [{"t":"Its longest run was "},{"t":"12 days","s":"hl"},{"t":" in a row, ending on "},{"t":"12 November","s":"hl"},{"t":"."}],
+          [{"t":"Covers 1 March to 20 December, your firm's own accounts only.","s":"muted"}]
+        ]},
+        {"title":"Money in","lines":[
+          [{"t":"$5,400","s":"money"},{"t":" came into your firm's accounts."}],
+          [{"t":"Payments from other firms: "},{"t":"$4,800","s":"money"}],
+          [{"t":"Deposits and payments from players: "},{"t":"$600","s":"money"}],
+          [{"t":"Deposits by your team are not sales. Shop sales are on the Shops screen.","s":"muted"}]
+        ]},
+        {"title":"Money out","lines":[
+          [{"t":"$1,200","s":"money"},{"t":" went out."}],
+          [{"t":"Payments to other firms: "},{"t":"$1,200","s":"money"}]
+        ]},
+        {"title":"Customers and partners","lines":[
+          [{"t":"<red>Acme Goods","s":"hl"},{"t":" paid your firm the most."}],
+          [{"t":"Your firm paid the most to "},{"t":"<red>Acme Goods","s":"hl"},{"t":"."}],
+          [{"t":"Your own team is not counted.","s":"muted"}]
+        ]},
+        {"title":"Your team","lines":[
+          [{"t":"Your firm has "},{"t":"2 employees","s":"hl"},{"t":" at the moment."}],
+          [{"t":"1 of them","s":"hl"},{"t":" joined this season."}]
+        ]},
+        {"title":"Steady Operator","lines":[
+          [{"t":"Your firm's 2026 persona","s":"muted"}],
+          [{"t":"Steady as she goes.","s":"strong"}],
+          [{"t":"Money moved on your firm's accounts on 13 days this season."}],
+          [{"t":"#2","s":"hl"},{"t":" among firms for active days"}],
+          [{"t":"The ledger is here whenever you need it."}],
+          [{"t":"Out of 4 firms with a 2026 Wrapped.","s":"muted"}]
+        ]}
+      ]}
+    },
+    {
+      "name": "River Bank: full recap, The Clearing House, fixed closing lines",
+      "recap": {"v":1,"screens":[
+        {"title":"Your firm's 2026 Wrapped","lines":[
+          [{"t":"Here is your firm's season on the ledger, "},{"t":"River Bank","s":"hl"},{"t":"."}],
+          [{"t":"Money moved on your firm's accounts on "},{"t":"10 days","s":"hl"},{"t":", in "},{"t":"200 transactions","s":"hl"},{"t":"."}],
+          [{"t":"Its longest run was "},{"t":"10 days","s":"hl"},{"t":" in a row, ending on "},{"t":"19 November","s":"hl"},{"t":"."}],
+          [{"t":"Busiest day: "},{"t":"10 November","s":"hl"},{"t":", with "},{"t":"20 transactions","s":"hl"},{"t":"."}],
+          [{"t":"Covers 1 March to 20 December, your firm's own accounts only.","s":"muted"}]
+        ]},
+        {"title":"Money in","lines":[
+          [{"t":"$500,000","s":"money"},{"t":" came into your firm's accounts."}],
+          [{"t":"Bank and automated payments: "},{"t":"$500,000","s":"money"}]
+        ]},
+        {"title":"Money out","lines":[
+          [{"t":"$480,000","s":"money"},{"t":" went out."}],
+          [{"t":"Bank and automated payments: "},{"t":"$480,000","s":"money"}]
+        ]},
+        {"title":"The Clearing House","lines":[
+          [{"t":"Your firm's 2026 persona","s":"muted"}],
+          [{"t":"Money passes through here.","s":"strong"}],
+          [{"t":"200 transactions went through your firm's accounts this season."}],
+          [{"t":"#3","s":"hl"},{"t":" among firms for active days"}],
+          [{"t":"The ledger never sleeps."}],
+          [{"t":"Out of 4 firms with a 2026 Wrapped.","s":"muted"}]
+        ]}
+      ]}
+    },
+    {
+      "name": "Tiny Trade: short recap, New Venture, fixed closing lines",
+      "recap": {"v":1,"screens":[
+        {"title":"Your firm's 2026 Wrapped","lines":[
+          [{"t":"Here is your firm's season on the ledger, "},{"t":"Tiny Trade","s":"hl"},{"t":"."}],
+          [{"t":"Your firm was set up on "},{"t":"1 December","s":"hl"},{"t":"."}],
+          [{"t":"Money moved on your firm's accounts on "},{"t":"a single day","s":"hl"},{"t":"."}],
+          [{"t":"$500","s":"money"},{"t":" came in."}],
+          [{"t":"Covers 1 March to 20 December, your firm's own accounts only.","s":"muted"}]
+        ]},
+        {"title":"New Venture","lines":[
+          [{"t":"Your firm's 2026 persona","s":"muted"}],
+          [{"t":"New on the high street.","s":"strong"}],
+          [{"t":"Your firm was set up on 1 December. Welcome."}],
+          [{"t":"Your first full season starts here."}]
+        ]}
+      ]}
+    },
+    {
+      "name": "<red>Acme Goods: full recap, closing lines from a model",
+      "recap": {"v":1,"screens":[
+        {"title":"Your firm's 2026 Wrapped","lines":[
+          [{"t":"Here is your firm's season on the ledger, "},{"t":"<red>Acme Goods","s":"hl"},{"t":"."}],
+          [{"t":"Money moved on your firm's accounts on "},{"t":"41 days","s":"hl"},{"t":", in "},{"t":"134 transactions","s":"hl"},{"t":"."}],
+          [{"t":"Its longest run was "},{"t":"40 days","s":"hl"},{"t":" in a row, ending on "},{"t":"9 November","s":"hl"},{"t":"."}],
+          [{"t":"Your firm was busiest on "},{"t":"Sundays","s":"hl"},{"t":"."}],
+          [{"t":"Covers 1 March to 20 December, your firm's own accounts only.","s":"muted"}]
+        ]},
+        {"title":"Money in","lines":[
+          [{"t":"$22,023","s":"money"},{"t":" came into your firm's accounts."}],
+          [{"t":"Chest shops: "},{"t":"$10,000","s":"money"}],
+          [{"t":"Deposits and payments from players: "},{"t":"$5,000","s":"money"}],
+          [{"t":"Everything else: "},{"t":"$7,023","s":"money"}],
+          [{"t":"Deposits by your team are not sales. Shop sales are on the Shops screen.","s":"muted"}]
+        ]},
+        {"title":"Money out","lines":[
+          [{"t":"$4,150","s":"money"},{"t":" went out."}],
+          [{"t":"Withdrawals and payments to players: "},{"t":"$3,800","s":"money"}],
+          [{"t":"Taxes: "},{"t":"$230","s":"money"}],
+          [{"t":"Fines: "},{"t":"$100","s":"money"}],
+          [{"t":"Everything else: "},{"t":"$20","s":"money"}]
+        ]},
+        {"title":"Shops","lines":[
+          [{"t":"Your firm's shops made "},{"t":"27 sales","s":"hl"},{"t":", taking in "},{"t":"$2,560","s":"money"},{"t":"."}],
+          [{"t":"3 different players","s":"hl"},{"t":" shopped there."}],
+          [{"t":"Best seller: "},{"t":"diamonds","s":"hl"},{"t":"."}],
+          [{"t":"Its shops paid players "},{"t":"$1,500","s":"money"},{"t":" for stock, over "},{"t":"6 sales","s":"hl"},{"t":"."}]
+        ]},
+        {"title":"Customers and partners","lines":[
+          [{"t":"Your firm exchanged money with "},{"t":"3 different players and firms","s":"hl"},{"t":"."}],
+          [{"t":"Cass","s":"hl"},{"t":" paid your firm the most."}],
+          [{"t":"Your firm paid the most to "},{"t":"Beta Supplies","s":"hl"},{"t":"."}],
+          [{"t":"Your own team is not counted.","s":"muted"}]
+        ]},
+        {"title":"Your team","lines":[
+          [{"t":"Your firm has "},{"t":"2 employees","s":"hl"},{"t":" at the moment."}],
+          [{"t":"1 of them","s":"hl"},{"t":" joined this season."}],
+          [{"t":"$3,400","s":"money"},{"t":" was paid into employees' own accounts."}]
+        ]},
+        {"title":"Market Leader","lines":[
+          [{"t":"Your firm's 2026 persona","s":"muted"}],
+          [{"t":"A curious season for the ledger.","s":"strong"}],
+          [{"t":"$2,560 came your way, which the ledger found rather curious."}],
+          [{"t":"#1","s":"hl"},{"t":" among firms for active days"}],
+          [{"t":"#1","s":"hl"},{"t":" among firms for chest-shop sales"}],
+          [{"t":"#1","s":"hl"},{"t":" among firms for shop customers"}],
+          [{"t":"The ledger looks forward to another curious season."}],
+          [{"t":"Out of 4 firms with a 2026 Wrapped.","s":"muted"}],
+          [{"t":"Closing lines written by AI from your firm's totals.","s":"muted"}]
+        ]}
+      ]}
+    },
+    {
+      "name": "a firm with a very long name: full recap, fixed closing lines",
+      "recap": {"v":1,"screens":[
+        {"title":"Your firm's 2026 Wrapped","lines":[
+          [{"t":"Here is your firm's season on the ledger, "},{"t":"Long Long Long Long Long Long Long Long Long Long Long Long…","s":"hl"},{"t":"."}],
+          [{"t":"Money moved on your firm's accounts on "},{"t":"20 days","s":"hl"},{"t":", in "},{"t":"40 transactions","s":"hl"},{"t":"."}],
+          [{"t":"Your firm was busiest on "},{"t":"Mondays","s":"hl"},{"t":"."}],
+          [{"t":"Covers 1 March to 20 December, your firm's own accounts only.","s":"muted"}]
+        ]},
+        {"title":"Customers and partners","lines":[
+          [{"t":"Your firm exchanged money with "},{"t":"30 different players and firms","s":"hl"},{"t":"."}],
+          [{"t":"YYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYY…","s":"hl"},{"t":" paid your firm the most."}],
+          [{"t":"Your own team is not counted.","s":"muted"}]
+        ]},
+        {"title":"Well Connected","lines":[
+          [{"t":"Your firm's 2026 persona","s":"muted"}],
+          [{"t":"Everybody knows your firm.","s":"strong"}],
+          [{"t":"Your firm exchanged money with 30 different players and firms."}],
+          [{"t":"See you at the next deal."}]
+        ]}
+      ]}
+    }
+  ]
+}
