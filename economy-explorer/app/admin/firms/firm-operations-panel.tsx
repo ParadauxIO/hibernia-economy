@@ -3,6 +3,7 @@ import { useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import { useViewer } from '@/components/ViewerContext';
 import { operateFirmAction } from '@/lib/actions/admin-firms';
+import { ActionNote } from '@/components/admin/ActionNote';
 import styles from '../admin.module.css';
 export function FirmOperationsPanel({ firmId, name, archived, nameReleased, taxExempt, disabled }: {
   firmId: number; name: string; archived: boolean; nameReleased: boolean; taxExempt: boolean; disabled: boolean;
@@ -13,11 +14,14 @@ export function FirmOperationsPanel({ firmId, name, archived, nameReleased, taxE
   const [confirmation, setConfirmation] = useState('');
   const [pending, start] = useTransition();
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
+  const [note, setNote] = useState<string | null>(null);
   function run(input: Parameters<typeof operateFirmAction>[1]) {
     setMessage(null);
+    setNote(null);
     start(async () => {
       const r = await operateFirmAction(firmId, input);
       setMessage({ ok: r.ok, text: r.ok ? `Saved.${r.result?.accountIds.length ? ` Reconciled ${r.result.accountIds.length} account(s).` : ''}` : r.error ?? 'Failed.' });
+      setNote(r.ok ? r.note ?? null : null);
       if (r.ok) { setConfirmation(''); router.refresh(); }
     });
   }
@@ -41,5 +45,6 @@ export function FirmOperationsPanel({ firmId, name, archived, nameReleased, taxE
       </> : <button className="btn" disabled={blocked || !owner.trim() || confirmation.trim() !== name || !permissions.includes('firm.owner.change')} onClick={() => run({ operation: 'proprietor', owner, confirmName: confirmation })}>Change proprietor</button>}
     </>}
     {message && <p role={message.ok ? 'status' : 'alert'}>{message.text}</p>}
+    <ActionNote note={note} />
   </div>;
 }

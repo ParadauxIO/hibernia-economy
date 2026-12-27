@@ -4,6 +4,7 @@ import { useRef, useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import { useViewer } from '@/components/ViewerContext';
 import { adminTransferAction } from '@/lib/actions/admin-accounts';
+import { ActionNote } from '@/components/admin/ActionNote';
 import styles from '../admin.module.css';
 
 /** Admin tool: move money between any two accounts with a memo. */
@@ -17,10 +18,12 @@ export function MoveMoneyPanel({ disabled }: { disabled: boolean }) {
   const [memo, setMemo] = useState('');
   const attempt = useRef<{ body: string; key: string } | null>(null);
   const [msg, setMsg] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
+  const [note, setNote] = useState<string | null>(null);
 
   function submit(e: React.FormEvent) {
     e.preventDefault();
     setMsg(null);
+    setNote(null);
     const fromId = Number(from), toId = Number(to);
     if (!fromId || !toId) { setMsg({ kind: 'err', text: 'From and to account ids are required.' }); return; }
     const body = { fromAccountId: fromId, toAccountId: toId, amount: amount.trim(), memo: memo.trim() };
@@ -41,6 +44,7 @@ export function MoveMoneyPanel({ disabled }: { disabled: boolean }) {
       if (!r.ok) setMsg({ kind: 'err', text: r.error ?? 'Transfer failed.' });
       else {
         setMsg({ kind: 'ok', text: `Transferred — txn #${r.result?.txnId}.` });
+        setNote(r.note ?? null);
         attempt.current = null;
         try { sessionStorage.removeItem(storageKey); } catch { /* See above. */ }
         setAmount(''); setMemo('');
@@ -75,6 +79,7 @@ export function MoveMoneyPanel({ disabled }: { disabled: boolean }) {
         <button className="btn btn-primary" disabled={disabled || pending || !from || !to || !amount.trim()}>{pending ? 'Working…' : 'Transfer'}</button>
       </div>
       {msg && <p role={msg.kind === 'err' ? 'alert' : 'status'} className={`${msg.kind === 'ok' ? 'state-ok' : 'state-error'} ${styles.message}`}>{msg.text}</p>}
+      <ActionNote note={note} />
     </form>
   );
 }

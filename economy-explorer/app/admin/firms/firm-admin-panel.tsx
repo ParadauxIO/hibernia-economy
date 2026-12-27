@@ -6,6 +6,7 @@ import { useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import { disbandFirmAction, renameFirmAction, updateFirmDetailsAction } from '@/lib/actions/admin-firms';
 import { formatMoney, sum, tryParseMoney } from '@/lib/money';
+import { ActionNote } from '@/components/admin/ActionNote';
 import styles from '../admin.module.css';
 
 /**
@@ -25,30 +26,34 @@ export function FirmAdminPanel({
   const [hq, setHq] = useState(hqRegion ?? '');
   const [confirm, setConfirm] = useState('');
   const [msg, setMsg] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
+  const [note, setNote] = useState<string | null>(null);
 
   function doDetails(e: React.FormEvent) {
     e.preventDefault();
     setMsg(null);
+    setNote(null);
     start(async () => {
       const r = await updateFirmDetailsAction(firmId, { discordUrl: discord.trim() || null, hqRegion: hq.trim() || null });
       if (!r.ok) setMsg({ kind: 'err', text: r.error ?? 'Update failed.' });
-      else { setMsg({ kind: 'ok', text: 'Details updated.' }); router.refresh(); }
+      else { setMsg({ kind: 'ok', text: 'Details updated.' }); setNote(r.note ?? null); router.refresh(); }
     });
   }
 
   function doRename(e: React.FormEvent) {
     e.preventDefault();
     setMsg(null);
+    setNote(null);
     start(async () => {
       const r = await renameFirmAction(firmId, newName);
       if (!r.ok) setMsg({ kind: 'err', text: r.error ?? 'Rename failed.' });
-      else { setMsg({ kind: 'ok', text: `Renamed to “${r.result?.displayName}”.` }); router.refresh(); }
+      else { setMsg({ kind: 'ok', text: `Renamed to “${r.result?.displayName}”.` }); setNote(r.note ?? null); router.refresh(); }
     });
   }
 
   function doDisband(e: React.FormEvent) {
     e.preventDefault();
     setMsg(null);
+    setNote(null);
     start(async () => {
       const r = await disbandFirmAction(firmId, confirm);
       if (!r.ok) setMsg({ kind: 'err', text: r.error ?? 'Disband failed.' });
@@ -59,6 +64,7 @@ export function FirmAdminPanel({
           kind: 'ok',
           text: `Disbanded. ${r.result?.accounts.length ?? 0} account(s) archived; swept ${formatMoney(total, { compact: true, currency })} to the proprietor.`,
         });
+        setNote(r.note ?? null);
         setConfirm('');
         router.refresh();
       }
@@ -107,6 +113,7 @@ export function FirmAdminPanel({
       </form>
 
       {msg && <p role={msg.kind === 'err' ? 'alert' : 'status'} className={`${msg.kind === 'ok' ? 'state-ok' : 'state-error'} ${styles.message}`}>{msg.text}</p>}
+      <ActionNote note={note} />
     </div>
   );
 }

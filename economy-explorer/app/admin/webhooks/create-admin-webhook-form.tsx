@@ -3,6 +3,7 @@ import { useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import { adminCreateWebhookAction } from '@/lib/actions/webhooks';
 import { isDiscordWebhookUrl } from '@/lib/util/discord';
+import { ActionNote } from '@/components/admin/ActionNote';
 import styles from '../admin.module.css';
 
 export function CreateAdminWebhookForm() {
@@ -12,11 +13,13 @@ export function CreateAdminWebhookForm() {
   const [url, setUrl] = useState('');
   const [err, setErr] = useState<string | null>(null);
   const [secret, setSecret] = useState<string | null>(null);
+  const [note, setNote] = useState<string | null>(null);
 
   function onSubmit(e: React.FormEvent) {
     e.preventDefault();
     setErr(null);
     setSecret(null);
+    setNote(null);
     const id = Number(accountId);
     if (!Number.isInteger(id) || id <= 0) {
       setErr('Enter a valid account id.');
@@ -29,6 +32,7 @@ export function CreateAdminWebhookForm() {
         setUrl('');
         setAccountId('');
         setSecret(r.secret ?? null);
+        setNote(r.note ?? null);
         router.refresh();
       }
     });
@@ -48,6 +52,7 @@ export function CreateAdminWebhookForm() {
         <button className="btn" disabled={pending || !accountId || !url.trim()}>{pending ? 'Creating…' : 'Create'}</button>
       </form>
       {err && <p role="alert" className="state-error">{err}</p>}
+      <ActionNote note={note} />
       {isDiscordWebhookUrl(url) && <p className={styles.hint}>This is a Discord webhook, so deliveries are sent as a rich embed.</p>}
       {secret && (
         <div className="field" role="status">

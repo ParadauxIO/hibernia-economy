@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation';
 import {
   renameAccountAction, changeAccountOwnerAction, archiveAccountAction, unarchiveAccountAction,
 } from '@/lib/actions/admin-accounts';
+import { ActionNote } from '@/components/admin/ActionNote';
 import styles from '../admin.module.css';
 
 /** Per-account admin controls: rename, change owner, archive/unarchive. */
@@ -18,13 +19,15 @@ export function AccountAdminPanel({
   const [name, setName] = useState(displayName ?? '');
   const [owner, setOwner] = useState('');
   const [msg, setMsg] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
+  const [note, setNote] = useState<string | null>(null);
 
-  function act(p: Promise<{ ok: boolean; error?: string }>, okText: string) {
+  function act(p: Promise<{ ok: boolean; error?: string; note?: string }>, okText: string) {
     setMsg(null);
+    setNote(null);
     start(async () => {
       const r = await p;
       if (!r.ok) setMsg({ kind: 'err', text: r.error ?? 'Failed.' });
-      else { setMsg({ kind: 'ok', text: okText }); router.refresh(); }
+      else { setMsg({ kind: 'ok', text: okText }); setNote(r.note ?? null); router.refresh(); }
     });
   }
 
@@ -60,6 +63,7 @@ export function AccountAdminPanel({
         )}
       </div>
       {msg && <p role={msg.kind === 'err' ? 'alert' : 'status'} className={`${msg.kind === 'ok' ? 'state-ok' : 'state-error'} ${styles.message}`}>{msg.text}</p>}
+      <ActionNote note={note} />
     </div>
   );
 }

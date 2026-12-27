@@ -154,8 +154,9 @@ its audit row, so if the row can't be written the change is rolled back and the
 action says it was not made; try it again. A change made through the Treasury
 admin API (firms, accounts, API keys, webhooks, name retirement, account
 redirects) is already committed by the time the row is written, so the action
-still reports success, with a note that the audit row could not be written, and
-logs the failure at error level. Check the audit log before repeating such a
+still reports success, shows a highlighted note under the form ("The change was
+made, but it could not be recorded in the audit log") and logs the failure at
+error level. Check the audit log before repeating such a
 change.
 
 The source address in a row comes only from the gateway's
