@@ -95,6 +95,15 @@ public interface FirmRequestMapper {
             """)
     int expireStaleInvites();
 
+    /** Withdraws every open invite of a firm (used when the firm is disbanded); returns the number withdrawn. */
+    @Update("""
+            UPDATE firm_invites
+               SET status = 'DENIED'
+             WHERE firm_id = #{firmId}
+               AND status = 'PENDING'
+            """)
+    int cancelPendingInvites(@Param("firmId") int firmId);
+
     @Select("""
             SELECT bin_to_uuid(invited_by_uuid_bin) AS invitedBy
               FROM firm_invites

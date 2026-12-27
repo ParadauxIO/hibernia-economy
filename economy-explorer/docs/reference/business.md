@@ -51,6 +51,11 @@ answers to `/firm`, `/company`, `/db`, and `/democracybusiness`.
 > `disband` is permanent. Make sure the firm's accounts are emptied the way you want
 > first — see [Accounts](#accounts).
 
+A firm with an overdrawn account (a negative balance) cannot be disbanded: the command
+names the account so it can be cleared first. Disbanding also ends the firm's current
+employment, withdraws pending invites and ownership transfers, and cancels its open
+direct-debit mandates.
+
 If a payout fails, the firm can already be archived while the affected account
 remains linked. The command reports an incomplete disband rather than success.
 Have staff investigate the reported accounts, then rerun the disband to resume

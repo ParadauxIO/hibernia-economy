@@ -195,6 +195,10 @@ class FirmMembershipRecoveryTest {
         when(links.listActiveAccountLinks()).thenReturn(List.of(link(98), link(99)));
         when(links.isFirmAccount(1, 98)).thenReturn(true);
         when(treasury.getAccountById(98)).thenThrow(new IllegalStateException("offline"));
+        // Account 98 exists but is owned by someone else, so its link is repaired, and the repair fails.
+        when(treasury.getAccountsByIds(anyCollection()))
+                .thenAnswer(
+                        call -> java.util.Map.of(98, account.withAccountId(98).withOwnerUuid(fired), 99, account));
         FirmAccountServiceImpl svc = service();
         svc.reconcileLinkedAccounts();
         svc.reconcileLinkedAccounts();
@@ -288,6 +292,19 @@ class FirmMembershipRecoveryTest {
         service().reconcileLinkedAccounts();
         assertThat(members).containsExactlyInAnyOrder(owner, hired, demoted);
         assertThat(authorizers).containsExactlyInAnyOrder(owner, hired);
+    }
+
+    @Test
+    void linkToAMissingTreasuryAccountIsSkippedNotRetriedOnEveryPass() {
+        when(treasury.getAccountsByIds(anyCollection())).thenReturn(java.util.Map.of());
+        FirmAccountServiceImpl svc = service();
+
+        svc.reconcileLinkedAccounts();
+        svc.reconcileLinkedAccounts();
+
+        verify(treasury, never()).getAccountById(anyInt());
+        verify(treasury, never()).reassignOwner(anyInt(), any());
+        verify(treasury, never()).addMember(anyInt(), any(), any());
     }
 
     @Test

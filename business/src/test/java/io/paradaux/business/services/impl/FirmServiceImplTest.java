@@ -57,6 +57,9 @@ class FirmServiceImplTest {
     io.paradaux.business.mappers.FirmStaffMapper staffMapper;
 
     @Mock
+    io.paradaux.business.mappers.DirectDebitMapper mandates;
+
+    @Mock
     TreasuryApi treasury;
 
     @Mock
@@ -103,7 +106,7 @@ class FirmServiceImplTest {
     private FirmServiceImpl serviceWith(io.paradaux.treasury.api.FeatureFlagApi flags) {
         return new FirmServiceImpl(
                 firms,
-                new FirmOwnershipService(firms, staffMapper, requests),
+                new FirmOwnershipService(firms, staffMapper, requests, mandates),
                 treasury,
                 accounts,
                 roles,
@@ -434,6 +437,55 @@ class FirmServiceImplTest {
         verify(accounts).removeFirmAccount(1, 10);
         verify(accounts).removeFirmAccount(1, 11);
         verify(firms).archiveFirm(org.mockito.ArgumentMatchers.eq(1), org.mockito.ArgumentMatchers.anyString());
+    }
+
+    @Test
+    void disbandFirm_refusedWhileAnAccountIsNegative_namingTheAccount() {
+        UUID proprietor = UUID.randomUUID();
+        Firm firm = new Firm();
+        firm.setFirmId(1);
+        firm.setDisplayName("Acme");
+        firm.setProprietorUuid(proprietor.toString());
+        when(firms.getFirmByName("Acme")).thenReturn(firm);
+        when(firms.isProprietorByFirmId(1, proprietor.toString())).thenReturn(true);
+        when(treasury.resolveOrCreatePersonal(proprietor))
+                .thenReturn(Account.builder().accountId(99).build());
+        when(accounts.listAccountsByFirm(1))
+                .thenReturn(List.of(new FirmAccount(1, 10, null), new FirmAccount(1, 11, null)));
+        when(treasury.getBalancesByIds(List.of(10, 11)))
+                .thenReturn(java.util.Map.of(10, java.math.BigDecimal.TEN, 11, new java.math.BigDecimal("-5")));
+        when(treasury.getAccountById(11))
+                .thenReturn(
+                        Account.builder().accountId(11).displayName("Overdrawn").build());
+
+        assertThatThrownBy(() -> svc.disbandFirm("Acme", proprietor))
+                .isInstanceOf(BadCommandException.class)
+                .hasMessageContaining("Overdrawn")
+                .hasMessageContaining("negative");
+
+        verify(firms, never()).archiveFirm(anyInt(), anyString());
+        verify(treasury, never()).sweepAll(anyInt(), anyInt(), anyString(), any(), anyString());
+    }
+
+    @Test
+    void disbandFirm_endsEmploymentInvitesTransfersAndMandatesWithTheArchive() {
+        UUID proprietor = UUID.randomUUID();
+        Firm firm = new Firm();
+        firm.setFirmId(1);
+        firm.setDisplayName("Acme");
+        firm.setProprietorUuid(proprietor.toString());
+        when(firms.getFirmByName("Acme")).thenReturn(firm);
+        when(firms.isProprietorByFirmId(1, proprietor.toString())).thenReturn(true);
+        when(treasury.resolveOrCreatePersonal(proprietor))
+                .thenReturn(Account.builder().accountId(99).build());
+        when(firms.archiveFirm(1, proprietor.toString())).thenReturn(1);
+
+        svc.disbandFirm("Acme", proprietor);
+
+        verify(staffMapper).endAllCurrentEmployment(1, proprietor.toString());
+        verify(requests).cancelPendingInvites(1);
+        verify(requests).cancelActiveTransfers(1);
+        verify(mandates).endOpenForFirm(eq(1), eq(proprietor.toString()), anyString(), any());
     }
 
     @Test

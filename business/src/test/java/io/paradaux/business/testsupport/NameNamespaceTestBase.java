@@ -82,6 +82,7 @@ public abstract class NameNamespaceTestBase extends IntegrationTestBase {
                         addMapperClass(FirmAccountsMapper.class);
                         addMapperClass(FirmRoleMapper.class);
                         addMapperClass(FirmRequestMapper.class);
+                        addMapperClass(io.paradaux.business.mappers.DirectDebitMapper.class);
                     }
                 },
                 new AbstractModule() {

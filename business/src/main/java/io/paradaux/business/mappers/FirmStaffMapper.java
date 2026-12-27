@@ -68,6 +68,16 @@ public interface FirmStaffMapper {
     int endCurrentEmployment(
             @Param("firmId") int firmId, @Param("playerUuid") String playerUuid, @Param("actorUuid") String actorUuid);
 
+    /** Ends every current employment of a firm, keeping the history rows; returns the number ended. */
+    @Update("""
+                UPDATE firm_employee
+                   SET left_at = CURRENT_TIMESTAMP,
+                       removed_by_uuid_bin = uuid_to_bin(#{actorUuid})
+                 WHERE firm_id = #{firmId}
+                   AND left_at IS NULL
+            """)
+    int endAllCurrentEmployment(@Param("firmId") int firmId, @Param("actorUuid") String actorUuid);
+
     @Select("""
             SELECT e.firm_id                                AS firmId,
                    bin_to_uuid(e.player_uuid_bin)           AS playerUuid,

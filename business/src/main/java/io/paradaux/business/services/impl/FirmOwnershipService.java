@@ -3,11 +3,14 @@ package io.paradaux.business.services.impl;
 import com.google.inject.Inject;
 import com.google.inject.Singleton;
 import io.paradaux.business.internal.model.Firm;
+import io.paradaux.business.mappers.DirectDebitMapper;
 import io.paradaux.business.mappers.FirmMapper;
 import io.paradaux.business.mappers.FirmRequestMapper;
 import io.paradaux.business.mappers.FirmStaffMapper;
 import io.paradaux.hibernia.framework.exceptions.BadCommandException;
 import io.paradaux.hibernia.framework.utils.StringUtils;
+import java.time.LocalDateTime;
+import java.time.ZoneOffset;
 import java.util.Objects;
 import java.util.UUID;
 import org.mybatis.guice.transactional.Transactional;
@@ -18,12 +21,15 @@ public class FirmOwnershipService {
     private final FirmMapper firms;
     private final FirmStaffMapper staff;
     private final FirmRequestMapper requests;
+    private final DirectDebitMapper mandates;
 
     @Inject
-    public FirmOwnershipService(FirmMapper firms, FirmStaffMapper staff, FirmRequestMapper requests) {
+    public FirmOwnershipService(
+            FirmMapper firms, FirmStaffMapper staff, FirmRequestMapper requests, DirectDebitMapper mandates) {
         this.firms = firms;
         this.staff = staff;
         this.requests = requests;
+        this.mandates = mandates;
     }
 
     @Transactional
@@ -52,8 +58,9 @@ public class FirmOwnershipService {
     }
 
     /**
-     * Marks the firm disbanded and revokes its BUSINESS API keys in one transaction
-     * (ADT-234).
+     * Marks the firm disbanded, revokes its BUSINESS API keys and ends what hangs off
+     * the firm (current employment, pending invites, in-flight ownership transfers and
+     * open direct-debit mandates) in one transaction (ADT-234, ADT-302).
      *
      * @return {@code true} if this call archived the firm, {@code false} if the
      *         archive guard matched no row (nothing is revoked in that case)
@@ -64,6 +71,10 @@ public class FirmOwnershipService {
             return false;
         }
         firms.revokeAllBusinessKeys(firmId);
+        staff.endAllCurrentEmployment(firmId, expectedOwner);
+        requests.cancelPendingInvites(firmId);
+        requests.cancelActiveTransfers(firmId);
+        mandates.endOpenForFirm(firmId, expectedOwner, "Firm disbanded", LocalDateTime.now(ZoneOffset.UTC));
         return true;
     }
 }

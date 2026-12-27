@@ -29,8 +29,10 @@ import io.paradaux.treasury.api.FeatureFlagApi;
 import io.paradaux.treasury.api.TreasuryApi;
 import io.paradaux.treasury.model.economy.Account;
 import io.paradaux.treasury.model.economy.AccountType;
+import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
@@ -336,6 +338,30 @@ public class FirmServiceImpl implements FirmService {
         }
     }
 
+    /**
+     * A disband sweeps and archives each account, which would silently discard an
+     * overdrawn one; refuse it up front, naming the account (ADT-302).
+     */
+    private void requireNoNegativeAccounts(List<FirmAccount> firmAccountList) {
+        if (firmAccountList.isEmpty()) {
+            return;
+        }
+        List<Integer> ids =
+                firmAccountList.stream().map(FirmAccount::getAccountId).toList();
+        Map<Integer, BigDecimal> balances = treasury.getBalancesByIds(ids);
+        for (Integer id : ids) {
+            BigDecimal balance = balances == null ? null : balances.get(id);
+            if (balance != null && balance.signum() < 0) {
+                Account account = treasury.getAccountById(id);
+                String label = account != null && account.getDisplayName() != null
+                        ? account.getDisplayName() + " (#" + id + ")"
+                        : "#" + id;
+                throw new BadCommandException(
+                        "Account " + label + " has a negative balance. Clear it before disbanding the firm.");
+            }
+        }
+    }
+
     private DisbandResult drain(Firm firm) {
         UUID proprietorUuid = UUID.fromString(firm.getProprietorUuid());
         boolean resumed = Boolean.TRUE.equals(firm.getArchived());
@@ -356,6 +382,7 @@ public class FirmServiceImpl implements FirmService {
         // flag was flipped by the run it is finishing. The owner comparison rejects
         // stale snapshots; archived ownership stays fixed for every resumed sweep.
         if (!resumed) {
+            requireNoNegativeAccounts(firmAccountList);
             if (!ownership.disband(firm.getFirmId(), firm.getProprietorUuid())) {
                 Firm current = firms.getFirmById(firm.getFirmId());
                 if (current == null
