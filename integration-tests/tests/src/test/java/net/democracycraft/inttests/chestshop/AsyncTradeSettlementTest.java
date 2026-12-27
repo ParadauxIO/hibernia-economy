@@ -365,7 +365,7 @@ class AsyncTradeSettlementTest {
             RconClient.send("diag warmname " + owner);
             Inv.give(client, "DIRT", QTY);
             // The owner can pay for three of the five items: 3 * 20 = 60.
-            RconClient.send("eco set " + owner + " 60");
+            RconClient.send("eco set " + owner + " 60 confirm");
             Ledger.waitForPersonalBalance(o.getUuid(), new BigDecimal("60"), TIMEOUT);
 
             shop.clickSell(c, client);

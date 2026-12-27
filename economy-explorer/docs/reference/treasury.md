@@ -463,6 +463,16 @@ Adjust a balance directly.
 > [!CAUTION]
 > `/eco` creates or destroys money outside the normal economy. Operators only.
 
+`set` and `reset` ask for confirmation. Running either one prints what it will do; run
+the same command again with `confirm` on the end within 30 seconds to apply it:
+
+```text
+/eco set Steve 0
+/eco set Steve 0 confirm
+```
+
+From the server console or RCON, `confirm` on its own is enough in one call.
+
 ### `/tax <status|trigger> [cycle]`
 
 Inspect and test the automatic tax cycles.
@@ -480,7 +490,10 @@ Inspect and test the automatic tax cycles.
 > [!NOTE]
 > `/tax status` shows when each cycle next runs. `/tax trigger <cycle>` fires one early
 > for testing, using a new period timestamp each time. It can charge again even
-> within the same day/week; it is not a dry run. Operators only.
+> within the same day/week; it is not a dry run. Operators only (`treasury.admin.tax`,
+> default `op`). Like `/eco set`, it prints what it will do first and runs when you repeat
+> it with `confirm` within 30 seconds (`/tax trigger weekly confirm`; from the console
+> or RCON, `confirm` alone is enough).
 
 ### `/treasury` (alias `/tr`)
 
