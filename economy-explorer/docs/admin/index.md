@@ -42,6 +42,8 @@ routine checklist and procedures by task.
 - **[Account redirects](/docs/admin/account-redirects)** — send a legacy government
   player's Vault payments to its government account, and review who can spend
   through one.
+- **[Treasury Wrapped recaps](/docs/admin/treasury-wrapped)** — read every player's stored year-end
+  recap, before or after release.
 - **[Operator commands](/docs/admin/operator-commands)** — `/eco` balance adjustments,
   `/tax` cycles, and where salaries are configured.
 - **[Plugin configuration](/docs/admin/configuration)** — every config setting across

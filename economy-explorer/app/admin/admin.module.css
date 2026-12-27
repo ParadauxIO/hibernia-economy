@@ -34,3 +34,16 @@
 
 /* Admin → Names: the fix dialog's lists can run to 200 firms, so they scroll. */
 .fixList { margin: 0; padding: var(--space-3) var(--space-4) var(--space-3) var(--space-6); max-height: 14rem; overflow: auto; border: 1px solid var(--border-soft); border-radius: var(--radius-sm); font-size: var(--text-sm); display: grid; gap: var(--space-1); }
+
+/* Admin → Treasury Wrapped: a recap screen drawn like Treasury's dialog (WrappedDialog). */
+.recapGrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(22rem, 1fr)); gap: var(--space-4); align-items: start; }
+.recapCard { background: #1c1c24; color: #f2f2f2; border: 1px solid var(--border-soft); border-radius: var(--radius-sm); padding: var(--space-4); display: grid; gap: var(--space-2); }
+.recapCard h3 { margin: 0 0 var(--space-1); font-size: var(--text-md, 1rem); color: #ffffff; }
+.recapCard p { margin: 0; overflow-wrap: anywhere; }
+.recapStep { color: #b8b8b8; font-size: var(--text-sm); }
+.segHl { color: #aabfff; }
+.segMoney { color: #55ff55; }
+.segMuted { color: #b8b8b8; }
+.segStrong { font-weight: 700; }
+.raw pre { margin: var(--space-2) 0 0; max-height: 28rem; overflow: auto; font-size: var(--text-sm); }
+.personaList { display: flex; flex-wrap: wrap; gap: var(--space-2); margin: 0; padding: 0; list-style: none; }

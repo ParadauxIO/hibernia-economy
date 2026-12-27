@@ -13,6 +13,8 @@ its permission set can be empty. Admin starts with every permission and is edita
 New permission names require an explicit migration/grant; there is no wildcard.
 V52 adds `feature_flags.read` and `feature_flags.update` for release controls,
 explicitly granted to admin. Release flags never replace permission checks.
+V75 adds `wrapped.read` for the staff page over Treasury Wrapped recaps, granted
+to admin only.
 
 | Default role | Initial permissions |
 | --- | --- |
