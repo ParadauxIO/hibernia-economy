@@ -368,7 +368,7 @@ repository collaborators, not protection against someone who can edit workflows.
   still run independently on main. See [production staging](#production-plugin-staging-on-merge)
   and use the [release runbook](release-runbook.md) for destructive schema changes.
 
-See [conventions.md](conventions.md) for the branch model and how Tesks issues move
+See [conventions.md](conventions.md) for the branch model and how taskl.ie tasks move
 through their workflow.
 
 ## Root-build invocation

@@ -6,13 +6,14 @@ before opening your first change.
 
 ## Talk to us first — on Discord
 
-**We do not use GitHub Issues.** All work is tracked in **Tesks**, our issue
-tracker (refs look like `PAR-123`).
+**We do not use GitHub Issues.** All work is tracked on
+**[taskl.ie](https://app.taskl.ie/w/paradaux)**, our issue tracker (refs look
+like `PAR-123`).
 
 If you've found a bug, have an idea, or want to pick something up:
 
 1. Bring it to the **[Hibernia Economy Discord](https://discord.gg/b88K3ETeHS)**.
-2. A **Tesks** issue is created from that conversation and shared back with you.
+2. A **taskl.ie** task is created from that conversation and shared back with you.
 3. That `PAR-…` ref is what your branch and commits reference.
 
 This keeps discussion, triage, and tracking in one place instead of scattered
@@ -58,7 +59,7 @@ These are enforced in review (full list in
 
 ## Commit messages
 
-- Reference the Tesks issue in **every** commit, e.g.
+- Reference the taskl.ie task in **every** commit, e.g.
   `Fix the firm default account (PAR-62)`.
 - Write in the imperative mood; explain the *why* when it isn't obvious.
 - **Do not** add CI tooling or assistants as co-authors.
@@ -71,8 +72,9 @@ These are enforced in review (full list in
 - Update docs alongside behaviour changes — the
   [user guide](economy-explorer/docs/index.md) for player/admin-facing changes,
   the [wiki](wiki/README.md) for developer-facing ones.
-- Move the Tesks issue through its workflow as you go (In Progress → Pending
-  Release), so the board reflects reality.
+- Reference the task in the PR too. taskl.ie links the PR automatically and
+  moves the task along its workflow (In Progress → Pending Release), so the
+  board reflects reality.
 
 ## Security
 

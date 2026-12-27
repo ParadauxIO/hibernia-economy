@@ -27,10 +27,11 @@ review; the load-bearing ones hold even if you skip everything else.
 - **Migration-dependent features require default-off release flags.** Preserve
   existing behavior until an operator enables the feature after migrations and
   compatible deployments complete; see [the rollout guide](feature-flags.md).
-- **Issues live in Tesks, not GitHub Issues.** Raise bugs/ideas in the
-  [Discord](https://discord.gg/b88K3ETeHS); a `PAR-…` issue is created and linked.
+- **Issues live on [taskl.ie](https://app.taskl.ie/w/paradaux), not GitHub
+  Issues.** Raise bugs/ideas in the [Discord](https://discord.gg/b88K3ETeHS); a
+  `PAR-…` task is created and linked.
   No untracked work.
-- **Reference the Tesks ref in every commit** (e.g. `Fix firm default account
+- **Reference the taskl.ie ref in every commit** (e.g. `Fix firm default account
   (PAR-62)`), in the imperative mood.
 - **Never add CI tooling or assistants as commit co-authors.**
 

@@ -1,12 +1,12 @@
 package io.paradaux.treasuryrestapi.util;
 
+import java.nio.charset.StandardCharsets;
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
-import java.nio.charset.StandardCharsets;
 
 /**
  * HMAC-SHA256 helper for signing webhook deliveries. Mirrors the scheme used by
- * the tesks GitHub webhook receiver: the signature header is
+ * the taskl.ie GitHub webhook receiver: the signature header is
  * {@code sha256=<lowercase-hex>} over the raw request body, so consumers verify
  * with a constant-time compare.
  */
