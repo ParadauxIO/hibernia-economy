@@ -51,9 +51,10 @@ public class ChestShopConfiguration {
     @ConfigurationValue(path = "ITEM_REGISTRATION_MAX_NEW_PER_MINUTE", defaultValue = "20")
     private int itemRegistrationMaxNewPerMinute = 20;
 
-    // Longest stored item code (characters of stored text) that may be added; 0 or less is no cap.
-    @ConfigurationValue(path = "ITEM_REGISTRATION_MAX_CODE_LENGTH", defaultValue = "0")
-    private int itemRegistrationMaxCodeLength = 0;
+    // Longest stored item code (characters of stored text) that may be added; 0 or less is no cap. Item codes have a
+    // size limit; codes already stored are never changed.
+    @ConfigurationValue(path = "ITEM_REGISTRATION_MAX_CODE_LENGTH", defaultValue = "131072")
+    private int itemRegistrationMaxCodeLength = 131072;
 
     @ConfigurationValue(path = "PREVIEW_NAME_FORMAT", defaultValue = "")
     private String previewNameFormat = "";

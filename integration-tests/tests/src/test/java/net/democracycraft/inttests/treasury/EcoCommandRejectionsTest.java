@@ -174,6 +174,8 @@ class EcoCommandRejectionsTest {
             Ops.run(admin, () -> {
                 a.drainMessages();
                 a.chatCommand("/eco set " + target + " 0");
+                a.awaitMessageContaining("confirm", TIMEOUT);
+                a.chatCommand("/eco set " + target + " 0 confirm");
                 a.awaitMessageContaining("Set", TIMEOUT);
             });
             Ledger.waitForPersonalBalance(t.getUuid(), BigDecimal.ZERO, TIMEOUT);

@@ -55,4 +55,43 @@ class ExplorerAuditMapperIT extends IntegrationTestBase {
         assertThat(got.getOutcome()).isEqualTo(200);
         assertThat(got.getAt()).isNotNull();
     }
+
+    @Test
+    void insert_withActionAndAfterJson_roundTrips_andDefaultsToView() {
+        UUID actor = UUID.randomUUID();
+        ExplorerAuditEntry transfer = entry(actor, "77001");
+        transfer.setAction("account.transfer");
+        transfer.setAfterJson("{\"amount\":\"5.00\"}");
+        ExplorerAuditEntry plain = entry(actor, "77001");
+
+        mapper.insert(transfer);
+        mapper.insert(plain);
+
+        List<ExplorerAuditEntry> found = mapper.findByTarget("account", "77001");
+        assertThat(found)
+                .extracting(ExplorerAuditEntry::getAction)
+                .containsExactlyInAnyOrder("account.transfer", "view");
+        assertThat(found)
+                .filteredOn(e -> e.getAction().equals("account.transfer"))
+                .singleElement()
+                .satisfies(e -> assertThat(e.getAfterJson()).contains("\"amount\""));
+        assertThat(found)
+                .filteredOn(e -> e.getAction().equals("view"))
+                .singleElement()
+                .satisfies(e -> assertThat(e.getAfterJson()).isNull());
+    }
+
+    private static ExplorerAuditEntry entry(UUID actor, String targetId) {
+        ExplorerAuditEntry e = new ExplorerAuditEntry();
+        e.setActorSub("minecraft:" + actor);
+        e.setActorUuid(actor);
+        e.setActorName("Staff");
+        e.setActorRole("treasury.admin.transfer");
+        e.setMethod("CMD");
+        e.setPath("/treasury admin transfer 1 -> 2");
+        e.setTargetType("account");
+        e.setTargetId(targetId);
+        e.setOutcome(200);
+        return e;
+    }
 }

@@ -120,10 +120,22 @@ public class MarketServiceImpl implements MarketService {
         return market;
     }
 
+    private volatile boolean writesHeld;
+
+    @Override
+    public void holdShopWrites(boolean hold) {
+        writesHeld = hold;
+    }
+
+    @Override
+    public boolean shopWritesHeld() {
+        return writesHeld;
+    }
+
     @Override
     public CompletableFuture<Boolean> upsertResolved(Supplier<ChestShopShopRecord> resolve) {
         // init() only ever installs the ordered writer; without a MarketApi nothing is written.
-        return market instanceof OrderedMarketWriter writer
+        return !writesHeld && market instanceof OrderedMarketWriter writer
                 ? writer.upsertResolved(resolve)
                 : CompletableFuture.completedFuture(false);
     }
@@ -202,6 +214,11 @@ public class MarketServiceImpl implements MarketService {
         } catch (RuntimeException e) {
             return null;
         }
+    }
+
+    @Override
+    public String itemKeyOf(ItemStack item) {
+        return identity(item).key();
     }
 
     private record ItemIdentity(String key, String name, boolean custom, String data) {}

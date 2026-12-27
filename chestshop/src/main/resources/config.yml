@@ -220,6 +220,6 @@ REMOVE_LWC_PROTECTION_AUTOMATICALLY: false
 # Counted in fixed one-minute windows, so a short burst across a window boundary can reach twice the value.
 # 0 or less turns the limit off.
 ITEM_REGISTRATION_MAX_NEW_PER_MINUTE: 20
-# Longest stored item code, in characters of stored text, that may be added. An item over it is refused.
+# Longest stored item code, in characters of stored text, that may be added (131072 is 128 KB). An item over it is refused.
 # Codes already stored are never changed. 0 or less means no cap.
-ITEM_REGISTRATION_MAX_CODE_LENGTH: 0
+ITEM_REGISTRATION_MAX_CODE_LENGTH: 131072

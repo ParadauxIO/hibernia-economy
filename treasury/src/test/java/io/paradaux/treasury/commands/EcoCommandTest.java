@@ -20,6 +20,7 @@ import java.util.Optional;
 import java.util.UUID;
 import org.bukkit.Bukkit;
 import org.bukkit.command.CommandSender;
+import org.bukkit.entity.Player;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -34,6 +35,7 @@ class EcoCommandTest {
     private Message message;
     private CommandSender sender;
     private MockedStatic<Bukkit> bukkit;
+    private EconomyConfiguration economyConfig;
     private EcoCommand command;
 
     @BeforeEach
@@ -45,12 +47,14 @@ class EcoCommandTest {
         sender = mock(CommandSender.class);
         when(sender.getName()).thenReturn("Admin");
         bukkit = mockStatic(Bukkit.class);
+        economyConfig = mock(EconomyConfiguration.class);
         command = new EcoCommand(
                 accountService,
                 ledgerService,
                 message,
-                mock(EconomyConfiguration.class),
-                new KnownPlayerLookup(directory));
+                economyConfig,
+                new KnownPlayerLookup(directory),
+                new io.paradaux.treasury.services.impl.AdminConfirmationServiceImpl());
     }
 
     @AfterEach
@@ -81,5 +85,92 @@ class EcoCommandTest {
 
         verify(message).send(sender, "treasury.general.unknown-player");
         verify(ledgerService, never()).adminGive(any(), any(), any(), any());
+    }
+
+    private UUID knownPlayer(String name) {
+        UUID uuid = UUID.randomUUID();
+        bukkit.when(() -> Bukkit.getOfflinePlayerIfCached(name)).thenReturn(null);
+        when(directory.resolveUuidByName(name)).thenReturn(Optional.of(uuid));
+        when(directory.resolveNameByUuid(uuid)).thenReturn(Optional.of(name));
+        when(accountService.formatAmount(any())).thenReturn("$5.00");
+        return uuid;
+    }
+
+    private Player admin() {
+        when(economyConfig.getStartingBalance()).thenReturn(new BigDecimal("10000"));
+        Player player = mock(Player.class);
+        when(player.getName()).thenReturn("Admin");
+        when(player.getUniqueId()).thenReturn(UUID.randomUUID());
+        return player;
+    }
+
+    @Test
+    void set_firstRunOnlyPreviews_andConfirmApplies() {
+        UUID uuid = knownPlayer("Steve");
+        Player admin = admin();
+
+        command.set(admin, new PlayerName("Steve"), new BigDecimal("5.00"));
+
+        verify(ledgerService, never()).adminSet(any(), any(), any(), any());
+        verify(message).send(eq(admin), eq("treasury.eco.set.confirm"), any(Object[].class));
+
+        command.setConfirm(admin, new PlayerName("Steve"), new BigDecimal("5.00"));
+
+        verify(ledgerService).adminSet(eq(uuid), eq(new BigDecimal("5.00")), any(), any());
+    }
+
+    @Test
+    void set_confirmWithoutAPreview_doesNothing() {
+        knownPlayer("Steve");
+        Player admin = admin();
+
+        command.setConfirm(admin, new PlayerName("Steve"), new BigDecimal("5.00"));
+
+        verify(ledgerService, never()).adminSet(any(), any(), any(), any());
+        verify(message).send(eq(admin), eq("treasury.admin.confirm.expired"), any(Object[].class));
+    }
+
+    @Test
+    void set_confirmForADifferentAmount_doesNothing() {
+        knownPlayer("Steve");
+        Player admin = admin();
+
+        command.set(admin, new PlayerName("Steve"), new BigDecimal("5.00"));
+        command.setConfirm(admin, new PlayerName("Steve"), new BigDecimal("6.00"));
+
+        verify(ledgerService, never()).adminSet(any(), any(), any(), any());
+    }
+
+    @Test
+    void set_consoleCanConfirmInOneCall() {
+        UUID uuid = knownPlayer("Steve");
+
+        command.setConfirm(sender, new PlayerName("Steve"), new BigDecimal("5.00"));
+
+        verify(ledgerService).adminSet(eq(uuid), eq(new BigDecimal("5.00")), any(), any());
+    }
+
+    @Test
+    void reset_firstRunOnlyPreviews_andConfirmApplies() {
+        UUID uuid = knownPlayer("Steve");
+        Player admin = admin();
+
+        command.reset(admin, new PlayerName("Steve"));
+
+        verify(ledgerService, never()).adminReset(any(), any());
+        verify(message).send(eq(admin), eq("treasury.eco.reset.confirm"), any(Object[].class));
+
+        command.resetConfirm(admin, new PlayerName("Steve"));
+
+        verify(ledgerService).adminReset(eq(uuid), any());
+    }
+
+    @Test
+    void reset_confirmWithoutAPreview_doesNothing() {
+        knownPlayer("Steve");
+
+        command.resetConfirm(admin(), new PlayerName("Steve"));
+
+        verify(ledgerService, never()).adminReset(any(), any());
     }
 }

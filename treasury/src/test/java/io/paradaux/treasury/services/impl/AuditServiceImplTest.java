@@ -68,4 +68,43 @@ class AuditServiceImplTest {
                 .doesNotThrowAnyException();
         verify(explorerAuditMapper).insert(any());
     }
+
+    @Test
+    void recordAdminTransfer_writesAnAccountTransferRowWithTheDetails() {
+        UUID actor = UUID.randomUUID();
+
+        svc.recordAdminTransfer(actor, "Staff", 5, 9, new java.math.BigDecimal("12.50"), "grant \"x\"", 321L);
+
+        ArgumentCaptor<ExplorerAuditEntry> cap = ArgumentCaptor.forClass(ExplorerAuditEntry.class);
+        verify(explorerAuditMapper).insert(cap.capture());
+        ExplorerAuditEntry e = cap.getValue();
+        assertThat(e.getActorUuid()).isEqualTo(actor);
+        assertThat(e.getActorRole()).isEqualTo("treasury.admin.transfer");
+        assertThat(e.getAction()).isEqualTo("account.transfer");
+        assertThat(e.getMethod()).isEqualTo("CMD");
+        assertThat(e.getTargetType()).isEqualTo("account");
+        assertThat(e.getTargetId()).isEqualTo("5->9");
+        assertThat(e.getOutcome()).isEqualTo(200);
+        assertThat(e.getAfterJson())
+                .isEqualTo(
+                        "{\"fromAccountId\":5,\"toAccountId\":9,\"amount\":\"12.50\",\"memo\":\"grant \\\"x\\\"\",\"txnId\":321}");
+    }
+
+    @Test
+    void recordAdminTransfer_failsOpenWhenInsertThrows() {
+        when(explorerAuditMapper.insert(any())).thenThrow(new RuntimeException("db down"));
+
+        assertThatCode(() -> svc.recordAdminTransfer(UUID.randomUUID(), "S", 1, 2, java.math.BigDecimal.ONE, "m", 1L))
+                .doesNotThrowAnyException();
+    }
+
+    @Test
+    void recordTransactionAudit_keepsTheDefaultViewAction() {
+        svc.recordTransactionAudit(UUID.randomUUID(), "Staff", 5, "/x", 1);
+
+        ArgumentCaptor<ExplorerAuditEntry> cap = ArgumentCaptor.forClass(ExplorerAuditEntry.class);
+        verify(explorerAuditMapper).insert(cap.capture());
+        assertThat(cap.getValue().getAction()).isEqualTo("view");
+        assertThat(cap.getValue().getAfterJson()).isNull();
+    }
 }

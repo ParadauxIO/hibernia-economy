@@ -64,7 +64,7 @@ buy and sell after changing these settings.
 | `FIND_QUEUE_WAIT_MILLIS` | `2000` | Longest time in milliseconds a `/find` search waits for queued shop registry writes (trades, toggles, removals) before it reads. After that it reads the rows as they are. `0` or less means it does not wait. `/cs reload` applies a new value. |
 | `ALLOW_AUTO_ITEM_FILL` | `true` | Allows `?` on the item line to fill in the item: from the first item in the connected container, or, when the container is empty, from the item held when clicking the sign afterwards. |
 | `ITEM_REGISTRATION_MAX_NEW_PER_MINUTE` | `20` | Most new item codes one player can store per minute (counted in fixed one-minute windows), shared by `/iteminfo`, shop creation and the `?` sign fill. A player who has used it up gets a message and nothing is stored. Looking up a code that already exists is free, and sales, custom-item integrations and add-on calls are not limited. `0` or less turns the limit off. `/cs reload` applies a new value. |
-| `ITEM_REGISTRATION_MAX_CODE_LENGTH` | `0` | Longest stored item code, in characters of stored text, that may be added. An item over it is refused with a message and nothing is stored; codes already stored are never changed. `0` or less means no cap. |
+| `ITEM_REGISTRATION_MAX_CODE_LENGTH` | `131072` | Longest stored item code, in characters of stored text (128 KB), that may be added. An item over it is refused with a message and nothing is stored; codes already stored are never changed and keep working. `0` or less means no cap. |
 | `EXCLUDED_ITEM_ATTRIBUTES` | `[]` | Item-data attributes ignored when deciding whether two items are the same. It applies to **every** item, not just one kind. `[repair-cost]` makes anvil-combined items trade as their plain equivalents, so a combined enchanted book also gets the plain book's [short sign name](/docs/reference/chestshop#potions-and-enchanted-books); buyers can then receive a book that costs more levels to apply. While a container holds both versions, the purchase preview is refused rather than show one and hand over the other. |
 
 ## Admin shops & naming
@@ -134,6 +134,22 @@ Configuration lives in `plugins/ChestShop/nexo.yml`, generated on first run:
 > Players don't touch `nexo.yml` — they just put the item in the chest and use `?`, or type its id.
 > Aliases are an admin convenience for nicer/shorter sign text. See
 > [Selling custom items](/docs/guides/chestshop-basics#selling-custom-items).
+
+### Name checks
+
+At startup, after `/nexo reload`, and when `itemAliases.yml` is reloaded, ChestShop writes a
+warning to the server log for each Nexo id, `nexo.yml` alias or `itemAliases.yml` alias value that
+also resolves as a vanilla material name. Check the log before adding or editing an alias: an
+alias value that starts with the text on a sign takes precedence over the vanilla or custom item of
+that name, so an edit can change what existing signs trade.
+
+After a server update that changes the data version, ChestShop reads the registry once at
+startup (until that is done, shop registry updates from signs are paused and shop discovery waits), then re-reads the item
+line of each registered shop sign as its chunk loads, a few signs per tick. A shop whose sign now
+resolves to a different item than the one in the registry is logged (the first 50) and counted.
+Players with `ChestShop.admin` see a summary line when it is found and when they join. The shops
+themselves are not changed or turned off. The check stops 30 minutes after it starts; the log then
+shows how many shops were not checked because their chunk had not loaded.
 
 ## DemocracyCraft-specific behaviour (not config)
 

@@ -452,6 +452,9 @@ public class ItemServiceImpl implements ItemService {
             }
         }
         this.aliases = loaded;
+        for (String collision : io.paradaux.chestshop.utils.ItemNameCollisions.collisions(loaded.values())) {
+            log.warn("Item alias collision: {} (also resolves as a vanilla material)", collision);
+        }
     }
 
     /** Resolve a configured alias for {@code itemString} to an {@link ItemStack}, or {@code null}. */

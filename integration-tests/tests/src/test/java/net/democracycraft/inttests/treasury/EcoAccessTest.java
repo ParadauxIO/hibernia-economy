@@ -23,7 +23,7 @@ class EcoAccessTest {
             Ledger.waitForPersonalBalance(admin.getUuid(), TIMEOUT);
             Ledger.waitForPersonalBalance(target.getUuid(), TIMEOUT);
             if (operation.equals("reset")) {
-                RconClient.send("eco set " + target.getUsername() + " 5");
+                RconClient.send("eco set " + target.getUsername() + " 5 confirm");
                 Barrier.settle();
                 assertThat(Ledger.personalBalance(target.getUuid()).orElseThrow()).isEqualByComparingTo("5");
             }
@@ -46,6 +46,11 @@ class EcoAccessTest {
             Perms.grant(admin.getUsername(), permission);
             admin.drainMessages();
             admin.chatCommand(command);
+            if (operation.equals("set") || operation.equals("reset")) {
+                // set and reset print a preview first; repeating with confirm applies them.
+                admin.awaitMessageContaining("Run /eco " + operation, TIMEOUT);
+                admin.chatCommand(command + " confirm");
+            }
             admin.awaitMessageContaining(switch (operation) {
                 case "give" -> "Gave";
                 case "take" -> "Took";
@@ -69,7 +74,7 @@ class EcoAccessTest {
         try (var target = MockPlayer.connectLocal(Usernames.fresh("EcCo"))) {
             Ledger.waitForPersonalBalance(target.getUuid(), TIMEOUT);
             if (operation.equals("reset")) {
-                RconClient.send("eco set " + target.getUsername() + " 5");
+                RconClient.send("eco set " + target.getUsername() + " 5 confirm");
                 Barrier.settle();
             }
             int account = Ledger.personalAccountId(target.getUuid()).orElseThrow();
@@ -78,7 +83,8 @@ class EcoAccessTest {
             Await.until("console eco target offline", () -> Perms.check(target.getUsername(), "treasury.eco"),
                     "offline"::equals, TIMEOUT);
             long checkpoint = Ledger.transactionCheckpoint();
-            RconClient.send("eco " + operation + " " + target.getUsername() + (amount.isEmpty() ? "" : " " + amount));
+            RconClient.send("eco " + operation + " " + target.getUsername() + (amount.isEmpty() ? "" : " " + amount)
+                    + (operation.equals("set") || operation.equals("reset") ? " confirm" : ""));
             Barrier.settle();
             assertAdjustment(new UUID(0, 1), checkpoint, account, new BigDecimal(expected), before);
         }

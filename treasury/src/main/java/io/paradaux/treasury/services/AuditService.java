@@ -23,6 +23,27 @@ public interface AuditService {
      * @param commandPath the command that was run (e.g. {@code /transactions auditaccount 5})
      * @param page        the page of history viewed
      */
-    void recordTransactionAudit(UUID actorUuid, String actorName, int accountId,
-                                String commandPath, int page);
+    void recordTransactionAudit(UUID actorUuid, String actorName, int accountId, String commandPath, int page);
+
+    /**
+     * Records a completed admin transfer ({@code /treasury admin transfer}) as an
+     * {@code account.transfer} row, with the accounts, amount, memo and ledger
+     * transaction in {@code after_json}. Same fail-open contract as above.
+     *
+     * @param actorUuid     who ran the command (the console initiator for console/RCON)
+     * @param actorName     their name at the time (may be {@code null})
+     * @param fromAccountId the source account
+     * @param toAccountId   the destination account
+     * @param amount        the amount moved
+     * @param memo          the ledger memo
+     * @param txnId         the ledger transaction the transfer created
+     */
+    void recordAdminTransfer(
+            UUID actorUuid,
+            String actorName,
+            int fromAccountId,
+            int toAccountId,
+            java.math.BigDecimal amount,
+            String memo,
+            long txnId);
 }

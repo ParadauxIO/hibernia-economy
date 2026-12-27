@@ -7,7 +7,10 @@
 // one transaction that is rolled back, and it refuses a database that already
 // has players in it, so it cannot leave anything behind or run against real data.
 import assert from 'node:assert/strict';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { after, before, describe, test } from 'node:test';
 import { planBuild } from '../lib/build.mjs';
 import { NO_USAGE, mockAsk } from '../lib/captions.mjs';
@@ -343,5 +346,32 @@ describe('against a migrated database', { skip: !enabled && 'set WRAPPED_TEST_DB
     assert.deepEqual(status.flag, { registered: true, enabled: false });
     has(status.editions[0], { edition: 2026, recaps: 4, withCaptions: 3, opened: 2 });
     assert.ok(lines.some((line) => line.includes('edition 2026 from 2026-03-01 to 2026-12-20')));
+  });
+
+  test('build --exclude leaves a flow out and reports it, and an entry that matches nothing stops the build', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'wrapped-exclude-'));
+    try {
+      const listed = (entries) => {
+        const path = join(dir, 'list.json');
+        writeFileSync(path, JSON.stringify(entries));
+        return path;
+      };
+      // Bram's payment to his firm: 12,000 out in one transaction.
+      const flow = { account: 9002, day: '2026-10-12', plugin: 'treasury-core' };
+      said.length = 0;
+      const result = await build('--exclude', listed([{ ...flow, reason: 'made up' }]));
+      assert.equal(result.applied, false);
+      assert.ok(said.includes('Left out 1 flow for 1 player (--exclude): $0.00 in, $12,000.00 out, 1 transactions.'));
+      assert.equal(said.some((line) => line.includes('made up')), false);
+
+      await assert.rejects(build('--apply', '--exclude', listed([flow, { ...flow, day: '2026-10-13' }])), (error) => {
+        assert.match(error.message, /entry 2: account 9002, day 2026-10-13, plugin "treasury-core"/);
+        assert.doesNotMatch(error.message, /entry 1/);
+        return true;
+      });
+      assert.equal((await stored()).get(BRAM)?.facts.excluded, undefined, 'nothing was written');
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });

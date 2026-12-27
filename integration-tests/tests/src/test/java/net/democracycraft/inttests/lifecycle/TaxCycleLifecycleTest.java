@@ -105,6 +105,8 @@ class TaxCycleLifecycleTest {
     }
     private static void trigger(MockPlayer p, String cycle) {
         p.chatCommand("/tax trigger " + cycle);
+        p.awaitMessageContaining("confirm", TIMEOUT);
+        p.chatCommand("/tax trigger " + cycle + " confirm");
         p.awaitMessageContaining("Done.", TIMEOUT);
         Barrier.settle();
     }

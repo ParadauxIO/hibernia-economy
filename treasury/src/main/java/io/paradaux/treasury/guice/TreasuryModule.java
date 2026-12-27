@@ -60,6 +60,9 @@ public class TreasuryModule extends AbstractModule {
         bind(GovService.class).to(GovServiceImpl.class).in(Singleton.class);
         bind(FineWebhookService.class).to(FineWebhookServiceImpl.class).in(Singleton.class);
         bind(PlayerDirectoryService.class).to(PlayerDirectoryServiceImpl.class).in(Singleton.class);
+        bind(AdminConfirmationService.class)
+                .to(AdminConfirmationServiceImpl.class)
+                .in(Singleton.class);
         bind(AuditService.class).to(AuditServiceImpl.class).in(Singleton.class);
         bind(ConfigReloadService.class).to(ConfigReloadServiceImpl.class).in(Singleton.class);
         bind(ConfigPublishService.class).to(ConfigPublishServiceImpl.class).in(Singleton.class);

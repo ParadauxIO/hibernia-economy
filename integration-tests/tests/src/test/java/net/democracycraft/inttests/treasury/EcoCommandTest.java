@@ -73,6 +73,8 @@ class EcoCommandTest {
             Ops.run(admin, () -> {
                 a.drainMessages();
                 a.chatCommand("/eco set " + target + " 42.42");
+                a.awaitMessageContaining("confirm", TIMEOUT);
+                a.chatCommand("/eco set " + target + " 42.42 confirm");
                 a.awaitMessageContaining("Set", TIMEOUT);
             });
 
@@ -91,9 +93,13 @@ class EcoCommandTest {
 
             Ops.run(admin, () -> {
                 a.chatCommand("/eco set " + target + " 5");
+                a.awaitMessageContaining("confirm", TIMEOUT);
+                a.chatCommand("/eco set " + target + " 5 confirm");
                 a.awaitMessageContaining("Set", TIMEOUT);
                 a.drainMessages();
                 a.chatCommand("/eco reset " + target);
+                a.awaitMessageContaining("confirm", TIMEOUT);
+                a.chatCommand("/eco reset " + target + " confirm");
                 a.awaitMessageContaining("Reset", TIMEOUT);
             });
 

@@ -15,6 +15,7 @@ import io.paradaux.treasury.internal.utils.TreasuryConstants;
 import io.paradaux.treasury.model.economy.Account;
 import io.paradaux.treasury.model.economy.TransferRequest;
 import io.paradaux.treasury.services.AccountService;
+import io.paradaux.treasury.services.AuditService;
 import io.paradaux.treasury.services.ConfigReloadService;
 import io.paradaux.treasury.services.LedgerService;
 import io.paradaux.treasury.services.MembershipService;
@@ -38,6 +39,7 @@ public class TreasuryCommand implements CommandHandler {
     private final MembershipService membershipService;
     private final AccountResolver accountResolver;
     private final ConfigReloadService configReloadService;
+    private final AuditService auditService;
     // Provider breaks the construction cycle: CommandManager injects Set<CommandHandler>
     // (which includes this handler), so this handler must defer resolving it until help
     // is rendered, after the injector is fully built.
@@ -52,6 +54,7 @@ public class TreasuryCommand implements CommandHandler {
             MembershipService membershipService,
             AccountResolver accountResolver,
             ConfigReloadService configReloadService,
+            AuditService auditService,
             Provider<CommandManager> commandManager) {
         this.plugin = plugin;
         this.message = message;
@@ -60,6 +63,7 @@ public class TreasuryCommand implements CommandHandler {
         this.membershipService = membershipService;
         this.accountResolver = accountResolver;
         this.configReloadService = configReloadService;
+        this.auditService = auditService;
         this.commandManager = commandManager;
     }
 
@@ -279,8 +283,9 @@ public class TreasuryCommand implements CommandHandler {
         String memo =
                 reason != null ? "Admin transfer: " + reason : "Admin transfer " + from.label() + " -> " + to.label();
         // No dedup key: identical admin transfers are separate operations (PAR-570).
+        long txnId;
         try {
-            ledgerService.adminTransfer(new TransferRequest(
+            txnId = ledgerService.adminTransfer(new TransferRequest(
                     from.accountId(),
                     to.accountId(),
                     normalized,
@@ -308,6 +313,9 @@ public class TreasuryCommand implements CommandHandler {
                     "An unexpected error occurred. Check the server logs before retrying.");
             return;
         }
+
+        auditService.recordAdminTransfer(
+                initiator, sender.getName(), from.accountId(), to.accountId(), normalized, memo, txnId);
 
         message.send(
                 sender,

@@ -11,6 +11,7 @@ import io.paradaux.treasury.commands.resolvers.PlayerName;
 import io.paradaux.treasury.internal.model.config.EconomyConfiguration;
 import io.paradaux.treasury.internal.utils.Money;
 import io.paradaux.treasury.services.AccountService;
+import io.paradaux.treasury.services.AdminConfirmationService;
 import io.paradaux.treasury.services.LedgerService;
 import java.math.BigDecimal;
 import java.util.UUID;
@@ -26,6 +27,7 @@ public class EcoCommand implements CommandHandler {
     private final Message message;
     private final EconomyConfiguration economyConfig;
     private final KnownPlayerLookup knownPlayers;
+    private final AdminConfirmationService confirmations;
 
     @Inject
     public EcoCommand(
@@ -33,12 +35,14 @@ public class EcoCommand implements CommandHandler {
             LedgerService ledgerService,
             Message message,
             EconomyConfiguration economyConfig,
-            KnownPlayerLookup knownPlayers) {
+            KnownPlayerLookup knownPlayers,
+            AdminConfirmationService confirmations) {
         this.accountService = accountService;
         this.ledgerService = ledgerService;
         this.message = message;
         this.economyConfig = economyConfig;
         this.knownPlayers = knownPlayers;
+        this.confirmations = confirmations;
     }
 
     @Route("")
@@ -150,9 +154,22 @@ public class EcoCommand implements CommandHandler {
     @Route("set <target> <amount>")
     @Permission("treasury.eco.set")
     @Async
-    @Description("Set a player's balance")
+    @Description("Set a player's balance (asks for confirmation)")
     public void set(
             @Sender CommandSender sender, @Arg("target") PlayerName targetName, @Arg("amount") BigDecimal amount) {
+        doSet(sender, targetName, amount, false);
+    }
+
+    @Route("set <target> <amount> confirm")
+    @Permission("treasury.eco.set")
+    @Async
+    @Description("Confirm setting a player's balance")
+    public void setConfirm(
+            @Sender CommandSender sender, @Arg("target") PlayerName targetName, @Arg("amount") BigDecimal amount) {
+        doSet(sender, targetName, amount, true);
+    }
+
+    private void doSet(CommandSender sender, PlayerName targetName, BigDecimal amount, boolean confirmed) {
         KnownPlayer target = knownPlayers.find(targetName);
         if (target == null) {
             message.send(sender, "treasury.general.unknown-player");
@@ -170,9 +187,25 @@ public class EcoCommand implements CommandHandler {
         }
 
         UUID adminUuid = CommandSenders.actorOf(sender);
+        String action = "eco set " + target.getUniqueId() + " " + normalized.toPlainString();
+        String formattedAmount = accountService.formatAmount(normalized);
+        if (!AdminConfirmations.confirmed(confirmations, sender, adminUuid, action, confirmed)) {
+            message.send(
+                    sender,
+                    confirmed ? "treasury.admin.confirm.expired" : "treasury.eco.set.confirm",
+                    "target",
+                    target.getName(),
+                    "amount",
+                    formattedAmount,
+                    "command",
+                    "/eco set " + target.getName() + " " + normalized.toPlainString() + " confirm",
+                    "seconds",
+                    AdminConfirmationService.TTL_SECONDS);
+            return;
+        }
+
         ledgerService.adminSet(target.getUniqueId(), normalized, "Admin set balance by " + sender.getName(), adminUuid);
 
-        String formattedAmount = accountService.formatAmount(normalized);
         message.send(sender, "treasury.eco.set.success", "target", target.getName(), "amount", formattedAmount);
 
         Player onlineTarget = target.getPlayer();
@@ -184,8 +217,20 @@ public class EcoCommand implements CommandHandler {
     @Route("reset <target>")
     @Permission("treasury.eco.reset")
     @Async
-    @Description("Reset a player's balance to the starting amount")
+    @Description("Reset a player's balance to the starting amount (asks for confirmation)")
     public void reset(@Sender CommandSender sender, @Arg("target") PlayerName targetName) {
+        doReset(sender, targetName, false);
+    }
+
+    @Route("reset <target> confirm")
+    @Permission("treasury.eco.reset")
+    @Async
+    @Description("Confirm resetting a player's balance")
+    public void resetConfirm(@Sender CommandSender sender, @Arg("target") PlayerName targetName) {
+        doReset(sender, targetName, true);
+    }
+
+    private void doReset(CommandSender sender, PlayerName targetName, boolean confirmed) {
         KnownPlayer target = knownPlayers.find(targetName);
         if (target == null) {
             message.send(sender, "treasury.general.unknown-player");
@@ -193,10 +238,26 @@ public class EcoCommand implements CommandHandler {
         }
 
         UUID adminUuid = CommandSenders.actorOf(sender);
-        ledgerService.adminReset(target.getUniqueId(), adminUuid);
-
         BigDecimal startingBalance = Money.normalize(economyConfig.getStartingBalance());
         String formattedAmount = accountService.formatAmount(startingBalance);
+        String action = "eco reset " + target.getUniqueId();
+        if (!AdminConfirmations.confirmed(confirmations, sender, adminUuid, action, confirmed)) {
+            message.send(
+                    sender,
+                    confirmed ? "treasury.admin.confirm.expired" : "treasury.eco.reset.confirm",
+                    "target",
+                    target.getName(),
+                    "amount",
+                    formattedAmount,
+                    "command",
+                    "/eco reset " + target.getName() + " confirm",
+                    "seconds",
+                    AdminConfirmationService.TTL_SECONDS);
+            return;
+        }
+
+        ledgerService.adminReset(target.getUniqueId(), adminUuid);
+
         message.send(sender, "treasury.eco.reset.success", "target", target.getName(), "amount", formattedAmount);
 
         Player onlineTarget = target.getPlayer();

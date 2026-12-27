@@ -47,6 +47,18 @@ public interface MembershipService {
 
     List<AccountMember> getAuthorizers(int accountId);
 
+    /**
+     * Members of the account as enforcement sees them ({@code effective_account_access}),
+     * for display. Unlike {@link #getMembers}, which reads the stored rows that grants and
+     * reconciliation write, this includes access a firm's roles confer under firm
+     * permission mode. LuckPerms group grants are listed separately by
+     * {@link #getGroupMembers}.
+     */
+    List<AccountMember> getEffectiveMembers(int accountId);
+
+    /** Authorizers as enforcement sees them; see {@link #getEffectiveMembers}. */
+    List<AccountMember> getEffectiveAuthorizers(int accountId);
+
     /** Current members of many accounts in one query; accounts with none are absent. */
     Map<Integer, List<AccountMember>> getMembersByAccountIds(Collection<Integer> accountIds);
 

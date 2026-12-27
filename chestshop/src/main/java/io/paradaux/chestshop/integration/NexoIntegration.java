@@ -11,6 +11,7 @@ import io.paradaux.chestshop.ChestShop;
 import io.paradaux.chestshop.services.CustomItemResolver;
 import io.paradaux.chestshop.services.ItemCodeService;
 import io.paradaux.chestshop.services.ItemService;
+import io.paradaux.chestshop.utils.ItemNameCollisions;
 import java.io.File;
 import java.io.IOException;
 import java.util.Collections;
@@ -69,6 +70,7 @@ public class NexoIntegration implements Integration, CustomItemResolver {
     public boolean hook(Plugin plugin) {
         Nexo.init(itemCodes);
         Nexo.listenForItemReloads();
+        Nexo.reportCollisions();
         items.registerCustomItemResolver(this);
         return true;
     }
@@ -96,6 +98,14 @@ public class NexoIntegration implements Integration, CustomItemResolver {
     @Override
     public void reload() {
         Nexo.reload();
+    }
+
+    /**
+     * Logs (WARN) and returns each of {@code nexoIds}, and each configured sign alias, that a vanilla
+     * material name also resolves, as {@code name -> MATERIAL}.
+     */
+    static java.util.List<String> reportCollisions(java.util.Collection<String> nexoIds) {
+        return Nexo.reportCollisions(nexoIds);
     }
 
     private static final class Nexo {
@@ -155,9 +165,32 @@ public class NexoIntegration implements Integration, CustomItemResolver {
                                 @EventHandler
                                 public void onItemsLoaded(NexoItemsLoadedEvent event) {
                                     baseItemCache.clear();
+                                    reportCollisions();
                                 }
                             },
                             ChestShop.getPlugin());
+        }
+
+        /** Log (WARN) every loaded Nexo id and sign alias that a vanilla material name also resolves. */
+        public static void reportCollisions() {
+            java.util.Set<String> ids = java.util.Set.of();
+            try {
+                ids = NexoItems.itemNames();
+            } catch (RuntimeException | LinkageError e) {
+                log.debug("Nexo ids are not available yet", e);
+            }
+            reportCollisions(ids);
+        }
+
+        static java.util.List<String> reportCollisions(java.util.Collection<String> ids) {
+            java.util.Set<String> names = new java.util.LinkedHashSet<>(ids);
+            names.addAll(aliasToId.keySet());
+            names.addAll(aliasToFullCode.keySet());
+            java.util.List<String> found = ItemNameCollisions.collisions(names);
+            for (String collision : found) {
+                log.warn("Item name collision: {} (also resolves as a vanilla material)", collision);
+            }
+            return found;
         }
 
         /** Reload {@code nexo.yml} (aliases + display/input settings), writing a defaulted file if absent. */

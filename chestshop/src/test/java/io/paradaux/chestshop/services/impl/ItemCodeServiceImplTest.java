@@ -376,7 +376,7 @@ class ItemCodeServiceImplTest extends ServerTest {
         assertThat(versionFile).exists();
 
         String afterFirst = mapper.rows.get(1);
-        service.migrateIfNeeded(); // idempotent second pass
+        assertThat(service.migrateIfNeeded()).isFalse(); // idempotent second pass; the version did not advance
         assertThat(mapper.rows.get(1)).isEqualTo(afterFirst);
     }
 
@@ -392,7 +392,7 @@ class ItemCodeServiceImplTest extends ServerTest {
         cfg.set("metadata-version", -5); // below the current (-1) so the re-serialiser runs
         cfg.save(new File(dataFolder, "version"));
 
-        service.migrateIfNeeded();
+        assertThat(service.migrateIfNeeded()).isTrue();
 
         // The row is re-serialised (still a valid, decodable blob) and the version advances.
         assertThat(service.getFromCode(code)).isNotNull();

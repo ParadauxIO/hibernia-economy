@@ -289,6 +289,24 @@ class ItemRegistrationLimitsTest extends ServerTest {
     }
 
     @Test
+    void theDefaultCapIs131072StoredCharacters_andAppliesOnlyToNewCodes() {
+        ChestShopConfiguration config = TestConfigs.defaults();
+        assertThat(config.getItemRegistrationMaxCodeLength()).isEqualTo(131_072);
+        InMemoryItemCodeMapper own = new InMemoryItemCodeMapper();
+        ItemCodeServiceImpl byConfig =
+                new ItemCodeServiceImpl(own, new MaterialServiceImpl(config), dataDir.toFile(), config);
+
+        ItemStack large = fresh("x");
+        large.editMeta(meta -> meta.setLore(java.util.List.of("y".repeat(120_000), "z".repeat(120_000))));
+        ItemStack small = fresh("small");
+
+        assertThat(byConfig.storageOf(large)).isEqualTo(ItemCodeService.Storage.TOO_LARGE);
+        assertThat(byConfig.getOrCreateItemCode(large)).isNull();
+        assertThat(byConfig.storageOf(small)).isEqualTo(ItemCodeService.Storage.NEW);
+        assertThat(own.inserts()).isZero();
+    }
+
+    @Test
     void theCapDoesNotApplyToAnItemWithNoCustomData() {
         cap.set(1);
 

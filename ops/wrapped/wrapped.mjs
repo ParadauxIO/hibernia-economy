@@ -2,8 +2,10 @@
 // Treasury Wrapped: works out every eligible player's year-end recap from the
 // economy database and stores it in treasury_wrapped, where /treasury wrapped
 // reads it. See README.md in this directory for the runbook.
+import { readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { parseArgs as parseCli } from 'node:util';
+import { parseExclusions, unmatchedProblem } from './lib/exclude.mjs';
 import { planBuild, renderPlayer, sampleOf } from './lib/build.mjs';
 import {
   DEFAULT_MODEL, NO_USAGE, PRICES, SLOT_NAMES, addUsage, briefHash, callModel, costOf, mockAsk, namesIn, requestBody, writeLines,
@@ -33,6 +35,10 @@ Writing (build, captions)
   --apply                  without it nothing is written and nothing is sent to a model
   --allow-enabled          write although ${FLAG} is switched on
   --allow-prune            build: remove more than a fifth of the edition's stored recaps
+  --exclude <file>         build: a local JSON file of daily flows staff reversed, to leave out of the recaps:
+                           [{ "account": <id>, "day": "YYYY-MM-DD", "plugin": "<key>", "reason": "<optional>" }].
+                           Keep it outside the repository, and pass it on every later build of the edition.
+                           An entry that matches nothing stops the build. Reasons are never printed.
   --pause-ms <n>           build: wait between statements. Default 50.
 
 Closing lines (captions)
@@ -51,14 +57,14 @@ Environment: DB_HOST, DB_PORT, DB_NAME, DB_USERNAME, DB_PASSWORD; OPENAI_API_KEY
 
 const OPTIONS = {
   until: { type: 'string' }, from: { type: 'string' }, 'eligible-days': { type: 'string' }, 'full-story-days': { type: 'string' },
-  apply: { type: 'boolean' }, 'allow-enabled': { type: 'boolean' }, 'allow-prune': { type: 'boolean' }, 'pause-ms': { type: 'string' },
+  apply: { type: 'boolean' }, 'allow-enabled': { type: 'boolean' }, 'allow-prune': { type: 'boolean' }, exclude: { type: 'string' }, 'pause-ms': { type: 'string' },
   edition: { type: 'string' }, model: { type: 'string' }, effort: { type: 'string' }, limit: { type: 'string' },
   concurrency: { type: 'string' }, mock: { type: 'boolean' }, sample: { type: 'string' }, json: { type: 'boolean' },
   help: { type: 'boolean', short: 'h' },
 };
 const ALLOWED = {
   status: ['until', 'from', 'eligible-days', 'full-story-days'],
-  build: ['until', 'from', 'eligible-days', 'full-story-days', 'apply', 'allow-enabled', 'allow-prune', 'pause-ms', 'sample'],
+  build: ['until', 'from', 'eligible-days', 'full-story-days', 'apply', 'allow-enabled', 'allow-prune', 'exclude', 'pause-ms', 'sample'],
   captions: ['edition', 'apply', 'allow-enabled', 'model', 'effort', 'limit', 'concurrency', 'mock', 'sample'],
   show: ['edition', 'json'],
 };
@@ -116,6 +122,19 @@ export function parseArgs(argv, today = new Date().toISOString().slice(0, 10)) {
   if (command === 'build') {
     options.allowPrune = Boolean(values['allow-prune']);
     options.pauseMs = whole('pause-ms', 0, 60_000, 50);
+    if (values.exclude !== undefined) {
+      let text;
+      try {
+        text = readFileSync(values.exclude, 'utf8');
+      } catch (error) {
+        throw usage(`--exclude: the file cannot be read (${error.code ?? 'error'}).`);
+      }
+      try {
+        options.exclusions = parseExclusions(text);
+      } catch (error) {
+        throw usage(`--exclude: the file ${error.message}`);
+      }
+    }
   }
   if (command === 'captions' || command === 'show') options.edition = whole('edition', 2000, 2155, null);
   if (command === 'captions') {
@@ -155,6 +174,9 @@ function seasonOf(options, coverage) {
   // The key order is fixed: this object is stored with every player's figures.
   return { edition: Number(options.until.slice(0, 4)), from, until: options.until, eligibleDays: options.eligibleDays, fullStoryDays: options.fullStoryDays };
 }
+
+/** "$1,234.56": the one place cents matter, because the operator checks it against the list. */
+const dollarsAndCents = (cents) => `$${(cents / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
 const elapsed = (since) => {
   const seconds = Math.round((Date.now() - since) / 1000);
@@ -214,10 +236,18 @@ export async function runBuild(connection, options, say = console.log, deps = {}
     say(`${count(unnamed)} further ${unnamed === 1 ? 'player has' : 'players have'} no name on record and ${unnamed === 1 ? 'is' : 'are'} left out: `
       + 'nobody logged in on those accounts after their player row was created, so the date on it is not a visit.');
   }
-  const { players, unknownPlugins } = cohort.length
-    ? await during('reading the season', () => readSeason(connection, season, cohort, { pauseMs: options.pauseMs, progress: progressTo(say) }))
-    : { players: [], unknownPlugins: new Map() };
+  const exclusions = options.exclusions ?? [];
+  const { players, unknownPlugins, excluded } = cohort.length
+    ? await during('reading the season', () => readSeason(connection, season, cohort, { pauseMs: options.pauseMs, progress: progressTo(say), exclusions }))
+    : { players: [], unknownPlugins: new Map(), excluded: { matched: exclusions.map(() => false) } };
   say(`Read the season in ${elapsed(started)}.`);
+  if (exclusions.length) {
+    // An entry that matched nothing is almost certainly a typo, and the recaps would be wrong without saying so.
+    const problem = unmatchedProblem(exclusions, excluded.matched);
+    if (problem) throw new Error(problem);
+    say(`Left out ${count(excluded.flows)} ${excluded.flows === 1 ? 'flow' : 'flows'} for ${count(excluded.players)} ${excluded.players === 1 ? 'player' : 'players'} (--exclude): `
+      + `${dollarsAndCents(excluded.inCents)} in, ${dollarsAndCents(excluded.outCents)} out, ${count(excluded.txns)} transactions.`);
+  }
 
   const existing = await during('reading the stored recaps', () => existingRows(connection, season.edition));
   const plan = (deps.plan ?? planBuild)(players, existing);

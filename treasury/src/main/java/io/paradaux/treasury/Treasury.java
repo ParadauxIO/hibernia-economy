@@ -33,6 +33,7 @@ import io.paradaux.treasury.internal.api.TaxApiImpl;
 import io.paradaux.treasury.internal.api.TreasuryApiImpl;
 import io.paradaux.treasury.internal.model.config.CoreConfigValidation;
 import io.paradaux.treasury.internal.model.config.DatabaseConfiguration;
+import io.paradaux.treasury.internal.model.config.ExternalAnnouncementConfiguration;
 import io.paradaux.treasury.internal.model.config.GovernmentConfiguration;
 import io.paradaux.treasury.internal.model.config.LoggingConfiguration;
 import io.paradaux.treasury.internal.model.config.SalaryConfiguration;
@@ -47,8 +48,10 @@ import io.paradaux.treasury.services.TaxCycleRegistry;
 import io.paradaux.treasury.services.TaxWebhookService;
 import io.paradaux.treasury.services.cache.AccountRedirectCache;
 import io.paradaux.treasury.services.cache.BalanceDisplayCache;
+import io.paradaux.treasury.services.impl.ExternalAnnouncementService;
 import io.paradaux.treasury.tasks.AccountRedirectRefreshTask;
 import io.paradaux.treasury.tasks.AccountResolutionAuditTask;
+import io.paradaux.treasury.tasks.ExternalAnnouncementTask;
 import io.paradaux.treasury.tasks.SalaryTask;
 import io.paradaux.treasury.tasks.TaxCycleTask;
 import java.util.ArrayList;
@@ -242,6 +245,12 @@ public class Treasury extends JavaPlugin {
         scheduleSalaries();
         new AccountResolutionAuditTask(injector.getInstance(AccountResolutionAuditService.class)).schedule(this);
         new AccountRedirectRefreshTask(injector.getInstance(AccountRedirectCache.class)).schedule(this);
+        // Idle until the treasury.external_announcements flag is on (ADT-310).
+        new ExternalAnnouncementTask(injector.getInstance(ExternalAnnouncementService.class))
+                .schedule(
+                        this,
+                        injector.getInstance(ExternalAnnouncementConfiguration.class)
+                                .getIntervalSeconds());
 
         log.info("Treasury enabled.");
         io.paradaux.treasury.deployment.TasklieDeploymentListener.register(this);

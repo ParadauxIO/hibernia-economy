@@ -536,6 +536,36 @@ class GovCommandTest {
         when(accounts.getGovernmentAccountByName("Health")).thenReturn(account(TARGET_ID, "Health", false));
     }
 
+    @Test
+    void memberAndAuthorizerLists_showEffectiveAccessAndMarkGroupGrants() {
+        sourceAccount();
+        UUID stored = UUID.randomUUID();
+        when(membership.getEffectiveMembers(SOURCE_ID))
+                .thenReturn(
+                        List.of(new io.paradaux.treasury.model.economy.AccountMember(SOURCE_ID, stored, null, null)));
+        when(membership.getGroupMembers(SOURCE_ID)).thenReturn(List.of("officers"));
+        when(membership.getEffectiveAuthorizers(SOURCE_ID))
+                .thenReturn(
+                        List.of(new io.paradaux.treasury.model.economy.AccountMember(SOURCE_ID, stored, null, null)));
+        when(membership.getGroupAuthorizers(SOURCE_ID)).thenReturn(List.of("chiefs"));
+
+        try (var bukkit = org.mockito.Mockito.mockStatic(org.bukkit.Bukkit.class)) {
+            var offline = org.mockito.Mockito.mock(org.bukkit.OfflinePlayer.class);
+            when(offline.getName()).thenReturn("Steve");
+            bukkit.when(() -> org.bukkit.Bukkit.getOfflinePlayer(stored)).thenReturn(offline);
+
+            command.memberList(console, "Police");
+            command.authList(console, "Police");
+        }
+
+        verify(membership, never()).getMembers(anyInt());
+        verify(membership, never()).getAuthorizers(anyInt());
+        verify(message).send(console, "treasury.gov.member.list.uuid", "player", "Steve");
+        verify(message).send(console, "treasury.gov.member.list.group", "group", "officers");
+        verify(message).send(console, "treasury.gov.auth.list.uuid", "player", "Steve");
+        verify(message).send(console, "treasury.gov.auth.list.group", "group", "chiefs");
+    }
+
     private static Account account(int id, String name, boolean archived) {
         Account account = Account.builder()
                 .accountId(id)

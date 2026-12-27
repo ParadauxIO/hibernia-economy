@@ -31,7 +31,7 @@ export function renderPlayer(facts, stored) {
  * What a build would do to an edition.
  *
  * @param players   figures for everyone who gets a recap
- * @param existing  from existingRows: uuid → { digest, captions, opened }
+ * @param existing  from existingRows: uuid → { digest, captions, opened, excluded }
  * @returns rows to write, uuids to remove, counts, every rendered recap for
  *          sampling, and `failures`: [{ uuid, reason }] for players whose recap
  *          could not be built
@@ -49,6 +49,11 @@ export function planBuild(players, existing) {
   for (const facts of players) {
     const before = existing.get(facts.uuid);
     kept.add(facts.uuid);
+    if (before?.excluded && !facts.excluded) {
+      // The stored recap left flows out and this one would put them back: almost certainly --exclude was forgotten.
+      failures.push({ uuid: facts.uuid, reason: 'stored recap left flows out; run again with the same --exclude file' });
+      continue;
+    }
     let made;
     try {
       made = renderPlayer(facts, parseStored(before?.captions));

@@ -335,6 +335,11 @@ Use `remove` in place of `add` to revoke access. Managing **viewers** and **memb
 needs account management rights (`treasury.gov.account.manage`); managing **authorizers**
 is operator-level (`treasury.gov.admin`).
 
+The `member list` and `auth list` commands show the access that is actually in force,
+the same rule that decides who can spend. Players come first; access granted to a
+LuckPerms group is listed as its own `[group]` entry, since the people it covers are
+decided by LuckPerms and change as players join or leave the group.
+
 You can also grant access to a whole **LuckPerms group** at once, rather than naming
 players one by one:
 
@@ -355,6 +360,9 @@ players one by one:
 ```
 
 Creating an account may be limited to certain roles, and archiving is admin-only.
+System accounts cannot be archived: `Eco`, `TreasuryIngest`, the starting-balances, tax-income
+and fines accounts, and any account named as a destination or source in the balance-tax,
+source-income-tax or salary configuration.
 
 ## Fines
 
@@ -463,6 +471,16 @@ Adjust a balance directly.
 > [!CAUTION]
 > `/eco` creates or destroys money outside the normal economy. Operators only.
 
+`set` and `reset` ask for confirmation. Running either one prints what it will do; run
+the same command again with `confirm` on the end within 30 seconds to apply it:
+
+```text
+/eco set Steve 0
+/eco set Steve 0 confirm
+```
+
+From the server console or RCON, `confirm` on its own is enough in one call.
+
 ### `/tax <status|trigger> [cycle]`
 
 Inspect and test the automatic tax cycles.
@@ -480,7 +498,10 @@ Inspect and test the automatic tax cycles.
 > [!NOTE]
 > `/tax status` shows when each cycle next runs. `/tax trigger <cycle>` fires one early
 > for testing, using a new period timestamp each time. It can charge again even
-> within the same day/week; it is not a dry run. Operators only.
+> within the same day/week; it is not a dry run. Operators only (`treasury.admin.tax`,
+> default `op`). Like `/eco set`, it prints what it will do first and runs when you repeat
+> it with `confirm` within 30 seconds (`/tax trigger weekly confirm`; from the console
+> or RCON, `confirm` alone is enough).
 
 ### `/treasury` (alias `/tr`)
 
@@ -505,7 +526,9 @@ admin.
 
 > [!CAUTION]
 > `/treasury admin transfer` moves money between accounts directly, bypassing the
-> usual access checks. Operators only.
+> usual access checks. Operators only. Every completed transfer is also written to the
+> audit log (`account.transfer`, with the accounts, amount, memo and ledger transaction),
+> which admins can read in the Explorer.
 
 ## Permission nodes
 

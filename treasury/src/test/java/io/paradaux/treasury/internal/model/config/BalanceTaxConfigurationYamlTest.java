@@ -100,15 +100,27 @@ class BalanceTaxConfigurationYamlTest {
     }
 
     @Test
-    void maxProrationWeeks_defaultsToUnlimited_andReadsAConfiguredValue() {
+    void maxProrationWeeks_defaultsToFourWeeks_andReadsAConfiguredValue() {
         assertThat(load(yaml("tax:\n  balance:\n    enabled: true\n"))
                         .snapshot()
                         .maxProrationWeeks())
-                .isZero();
+                .isEqualTo(4);
         assertThat(load(yaml("tax:\n  balance:\n    max-proration-weeks: 4\n"))
                         .snapshot()
                         .maxProrationWeeks())
                 .isEqualTo(4);
+    }
+
+    @Test
+    void maxProrationWeeks_aNonNumericOrNegativeValueFallsBackToTheDefault_andZeroMeansUnlimited() {
+        assertThat(load(yaml("tax:\n  balance:\n    max-proration-weeks: soon\n"))
+                        .snapshot()
+                        .maxProrationWeeks())
+                .isEqualTo(4);
+        assertThat(load(yaml("tax:\n  balance:\n    max-proration-weeks: 0\n"))
+                        .snapshot()
+                        .maxProrationWeeks())
+                .isZero();
     }
 
     @Test
