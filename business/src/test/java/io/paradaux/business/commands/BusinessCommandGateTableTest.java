@@ -170,7 +170,9 @@ class BusinessCommandGateTableTest {
             entry("StaffCommands: staff list <firm>", NODE_ONLY),
             entry("StaffCommands: staff promote <firm> <user>", RELATIONSHIP_IN_SERVICE),
             entry("TaxCommands: tax exempt <firm> <exempt>", NODE_ONLY),
-            entry("TaxCommands: tax info <firm>", NODE_ONLY));
+            entry("TaxCommands: tax info <firm>", NODE_ONLY),
+            entry("WrappedCommands: wrapped", RELATIONSHIP_IN_SERVICE),
+            entry("WrappedCommands: wrapped <firm>", RELATIONSHIP_IN_SERVICE));
 
     @Test
     void everyRouteIsClassified() {

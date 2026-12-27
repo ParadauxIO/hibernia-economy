@@ -78,6 +78,7 @@ public class BusinessModule extends AbstractModule {
         bind(FirmChatService.class).to(FirmChatServiceImpl.class).in(Singleton.class);
         bind(DirectDebitService.class).to(DirectDebitServiceImpl.class).in(Singleton.class);
         bind(DirectDebitStore.class).in(Singleton.class);
+        bind(WrappedService.class).to(WrappedServiceImpl.class).in(Singleton.class);
 
         // Release flags: resolve the current Treasury provider on each check; a
         // missing provider fails closed (same binding as treasury-api-plugin).

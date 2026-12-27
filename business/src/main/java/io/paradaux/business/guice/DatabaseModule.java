@@ -14,6 +14,7 @@ import io.paradaux.business.mappers.FirmPropertyMapper;
 import io.paradaux.business.mappers.FirmRequestMapper;
 import io.paradaux.business.mappers.FirmRoleMapper;
 import io.paradaux.business.mappers.FirmStaffMapper;
+import io.paradaux.business.mappers.WrappedMapper;
 import io.paradaux.common.DataSourceProvider;
 import io.paradaux.common.mybatis.NoParameterMetadataLanguageDriver;
 import javax.sql.DataSource;
@@ -49,6 +50,7 @@ public final class DatabaseModule extends AbstractModule {
                 addMapperClass(FirmPlayerMapper.class);
                 addMapperClass(FirmPropertyMapper.class);
                 addMapperClass(DirectDebitMapper.class);
+                addMapperClass(WrappedMapper.class);
 
                 // MyBatis settings (sane defaults)
                 environmentId("paper-mybatis");

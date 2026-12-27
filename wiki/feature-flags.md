@@ -360,3 +360,27 @@ While disabled, `/firm wrapped` replies that Wrapped isn't available, the login
 reminder sends nothing and neither table is read or written. Disabling again
 clears nothing, so employees who opened a recap are not reminded after a later
 re-enable.
+
+Who can read a recap, and what they see:
+
+- **Readers.** A firm's proprietor and its current employees (`firm_employee.is_current = 1`),
+  for firms that are not archived. The proprietor does not need an employee row. Every read
+  joins on that membership, so a player outside the firm gets the same reply as for a firm
+  with no recap and the command never says which it was.
+- **Edition.** The newest `edition` in `business_wrapped`, as Treasury does. A firm with a
+  row only for an older edition has no recap.
+- **`/firm wrapped [firm]`.** With a firm (name or ID) it opens that firm's recap. Without
+  one it opens the recap if the player is in exactly one firm that has one, and lists the
+  firms (each clickable, by ID, since names can contain spaces) if there are several.
+- **Opened.** Opening inserts one `business_wrapped_opened` row for (firm, edition, player)
+  with `INSERT IGNORE`, so it is per reader: a colleague opening the recap does not stop
+  anyone else's reminder, and reseeding the edition does not start the reminders again.
+- **Reminder.** Three seconds after login, one asynchronous check: firms where the player
+  is a current member, the recap is in the newest edition, they have no opened row and
+  `built_at` is within 14 days. One firm gets a message pointing at
+  `/firm wrapped <firmId>`; several firms get one message pointing at `/firm wrapped`.
+- **Unusable recaps.** A stored recap this version cannot parse is treated as absent and
+  logged once per firm while the server is up, without the stored text. The parser and
+  dialog are copies of Treasury's (the recap format v1 in `ops/wrapped/lib/recap.mjs`),
+  because `common` has no JSON library and Business must not depend on the Treasury
+  plugin; `WrappedRecapContractTest` checks both copies against the same samples.
