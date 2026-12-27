@@ -26,7 +26,7 @@ class AccountTransferCommandTest {
     private final UUID actor = UUID.randomUUID();
     private final FirmName name = new FirmName("Acme");
     private final AccountCommands commands = new AccountCommands(
-            null, firms, new FirmGate(firms, staff, message), transfers, treasury, message, null, null, null);
+            null, firms, new FirmGate(firms, staff, message), transfers, treasury, message, null, null, null, null);
 
     @BeforeEach
     void setup() {

@@ -15,6 +15,7 @@ import io.paradaux.business.services.FirmService;
 import io.paradaux.business.services.FirmStaffService;
 import io.paradaux.business.threading.BusinessMessages;
 import io.paradaux.business.threading.MainThreadAccess;
+import io.paradaux.treasury.api.FeatureFlagApi;
 import java.util.UUID;
 import java.util.function.Supplier;
 import org.bukkit.entity.Player;
@@ -28,11 +29,12 @@ class AccountSyncCommandTest {
     private final FirmAccountService accounts = mock(FirmAccountService.class);
     private final BusinessMessages message = mock(BusinessMessages.class);
     private final MainThreadAccess mainThread = mock(MainThreadAccess.class);
+    private final FeatureFlagApi flags = mock(FeatureFlagApi.class);
     private final Player player = mock(Player.class);
     private final UUID actor = UUID.randomUUID();
     private final FirmName name = new FirmName("Acme");
     private final AccountCommands commands = new AccountCommands(
-            accounts, firms, new FirmGate(firms, staff, message), null, null, message, null, null, mainThread);
+            accounts, firms, new FirmGate(firms, staff, message), null, null, message, null, null, mainThread, flags);
 
     @BeforeEach
     void setup() {
@@ -86,5 +88,26 @@ class AccountSyncCommandTest {
 
         verify(message).send(player, "business.general.firm-not-found");
         verifyNoInteractions(accounts);
+    }
+
+    @Test
+    void legacyAdminRoleMaySyncWhenGranularPermissionsAreOff() {
+        when(flags.isEnabled("business.permissions.enabled")).thenReturn(false);
+        when(staff.hasPermission(12, actor, RolePermission.ADMIN)).thenReturn(true);
+
+        commands.syncAccount(player, name, 42);
+
+        verify(accounts).syncAccountMembers(12, 42);
+    }
+
+    @Test
+    void adminRoleAloneIsNotEnoughWhenGranularPermissionsAreOn() {
+        when(flags.isEnabled("business.permissions.enabled")).thenReturn(true);
+        when(staff.hasPermission(12, actor, RolePermission.ADMIN)).thenReturn(true);
+
+        commands.syncAccount(player, name, 42);
+
+        verify(message).send(player, "business.general.no-permission");
+        verify(accounts, never()).syncAccountMembers(12, 42);
     }
 }

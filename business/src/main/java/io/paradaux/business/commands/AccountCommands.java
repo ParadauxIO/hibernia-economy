@@ -17,6 +17,7 @@ import io.paradaux.business.threading.BusinessMessages;
 import io.paradaux.business.threading.MainThreadAccess;
 import io.paradaux.hibernia.framework.commander.annotations.*;
 import io.paradaux.hibernia.framework.commander.spi.CommandHandler;
+import io.paradaux.treasury.api.FeatureFlagApi;
 import io.paradaux.treasury.api.TreasuryApi;
 import io.paradaux.treasury.model.Page;
 import io.paradaux.treasury.model.economy.Account;
@@ -44,6 +45,7 @@ public class AccountCommands implements CommandHandler {
     private final FirmNotificationService notifications;
     private final FirmPlayerService firmPlayers;
     private final MainThreadAccess mainThread;
+    private final FeatureFlagApi flags;
 
     @Inject
     public AccountCommands(
@@ -55,7 +57,8 @@ public class AccountCommands implements CommandHandler {
             BusinessMessages message,
             FirmNotificationService notifications,
             FirmPlayerService firmPlayers,
-            MainThreadAccess mainThread) {
+            MainThreadAccess mainThread,
+            FeatureFlagApi flags) {
         this.accounts = accounts;
         this.firms = firms;
         this.firmGate = firmGate;
@@ -65,6 +68,7 @@ public class AccountCommands implements CommandHandler {
         this.notifications = notifications;
         this.firmPlayers = firmPlayers;
         this.mainThread = mainThread;
+        this.flags = flags;
     }
 
     /**
@@ -228,20 +232,21 @@ public class AccountCommands implements CommandHandler {
     @Description("Manually sync firm staff to a Treasury account based on their roles")
     public void syncAccount(@Sender Player sender, @Arg("firm") FirmName firmRef, @Arg("accountId") Integer accountId) {
         // Relationship check (ADT-293): the proprietor or staff who manage the firm's
-        // accounts, or staff holding the admin override node. Anyone else is refused.
-        Firm firm;
-        if (mainThread.read(() -> sender.hasPermission("business.admin.sync"))) {
-            firm = firms.getFirmByNameOrId(firmRef.value());
-            if (firm == null) {
-                message.send(sender, "business.general.firm-not-found");
-                return;
-            }
-        } else {
-            firm = firmGate.resolveForAction(sender, firmRef.value(), RolePermission.ACCOUNT_CREATE)
-                    .orElse(null);
-            if (firm == null) {
-                return;
-            }
+        // accounts, or staff holding the admin override node. With granular firm
+        // permissions off, no role holds account.create, so the legacy ADMIN role
+        // manages accounts instead. Anyone else is refused.
+        Firm firm = firms.getFirmByNameOrId(firmRef.value());
+        if (firm == null) {
+            message.send(sender, "business.general.firm-not-found");
+            return;
+        }
+        boolean allowed = mainThread.read(() -> sender.hasPermission("business.admin.sync"))
+                || firmGate.holds(sender, firm, RolePermission.ACCOUNT_CREATE)
+                || (!flags.isEnabled("business.permissions.enabled")
+                        && firmGate.holds(sender, firm, RolePermission.ADMIN));
+        if (!allowed) {
+            message.send(sender, "business.general.no-permission");
+            return;
         }
 
         accounts.syncAccountMembers(firm.getFirmId(), accountId);

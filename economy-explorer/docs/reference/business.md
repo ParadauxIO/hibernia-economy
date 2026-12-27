@@ -166,7 +166,7 @@ members and **authorizers**, on every account.
 | `/business account transactions <firm> <accountId> [page]` | One account's history. |
 | `/business account members <firm> <accountId>` | List an account's members. |
 | `/business account authorizers <firm> <accountId>` | List an account's authorizers. |
-| `/business account sync <firm> <accountId>` | Re-sync members/authorizers to match staff roles. Firm proprietor, staff holding `account.create`, or staff with `business.admin.sync`. |
+| `/business account sync <firm> <accountId>` | Re-sync members/authorizers to match staff roles. Allowed for the proprietor, staff holding `account.create` (granular permissions on), staff with the legacy `ADMIN` role (granular permissions off, as no legacy role holds `account.create`), or staff with `business.admin.sync`. |
 
 > [!NOTE]
 > `/business staff list`, `/business account list`, `account members` and
@@ -350,7 +350,7 @@ in-firm role.
 | `/business staff role list` · `permission list` | `business.staff.role.list` · `business.staff.role.permission.list` | Firm member or proprietor (`roles.manage` until the Access tab appears) |
 | `/business account create` · `setdefault` · `archive` | `business.account.create` · `.setdefault` · `.archive` | `account.create`, `account.default`, `account.archive` |
 | `/business account alias` · `clearalias` | `business.account.alias` | `account.alias` |
-| `/business account sync` | `business.account.sync` | `account.create`, or the proprietor; `business.admin.sync` (operator) for any firm |
+| `/business account sync` | `business.account.sync` | proprietor; `account.create` with `business.permissions.enabled` on, or the legacy `ADMIN` role with it off; `business.admin.sync` (operator) for any firm |
 | `/business account list` · `members` · `authorizers` | `business.account.list` · `.members` · `.authorizers` | — |
 | `/business account pay into` | `business.pay` | — |
 | `/business account deposit` · `withdraw` · `transfer` · `pay player` · `pay business` · `pay government` · `pay account` · `balance` · `transactions` | `business.account.finance` | `finance.balance` for balances, `finance.history` for history, `money.spend` for deposits and spending |
