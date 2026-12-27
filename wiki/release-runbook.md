@@ -16,7 +16,7 @@ Track readiness in [PAR-509](https://app.taskl.ie/w/paradaux/issues/PAR-509).
 Completing this document or merging code is not evidence that a tenant was
 preflighted, restored, migrated or accepted.
 
-For the general mechanics see [database.md](database.md) (Flyway workflows) and
+For the general mechanics see [database.md](database.md) (schema migration) and
 [ci-cd.md](ci-cd.md) (image builds, Argo CD). This page is the order of operations.
 
 ## Why this cannot be a rolling deploy
@@ -25,7 +25,7 @@ For the general mechanics see [database.md](database.md) (Flyway workflows) and
 |---|---|
 | Merging to `main` builds and pushes `production-sha-<short>` (+ `:prod`) images for `economy-explorer` and `treasury-rest-api`. Argo CD Image Updater rolls any new `production-sha-*` tag into the production overlay on its own. | `.github/workflows/economy-explorer-docker.yml`, `treasury-rest-api-docker.yml` |
 | One REST image and one explorer image serve **every** production tenant, so all tenants pick up the new code at the same moment. | comment in `treasury-rest-api-docker.yml` ("Compute tags") |
-| Schema deploys are manual, one tenant per run. | `.github/workflows/economy-flyway-migrate.yml` |
+| Schema changes are applied by Treasury when each server starts, so each tenant migrates when its server restarts. | `treasury/.../startup/SchemaMigrator.java` |
 | The production Paper bundle (Treasury, Business, ChestShop, TreasuryAPI) is published by CI with a manifest; installation is a separate coordinated operation and requires restart. | [build-and-test.md](build-and-test.md#the-release-bundle) |
 | **New code needs the new schema:** it reads `economy_players` (V17), the `account_access` *table* (V18) and the `account_read_access_api` / `_web` views (V22). On a V15 database those queries fail. | `treasury`, `business`, `treasury-rest-api`, `economy-explorer` |
 | **Old code needs the old schema:** pre-cutover code reads `firm_players` and `player_login_times` (explorer, REST API, Business, Treasury), which **V19 drops**. V18 drops `account_members`, `account_authorizers`, `account_group_members`, `account_group_authorizers` — the tables a pre-`account_access` Treasury build reads and writes. | `V18__…sql:92-95`, `V19__…sql:17-18` |
@@ -61,12 +61,16 @@ rebuilds indexes and must be timed separately.
    decisions for outstanding PRs before freezing. Passing CI is required; remaining
    real-provider, graphical and Bedrock acceptance needs explicit evidence or an
    agreed release disposition. See [PAR-520](https://app.taskl.ie/w/paradaux/issues/PAR-520).
-2. **Read each tenant's plan.** Run **Economy Flyway · Info (read-only)** for
-   `democracycraft` and `statecraft` from the frozen revision. Record the workflow
+2. **Read each tenant's plan.** From a checkout of the frozen revision, run
+   `:economy-flyway:flywayInfo` and
+   `:economy-flyway:flywayValidate '-Dflyway.ignoreMigrationPatterns=*:pending'` for
+   `democracycraft` and `statecraft` (set `FLYWAY_URL`, `FLYWAY_USER`,
+   `FLYWAY_PASSWORD` and `FLYWAY_SCHEMA`; see
+   [database.md](database.md#deploying-a-schema-change)). Record the checkout
    SHA, actual applied/pending versions and compatibility-view state.
-   - The workflow ignores **pending** migrations during validation. Its validation
-     step is **fatal** for checksum mismatches, failed or missing migrations.
-     An expected pending list does not make a failed workflow acceptable.
+   - With that flag, validation ignores **pending** migrations. It is **fatal** for checksum
+     mismatches, failed or missing migrations. An expected pending list does not
+     make a failed validation acceptable.
    - V17/V18 were edited before release, and the historical V38 collision was
      reconciled to taxation V38 and employment V39. V40/V41 are now withdrawn
      and their version numbers retired; staging requires a pre-V40 rebuild. Inspect any
@@ -163,9 +167,11 @@ nothing old may run after destructive migration or SYSTEM label remediation.
    staging from its pre-V40 backup before proceeding; do not use Flyway repair
    to bypass withdrawn migrations. Preserve original SYSTEM labels until V42
    has captured their routing keys.
-3. Run **Economy Flyway · Migrate** from the selected `main` release revision,
-   `target` = tenant, `confirm_target` = the same name, `baseline` = **off**.
-   Record the checkout SHA. Require every expected migration through V42 successful
+3. Run `:economy-flyway:flywayMigrate` from a checkout of the selected `main`
+   release revision against the tenant, without `-Pbaseline=true`. (If this step
+   is skipped, Treasury applies the same bundled migrations when it starts in
+   step 4; running them here keeps the migration under operator control while every
+   writer is stopped.) Record the checkout SHA. Require every expected migration through V42 successful
    and nothing pending; validate the resulting history. Do not advance main during
    the tenant runs.
 4. Repeat for the other tenant. Every tenant sharing new images must be ready
@@ -227,7 +233,7 @@ with `openssl rand -base64 48`.
 
 ## 6. Verify before reopening
 
-- **Schema:** the Migrate run's final `flywayInfo`, or **Info** again — nothing pending.
+- **Schema:** `:economy-flyway:flywayInfo` against each tenant, or Treasury's `Economy schema ready` startup message — nothing pending.
 - **Money:** run `ops/money-invariants.sql` against each tenant; `status` must be `OK`.
 - **SYSTEM routing:** resolve original plugin keys to the recorded account IDs;
   verify owners, balances, balance-row counts and ledger invariants after any label

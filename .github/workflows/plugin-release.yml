@@ -15,18 +15,10 @@ jobs:
   ci:
     name: Require full CI for release commit
     if: github.ref == 'refs/heads/main'
-    runs-on: ubuntu-latest
-    timeout-minutes: 110
+    uses: ./.github/workflows/ci-gate-wait.yml
     permissions:
       contents: read
       actions: read
-    steps:
-      - name: Checkout CI gate tooling
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-      - name: Wait for this commit's full main-push CI and ci-gate
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: python3 ops/plugin-deploy/ci_gate.py
 
   publish:
     outputs:
@@ -34,6 +26,7 @@ jobs:
     needs: ci
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    environment: production-publish
     permissions:
       contents: write
 
