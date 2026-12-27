@@ -69,6 +69,58 @@ describe('avatar proxy', () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
+  /** An upstream body delivered in the given chunks, recording whether the reader cancelled it. */
+  function chunked(chunks: Uint8Array[], headers: Record<string, string> = {}) {
+    const state = { cancelled: false, pulled: 0 };
+    const body = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        const chunk = chunks[state.pulled++];
+        if (chunk) controller.enqueue(chunk);
+        else controller.close();
+      },
+      cancel() { state.cancelled = true; },
+    });
+    return { state, response: new Response(body, { status: 200, headers: { 'content-type': 'image/png', ...headers } }) };
+  }
+
+  it('passes the body through chunk by chunk with the same headers', async () => {
+    const parts = [Uint8Array.of(1, 2, 3), Uint8Array.of(4, 5), Uint8Array.of(6)];
+    const { response } = chunked(parts);
+    vi.stubGlobal('fetch', vi.fn(async () => response));
+    const res = await call(UUID);
+    expect(res.status).toBe(200);
+    expect(res.headers.get('content-type')).toBe('image/png');
+    expect(res.headers.get('cache-control')).toContain('max-age=86400');
+    expect(res.headers.get('x-content-type-options')).toBe('nosniff');
+    expect([...new Uint8Array(await res.arrayBuffer())]).toEqual([1, 2, 3, 4, 5, 6]);
+  });
+
+  it('does not read the rest of a body that declares more than the limit', async () => {
+    const { response, state } = chunked([new Uint8Array(1024)], { 'content-length': String(256 * 1024 + 1) });
+    vi.stubGlobal('fetch', vi.fn(async () => response));
+    const res = await call(UUID);
+    expect(res.headers.get('content-type')).toBe('image/svg+xml');
+    expect(state.cancelled).toBe(true);
+    expect(state.pulled).toBeLessThanOrEqual(1); // the stream's own priming read, nothing more
+  });
+
+  it('cuts off a body that grows past the limit without declaring a size, and stops reading upstream', async () => {
+    const chunk = new Uint8Array(100 * 1024);
+    const { response, state } = chunked([chunk, chunk, chunk, chunk, chunk]);
+    vi.stubGlobal('fetch', vi.fn(async () => response));
+    const res = await call(UUID);
+    expect(res.headers.get('content-type')).toBe('image/png');
+    await expect(res.arrayBuffer()).rejects.toThrow();
+    expect(state.cancelled).toBe(true);
+    expect(state.pulled).toBeLessThan(5);
+  });
+
+  it('serves the placeholder for a body whose first chunk is empty', async () => {
+    const { response } = chunked([new Uint8Array(0)]);
+    vi.stubGlobal('fetch', vi.fn(async () => response));
+    expect((await call(UUID)).headers.get('content-type')).toBe('image/svg+xml');
+  });
+
   it('honours a configured template', () => {
     expect(avatarUpstreamUrl('abc', 64, 'https://heads.example/{uuid}.png?s={size}')).toBe('https://heads.example/abc.png?s=64');
   });

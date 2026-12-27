@@ -1,7 +1,10 @@
 // Player head proxy for <PlayerHead>. The browser only ever talks to us: the
 // upstream head service sees this server, never a visitor's IP, cookies or
 // referrer. Responses are cached for 24 hours here (fetch data cache) and in
-// the browser.
+// the browser. The body is passed through as a stream with a byte counter: a
+// non-image, an empty body or a declared size over MAX_BYTES gets the
+// placeholder before any byte is sent, and a body that grows past MAX_BYTES
+// anyway is cut off, so the route never holds more than a chunk of it.
 
 import { playerKnown } from '@/lib/services/avatar';
 
@@ -24,6 +27,42 @@ export function avatarUpstreamUrl(uuid: string, size: number, template = process
   return template.replace('{uuid}', uuid).replace('{size}', String(size));
 }
 
+/**
+ * The body as a stream that errors once it has carried more than `limit` bytes
+ * (cancelling the upstream read), or null when there is no body or it is empty.
+ * The first chunk is read before returning, so an empty body can still be
+ * answered with the placeholder.
+ */
+async function boundedStream(body: ReadableStream<Uint8Array> | null, limit: number): Promise<ReadableStream<Uint8Array> | null> {
+  if (!body) return null;
+  const reader = body.getReader();
+  const first = await reader.read();
+  if (first.done || first.value.byteLength === 0 || first.value.byteLength > limit) {
+    await reader.cancel();
+    return null;
+  }
+  let seen = first.value.byteLength;
+  let pending: Uint8Array | undefined = first.value;
+  return new ReadableStream<Uint8Array>({
+    async pull(controller) {
+      if (pending) {
+        controller.enqueue(pending);
+        pending = undefined;
+        return;
+      }
+      const next = await reader.read();
+      if (next.done) return controller.close();
+      seen += next.value.byteLength;
+      if (seen > limit) {
+        await reader.cancel();
+        return controller.error(new Error('avatar body exceeds the size limit'));
+      }
+      controller.enqueue(next.value);
+    },
+    cancel: (reason) => reader.cancel(reason),
+  });
+}
+
 export async function GET(request: Request, { params }: { params: Promise<{ uuid: string }> }): Promise<Response> {
   const { uuid: raw } = await params;
   if (!UUID.test(raw)) return new Response('Invalid player UUID', { status: 400, headers: { 'Cache-Control': 'no-store' } });
@@ -43,8 +82,13 @@ export async function GET(request: Request, { params }: { params: Promise<{ uuid
     });
     const type = upstream.headers.get('content-type') ?? '';
     if (!upstream.ok || !type.startsWith('image/png')) return fallback(size);
-    const body = await upstream.arrayBuffer();
-    if (body.byteLength === 0 || body.byteLength > MAX_BYTES) return fallback(size);
+    const declared = Number(upstream.headers.get('content-length'));
+    if (Number.isFinite(declared) && declared > MAX_BYTES) {
+      await upstream.body?.cancel();
+      return fallback(size);
+    }
+    const body = await boundedStream(upstream.body, MAX_BYTES);
+    if (!body) return fallback(size);
     return new Response(body, { status: 200, headers: { 'Content-Type': 'image/png', 'Cache-Control': CACHE, 'X-Content-Type-Options': 'nosniff' } });
   } catch {
     return fallback(size);
