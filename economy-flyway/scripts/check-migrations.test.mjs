@@ -232,6 +232,11 @@ for (const version of [40, 41]) {
   });
 }
 
+// The version after the newest migration in the repository, so these tests keep
+// working as real migrations are added.
+const nextVersion =
+  Math.max(...readdirSync(source).map((name) => Number(/^V(\d+)__/.exec(name)?.[1] ?? 0))) + 1;
+
 const taxKindRejected = [
   ['MODIFY COLUMN', 'ALTER TABLE ledger_txns MODIFY COLUMN tax_kind VARCHAR(12) GENERATED ALWAYS AS (NULL) VIRTUAL;'],
   ['MODIFY without COLUMN', 'ALTER TABLE ledger_txns MODIFY tax_kind VARCHAR(12) AS (NULL) VIRTUAL;'],
@@ -250,11 +255,13 @@ const taxKindRejected = [
 ];
 for (const [label, sql] of taxKindRejected) {
   test(`a new migration that alters tax_kind is rejected (${label})`, (t) => {
-    const f = fixture(t, { currentBase: true, baseMaxVersion: 72 });
-    writeFileSync(join(f.migrations, 'V73__retype_tax_kind.sql'), `${sql}\n`);
+    const f = fixture(t, { currentBase: true });
+    const name = `V${nextVersion}__retype_tax_kind.sql`;
+    writeFileSync(join(f.migrations, name), `${sql}\n`);
     const result = f.run();
     assert.equal(result.status, 1);
-    assert.match(result.stderr, /V73__retype_tax_kind\.sql.*alters ledger_txns\.tax_kind/);
+    assert.ok(result.stderr.includes(name), result.stderr);
+    assert.match(result.stderr, /alters ledger_txns\.tax_kind/);
   });
 }
 
@@ -272,8 +279,8 @@ const taxKindAccepted = [
 ];
 for (const [label, sql] of taxKindAccepted) {
   test(`a new migration that leaves tax_kind alone is accepted (${label})`, (t) => {
-    const f = fixture(t, { currentBase: true, baseMaxVersion: 72 });
-    writeFileSync(join(f.migrations, 'V73__unrelated.sql'), `${sql}\n`);
+    const f = fixture(t, { currentBase: true });
+    writeFileSync(join(f.migrations, `V${nextVersion}__unrelated.sql`), `${sql}\n`);
     const result = f.run();
     assert.equal(result.status, 0, result.stderr);
   });
