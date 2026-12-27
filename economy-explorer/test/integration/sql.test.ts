@@ -19,6 +19,7 @@ import { activeGroupMembership } from '@/lib/sql/group-membership';
 import { findAccountsForPlayer } from '@/lib/sql/me';
 import { findIdentityBySub } from '@/lib/sql/identity';
 import { getDailyVolume, getActivityComparison } from './reference/liveBridgeVolume';
+import { rankingWindow } from '@/lib/marketWindow';
 import { listItemSales, getMarketFirm, listFirmMarketItems, listMarketFirms, countMarketFirms } from '@/lib/sql/market';
 import mysql from 'mysql2/promise';
 import { gini } from '@/lib/derived';
@@ -244,25 +245,57 @@ d('firm market drilldown honours the ?days window', () => {
     expect(items.map((i) => i.item_key).sort()).toEqual(['DIAMOND', 'GOLD_INGOT', 'IRON_INGOT']);
   });
 
-  it('ranks all-time firm totals before pagination and excludes non-firm sales', async () => {
-    expect(await listMarketFirms(10, 0)).toEqual([
-      { firm_id: 1, display_name: 'Acme Corp', sale_count: 3, total_quantity: 29, total_volume: '150.00' },
-      { firm_id: 2, display_name: 'TaxFree Co', sale_count: 1, total_quantity: 1, total_volume: '25.00' },
-    ]);
-    expect(await countMarketFirms()).toBe(2);
-    expect((await listMarketFirms(1, 0)).map((f) => f.firm_id)).toEqual([1]);
-    expect((await listMarketFirms(1, 1)).map((f) => f.firm_id)).toEqual([2]);
-    expect(await listMarketFirms(1, 2)).toEqual([]);
-  });
+  describe('firm ranking by income over the last 30 days', () => {
+    const window = rankingWindow(new Date());
+    const insertFlow = (account: number, dayExpr: string, inflow: string, internal = 0) =>
+      sql`INSERT INTO explorer_rollup_account_day (account_id, day, plugin_key, inflow, is_internal)
+           VALUES (${account}, ${sql.raw(dayExpr)}, '', ${inflow}, ${internal})`.execute(db);
 
-  it('breaks equal-volume ties by firm ID for stable pagination', async () => {
-    await sql`UPDATE chestshop_sale SET total_price = 150.00 WHERE shop_firm_id = 2`.execute(db);
-    try {
-      expect((await listMarketFirms(1, 0)).map((f) => f.firm_id)).toEqual([1]);
-      expect((await listMarketFirms(1, 1)).map((f) => f.firm_id)).toEqual([2]);
-    } finally {
-      await sql`UPDATE chestshop_sale SET total_price = 25.00 WHERE shop_firm_id = 2`.execute(db);
-    }
+    beforeAll(async () => {
+      await sql`INSERT INTO accounts (account_id, account_type, owner_uuid_bin, display_name, is_archived)
+        VALUES (90, 'BUSINESS', UNHEX('0000000000000000000000000000DA7E'), 'TaxFree Account', 0)`.execute(db);
+      await sql`INSERT INTO firm_accounts (firm_id, account_id) VALUES (2, 90)`.execute(db);
+    });
+    afterAll(async () => {
+      await sql`DELETE FROM explorer_rollup_account_day WHERE account_id IN (3, 90)`.execute(db);
+      await sql`DELETE FROM firm_accounts WHERE account_id = 90`.execute(db);
+      await sql`DELETE FROM accounts WHERE account_id = 90`.execute(db);
+    });
+
+    it('ranks by inflows in the window, ignoring internal transfers and older days, before pagination', async () => {
+      await insertFlow(3, 'CURRENT_DATE', '40.00');
+      await insertFlow(3, 'CURRENT_DATE', '500.00', 1);
+      await insertFlow(3, 'CURRENT_DATE - INTERVAL 40 DAY', '9999.00');
+      await insertFlow(90, 'CURRENT_DATE - INTERVAL 5 DAY', '100.00');
+      expect(await listMarketFirms(10, 0, window.from, window.to)).toEqual([
+        { firm_id: 2, display_name: 'TaxFree Co', income: '100.00', sale_count: 1, total_quantity: 1, total_volume: '25.00' },
+        { firm_id: 1, display_name: 'Acme Corp', income: '40.00', sale_count: 3, total_quantity: 29, total_volume: '150.00' },
+      ]);
+      expect(await countMarketFirms()).toBe(2);
+      expect((await listMarketFirms(1, 0, window.from, window.to)).map((f) => f.firm_id)).toEqual([2]);
+      expect((await listMarketFirms(1, 1, window.from, window.to)).map((f) => f.firm_id)).toEqual([1]);
+      expect(await listMarketFirms(1, 2, window.from, window.to)).toEqual([]);
+    });
+
+    it('breaks equal income by firm ID for stable pagination, and ranks a firm with none last', async () => {
+      await sql`DELETE FROM explorer_rollup_account_day WHERE account_id IN (3, 90)`.execute(db);
+      expect((await listMarketFirms(10, 0, window.from, window.to)).map((f) => [f.firm_id, f.income])).toEqual([[1, '0.00'], [2, '0.00']]);
+      await insertFlow(3, 'CURRENT_DATE', '10.00');
+      await insertFlow(90, 'CURRENT_DATE', '10.00');
+      expect((await listMarketFirms(1, 0, window.from, window.to)).map((f) => f.firm_id)).toEqual([1]);
+      expect((await listMarketFirms(1, 1, window.from, window.to)).map((f) => f.firm_id)).toEqual([2]);
+    });
+
+    it('does not count inflows to a removed firm account', async () => {
+      await sql`DELETE FROM explorer_rollup_account_day WHERE account_id IN (3, 90)`.execute(db);
+      await insertFlow(90, 'CURRENT_DATE', '75.00');
+      await sql`UPDATE firm_accounts SET removed_at = CURRENT_TIMESTAMP WHERE account_id = 90`.execute(db);
+      try {
+        expect((await listMarketFirms(10, 0, window.from, window.to)).find((f) => f.firm_id === 2)?.income).toBe('0.00');
+      } finally {
+        await sql`UPDATE firm_accounts SET removed_at = NULL WHERE account_id = 90`.execute(db);
+      }
+    });
   });
 
   it('a 30-day window excludes the 40-day-old sale from totals and items', async () => {
