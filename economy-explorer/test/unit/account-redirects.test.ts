@@ -110,6 +110,11 @@ describe('removing a redirect', () => {
     });
   });
 
+  it('returns the audit note, and does not throw, when the removal is made but cannot be recorded', async () => {
+    boundary.audit.auditMutation.mockResolvedValueOnce('The change was made, but it could not be recorded in the audit log.');
+    await expect(removeAccountRedirect(manager, { playerUuid: PLAYER, expectedAccountId: 27107 })).resolves.toContain('audit log');
+  });
+
   it.each([
     ['no expected target', { playerUuid: PLAYER, expectedAccountId: null }],
     ['a missing expected target', { playerUuid: PLAYER }],

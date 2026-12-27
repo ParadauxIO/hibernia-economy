@@ -23,15 +23,12 @@ export async function saveFirmRole(id: number, edit: RoleEdit) {
   } catch (error) {
     return actionError(error, 'Save could not be confirmed. Reload before trying again.');
   }
-  // The audit row is part of the change: if it cannot be written the action fails.
-  try {
-    await auditMutation(viewer, {
-      action: 'firm.access.role', path: '/firms/access', targetType: 'firm', targetId: id,
-      before: { role: edit.name, revision: edit.revision },
-      after: { operation: edit.operation, role: edit.newName ?? edit.name, rank: edit.rank, actions: edit.actions },
-    });
-  } catch (error) {
-    return actionError(error, 'The change was saved but could not be recorded in the audit log.');
-  }
+  // The role is already saved: a failed audit row is logged at error level (lib/audit)
+  // and never reported as a failed save, which would invite a repeat.
+  await auditMutation(viewer, {
+    action: 'firm.access.role', path: '/firms/access', targetType: 'firm', targetId: id,
+    before: { role: edit.name, revision: edit.revision },
+    after: { operation: edit.operation, role: edit.newName ?? edit.name, rank: edit.rank, actions: edit.actions },
+  });
   return null;
 }

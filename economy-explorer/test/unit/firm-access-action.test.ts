@@ -51,9 +51,9 @@ it('refuses a viewer without the platform permission before any check', async ()
   expect(mocks.edit).not.toHaveBeenCalled();
 });
 
-it('fails the action when the audit write throws', async () => {
+it('still reports the saved change as a success when its audit row cannot be written', async () => {
   mocks.check.mockResolvedValueOnce(true);
-  mocks.audit.mockRejectedValueOnce(new Error('audit store down'));
-  expect(await saveFirmRole(1, { ...edit, actions: [] })).toBe('audit store down');
+  mocks.audit.mockResolvedValueOnce('The change was made, but it could not be recorded in the audit log.');
+  expect(await saveFirmRole(1, { ...edit, actions: [] })).toBeNull();
   expect(mocks.edit).toHaveBeenCalledTimes(1);
 });

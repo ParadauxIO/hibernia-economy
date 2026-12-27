@@ -8,7 +8,7 @@ import { actionError } from '@/lib/actionError';
 // account_redirects.manage permission and validates the input.
 
 type Failure = { ok: false; error: string };
-type ActionResult = { ok: true } | Failure;
+type ActionResult = { ok: true; note?: string } | Failure;
 
 function failure(e: unknown): Failure {
   return { ok: false, error: actionError(e) };
@@ -27,9 +27,9 @@ export async function reviewAccountRedirectAction(input: unknown): Promise<{ ok:
 export async function saveAccountRedirectAction(input: unknown): Promise<ActionResult> {
   const viewer = await requireLinkedViewer();
   try {
-    await saveAccountRedirect(viewer, input);
+    const note = await saveAccountRedirect(viewer, input);
     revalidatePath('/admin/account-redirects');
-    return { ok: true };
+    return { ok: true, ...(note ? { note } : {}) };
   } catch (e) {
     return failure(e);
   }
@@ -38,9 +38,9 @@ export async function saveAccountRedirectAction(input: unknown): Promise<ActionR
 export async function removeAccountRedirectAction(input: unknown): Promise<ActionResult> {
   const viewer = await requireLinkedViewer();
   try {
-    await removeAccountRedirect(viewer, input);
+    const note = await removeAccountRedirect(viewer, input);
     revalidatePath('/admin/account-redirects');
-    return { ok: true };
+    return { ok: true, ...(note ? { note } : {}) };
   } catch (e) {
     return failure(e);
   }

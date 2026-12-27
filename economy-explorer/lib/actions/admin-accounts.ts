@@ -14,7 +14,7 @@ import {
 import { isId } from '@/lib/util/ids';
 import { actionError } from '@/lib/actionError';
 
-type Result<T> = { ok: boolean; error?: string; result?: T };
+type Result<T> = { ok: boolean; error?: string; note?: string; result?: T };
 
 /** The account fields admin tools change, as recorded before and after. */
 function accountSnapshot(a: ExplorerAccountRow | null) {
@@ -38,12 +38,12 @@ async function run<T>(
   try {
     const before = await audit.before();
     const result = await op(viewer);
-    await auditMutation(viewer, {
+    const note = await auditMutation(viewer, {
       action: audit.action, path: audit.path, targetType: 'account', targetId: audit.targetId,
       before, after: await audit.after(result),
     });
     revalidatePath('/admin/accounts');
-    return { ok: true, result };
+    return { ok: true, result, ...(note ? { note } : {}) };
   } catch (e) {
     return { ok: false, error: actionError(e) };
   }

@@ -2,8 +2,10 @@ import { countRoleGrants, listRoleGrants } from '@/lib/sql/role-grants';
 import { sql } from 'kysely';
 import { db, uuidToBin } from '@/lib/db';
 import { getViewer } from '@/lib/auth/viewer';
+import { AuditWriteError, auditMutation } from '@/lib/audit';
+import { isManualGroupMember } from '@/lib/sql/group';
 import { createRole, updateRole, deleteRole, setDirectRoleMember, type RoleInput } from '@/lib/services/role';
-import { updateGroupMetadata, getGroup, setGroupCapabilities, addManualMember, setLuckpermsNode, deleteGroup, removeManualMember } from '@/lib/services/group';
+import { createGroup, updateGroupMetadata, getGroup, setGroupCapabilities, addManualMember, setLuckpermsNode, deleteGroup, removeManualMember } from '@/lib/services/group';
 import { resolveAuthorization, listRoleDefinitions, permissionsForRoles } from '@/lib/sql/role';
 vi.mock('@/lib/auth/viewer', () => ({ getViewer: vi.fn() }));
 import { permissionsFor } from '../role-fixtures';
@@ -492,6 +494,28 @@ d('configurable authorization policy', () => {
     for (const key of ['player', 'government', 'moderator', 'admin']) {
       expect(roles.find(r => r.key === key)?.permissions.sort()).toEqual(permissionsFor(key).sort());
     }
+  });
+  describe('an audit row that cannot be written rolls the change back', () => {
+    const unwritable = () => vi.mocked(getViewer).mockResolvedValue({ anon: false, keycloakSub: 'x'.repeat(200), minecraftUuid: ALICE, minecraftName: 'Alice', linked: true, role: 'admin', capabilities: ['player', 'admin'], permissions: permissionsFor('admin') });
+
+    it('leaves no role behind when the role change cannot be recorded', async () => {
+      unwritable();
+      await expect(createRole(custom)).rejects.toBeInstanceOf(AuditWriteError);
+      const roles = await sql<{ role_key: string }>`SELECT role_key FROM explorer_role_definition WHERE role_key = 'auditor'`.execute(db);
+      expect(roles.rows).toEqual([]);
+    });
+
+    it('leaves the group unchanged when the change cannot be recorded', async () => {
+      unwritable();
+      const viewer = await getViewer();
+      const record = (trx: Parameters<typeof auditMutation>[2]) => auditMutation(viewer, { action: 'group.member.add', path: '/p', targetType: 'group', targetId: 1, before: null, after: null }, trx);
+      const stranger = '00000000-0000-0000-0000-00000000f00d';
+      await expect(addManualMember(1, stranger, ALICE, record)).rejects.toBeInstanceOf(AuditWriteError);
+      expect(await isManualGroupMember(1, stranger)).toBe(false);
+      await expect(createGroup({ name: 'Never made', description: null, createdBy: ALICE }, record)).rejects.toBeInstanceOf(AuditWriteError);
+      const made = await sql`SELECT 1 FROM explorer_group WHERE name = 'Never made'`.execute(db);
+      expect(made.rows).toEqual([]);
+    });
   });
   it('creates and assigns a custom role, then applies edited permissions on the next resolution', async () => {
     await createRole(custom);

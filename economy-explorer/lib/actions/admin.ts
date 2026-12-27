@@ -31,7 +31,10 @@ import { actionError } from '@/lib/actionError';
 // (lib/audit.ts auditMutation). The before value is read just before the write;
 // the after value is what the write returned or a fresh read of the same thing.
 
-type ActionResult = { ok: boolean; error?: string };
+/** `note` is set when the change was made but its audit row could not be written (lib/audit AUDIT_NOTE). */
+type ActionResult = { ok: boolean; error?: string; note?: string };
+
+const withNote = (note: string | null): { note?: string } => (note ? { note } : {});
 
 function failure(e: unknown): ActionResult {
   return { ok: false, error: actionError(e) };
@@ -63,11 +66,10 @@ export async function createGroupAction(args: { name: string; description: strin
     const name = args.name.trim();
     if (!name) return { ok: false, error: 'Name is required.' };
     const description = args.description?.trim() || null;
-    const groupId = await createGroup({ name, description, createdBy: viewer.minecraftUuid });
-    await auditMutation(viewer, {
+    await createGroup({ name, description, createdBy: viewer.minecraftUuid }, (trx, groupId) => auditMutation(viewer, {
       action: 'group.create', path: '/admin/groups/create', targetType: 'group', targetId: groupId || name,
       before: null, after: { name, description },
-    });
+    }, trx));
     revalidatePath('/admin/groups');
     return { ok: true };
   } catch (e) {
@@ -81,8 +83,7 @@ export async function deleteGroupAction(groupId: number): Promise<ActionResult> 
   if (!isId(groupId)) return INVALID;
   try {
     const before = groupSnapshot(await getGroup(groupId));
-    await deleteGroup(groupId);
-    await auditMutation(viewer, { action: 'group.delete', path: '/admin/groups/delete', targetType: 'group', targetId: groupId, before, after: null });
+    await deleteGroup(groupId, (trx) => auditMutation(viewer, { action: 'group.delete', path: '/admin/groups/delete', targetType: 'group', targetId: groupId, before, after: null }, trx));
     revalidatePath('/admin/groups');
     return { ok: true };
   } catch (e) {
@@ -96,11 +97,10 @@ export async function setGroupCapabilitiesAction(groupId: number, capabilities: 
   if (!isId(groupId)) return INVALID;
   try {
     const before = (await getGroup(groupId))?.capabilities ?? null;
-    await setGroupCapabilities(groupId, capabilities);
-    await auditMutation(viewer, {
+    await setGroupCapabilities(groupId, capabilities, (trx) => auditMutation(viewer, {
       action: 'group.roles.update', path: '/admin/groups/capabilities', targetType: 'group', targetId: groupId,
       before: before && { roles: before }, after: { roles: [...new Set(capabilities)].sort() },
-    });
+    }, trx));
     revalidatePath(`/admin/groups/${groupId}`);
     revalidatePath('/admin/groups');
     return { ok: true };
@@ -115,12 +115,13 @@ export async function setLuckpermsNodeAction(groupId: number, node: string | nul
   if (!isId(groupId)) return INVALID;
   try {
     const before = await getGroup(groupId);
-    await setLuckpermsNode(groupId, node?.trim() || null);
-    const after = await getGroup(groupId);
-    await auditMutation(viewer, {
-      action: 'group.sync.update', path: '/admin/groups/luckperms-node', targetType: 'group', targetId: groupId,
-      before: before && { luckpermsNode: before.luckpermsNode, syncedMembers: before.luckpermsMemberCount },
-      after: after && { luckpermsNode: after.luckpermsNode, syncedMembers: after.luckpermsMemberCount },
+    await setLuckpermsNode(groupId, node?.trim() || null, async (trx) => {
+      const after = await getGroup(groupId, trx);
+      await auditMutation(viewer, {
+        action: 'group.sync.update', path: '/admin/groups/luckperms-node', targetType: 'group', targetId: groupId,
+        before: before && { luckpermsNode: before.luckpermsNode, syncedMembers: before.luckpermsMemberCount },
+        after: after && { luckpermsNode: after.luckpermsNode, syncedMembers: after.luckpermsMemberCount },
+      }, trx);
     });
     revalidatePath(`/admin/groups/${groupId}`);
     revalidatePath('/admin/groups');
@@ -138,11 +139,12 @@ export async function setGroupSyncSourceAction(groupId: number, source: 'busines
   try {
     const pick = (g: GroupSummary | null) => g?.syncSources.find((s) => s.source === source)?.selector ?? null;
     const before = pick(await getGroup(groupId));
-    await setGroupSyncSource(groupId, source, selector);
-    const after = pick(await getGroup(groupId));
-    await auditMutation(viewer, {
-      action: 'group.source.update', path: '/admin/groups/sync-source', targetType: 'group', targetId: groupId,
-      before: { source, selector: before }, after: { source, selector: after },
+    await setGroupSyncSource(groupId, source, selector, async (trx) => {
+      const after = pick(await getGroup(groupId, trx));
+      await auditMutation(viewer, {
+        action: 'group.source.update', path: '/admin/groups/sync-source', targetType: 'group', targetId: groupId,
+        before: { source, selector: before }, after: { source, selector: after },
+      }, trx);
     });
     revalidatePath(`/admin/groups/${groupId}`);
     revalidatePath('/admin/groups');
@@ -160,11 +162,10 @@ export async function addGroupMemberAction(groupId: number, identifier: string):
     const uuid = await resolvePlayerUuid(identifier);
     if (!uuid) return { ok: false, error: `No player found for "${identifier}".` };
     const was = await isManualMember(groupId, uuid);
-    await addManualMember(groupId, uuid, viewer.minecraftUuid);
-    await auditMutation(viewer, {
+    await addManualMember(groupId, uuid, viewer.minecraftUuid, (trx) => auditMutation(viewer, {
       action: 'group.member.add', path: '/admin/groups/member-add', targetType: 'group', targetId: groupId,
       before: { player: uuid, manualMember: was }, after: { player: uuid, manualMember: true },
-    });
+    }, trx));
     revalidatePath(`/admin/groups/${groupId}`);
     return { ok: true };
   } catch (e) {
@@ -178,11 +179,10 @@ export async function removeGroupMemberAction(groupId: number, playerUuid: strin
   if (!isId(groupId) || !isUuid(playerUuid)) return INVALID;
   try {
     const was = await isManualMember(groupId, playerUuid);
-    await removeManualMember(groupId, playerUuid);
-    await auditMutation(viewer, {
+    await removeManualMember(groupId, playerUuid, (trx) => auditMutation(viewer, {
       action: 'group.member.remove', path: '/admin/groups/member-remove', targetType: 'group', targetId: groupId,
       before: { player: playerUuid, manualMember: was }, after: { player: playerUuid, manualMember: false },
-    });
+    }, trx));
     revalidatePath(`/admin/groups/${groupId}`);
     return { ok: true };
   } catch (e) {
@@ -196,7 +196,7 @@ function keySnapshot(k: Awaited<ReturnType<typeof findAdminApiKey>>) {
   return k && { revoked: k.revoked === 1, expiresAt: k.expires_at?.toISOString() ?? null, owner: k.owner_uuid, type: k.key_type };
 }
 
-export async function revokeApiKeyAction(keyId: number): Promise<{ ok: boolean; error?: string }> {
+export async function revokeApiKeyAction(keyId: number): Promise<ActionResult> {
   const viewer = await requireLinkedViewer();
   requirePermission(viewer, 'api_keys.revoke');
   if (!isId(keyId)) return INVALID;
@@ -204,12 +204,12 @@ export async function revokeApiKeyAction(keyId: number): Promise<{ ok: boolean; 
     const before = keySnapshot(await findAdminApiKey(keyId));
     // ADT-14: route through the REST admin API (kysely stays read-only).
     await revokeApiKey(keyId);
-    await auditMutation(viewer, {
+    const note = await auditMutation(viewer, {
       action: 'api_key.revoke', path: '/admin/api-keys/revoke', targetType: 'api_key', targetId: keyId,
       before, after: keySnapshot(await findAdminApiKey(keyId)),
     });
     revalidatePath('/admin/api-keys');
-    return { ok: true };
+    return { ok: true, ...withNote(note) };
   } catch (e) {
     return failure(e);
   }
@@ -222,19 +222,19 @@ export async function revokeApiKeyAction(keyId: number): Promise<{ ok: boolean; 
  * (ADT-6), so the explorer no longer signs JWTs itself. The owner reissues
  * the new token in-game.
  */
-export async function rotateApiKeyAction(keyId: number): Promise<{ ok: boolean; expiresAt?: string; error?: string }> {
+export async function rotateApiKeyAction(keyId: number): Promise<{ ok: boolean; expiresAt?: string; error?: string; note?: string }> {
   const viewer = await requireLinkedViewer();
   requirePermission(viewer, 'api_keys.rotate');
   if (!isId(keyId)) return INVALID;
   try {
     const before = keySnapshot(await findAdminApiKey(keyId));
     const { expiresAt } = await rotateApiKey(keyId);
-    await auditMutation(viewer, {
+    const note = await auditMutation(viewer, {
       action: 'api_key.rotate', path: '/admin/api-keys/rotate', targetType: 'api_key', targetId: keyId,
       before, after: before && { ...before, expiresAt, tokenReplaced: true },
     });
     revalidatePath('/admin/api-keys');
-    return { ok: true, expiresAt };
+    return { ok: true, expiresAt, ...withNote(note) };
   } catch (e) {
     return { ok: false, error: actionError(e) };
   }
@@ -249,7 +249,7 @@ export async function setRateLimitAction(args: {
   ownerUuid: string;
   multiplier: number;
   note: string | null;
-}): Promise<{ ok: boolean; error?: string }> {
+}): Promise<ActionResult> {
   const viewer = await requireLinkedViewer();
   requirePermission(viewer, 'rate_limits.update');
   if (!isUuid(args.ownerUuid) || typeof args.multiplier !== 'number' || !Number.isFinite(args.multiplier)) return INVALID;
@@ -264,12 +264,12 @@ export async function setRateLimitAction(args: {
     } else {
       await setRateLimitOverride(args.ownerUuid, mult.toFixed(2), note);
     }
-    await auditMutation(viewer, {
+    const auditNote = await auditMutation(viewer, {
       action: 'rate_limit.update', path: '/admin/api-keys/rate-limit', targetType: 'player', targetId: args.ownerUuid,
       before, after: cleared ? { multiplier: '1.00', note: null } : { multiplier: mult.toFixed(2), note },
     });
     revalidatePath('/admin/api-keys');
-    return { ok: true };
+    return { ok: true, ...withNote(auditNote) };
   } catch (e) {
     return failure(e);
   }
@@ -285,10 +285,11 @@ export async function updateGroupMetadataAction(groupId: number, input: unknown)
   if (!isId(groupId)) return INVALID;
   try {
     const before = groupSnapshot(await getGroup(groupId));
-    await updateGroupMetadata(groupId, input);
-    await auditMutation(viewer, {
-      action: 'group.update', path: `/admin/groups/${groupId}`, targetType: 'group', targetId: groupId,
-      before, after: groupSnapshot(await getGroup(groupId)),
+    await updateGroupMetadata(groupId, input, async (trx) => {
+      await auditMutation(viewer, {
+        action: 'group.update', path: `/admin/groups/${groupId}`, targetType: 'group', targetId: groupId,
+        before, after: groupSnapshot(await getGroup(groupId, trx)),
+      }, trx);
     });
     revalidatePath('/admin/groups');
     revalidatePath(`/admin/groups/${groupId}`);

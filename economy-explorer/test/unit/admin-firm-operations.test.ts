@@ -4,6 +4,7 @@ import { getFirmHeader, getFirmOperationState } from '@/lib/sql/firm';
 import { changeFirmProprietor, releaseFirmName, setFirmTaxExempt, syncFirmAccounts } from '@/lib/treasury';
 import { operateFirmAction } from '@/lib/actions/admin-firms';
 import { auditMutation } from '@/lib/audit';
+import { revalidatePath } from 'next/cache';
 vi.mock('@/lib/auth/viewer', () => ({ getViewer: vi.fn() }));
 vi.mock('next/cache', () => ({ revalidatePath: vi.fn() }));
 vi.mock('@/lib/audit', () => ({ auditMutation: vi.fn() }));
@@ -32,4 +33,10 @@ it('validates untrusted inputs and audits a confirmed handover', async () => {
   expect(await operateFirmAction(1, { operation: 'proprietor', owner: ' Next ', confirmName: 'Acme' })).toMatchObject({ ok: true });
   expect(changeFirmProprietor).toHaveBeenCalledWith(1, 'Next');
   expect(auditMutation).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ action: 'firm.owner.change', before: expect.objectContaining({ proprietorUuid: 'old' }), after: expect.objectContaining({ result: expect.objectContaining({ proprietorUuid: 'next', accountIds: [3] }) }) }));
+});
+it('reports a committed handover as made, with a note and a refresh, when its audit row cannot be written', async () => {
+  vi.mocked(auditMutation).mockResolvedValue('The change was made, but it could not be recorded in the audit log.');
+  const result = await operateFirmAction(1, { operation: 'proprietor', owner: 'Next', confirmName: 'Acme' });
+  expect(result).toMatchObject({ ok: true, note: expect.stringContaining('audit log') });
+  expect(revalidatePath).toHaveBeenCalled();
 });

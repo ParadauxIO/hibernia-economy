@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { db } from '@/lib/db';
 import type { Kysely } from 'kysely';
 
 const state = vi.hoisted(() => ({ fail: false, params: [] as unknown[][], headers: new Headers() }));
@@ -32,7 +33,8 @@ vi.mock('@/lib/db', async () => {
 });
 vi.mock('@/lib/redis', () => ({ redis: () => null, tenantKey: (k: string) => k }));
 
-import { audit, AuditWriteError, auditMutation } from '@/lib/audit';
+import { audit, AUDIT_NOTE, AuditWriteError, auditMutation } from '@/lib/audit';
+import { actionError } from '@/lib/actionError';
 import type { Viewer } from '@/lib/auth/viewer';
 
 
@@ -50,9 +52,27 @@ beforeEach(() => {
 });
 
 describe('audit write failures', () => {
-  it('fails an admin change when its audit row cannot be written', async () => {
+  it('rolls an in-transaction change back by throwing when its audit row cannot be written', async () => {
     state.fail = true;
-    await expect(auditMutation(viewer, change)).rejects.toBeInstanceOf(AuditWriteError);
+    await expect(auditMutation(viewer, change, db)).rejects.toBeInstanceOf(AuditWriteError);
+  });
+
+  it('shows the AuditWriteError message, not the generic failure text', async () => {
+    state.fail = true;
+    const error = await auditMutation(viewer, change, db).catch((e: unknown) => e);
+    expect(actionError(error)).toBe(new AuditWriteError().message);
+    expect(actionError(error)).not.toMatch(/Try again later/);
+  });
+
+  it('reports a change that is already committed as made, with a note, and logs the failure at error level', async () => {
+    state.fail = true;
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    expect(await auditMutation(viewer, change)).toBe(AUDIT_NOTE);
+    expect(error).toHaveBeenCalledWith('[audit] insert failed:', expect.any(Error));
+  });
+
+  it('returns no note when the row is written', async () => {
+    expect(await auditMutation(viewer, change)).toBeNull();
   });
 
   it('keeps a view fail-open', async () => {
@@ -64,14 +84,17 @@ describe('audit write failures', () => {
 describe('audit source address', () => {
   const ipOf = () => state.params[0]!.find((p) => typeof p === 'string' && /^[0-9a-f.:]+$/i.test(p) && p.includes('.') && p !== '200');
 
-  it('uses the gateway address first, then the ingress address', async () => {
+  it('uses the gateway address', async () => {
     state.headers = new Headers({ 'x-envoy-external-address': '203.0.113.5', 'x-real-ip': '198.51.100.9' });
     await auditMutation(viewer, change);
     expect(ipOf()).toBe('203.0.113.5');
-    state.params = [];
-    state.headers = new Headers({ 'x-real-ip': '198.51.100.9' });
+  });
+
+  it('records no address without it, whatever other forwarding headers say', async () => {
+    state.headers = new Headers({ 'x-real-ip': '198.51.100.9', 'x-forwarded-for': '192.0.2.77' });
     await auditMutation(viewer, change);
-    expect(ipOf()).toBe('198.51.100.9');
+    expect(state.params[0]).not.toContain('198.51.100.9');
+    expect(state.params[0]).toContain(null);
   });
 
   it('never reads X-Forwarded-For', async () => {

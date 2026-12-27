@@ -17,14 +17,14 @@ export async function getFeatureFlagsForAdmin() {
 const inputSchema = z.object({ name: z.string().refine(validFlagKey, 'Invalid flag key.'), enabled: z.boolean(), revision: z.number().int().positive().max(2147483646) });
 export async function setFeatureFlag(input: { name: string; enabled: boolean; revision: number }): Promise<void> {
   const { name, enabled, revision } = inputSchema.parse(input);
-  const change = await withPolicyMutation('feature_flags.update', async (trx, actor) => {
+  await withPolicyMutation('feature_flags.update', async (trx, actor) => {
     const before = await lockFeatureFlag(name, trx);
     if (!before) throw new NotFoundError('Unknown feature flag.');
     if (before.revision !== revision) throw new Error('This flag changed since you opened it. Refresh before saving.');
     await writeFeatureFlag(name, enabled, actor.keycloakSub ?? 'unknown', trx);
     const after = await lockFeatureFlag(name, trx);
-    return { actor, before, after };
+    // In the same transaction: if the row cannot be written, the change rolls back.
+    await auditMutation(actor, { action: 'feature_flag.update', path: '/admin/feature-flags',
+      targetType: 'feature_flag', targetId: name, before, after }, trx);
   });
-  await auditMutation(change.actor, { action: 'feature_flag.update', path: '/admin/feature-flags',
-    targetType: 'feature_flag', targetId: name, before: change.before, after: change.after });
 }

@@ -135,11 +135,11 @@ export async function createGroup(args: {
   name: string;
   description: string | null;
   createdBy: string | null;
-}): Promise<number> {
+}, executor: Executor = db): Promise<number> {
   const r = await sql`
     INSERT INTO explorer_group (name, description, created_by_uuid_bin)
     VALUES (${args.name}, ${args.description}, ${args.createdBy ? uuidToBin(args.createdBy) : null})
-  `.execute(db);
+  `.execute(executor);
   return Number(r.insertId ?? 0);
 }
 
