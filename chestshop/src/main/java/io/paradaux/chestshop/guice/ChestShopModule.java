@@ -100,6 +100,9 @@ public class ChestShopModule extends AbstractModule {
                 .to(io.paradaux.chestshop.services.impl.LegacyShopImportServiceImpl.class)
                 .in(Singleton.class);
         bind(MarketResyncService.class).to(MarketResyncServiceImpl.class).in(Singleton.class);
+        bind(io.paradaux.chestshop.services.ShopItemAuditService.class)
+                .to(io.paradaux.chestshop.services.impl.ShopItemAuditServiceImpl.class)
+                .in(Singleton.class);
         bind(MaterialService.class).to(MaterialServiceImpl.class).in(Singleton.class);
         bind(PreviewService.class).to(PreviewServiceImpl.class).in(Singleton.class);
         bind(ProtectionService.class).to(ProtectionServiceImpl.class).in(Singleton.class);

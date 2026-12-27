@@ -167,7 +167,12 @@ public class ChestShop extends JavaPlugin {
 
         loadConfig(true);
 
-        itemCodes.migrateIfNeeded();
+        boolean dataVersionChanged = itemCodes.migrateIfNeeded();
+        if (dataVersionChanged) {
+            // Keep registry item keys as stored until the item audit has read them: the listeners
+            // registered below would otherwise rewrite them as chunks load.
+            injector.getInstance(MarketService.class).holdShopWrites(true);
+        }
 
         if (!injector.getInstance(IntegrationRegistrar.class).hookAll()) {
             getServer().getPluginManager().disablePlugin(this);
@@ -195,8 +200,20 @@ public class ChestShop extends JavaPlugin {
         // Chunks already loaded at enable never fire a ChunkLoadEvent for us — give them their previews.
         injector.getInstance(io.paradaux.chestshop.services.PreviewService.class)
                 .loadAll();
-        injector.getInstance(io.paradaux.chestshop.services.MarketResyncService.class)
-                .discoverLoadedChunks();
+        // Discovery rewrites registry item keys, so after a data-version change the audit reads the
+        // registry first and discovery starts once that snapshot is in memory.
+        Runnable discoverLoadedChunks =
+                () -> injector.getInstance(io.paradaux.chestshop.services.MarketResyncService.class)
+                        .discoverLoadedChunks();
+        if (dataVersionChanged) {
+            injector.getInstance(io.paradaux.chestshop.services.ShopItemAuditService.class)
+                    .queue(() -> {
+                        injector.getInstance(MarketService.class).holdShopWrites(false);
+                        discoverLoadedChunks.run();
+                    });
+        } else {
+            discoverLoadedChunks.run();
+        }
 
         // Optional: keep the shop registry clean when WorldEdit/FAWE bulk-removes
         // shops (WE bypasses Bukkit block events). Only touched when WE is present,

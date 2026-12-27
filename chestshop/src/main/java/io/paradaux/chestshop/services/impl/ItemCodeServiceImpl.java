@@ -98,9 +98,9 @@ public class ItemCodeServiceImpl implements ItemCodeService {
 
     /** Runs the one-time metadata re-serialisation if the server's data version advanced. */
     @Override
-    public void migrateIfNeeded() {
+    public boolean migrateIfNeeded() {
         try {
-            runMigrations();
+            return runMigrations();
         } finally {
             // The migrations rewrite blobs in place, so nothing read before them can be trusted.
             stackById.clear();
@@ -109,7 +109,7 @@ public class ItemCodeServiceImpl implements ItemCodeService {
         }
     }
 
-    private void runMigrations() {
+    private boolean runMigrations() {
         File versionFile = new File(dataFolder, "version");
         YamlConfiguration versionConfig = YamlConfiguration.loadConfiguration(versionFile);
 
@@ -128,7 +128,7 @@ public class ItemCodeServiceImpl implements ItemCodeService {
         int previousVersion = versionConfig.getInt("metadata-version", -1);
         int newVersion = currentMetadataVersion();
         if (previousVersion >= newVersion) {
-            return;
+            return false;
         }
         if (reserialiseAll(previousVersion, newVersion)) {
             versionConfig.set("metadata-version", newVersion);
@@ -141,6 +141,7 @@ public class ItemCodeServiceImpl implements ItemCodeService {
             log.warn(
                     "Error while updating Item Metadata database! While the plugin will still run it will work less efficiently.");
         }
+        return true;
     }
 
     /** The short Base62 code of an item that already has a store row, or {@code null}. Never writes. */
