@@ -75,17 +75,17 @@ export async function listDirectRoleMemberPage(key: string, state: AdminRoleMemb
 }
 
 /**
- * Whether the migration that seeds `firm.roles.manage` (V75) has been applied.
+ * Whether the migration that seeds `firm.roles.manage` (V76) has been applied.
  * The Explorer is deployed before the migration runs, so until then web role
  * editing keeps its earlier `firm.read` gate. If the schema history cannot be
- * read, the seeded permission row itself is the evidence: V75 inserts it for every
+ * read, the seeded permission row itself is the evidence: V76 inserts it for every
  * role that holds firm.read, and nothing else creates it. Only if both reads fail
  * does this throw: the caller must not guess which gate applies.
  */
 export async function firmRolesManageSeeded(): Promise<boolean> {
   try {
     const r = await sql<{ applied: number }>`
-      SELECT COUNT(*) AS applied FROM flyway_schema_history WHERE version = '75' AND success = 1
+      SELECT COUNT(*) AS applied FROM flyway_schema_history WHERE version = '76' AND success = 1
     `.execute(db);
     return Number(r.rows[0]?.applied) > 0;
   } catch (historyError) {

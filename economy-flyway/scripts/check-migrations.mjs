@@ -99,6 +99,13 @@ const collisionRenames = new Map([
   ['V38__global_name_namespace.sql', ['V40__global_name_namespace.sql', '10353f218560a91888356b24e207376301530185']],
 ]);
 
+// Two PRs merged a V75 within minutes on 2026-12-27; the second, never applied
+// anywhere, moves to V76. Permit that one rename from this exact migration tree.
+const v75CollisionBase = base.size > 0 &&
+  git('-C', root, 'rev-parse', `${baseRef}:${migrationDir}`) === '80df0af3acb707d94e7446b2fa7a4c5419e212d4';
+const v75Rename = ['V75__explorer_firm_roles_manage_permission.sql',
+  'V76__explorer_firm_roles_manage_permission.sql', 'd45b5bb0bcf072db4daba8d5f2037f49dd4c7fe6'];
+
 // V40/V41 were deployed only to disposable staging, which must be rebuilt
 // from a pre-V40 backup. Permit withdrawal only from this exact migration tree.
 // Keep both version numbers retired; V42 retains its original version/checksum.
@@ -124,6 +131,8 @@ for (const [name, blob] of base) {
     if (namespaceBase && withdrawn.get(name) === blob) continue;
     if (collisionBase && name === 'V38__global_name_namespace.sql' &&
         blob === withdrawn.get('V40__global_name_namespace.sql')) continue;
+    if (v75CollisionBase && name === v75Rename[0] && blob === v75Rename[2] &&
+        headBlobs.get(v75Rename[1]) === blob) continue;
     const correction = collisionBase && collisionRenames.get(name);
     if (correction && blob === correction[1] && headBlobs.get(correction[0]) === blob) continue;
     const renamedTo = [...headBlobs].find(([, b]) => b === blob)?.[0];
@@ -265,6 +274,7 @@ if (errors.length) {
 if (upgradeExcludes) {
   if (collisionBase) console.log([...collisionRenames.keys()].join('\n'));
   if (namespaceBase) console.log([...withdrawn.keys()].join('\n'));
+  if (v75CollisionBase) console.log(v75Rename[0]);
   process.exit(0);
 }
 if (upgradeTarget) {

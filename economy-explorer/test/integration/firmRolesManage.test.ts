@@ -11,7 +11,7 @@ import { HAS_DB, migrationFiles, resetDbThroughVersion, testDbOptions } from './
 import { db } from '@/lib/db';
 import { firmRolesManageSeeded } from '@/lib/sql/role';
 
-const V75 = () => readFileSync(migrationFiles().find((f) => /V75__/.test(f))!, 'utf8');
+const V76 = () => readFileSync(migrationFiles().find((f) => /V76__/.test(f))!, 'utf8');
 
 async function holders(permission: string): Promise<string[]> {
   const r = await sql<{ role_key: string }>`
@@ -20,7 +20,7 @@ async function holders(permission: string): Promise<string[]> {
   return r.rows.map((row) => row.role_key);
 }
 
-describe.runIf(HAS_DB)('V75 firm.roles.manage', () => {
+describe.runIf(HAS_DB)('V76 firm.roles.manage', () => {
   beforeAll(async () => {
     const { database, ...server } = testDbOptions();
     const admin = await mysql.createConnection(server);
@@ -37,9 +37,9 @@ describe.runIf(HAS_DB)('V75 firm.roles.manage', () => {
 
     const conn = await mysql.createConnection(testDbOptions());
     try {
-      await conn.query(V75());
+      await conn.query(V76());
       expect(await holders('firm.roles.manage')).toEqual(before);
-      await conn.query(V75());
+      await conn.query(V76());
       expect(await holders('firm.roles.manage')).toEqual(before);
     } finally { await conn.end(); }
     expect(before).toEqual(expect.arrayContaining(['player', 'admin', 'custom-reader']));
@@ -47,7 +47,7 @@ describe.runIf(HAS_DB)('V75 firm.roles.manage', () => {
   });
 
   it('reads the seeded permission row when the schema history cannot be read', async () => {
-    // The test database has no flyway_schema_history table; V75 has been applied above.
+    // The test database has no flyway_schema_history table; V76 has been applied above.
     expect(await firmRolesManageSeeded()).toBe(true);
     await sql`DELETE FROM explorer_role_permission WHERE permission = 'firm.roles.manage'`.execute(db);
     expect(await firmRolesManageSeeded()).toBe(false);
