@@ -46,8 +46,19 @@ describe.runIf(HAS_DB)('V75 firm.roles.manage', () => {
     expect(await holders('firm.roles.manage')).not.toContain('custom-other');
   });
 
-  it('does not guess when the schema history cannot be read', async () => {
-    // The test database has no flyway_schema_history table.
-    await expect(firmRolesManageSeeded()).rejects.toThrow();
+  it('reads the seeded permission row when the schema history cannot be read', async () => {
+    // The test database has no flyway_schema_history table; V75 has been applied above.
+    expect(await firmRolesManageSeeded()).toBe(true);
+    await sql`DELETE FROM explorer_role_permission WHERE permission = 'firm.roles.manage'`.execute(db);
+    expect(await firmRolesManageSeeded()).toBe(false);
+  });
+
+  it('throws when neither the history nor the permission table can be read', async () => {
+    await sql`RENAME TABLE explorer_role_permission TO explorer_role_permission_away`.execute(db);
+    try {
+      await expect(firmRolesManageSeeded()).rejects.toThrow();
+    } finally {
+      await sql`RENAME TABLE explorer_role_permission_away TO explorer_role_permission`.execute(db);
+    }
   });
 });

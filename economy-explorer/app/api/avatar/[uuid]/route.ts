@@ -1,7 +1,7 @@
 // Player head proxy for <PlayerHead>. The browser only ever talks to us: the
 // upstream head service sees this server, never a visitor's IP, cookies or
-// referrer. Responses are cached for 24 hours here (fetch data cache) and in
-// the browser. The body is passed through as a stream with a byte counter: a
+// referrer. The upstream fetch is not stored server-side (cache: 'no-store');
+// the response's Cache-Control lets the browser and any CDN keep it for 24 hours. The body is passed through as a stream with a byte counter: a
 // non-image, an empty body or a declared size over MAX_BYTES gets the
 // placeholder before any byte is sent, and a body that grows past MAX_BYTES
 // anyway is cut off, so the route never holds more than a chunk of it.

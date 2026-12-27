@@ -22,8 +22,12 @@ import {
 //   * relationship reads: GOVERNMENT and BUSINESS accounts read through an
 //     account or firm relationship rather than a global `.all` permission
 //     (auditRelationshipRead), throttled to one row per viewer, account and hour.
-// Every write is fail-open: an audit failure is logged and counted in
+// Views and relationship reads are fail-open: a failure is logged and counted in
 // explorer_audit_writes_total{outcome="error"}, and never fails the request.
+// A mutation written inside the change's own transaction (auditMutation with an
+// executor) is fail-closed: AuditWriteError rolls the change back. A mutation
+// whose change is already committed (REST calls) returns a note instead of
+// throwing.
 
 export type AuditTargetType =
   | 'account' | 'transaction' | 'firm' | 'player' | 'chestshop' | 'global'
