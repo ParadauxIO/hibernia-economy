@@ -167,7 +167,7 @@ public class ChestShop extends JavaPlugin {
 
         loadConfig(true);
 
-        itemCodes.migrateIfNeeded();
+        boolean dataVersionChanged = itemCodes.migrateIfNeeded();
 
         if (!injector.getInstance(IntegrationRegistrar.class).hookAll()) {
             getServer().getPluginManager().disablePlugin(this);
@@ -180,6 +180,10 @@ public class ChestShop extends JavaPlugin {
         injector.getInstance(io.paradaux.chestshop.services.HopperStockRefreshService.class)
                 .start();
         injector.getInstance(MarketService.class).init();
+        if (dataVersionChanged) {
+            injector.getInstance(io.paradaux.chestshop.services.ShopItemAuditService.class)
+                    .queue();
+        }
         injector.getInstance(io.paradaux.chestshop.commands.resolvers.FindItemResolver.class)
                 .start();
         // The first CraftSign text conversion can take an entire tick on a cold server.

@@ -66,6 +66,12 @@ public interface MarketService {
 
     BusinessApi business();
 
+    /**
+     * The registry key a shop with this item would be stored under. Read-only: it never stores an item
+     * code. Used to compare a sign's item with what the registry holds.
+     */
+    String itemKeyOf(ItemStack item);
+
     /** A shop's owning account, classified as personal / business firm / government / admin. */
     record Owner(Integer accountId, String type, Integer firmId, UUID ownerUuid, boolean admin) {}
 

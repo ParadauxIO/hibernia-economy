@@ -135,6 +135,20 @@ Configuration lives in `plugins/ChestShop/nexo.yml`, generated on first run:
 > Aliases are an admin convenience for nicer/shorter sign text. See
 > [Selling custom items](/docs/guides/chestshop-basics#selling-custom-items).
 
+### Name checks
+
+At startup, after `/nexo reload`, and when `itemAliases.yml` is reloaded, ChestShop writes a
+warning to the server log for each Nexo id, `nexo.yml` alias or `itemAliases.yml` alias value that
+also resolves as a vanilla material name. An alias for an item that is spelled out in full
+(`Diamond_Sword`) is used only when that exact name matches nothing else: a partial match on an
+alias value never replaces an exact vanilla or custom-item name.
+
+After a server update that changes the data version, ChestShop re-reads the item line of each
+registered shop sign as its chunk loads. A shop whose sign now resolves to a different item than the
+one in the registry is logged (the first 50) and counted. Players with `ChestShop.admin` see a
+summary line when it is found and when they join. The shops themselves are not changed or turned
+off.
+
 ## DemocracyCraft-specific behaviour (not config)
 
 These are fork behaviours with no config key — worth knowing they exist:

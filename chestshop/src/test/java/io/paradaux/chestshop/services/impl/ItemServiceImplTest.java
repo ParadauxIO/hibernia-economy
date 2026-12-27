@@ -343,6 +343,26 @@ class ItemServiceImplTest extends ServerTest {
     }
 
     @Test
+    void parse_aliasValueDoesNotChangeTheItemAnExactVanillaNameResolvesTo() {
+        writeAliases("Diamond: Diamond_Sword_Deluxe\n");
+        ItemServiceImpl svc = newService();
+
+        assertThat(svc.parse("Diamond_Sword").getType()).isEqualTo(Material.DIAMOND_SWORD);
+        assertThat(svc.parse("Diamond_Sword_Deluxe").getType()).isEqualTo(Material.DIAMOND);
+    }
+
+    @Test
+    void parse_aliasValueDoesNotOverrideAnExactCustomItemName() {
+        writeAliases("Diamond: Gemstone\n");
+        ItemServiceImpl svc = newService();
+        CustomItemResolver resolver = mock(CustomItemResolver.class);
+        when(resolver.parseItem("Gem")).thenReturn(item(Material.EMERALD, 1));
+        svc.registerCustomItemResolver(resolver);
+
+        assertThat(svc.parse("Gem").getType()).isEqualTo(Material.EMERALD);
+    }
+
+    @Test
     void parse_resolvesAliasByMultiWordPartMatch() {
         // lowercase "aa bb" prefixes each word of the alias value "aa bbcc" (prefix startsWith
         // fails, so the multi-word part-by-part match path runs and succeeds).

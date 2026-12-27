@@ -204,6 +204,11 @@ public class MarketServiceImpl implements MarketService {
         }
     }
 
+    @Override
+    public String itemKeyOf(ItemStack item) {
+        return identity(item).key();
+    }
+
     private record ItemIdentity(String key, String name, boolean custom, String data) {}
 
     /** Resolve plugin item identity once per observation, not once per DTO field. */

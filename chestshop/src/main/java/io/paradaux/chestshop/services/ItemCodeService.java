@@ -15,8 +15,12 @@ import org.bukkit.inventory.ItemStack;
  */
 public interface ItemCodeService {
 
-    /** Runs the one-time metadata re-serialisation if the server's data version advanced. */
-    void migrateIfNeeded();
+    /**
+     * Runs the one-time metadata re-serialisation if the server's data version advanced.
+     *
+     * @return whether the data version advanced, so signs may now resolve to different items
+     */
+    boolean migrateIfNeeded();
 
     /**
      * The short Base62 code of an item that already has a store row, or {@code null} if it has none.

@@ -339,7 +339,12 @@ Treasury and Business so a sale can pay a player or a firm.
   and in `queryString` only for sign-width requests. Configured code aliases still take
   precedence over shorthands. The unlimited-width name remains the market `item_key` and
   wildcard match target. Creation permissions use `ItemCodeService` directly so aliases
-  and shorthands cannot hide item-specific denials. Names are in code, not config,
+  and shorthands cannot hide item-specific denials. A partial match on a configured alias value
+  applies only when no custom item or vanilla material has the exact name (ADT-265).
+  `ShopItemAuditService` re-reads registered shop signs after a data-version change
+  (`ItemCodeService.migrateIfNeeded` returns true) and reports rows whose resolved
+  `MarketService.itemKeyOf` differs from the stored key, without changing them.
+  Names are in code, not config,
   because a name is persisted on every sign that uses it;
   renaming one strands those signs. An item gets a shorthand only if
   `MaterialService.equals` matches it to the plain item the name parses back to, which
