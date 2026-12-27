@@ -410,7 +410,7 @@ class JwtTokenVerifierTest {
 
     // ── helpers ─────────────────────────────────────────────────────────────────
 
-    // ── consistency checks: report-only by default, rejecting when enforced ─────
+    // ── consistency checks: rejecting by default, warn-only when not enforced ────
 
     private static String noExpiryToken() {
         return Jwts.builder()
@@ -462,7 +462,7 @@ class JwtTokenVerifierTest {
 
     @Test
     void missingExpiry_isAcceptedAndWarnsWithKeyIdAndCheckOnly() {
-        JwtTokenVerifier verifier = verifierFor(personalKey());
+        JwtTokenVerifier verifier = verifierFor(personalKey(), false, System::nanoTime);
         String token = noExpiryToken();
         var warnings =
                 captureWarnings(() -> assertThat(verifier.verify(token).keyId()).isEqualTo(KID));
@@ -474,7 +474,7 @@ class JwtTokenVerifierTest {
 
     @Test
     void subjectDifferingFromTheKeyOwner_isAcceptedAndWarns() {
-        JwtTokenVerifier verifier = verifierFor(personalKey());
+        JwtTokenVerifier verifier = verifierFor(personalKey(), false, System::nanoTime);
         var warnings = captureWarnings(
                 () -> assertThat(verifier.verify(otherSubjectToken()).keyId()).isEqualTo(KID));
         assertThat(warnings)
@@ -484,7 +484,7 @@ class JwtTokenVerifierTest {
 
     @Test
     void serviceTokenCarryingAccountOrFirmScope_isAcceptedAndWarns() {
-        JwtTokenVerifier verifier = verifierFor(serviceKey());
+        JwtTokenVerifier verifier = verifierFor(serviceKey(), false, System::nanoTime);
         var warnings = captureWarnings(() -> {
             assertThat(verifier.verify(baseBuilder("SERVICE", b -> b.claim("acc", ACC))
                                     .signWith(KEY)
@@ -519,6 +519,12 @@ class JwtTokenVerifierTest {
             verifier.verify(token);
         });
         assertThat(warnings).hasSize(2);
+    }
+
+    @Test
+    void defaultVerifier_rejectsMismatches() {
+        assertInvalid(verifierFor(personalKey()), otherSubjectToken(), "INVALID_TOKEN");
+        assertInvalid(verifierFor(personalKey()), noExpiryToken(), "INVALID_TOKEN");
     }
 
     @Test
