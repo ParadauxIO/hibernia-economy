@@ -459,18 +459,17 @@ class ApiKeyServiceImplTest {
         return k;
     }
 
+    /**
+     * The given players are authorizers of the account. Only the group-aware check answers
+     * true; the direct-rows list stays empty, so a test passes only when the service asks
+     * the group-aware question (an authorizer reached through a LuckPerms group has no row).
+     */
     private void stubAuthorizers(int accountId, UUID... uuids) {
-        when(treasuryApi.getAuthorizers(accountId))
-                .thenReturn(java.util.Arrays.stream(uuids)
-                        .map(u -> io.paradaux.treasury.model.economy.AccountMember.builder()
-                                .accountId(accountId)
-                                .memberUuid(u)
-                                .build())
-                        .toList());
+        for (UUID u : uuids) when(treasuryApi.isAccountAuthorizer(u, accountId)).thenReturn(true);
     }
 
     @Test
-    void revokeKey_government_currentAuthorizerWhoDidNotIssueIt_revokes() {
+    void revokeKey_government_authorizerThroughAGroupWhoDidNotIssueIt_revokes() {
         UUID issuer = UUID.randomUUID();
         UUID authorizer = UUID.randomUUID();
         stubAuthorizers(42, authorizer);
@@ -520,7 +519,7 @@ class ApiKeyServiceImplTest {
     }
 
     @Test
-    void listGovernmentKeys_includesOwnedKeysAndKeysOfAccountsTheCallerAuthorizes() {
+    void listGovernmentKeys_includesOwnedKeysAndKeysOfAccountsTheCallerAuthorizesThroughAGroup() {
         UUID player = UUID.randomUUID();
         UUID issuer = UUID.randomUUID();
         ApiKey owned = governmentKey(3, 41, player);

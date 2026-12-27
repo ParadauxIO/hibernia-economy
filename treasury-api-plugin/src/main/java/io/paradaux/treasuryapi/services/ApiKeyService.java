@@ -47,7 +47,8 @@ public interface ApiKeyService {
 
     /**
      * Lists the GOVERNMENT keys the player owns, plus every GOVERNMENT key of each government
-     * account the player is currently a direct authorizer of, whoever issued it (ADT-269).
+     * account the player is currently an authorizer of (directly or through a group), whoever
+     * issued it (ADT-269).
      */
     List<ApiKey> listGovernmentKeys(UUID playerUuid);
 

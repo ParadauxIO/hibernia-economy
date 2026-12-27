@@ -53,6 +53,7 @@ before enabling either feature.
 |---|---|---|
 | `business.direct_debits` | V54 through V60 | Deploy Business, REST and Explorer together. Review outstanding reservations and overdue agreements before resuming. |
 | `treasury.government_api_keys` | V53 through V60 | Deploy TreasuryAPI, REST and Explorer. Check issuance permissions. New keys have no default spending ceiling. |
+| `treasury.government_key_access_check` | V73 | Needs `treasury.government_api_keys`. Confirm the LuckPerms group sync is running (`MAX(synced_at)` in `explorer_lp_group_member` is recent). A government key then works only while its owner can spend from the key's account; otherwise REST returns `403 KEY_OWNER_NO_ACCESS`, including on rotation. |
 
 Pausing hides the new activity views and blocks oversight changes. Government
 keys can still be listed and revoked. A pause preserves earlier limits and

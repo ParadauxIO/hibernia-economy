@@ -112,6 +112,12 @@ public interface TreasuryApi {
     /** Whether the player is a member or authorizer, directly or through a group. */
     boolean canSpendFromAccount(UUID uuid, int accountId);
 
+    /**
+     * Whether the player is an authorizer of the account, directly or through a LuckPerms
+     * group. Group membership is read from LuckPerms for an online player.
+     */
+    boolean isAccountAuthorizer(UUID uuid, int accountId);
+
     boolean canAccessAccount(UUID uuid, int accountId);
 
     boolean accountHasBalance(UUID uuid, int accountId);

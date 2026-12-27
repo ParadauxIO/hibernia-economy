@@ -12,8 +12,8 @@ requires no API token.
 |---|---|
 | Player with `treasuryapi.government.issue` | Issue and reissue their own keys only for active government accounts where they are a member or authorizer, directly or through a group. The permission defaults to false even for operators. Keep it off general government roles. |
 | Original issuer | List and revoke their own keys with the default list and revoke permissions, even during a pause. Reissue is limited to the key's current owner. |
-| Current authorizer of the account | List and revoke every government key of that account, including keys another official issued, even during a pause. This covers authorizer access recorded directly on the account; access held only through a group is not included. |
-| Token holder | Act within the stored account scope and rotate the token through REST. Removing the issuer's permission leaves existing credentials active. Revoke a compromised key. |
+| Current authorizer of the account | List and revoke every government key of that account, including keys another official issued, even during a pause. Authorizer access recorded directly on the account and access held through a group both count; the group is read from LuckPerms for the player running the command. |
+| Token holder | Act within the stored account scope and rotate the token through REST. Removing the issuer's permission leaves existing credentials active while `treasury.government_key_access_check` is off. Revoke a compromised key. |
 
 TreasuryAPI stores the issuer, key type, account ID and token identifier in
 `api_keys`. The token appears once in chat. REST requires a positive integer
@@ -31,6 +31,37 @@ account, or removing their permission, does not revoke the keys they issued.
 Include revoking their keys in the removal. A key can be revoked by its owner, by a current authorizer of the
 account with `/treasuryapi government revoke <keyId>` (`/treasuryapi government list`
 shows the account's keys), or by an admin in **Admin → API keys**.
+
+## Key owner access check
+
+While `treasury.government_key_access_check` is on, REST accepts a government key
+only while its owner can spend from the key's account. This is checked on every
+request, including `POST /api/v1/auth/rotate`. The owner can spend when they are:
+
+- the owner of the account, or
+- a member or authorizer of the account recorded directly (`account_access`, not removed), or
+- in a LuckPerms group holding a member or authorizer grant on the account
+  (`account_group_access` joined to `explorer_lp_group_member`).
+
+Otherwise REST answers `403 KEY_OWNER_NO_ACCESS` and the key stays valid, so it
+works again when the owner regains access. The rule is the same one webhook
+subscriptions use to stay tied to a government account.
+
+LuckPerms is the source of truth for group access. `GroupReconciliationTask` in
+TreasuryAPI copies group membership into `explorer_lp_group_member` about every 30
+minutes, including offline players. If no row in that table was written in the last
+two hours the sync is not running: REST then stops using group data, accepts the key
+and logs one WARN per key and hour (key id only). Ownership and direct rows are
+always checked.
+
+The flag is registered by V73 and is off by default. Before enabling it, confirm the
+sync is running:
+
+```sql
+SELECT MAX(synced_at) FROM explorer_lp_group_member;
+```
+
+The lookup adds one indexed query to each government request. With the flag off, every otherwise valid key is accepted.
 
 ## Spending and activity
 

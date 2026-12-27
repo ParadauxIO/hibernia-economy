@@ -6,6 +6,7 @@ import io.jsonwebtoken.Jws;
 import io.jsonwebtoken.JwtException;
 import io.jsonwebtoken.Jwts;
 import io.paradaux.treasuryrestapi.mapper.ApiKeyMapper;
+import io.paradaux.treasuryrestapi.mapper.GovernmentKeyAccessMapper;
 import io.paradaux.treasuryrestapi.model.ApiKey;
 import io.paradaux.treasuryrestapi.service.FeatureFlagService;
 import java.util.UUID;
@@ -28,6 +29,8 @@ import org.springframework.stereotype.Component;
  *   <li>api_keys.jwt_id = jti</li>
  *   <li>type claim matches DB key_type (PERSONAL / BUSINESS / GOVERNMENT)</li>
  *   <li>Scoped claim present: {@code acc} for PERSONAL/GOVERNMENT, {@code firm} for BUSINESS</li>
+ *   <li>GOVERNMENT only, while {@code treasury.government_key_access_check} is on: the key owner
+ *       can currently spend from the key's account</li>
  * </ol>
  */
 @Component
@@ -38,12 +41,16 @@ public class JwtTokenVerifier {
     private final SecretKey signingKey;
     private final FeatureFlagService flags;
     private final ApiKeyMapper apiKeyMapper;
+    private final GovernmentKeyAccessMapper accessMapper;
 
     /**
      * Whether the consistency checks reject a token (true) or only log a warning (false).
      * Set to false to go back to report-only if a legitimate key starts failing.
      */
     private static final boolean ENFORCE = true;
+
+    /** Release flag for the owner-access check on government keys (ADT-269); registered by V73, off by default. */
+    static final String ACCESS_CHECK_FLAG = "treasury.government_key_access_check";
 
     private static final int MAX_TRACKED_WARNINGS = 1024;
     private static final long WARN_INTERVAL_NANOS =
@@ -55,19 +62,25 @@ public class JwtTokenVerifier {
             new java.util.concurrent.ConcurrentHashMap<>();
 
     @org.springframework.beans.factory.annotation.Autowired
-    public JwtTokenVerifier(SecretKey signingKey, ApiKeyMapper apiKeyMapper, FeatureFlagService flags) {
-        this(signingKey, apiKeyMapper, flags, ENFORCE, System::nanoTime);
+    public JwtTokenVerifier(
+            SecretKey signingKey,
+            ApiKeyMapper apiKeyMapper,
+            GovernmentKeyAccessMapper accessMapper,
+            FeatureFlagService flags) {
+        this(signingKey, apiKeyMapper, accessMapper, flags, ENFORCE, System::nanoTime);
     }
 
     JwtTokenVerifier(
             SecretKey signingKey,
             ApiKeyMapper apiKeyMapper,
+            GovernmentKeyAccessMapper accessMapper,
             FeatureFlagService flags,
             boolean enforce,
             java.util.function.LongSupplier nanoClock) {
         this.signingKey = signingKey;
         this.flags = flags;
         this.apiKeyMapper = apiKeyMapper;
+        this.accessMapper = accessMapper;
         this.enforce = enforce;
         this.nanoClock = nanoClock;
     }
@@ -81,14 +94,45 @@ public class JwtTokenVerifier {
         if (enforce) {
             throw new TokenException(HttpStatus.UNAUTHORIZED, "INVALID_TOKEN", message);
         }
+        if (shouldWarn(keyId, check)) {
+            log.warn("Token consistency check failed (not enforced): keyId={} check={}", keyId, check);
+        }
+    }
+
+    /** True at most once per key and check per hour. */
+    private boolean shouldWarn(long keyId, String check) {
         long now = nanoClock.getAsLong();
         if (lastWarned.size() >= MAX_TRACKED_WARNINGS) lastWarned.clear();
         String id = keyId + ":" + check;
         Long previous = lastWarned.get(id);
         if (previous == null || now - previous >= WARN_INTERVAL_NANOS) {
             lastWarned.put(id, now);
-            log.warn("Token consistency check failed (not enforced): keyId={} check={}", keyId, check);
+            return true;
         }
+        return false;
+    }
+
+    /**
+     * A government key works only while its owner can spend from the key's account: the
+     * account owner, a direct member or authorizer row, or a synced LuckPerms group
+     * grant. Direct rows and ownership are always authoritative. Group membership is
+     * trusted only while the sync job is writing; when it is not, the request is allowed
+     * and one WARN per key and hour is logged (key id only).
+     */
+    private void requireOwnerAccess(long keyId, UUID ownerUuid, long accountId) {
+        if (accessMapper.ownerCanSpend(accountId, ownerUuid)) return;
+        if (!accessMapper.groupSyncFresh()) {
+            if (shouldWarn(keyId, "group-sync-stale")) {
+                log.warn(
+                        "Group membership sync is stale; government key access not enforced for groups: keyId={}",
+                        keyId);
+            }
+            return;
+        }
+        throw new TokenException(
+                HttpStatus.FORBIDDEN,
+                "KEY_OWNER_NO_ACCESS",
+                "The owner of this key no longer has access to its account.");
     }
 
     public VerifiedToken verify(String token) {
@@ -282,7 +326,13 @@ public class JwtTokenVerifier {
         if ("GOVERNMENT".equals(claimedType) && !flags.isEnabled("treasury.government_api_keys")) {
             throw new TokenException(HttpStatus.NOT_FOUND, "FEATURE_DISABLED", "This feature is unavailable.");
         }
-        if ("GOVERNMENT".equals(claimedType)) apiKeyMapper.recordGovernmentUse(keyId);
+        if ("GOVERNMENT".equals(claimedType)) {
+            if (flags.isEnabled(ACCESS_CHECK_FLAG)) {
+                requireOwnerAccess(
+                        keyId, apiKey.getOwnerUuid(), apiKey.getAccountId().longValue());
+            }
+            apiKeyMapper.recordGovernmentUse(keyId);
+        }
         return new VerifiedToken(keyId, ownerUuid, claimedType, accountId, firmId);
     }
 }

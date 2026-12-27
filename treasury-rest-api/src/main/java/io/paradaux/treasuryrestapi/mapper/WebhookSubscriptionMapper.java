@@ -31,14 +31,7 @@ public interface WebhookSubscriptionMapper {
             + "AND pf.proprietor_uuid_bin = s.owner_uuid_bin) "
             + "OR (a.owner_uuid_bin = s.owner_uuid_bin AND NOT EXISTS (SELECT 1 FROM firm_accounts fx "
             + "WHERE fx.account_id = a.account_id AND fx.removed_at IS NULL)))) "
-            + "OR (a.account_type IN ('GOVERNMENT','SYSTEM') AND ("
-            + "a.owner_uuid_bin = s.owner_uuid_bin "
-            + "OR EXISTS (SELECT 1 FROM account_access x WHERE x.account_id = a.account_id "
-            + "AND x.subject_uuid_bin = s.owner_uuid_bin AND x.removed_at IS NULL "
-            + "AND x.level IN ('MEMBER','AUTHORIZER')) "
-            + "OR EXISTS (SELECT 1 FROM account_group_access g JOIN explorer_lp_group_member gm "
-            + "ON gm.lp_group = g.lp_group WHERE g.account_id = a.account_id AND g.removed_at IS NULL "
-            + "AND g.level IN ('MEMBER','AUTHORIZER') AND gm.player_uuid_bin = s.owner_uuid_bin)))))";
+            + "OR (a.account_type IN ('GOVERNMENT','SYSTEM') AND " + GovernmentKeyAccessMapper.OWNER_CAN_SPEND + ")))";
 
     /**
      * Current-access rule for subscription rows read from {@code webhook_subscription}

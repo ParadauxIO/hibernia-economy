@@ -142,6 +142,14 @@ class TreasuryApiImplTest {
     }
 
     @Test
+    void isAccountAuthorizer_delegatesToTheGroupAwareMembershipCheck() {
+        UUID u = UUID.randomUUID();
+        when(membershipService.isAuthorizer(1, u)).thenReturn(true);
+        assertThat(api.isAccountAuthorizer(u, 1)).isTrue();
+        assertThat(api.isAccountAuthorizer(UUID.randomUUID(), 1)).isFalse();
+    }
+
+    @Test
     void isAccountMember_delegates() {
         UUID u = UUID.randomUUID();
         when(accountService.isAccountMember(u, 1)).thenReturn(true);

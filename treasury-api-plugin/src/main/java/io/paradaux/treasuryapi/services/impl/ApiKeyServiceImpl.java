@@ -239,16 +239,16 @@ public class ApiKeyServiceImpl implements ApiKeyService {
     private void requireCanRevoke(ApiKey key, UUID actingUuid) {
         if (key.getKeyType() == KeyType.GOVERNMENT
                 && !actingUuid.equals(key.getOwnerUuid())
-                && isDirectAuthorizer(key.getAccountId(), actingUuid)) {
+                && isAuthorizer(key.getAccountId(), actingUuid)) {
             return;
         }
         requireCanManage(key, actingUuid);
     }
 
-    /** Whether the player holds a current AUTHORIZER row on the account (direct access only). */
-    private boolean isDirectAuthorizer(Integer accountId, UUID playerUuid) {
+    /** Whether the player is a current authorizer of the account, directly or through a group. */
+    private boolean isAuthorizer(Integer accountId, UUID playerUuid) {
         if (accountId == null || playerUuid == null) return false;
-        return treasuryApi.getAuthorizers(accountId).stream().anyMatch(m -> playerUuid.equals(m.getMemberUuid()));
+        return treasuryApi.isAccountAuthorizer(playerUuid, accountId);
     }
 
     /**
@@ -289,7 +289,7 @@ public class ApiKeyServiceImpl implements ApiKeyService {
         }
         for (var account : treasuryApi.getAccountsByMember(playerUuid)) {
             if (account.getAccountType() != AccountType.GOVERNMENT) continue;
-            if (!isDirectAuthorizer(account.getAccountId(), playerUuid)) continue;
+            if (!isAuthorizer(account.getAccountId(), playerUuid)) continue;
             for (ApiKey key : apiKeyMapper.findGovernmentByAccount(account.getAccountId())) {
                 byId.putIfAbsent(key.getKeyId(), key);
             }
