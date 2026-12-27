@@ -13,6 +13,7 @@ export const PERMISSION_DESCRIPTIONS = {
   "account.read.all": "Read private history for any account.",
   "firm.read": "Read firm rosters through membership or ownership.",
   "firm.read.all": "Read rosters and roles for any firm.",
+  "firm.roles.manage": "Edit the roles of firms you are allowed to edit, on the web.",
   "firm.financials.read": "Read financials for firms you own or have finance access to.",
   "firm.financials.read.all": "Read financials for any firm.",
   "government.read": "Read government records for related government accounts.",

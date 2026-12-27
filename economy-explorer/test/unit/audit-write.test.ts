@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { Kysely } from 'kysely';
 
 const state = vi.hoisted(() => ({ fail: false, params: [] as unknown[][], headers: new Headers() }));
 

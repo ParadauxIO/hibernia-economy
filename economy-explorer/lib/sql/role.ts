@@ -73,3 +73,21 @@ export async function listDirectRoleMemberPage(key: string, state: AdminRoleMemb
   `.execute(db);
   return result.rows.map(row => ({ uuid: binToUuid(row.player_uuid_bin), name: row.name }));
 }
+
+/**
+ * Whether the migration that seeds `firm.roles.manage` (V75) has been applied.
+ * The Explorer is deployed before the migration runs, so until then web role
+ * editing keeps its earlier `firm.read` gate. A database that cannot answer
+ * (no schema history table) counts as not applied: the earlier gate, never a
+ * wider one.
+ */
+export async function firmRolesManageSeeded(): Promise<boolean> {
+  try {
+    const r = await sql<{ applied: number }>`
+      SELECT COUNT(*) AS applied FROM flyway_schema_history WHERE version = '75' AND success = 1
+    `.execute(db);
+    return Number(r.rows[0]?.applied) > 0;
+  } catch {
+    return false;
+  }
+}

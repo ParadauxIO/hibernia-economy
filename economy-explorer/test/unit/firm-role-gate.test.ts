@@ -6,7 +6,8 @@ import type { RoleEdit } from '@/lib/treasury';
 
 // The platform permission, the linked-viewer guard and the action are real. The
 // firm-level check (hasFirmAction) and the REST client are the boundary.
-const mocks = vi.hoisted(() => ({ hasFirmAction: vi.fn(), editFirmRole: vi.fn(), auditMutation: vi.fn() }));
+const mocks = vi.hoisted(() => ({ hasFirmAction: vi.fn(), editFirmRole: vi.fn(), auditMutation: vi.fn(), gate: vi.fn() }));
+vi.mock('@/lib/services/firmRoleEdit', () => ({ firmRoleEditPermission: mocks.gate }));
 vi.mock('@/lib/auth/viewer', () => ({ getViewer: vi.fn() }));
 vi.mock('next/navigation', () => ({ redirect: (to: string) => { throw new Error(`redirect:${to}`); } }));
 vi.mock('@/lib/sql/firmAccess', () => ({ hasFirmAction: mocks.hasFirmAction }));
@@ -21,7 +22,10 @@ const viewerWith = (...permissions: Permission[]): Viewer => ({
   role: 'player', capabilities: ['player'], permissions,
 });
 
-beforeEach(() => vi.resetAllMocks());
+beforeEach(() => {
+  vi.resetAllMocks();
+  mocks.gate.mockResolvedValue('firm.roles.manage');
+});
 
 describe('saveFirmRole with the real platform permission', () => {
   it('sends an anonymous caller to sign in before any firm check or write', async () => {
@@ -31,8 +35,8 @@ describe('saveFirmRole with the real platform permission', () => {
     expect(mocks.editFirmRole).not.toHaveBeenCalled();
   });
 
-  it('refuses a viewer without firm.read before any firm check or write', async () => {
-    vi.mocked(getViewer).mockResolvedValue(viewerWith('account.read'));
+  it('refuses a viewer without firm.roles.manage, even one with firm.read, before any firm check or write', async () => {
+    vi.mocked(getViewer).mockResolvedValue(viewerWith('account.read', 'firm.read'));
     mocks.hasFirmAction.mockResolvedValue(true);
     await expect(saveFirmRole(1, edit)).rejects.toThrow('Forbidden.');
     expect(mocks.hasFirmAction).not.toHaveBeenCalled();
@@ -41,7 +45,7 @@ describe('saveFirmRole with the real platform permission', () => {
   });
 
   it('asks the firm-level check for roles.manage, and writes only when it passes', async () => {
-    vi.mocked(getViewer).mockResolvedValue(viewerWith('firm.read'));
+    vi.mocked(getViewer).mockResolvedValue(viewerWith('firm.roles.manage'));
     mocks.hasFirmAction.mockResolvedValueOnce(false).mockResolvedValueOnce(true);
     expect(await saveFirmRole(1, edit)).toBe('You no longer have permission to change these roles.');
     expect(mocks.editFirmRole).not.toHaveBeenCalled();
@@ -50,8 +54,17 @@ describe('saveFirmRole with the real platform permission', () => {
     expect(mocks.editFirmRole).toHaveBeenCalledExactlyOnceWith(1, edit);
   });
 
-  it.each([[0], [-1], [1.5], ['1'], ['1/../2'], [null], [undefined], [[1]], [Number.NaN]])('refuses the firm id %j without a firm check or write', async (bad) => {
+  it('keeps the firm.read gate until the permission has been seeded', async () => {
+    mocks.gate.mockResolvedValue('firm.read');
+    mocks.hasFirmAction.mockResolvedValue(true);
     vi.mocked(getViewer).mockResolvedValue(viewerWith('firm.read'));
+    expect(await saveFirmRole(1, edit)).toBeNull();
+    vi.mocked(getViewer).mockResolvedValue(viewerWith('firm.roles.manage'));
+    await expect(saveFirmRole(1, edit)).rejects.toThrow('Forbidden.');
+  });
+
+  it.each([[0], [-1], [1.5], ['1'], ['1/../2'], [null], [undefined], [[1]], [Number.NaN]])('refuses the firm id %j without a firm check or write', async (bad) => {
+    vi.mocked(getViewer).mockResolvedValue(viewerWith('firm.roles.manage'));
     expect(await saveFirmRole(bad as never, edit)).toBe('Invalid request.');
     expect(mocks.hasFirmAction).not.toHaveBeenCalled();
     expect(mocks.editFirmRole).not.toHaveBeenCalled();
