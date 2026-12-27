@@ -83,7 +83,7 @@ public class AuditServiceImpl implements AuditService {
             entry.setMethod(CMD_METHOD);
             entry.setPath("/treasury admin transfer " + fromAccountId + " -> " + toAccountId);
             entry.setTargetType(TARGET_ACCOUNT);
-            entry.setTargetId(String.valueOf(fromAccountId));
+            entry.setTargetId(fromAccountId + "->" + toAccountId);
             entry.setOutcome(OUTCOME_OK);
             entry.setAfterJson(after.toString());
             explorerAuditMapper.insert(entry);

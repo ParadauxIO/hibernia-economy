@@ -138,9 +138,9 @@ public class BalanceTaxConfiguration {
     private static long readMaxProrationWeeks(FileConfiguration cfg) {
         Object value = cfg.get(MAX_PRORATION_WEEKS_KEY);
         if (value instanceof Number n && n.longValue() >= 0) return n.longValue();
-        if (value != null && !(value instanceof Number)) {
+        if (value != null) {
             log.warn(
-                    "{} must be a whole number of weeks; using the default of {}",
+                    "{} must be a whole number of weeks, 0 or more; using the default of {}",
                     MAX_PRORATION_WEEKS_KEY,
                     DEFAULT_MAX_PRORATION_WEEKS);
         }

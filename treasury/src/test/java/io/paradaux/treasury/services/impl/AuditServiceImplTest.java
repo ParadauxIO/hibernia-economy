@@ -83,7 +83,7 @@ class AuditServiceImplTest {
         assertThat(e.getAction()).isEqualTo("account.transfer");
         assertThat(e.getMethod()).isEqualTo("CMD");
         assertThat(e.getTargetType()).isEqualTo("account");
-        assertThat(e.getTargetId()).isEqualTo("5");
+        assertThat(e.getTargetId()).isEqualTo("5->9");
         assertThat(e.getOutcome()).isEqualTo(200);
         assertThat(e.getAfterJson())
                 .isEqualTo(
