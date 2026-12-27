@@ -20,6 +20,7 @@ import {
   categoryCaseSql, selectAccountRelations, selectApiKeysForOwner, selectFinesForPlayer, selectFirmRoles,
   selectMarketSummary, selectMarketTopItems, selectMarketTopPartners, selectMonthlyFlowGroups, selectPostings,
 } from '@/lib/sql/me';
+import { balanceSeries } from '@/lib/services/rollup';
 import { getMeOverview, meGate, myAccounts, subjectOf } from '@/lib/services/me';
 import { exportMyTransactionsBatch, getMyTransactions } from '@/lib/services/meTransactions';
 import { getStatement, getStatementIndex } from '@/lib/services/meStatements';
@@ -520,12 +521,19 @@ d('statement balances and the account_day mark', () => {
     await new Promise((r) => setTimeout(r, 1100));
     const before = await Promise.all([LAST_MONTH, THIS_MONTH].map((m) => getStatement(alice, ALICE, m, null)));
     const indexBefore = await getStatementIndex(alice, ALICE);
+    const window = { from: addDays(TODAY, -89), to: TODAY };
+    const pointsBefore = (await getMeOverview(alice, ALICE, window)).balance.points;
+    const seriesBefore = (await balanceSeries([1], window)).data;
+    expect(pointsBefore.length).toBeGreaterThan(0);
+    expect(seriesBefore.length).toBeGreaterThan(0);
 
     // Newer than the mark: the live balance moves, the rollups do not.
     await txn(toMysqlTime(new Date()), 'treasury', 'later transfer', [[1, '-33.00'], [2, '33.00']]);
     resetCacheForTests();
     const during = await Promise.all([LAST_MONTH, THIS_MONTH].map((m) => getStatement(alice, ALICE, m, null)));
     expect(during.map(figures)).toEqual(before.map(figures));
+    expect((await getMeOverview(alice, ALICE, window)).balance.points).toEqual(pointsBefore);
+    expect((await balanceSeries([1], window)).data).toEqual(seriesBefore);
     expect((await getStatementIndex(alice, ALICE)).months.map((m) => [m.month, m.opening, m.closing]))
       .toEqual(indexBefore.months.map((m) => [m.month, m.opening, m.closing]));
 

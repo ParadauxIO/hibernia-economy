@@ -79,7 +79,7 @@ export async function selectAccountDayTotals(
 }
 
 /** Net change (inflow - outflow) per day from `from` onwards, over a set of accounts. */
-export async function selectAccountNetSince(accountIds: readonly number[], from: string): Promise<{ day: string; net: string }[]> {
+export async function selectAccountNetSince(accountIds: readonly number[], from: string, exec: Kysely<any> = db): Promise<{ day: string; net: string }[]> { // eslint-disable-line @typescript-eslint/no-explicit-any
   if (accountIds.length === 0) return [];
   const r = await sql<{ day: string; net: string }>`
     SELECT DATE_FORMAT(day, '%Y-%m-%d') AS day, SUM(inflow) - SUM(outflow) AS net
@@ -87,7 +87,7 @@ export async function selectAccountNetSince(accountIds: readonly number[], from:
     WHERE account_id IN (${sql.join(accountIds)}) AND day >= ${from}
     GROUP BY day
     ORDER BY day
-  `.execute(db);
+  `.execute(exec);
   return r.rows;
 }
 
