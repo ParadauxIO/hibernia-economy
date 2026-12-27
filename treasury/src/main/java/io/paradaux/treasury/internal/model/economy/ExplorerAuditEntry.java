@@ -24,10 +24,12 @@ public class ExplorerAuditEntry {
     private UUID actorUuid;
     private String actorName;
     private String actorRole; // effective capability used (e.g. the permission node)
+    private String action = "view"; // stable verb: view, account.transfer, ... (explorer_audit.action)
     private String method; // HTTP method, or "CMD" for an in-game command
     private String path; // request path, or the command that was run
     private String targetType; // account | transaction | firm | player | chestshop | global
     private String targetId;
     private int outcome; // HTTP-style status: 200 allowed, 403 denied
     private String sourceIp;
+    private String afterJson; // what a mutation changed, as JSON text; null for reads
 }

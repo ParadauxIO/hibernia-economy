@@ -15,18 +15,18 @@ public interface ExplorerAuditMapper {
 
     @Insert("""
             INSERT INTO explorer_audit
-                (actor_sub, actor_uuid_bin, actor_name, actor_role, method, path,
-                 target_type, target_id, outcome, source_ip)
+                (actor_sub, actor_uuid_bin, actor_name, actor_role, action, method, path,
+                 target_type, target_id, outcome, source_ip, after_json)
             VALUES
-                (#{actorSub}, #{actorUuid}, #{actorName}, #{actorRole}, #{method}, #{path},
-                 #{targetType}, #{targetId}, #{outcome}, #{sourceIp})
+                (#{actorSub}, #{actorUuid}, #{actorName}, #{actorRole}, #{action}, #{method}, #{path},
+                 #{targetType}, #{targetId}, #{outcome}, #{sourceIp}, #{afterJson})
             """)
     @Options(useGeneratedKeys = true, keyProperty = "auditId", keyColumn = "audit_id")
     int insert(ExplorerAuditEntry entry);
 
     @Select("""
-            SELECT audit_id, at, actor_sub, actor_uuid_bin, actor_name, actor_role, method, path,
-                   target_type, target_id, outcome, source_ip
+            SELECT audit_id, at, actor_sub, actor_uuid_bin, actor_name, actor_role, action, method, path,
+                   target_type, target_id, outcome, source_ip, after_json
               FROM explorer_audit
              WHERE target_type = #{targetType} AND target_id = #{targetId}
              ORDER BY at DESC, audit_id DESC
@@ -40,12 +40,14 @@ public interface ExplorerAuditMapper {
                 @Result(column = "actor_uuid_bin", property = "actorUuid"),
                 @Result(column = "actor_name", property = "actorName"),
                 @Result(column = "actor_role", property = "actorRole"),
+                @Result(column = "action", property = "action"),
                 @Result(column = "method", property = "method"),
                 @Result(column = "path", property = "path"),
                 @Result(column = "target_type", property = "targetType"),
                 @Result(column = "target_id", property = "targetId"),
                 @Result(column = "outcome", property = "outcome"),
-                @Result(column = "source_ip", property = "sourceIp")
+                @Result(column = "source_ip", property = "sourceIp"),
+                @Result(column = "after_json", property = "afterJson")
             })
     List<ExplorerAuditEntry> findByTarget(@Param("targetType") String targetType, @Param("targetId") String targetId);
 }

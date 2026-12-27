@@ -518,7 +518,9 @@ admin.
 
 > [!CAUTION]
 > `/treasury admin transfer` moves money between accounts directly, bypassing the
-> usual access checks. Operators only.
+> usual access checks. Operators only. Every completed transfer is also written to the
+> audit log (`account.transfer`, with the accounts, amount, memo and ledger transaction),
+> which admins can read in the Explorer.
 
 ## Permission nodes
 
