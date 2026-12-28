@@ -21,7 +21,8 @@ import tools.jackson.databind.ObjectMapper;
 
 /**
  * Intercepts every request, extracts the Bearer token, and runs the verification pipeline.
- * On success, populates the SecurityContext with a {@link VerifiedToken} principal.
+ * On success, populates the SecurityContext with a {@link VerifiedToken} principal, or an
+ * {@link AppCaller} for a developer app credential.
  * On failure, writes the JSON error response directly and halts the filter chain.
  */
 @Component
@@ -32,7 +33,14 @@ public class JwtAuthFilter extends OncePerRequestFilter {
     private final JwtTokenVerifier tokenVerifier;
     private final ObjectMapper objectMapper;
 
-    public JwtAuthFilter(JwtTokenVerifier tokenVerifier, ObjectMapper objectMapper) {
+    /** The single authority of an app credential; it opens {@code /api/v1/app/**} and nothing else. */
+    public static final String APP_AUTHORITY = "APP";
+
+    private final AppCredentialVerifier appVerifier;
+
+    public JwtAuthFilter(
+            JwtTokenVerifier tokenVerifier, AppCredentialVerifier appVerifier, ObjectMapper objectMapper) {
+        this.appVerifier = appVerifier;
         this.tokenVerifier = tokenVerifier;
         this.objectMapper = objectMapper;
     }
@@ -86,9 +94,20 @@ public class JwtAuthFilter extends OncePerRequestFilter {
             return;
         }
 
-        VerifiedToken verified;
+        Object principal;
+        String authority;
         try {
-            verified = tokenVerifier.verify(token);
+            if (token.startsWith(AppCredentialVerifier.PREFIX)) {
+                principal = appVerifier.verify(token, request.getHeader("X-Grant-Id"));
+                authority = APP_AUTHORITY;
+            } else {
+                VerifiedToken verified = tokenVerifier.verify(token);
+                principal = verified;
+                // The key type is the only authority: SecurityConfig gates the whole
+                // /api/v1/admin/** surface on SERVICE at the URL level, on top of each
+                // admin service's own AdminScope.require.
+                authority = authorityFor(verified.keyType());
+            }
         } catch (TokenException e) {
             writeError(response, e.getStatus(), e.getErrorCode(), e.getMessage());
             return;
@@ -104,11 +123,8 @@ public class JwtAuthFilter extends OncePerRequestFilter {
             return;
         }
         try {
-            // The key type is the only authority: SecurityConfig gates the whole
-            // /api/v1/admin/** surface on SERVICE at the URL level, on top of each
-            // admin service's own AdminScope.require.
             var auth = new UsernamePasswordAuthenticationToken(
-                    verified, null, List.of(new SimpleGrantedAuthority(authorityFor(verified.keyType()))));
+                    principal, null, List.of(new SimpleGrantedAuthority(authority)));
             SecurityContextHolder.getContext().setAuthentication(auth);
             filterChain.doFilter(request, response);
         } catch (TokenException e) {

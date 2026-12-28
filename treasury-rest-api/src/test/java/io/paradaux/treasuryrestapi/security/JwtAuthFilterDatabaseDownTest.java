@@ -19,7 +19,7 @@ class JwtAuthFilterDatabaseDownTest {
     void keyLookupFailure_isServiceUnavailableEnvelope() throws Exception {
         JwtTokenVerifier verifier = mock(JwtTokenVerifier.class);
         when(verifier.verify(any())).thenThrow(new DataAccessResourceFailureException("connection refused"));
-        JwtAuthFilter filter = new JwtAuthFilter(verifier, new ObjectMapper());
+        JwtAuthFilter filter = new JwtAuthFilter(verifier, mock(AppCredentialVerifier.class), new ObjectMapper());
 
         MockHttpServletRequest request = new MockHttpServletRequest("GET", "/api/v1/auth/me");
         request.addHeader("Authorization", "Bearer abc.def.ghi");

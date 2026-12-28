@@ -4,6 +4,7 @@ import io.github.bucket4j.Bucket;
 import io.github.bucket4j.ConsumptionProbe;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.paradaux.treasuryrestapi.dto.ErrorResponse;
+import io.paradaux.treasuryrestapi.security.AppCaller;
 import io.paradaux.treasuryrestapi.security.KeyType;
 import io.paradaux.treasuryrestapi.security.VerifiedToken;
 import jakarta.servlet.http.HttpServletRequest;
@@ -84,6 +85,14 @@ public class RateLimitInterceptor implements HandlerInterceptor {
         Authentication auth = SecurityContextHolder.getContext().getAuthentication();
         VerifiedToken token = (auth != null && auth.getPrincipal() instanceof VerifiedToken vt) ? vt : null;
 
+        if (auth != null && auth.getPrincipal() instanceof AppCaller app) {
+            if (ann.appPerMinute() <= 0) return true;
+            String issuerKey = "app:" + app.appId();
+            String bucketKey = issuerKey + ":" + routeKey + ":" + ann.appPerMinute();
+            return consume(
+                    response, routeKey, bucketKey, ann.appPerMinute(), issuerKey, ann.failClosed(), "APP");
+        }
+
         if (token == null) {
             if (ann.anonymousPerMinute() <= 0) return true;
             return throttleAnonymous(request, response, ann, routeKey);
@@ -108,7 +117,8 @@ public class RateLimitInterceptor implements HandlerInterceptor {
 
         // Limit is part of the key so a multiplier change re-buckets immediately.
         String bucketKey = issuerKey + ":" + routeKey + ":" + limit;
-        return consume(response, routeKey, bucketKey, limit, token, issuerKey, failClosed);
+        return consume(
+                response, routeKey, bucketKey, limit, issuerKey, failClosed, token.keyType().name());
     }
 
     private boolean throttleAnonymous(
@@ -118,22 +128,22 @@ public class RateLimitInterceptor implements HandlerInterceptor {
         String issuerKey = "anon:" + ip;
         // Limit is part of the key for the same reason as the authenticated path.
         String bucketKey = issuerKey + ":" + routeKey + ":" + limit;
-        return consume(response, routeKey, bucketKey, limit, null, issuerKey, ann.failClosed());
+        return consume(response, routeKey, bucketKey, limit, issuerKey, ann.failClosed(), "ANONYMOUS");
     }
 
     /**
      * Try to consume one token from the bucket and write the response side-effects
-     * (headers on success, 429 + ErrorResponse on throttle). {@code token} is null
-     * when throttling an anonymous request; the metric label set differs accordingly.
+     * (headers on success, 429 + ErrorResponse on throttle). {@code keyType} is the
+     * metric label: a key type, APP or ANONYMOUS.
      */
     private boolean consume(
             HttpServletResponse response,
             String routeKey,
             String bucketKey,
             int limit,
-            VerifiedToken token,
             String issuerKey,
-            boolean failClosed)
+            boolean failClosed,
+            String keyType)
             throws Exception {
         ConsumptionProbe probe;
         try {
@@ -148,20 +158,20 @@ public class RateLimitInterceptor implements HandlerInterceptor {
                         "Rate-limit backend error on {} — failing CLOSED (request rejected): {}",
                         routeKey,
                         e.toString());
-                count(token, "backend_error");
+                count(keyType, "backend_error");
                 writeBackendUnavailable(response);
                 return false;
             }
             // Fail open: a Redis/backend error must not take down public reads.
             log.warn("Rate-limit backend error on {} — failing open (request allowed): {}", routeKey, e.toString());
-            count(token, "allowed");
+            count(keyType, "allowed");
             return true;
         }
 
         if (probe.isConsumed()) {
             response.setHeader("X-RateLimit-Limit", Integer.toString(limit));
             response.setHeader("X-RateLimit-Remaining", Long.toString(probe.getRemainingTokens()));
-            count(token, "allowed");
+            count(keyType, "allowed");
             return true;
         }
 
@@ -170,10 +180,10 @@ public class RateLimitInterceptor implements HandlerInterceptor {
                 "Rate limit exceeded: issuer={} route={} keyType={} limit={}/min retryAfter={}s",
                 issuerKey,
                 routeKey,
-                token != null ? token.keyType().name() : "ANONYMOUS",
+                keyType,
                 limit,
                 retryAfterSeconds);
-        count(token, "throttled");
+        count(keyType, "throttled");
 
         response.setStatus(HttpStatus.TOO_MANY_REQUESTS.value());
         response.setContentType(MediaType.APPLICATION_JSON_VALUE);
@@ -204,7 +214,7 @@ public class RateLimitInterceptor implements HandlerInterceptor {
                                 + "safety measure. Retry shortly."));
     }
 
-    private void count(VerifiedToken token, String outcome) {
+    private void count(String keyType, String outcome) {
         // Only LOW-cardinality, non-identifying labels go on the metric (ADT-122/123):
         //   - key_id / issuer-UUID are deliberately NOT labels. They grow one series
         //     per API key / per human issuer (high cardinality → heap + scrape cost),
@@ -219,7 +229,7 @@ public class RateLimitInterceptor implements HandlerInterceptor {
             metrics.counter(
                             METRIC,
                             "key_type",
-                            token != null ? token.keyType().name() : "ANONYMOUS",
+                            keyType,
                             "outcome",
                             outcome)
                     .increment();

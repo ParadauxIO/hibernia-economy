@@ -121,6 +121,17 @@ public class TransactionService {
      *              uses the default of {@value #FEED_DEFAULT_LIMIT}
      */
     public TransactionFeedResponse getTransactionFeed(VerifiedToken verified, long accountId, long since, int limit) {
+        limit = feedLimit(since, limit);
+        requireTransactionAccess(verified, accountId);
+        return feed(accountId, since, limit);
+    }
+
+    /** The same feed for a caller whose access to {@code accountId} has already been checked. */
+    TransactionFeedResponse readFeed(long accountId, long since, int limit) {
+        return feed(accountId, since, feedLimit(since, limit));
+    }
+
+    private static int feedLimit(long since, int limit) {
         if (since < 0) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_PARAM", "Query parameter 'since' must be >= 0.");
         }
@@ -132,9 +143,10 @@ public class TransactionService {
                     "INVALID_PARAM",
                     "Query parameter 'limit' must be between 1 and " + FEED_MAX_LIMIT + ".");
         }
+        return limit;
+    }
 
-        requireTransactionAccess(verified, accountId);
-
+    private TransactionFeedResponse feed(long accountId, long since, int limit) {
         List<TransactionRow> rows =
                 ledgerMapper.findTransactionsSince(accountId, since, feedSettlementLagSeconds, limit);
         List<TransactionItem> items = rows.stream().map(this::toItem).toList();

@@ -29,10 +29,13 @@ import java.lang.annotation.Target;
 @Retention(RetentionPolicy.RUNTIME)
 public @interface RateLimit {
     /** Sustained requests per minute for PERSONAL / GOVERNMENT / SERVICE keys. */
-    int personalPerMinute();
+    int personalPerMinute() default 0;
 
     /** Sustained requests per minute for BUSINESS keys. */
-    int businessPerMinute();
+    int businessPerMinute() default 0;
+
+    /** Sustained requests per minute for a developer app, shared by all its credentials and grants. */
+    int appPerMinute() default 0;
 
     /**
      * Sustained requests per minute for unauthenticated callers, bucketed by
