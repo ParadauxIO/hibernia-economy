@@ -171,6 +171,20 @@ public final class RestApi {
         return send(b.build());
     }
 
+    /** As {@link #call(String, String, String, String)} with extra request headers, such as the app API's. */
+    public static Response callWithHeaders(String method, String path, String token, String jsonBody,
+                                           Map<String, String> requestHeaders) {
+        HttpRequest.Builder b = HttpRequest.newBuilder(URI.create(BASE_URL + path))
+                .timeout(Duration.ofSeconds(15))
+                .method(method, jsonBody == null
+                        ? HttpRequest.BodyPublishers.noBody()
+                        : HttpRequest.BodyPublishers.ofString(jsonBody));
+        if (jsonBody != null) b.header("Content-Type", "application/json");
+        if (token != null) b.header("Authorization", "Bearer " + token);
+        requestHeaders.forEach(b::header);
+        return send(b.build());
+    }
+
     private static Response send(HttpRequest req) {
         try {
             HttpResponse<String> r = CLIENT.send(req, HttpResponse.BodyHandlers.ofString());

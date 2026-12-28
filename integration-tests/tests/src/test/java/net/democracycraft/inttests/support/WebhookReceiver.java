@@ -113,6 +113,19 @@ public final class WebhookReceiver {
         return forSubscription(subscriptionId).stream().filter(d -> filter.test(d.json())).findFirst();
     }
 
+    /** Every delivery recorded so far on this test path; app events carry no subscription id. */
+    public List<Delivery> forPath(String path) {
+        String requestPath = "/" + path;
+        return received.stream().filter(d -> d.path().equals(requestPath)).toList();
+    }
+
+    /** The first delivery on {@code path} matching {@code filter}, waiting up to {@code timeout}. */
+    public Delivery awaitPath(String path, Predicate<JsonNode> filter, Duration timeout) {
+        return Await.until("a matching webhook delivery on /" + path,
+                () -> forPath(path).stream().filter(d -> filter.test(d.json())).findFirst().orElse(null),
+                d -> d != null, timeout);
+    }
+
     /** Return a fixed failure on this test path until the scope closes. */
     public AutoCloseable respondWith(String path, int status) {
         String requestPath = "/" + path;
