@@ -1,3 +1,5 @@
+import { createHash } from 'node:crypto';
+import type { CustomerLink } from '@/lib/developerApps/connectLink';
 import 'server-only';
 import { requireDeveloperApps } from '@/lib/developerApps/gate';
 import type { Viewer } from '@/lib/auth/viewer';
@@ -6,7 +8,7 @@ import { isId, isUuid } from '@/lib/util/ids';
 import {
   selectAddresses, selectApp, selectAppActivity, selectAppsFor, selectAppWebhook, selectCredentials, selectCustomers,
   selectDeliveries, selectDomains, selectGrantPayments, selectGrantsFor, selectNewestVersion, selectOwnedAccounts,
-  selectKey, selectKeyLabels, selectProprietorFirms, selectVerifiedHosts, selectVersionById,
+  selectKey, selectKeyLabels, selectLink, selectProprietorFirms, selectVerifiedHosts, selectVersionById,
   type AppRow, type GrantPaymentRow, type MyGrantRow, type VersionRow,
 } from '@/lib/sql/developerApps';
 
@@ -70,6 +72,15 @@ export async function loadConnectTarget(viewer: Viewer, appId: unknown): Promise
 
 export async function connectAccounts(viewer: Viewer) {
   return selectOwnedAccounts(await gatedPlayer(viewer));
+}
+
+export async function customerLink(viewer: Viewer, app: AppRow, token: string): Promise<CustomerLink> {
+  await gatedPlayer(viewer);
+  const link = await selectLink(app.appId, createHash('sha256').update(token).digest());
+  if (!link) return { state: 'invalid' };
+  if (link.used) return { state: 'used' };
+  if (link.expired) return { state: 'expired' };
+  return { state: 'open', customerRef: link.customerRef };
 }
 
 export async function verifiedHosts(viewer: Viewer, app: AppRow) {

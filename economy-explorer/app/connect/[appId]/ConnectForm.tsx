@@ -6,8 +6,8 @@ import { decideConnectAction, type ConnectOutcome } from '@/lib/actions/connect'
 
 type Done = Extract<ConnectOutcome, { ok: true }>;
 
-export function ConnectForm({ appId, appName, customer, accounts, spends }: {
-  appId: string; appName: string; customer: boolean; spends: boolean;
+export function ConnectForm({ appId, appName, versionId, customer, customerRef, accounts, spends }: {
+  appId: string; appName: string; versionId: number; customer: boolean; customerRef?: string | undefined; spends: boolean;
   accounts: { accountId: number; label: string }[];
 }) {
   const [pending, start] = useTransition();
@@ -23,7 +23,7 @@ export function ConnectForm({ appId, appName, customer, accounts, spends }: {
     start(async () => {
       try {
         const result = await decideConnectAction({
-          appId, customer, decision, accountId: Number(account),
+          appId, versionId, customer, ...(customerRef !== undefined && { customerRef }), decision, accountId: Number(account),
           ...(spends && { paymentLimit: payment, dailyLimit: daily }),
           expiresInDays: days ? Number(days) : null,
         });

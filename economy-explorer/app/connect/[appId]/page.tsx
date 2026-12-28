@@ -2,12 +2,12 @@ import { cookies } from 'next/headers';
 import { notFound } from 'next/navigation';
 import { Tag } from '@democracycraft/design-system';
 import { requireLinkedViewer } from '@/lib/auth/linked';
-import { CUSTOMER_PARAM, isLinkToken, linkCookieName } from '@/lib/developerApps/connectLink';
+import { CUSTOMER_PARAM, LINK_PROBLEM, isLinkToken, linkCookieName } from '@/lib/developerApps/connectLink';
 import { developerAppsAvailable } from '@/lib/developerApps/gate';
 import { orNotFound } from '@/lib/developerApps/page';
 import { permissionText } from '@/lib/developerApps/permissions';
 import { buildMetadata } from '@/lib/metadata';
-import { connectAccounts, loadConnectTarget, verifiedHosts } from '@/lib/services/developerApps';
+import { connectAccounts, customerLink, loadConnectTarget, verifiedHosts } from '@/lib/services/developerApps';
 import { isUuid } from '@/lib/util/ids';
 import { ConnectForm } from './ConnectForm';
 import '@/components/developerApps/developerApps.css';
@@ -37,10 +37,12 @@ export default async function ConnectPage({ params, searchParams }: {
   const [accounts, hosts] = await Promise.all([connectAccounts(viewer), verifiedHosts(viewer, app)]);
 
   const approved = app.liveVersionId !== null;
-  const linkMissing = customer && !isLinkToken((await cookies()).get(linkCookieName(app.publicId))?.value);
+  const token = customer ? (await cookies()).get(linkCookieName(app.publicId))?.value : undefined;
+  const link = isLinkToken(token) ? await customerLink(viewer, app, token) : null;
   const unavailable = app.status === 'SUSPENDED' ? 'This app is suspended and cannot be connected.'
     : !app.responsibleValid ? 'This app is paused and cannot be connected.'
-    : linkMissing ? 'Your link was lost. Open the link from the app again.'
+    : customer && !link ? 'Your link was lost. Open the link from the app again.'
+    : link && link.state !== 'open' ? LINK_PROBLEM[link.state]
     : accounts.length === 0 ? 'You have no account that can be connected.'
     : null;
   const links = [['Website', version.websiteUrl], ['Discord', version.discordUrl], ['Source code', version.sourceUrl]] as const;
@@ -67,8 +69,14 @@ export default async function ConnectPage({ params, searchParams }: {
       <p className="da-hint">Its reason: {version.permissionReason}</p>
     </section>
 
+    {!unavailable && link?.state === 'open' && <p style={{ margin: 0 }}>
+      This link connects your account to <strong>{link.customerRef}</strong> in the app.
+      Continue only if you got the link from the app yourself.
+    </p>}
+
     {unavailable ? <p className="state-warn" role="alert">{unavailable}</p>
-      : <ConnectForm appId={app.publicId} appName={version.name} customer={customer}
+      : <ConnectForm appId={app.publicId} appName={version.name} versionId={version.versionId} customer={customer}
+          customerRef={link?.state === 'open' ? link.customerRef : undefined}
           spends={version.permissions.includes('payments.create')}
           accounts={accounts.map((a) => ({
             accountId: a.accountId,

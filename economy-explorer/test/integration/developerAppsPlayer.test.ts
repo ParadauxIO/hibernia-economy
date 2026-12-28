@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { sql } from 'kysely';
 
 vi.hoisted(() => {
-  process.env.DB_NAME = `${process.env.DB_NAME ?? 'economy_test'}_apps`;
+  process.env.DB_NAME = `${process.env.DB_NAME ?? 'economy_test'}_apps_player`;
 });
 
 const state = vi.hoisted(() => ({
@@ -35,8 +35,10 @@ vi.mock('@/lib/treasuryApps', () => {
 import { HAS_DB, ALICE, BOB, migrationFiles, resetDbThroughVersion, testDbOptions } from './db';
 import { migrationSql } from './migrationSql';
 import { db, uuidToBin } from '@/lib/db';
+import { createHash } from 'node:crypto';
 import { permissionsFor } from '../role-fixtures';
 import type { Viewer } from '@/lib/auth/viewer';
+import { TreasuryApiError } from '@/lib/treasury';
 import { FeatureDisabledError } from '@/lib/featureFlags';
 import { NotFoundError } from '@/lib/errors';
 import * as service from '@/lib/services/developerApps';
@@ -44,6 +46,7 @@ import * as appActions from '@/lib/actions/developerApps';
 import * as grantActions from '@/lib/actions/appGrants';
 import * as keyActions from '@/lib/actions/playerKeys';
 import { decideConnectAction } from '@/lib/actions/connect';
+import ConnectPage from '@/app/connect/[appId]/page';
 import DeveloperPage from '@/app/me/developer/page';
 
 const d = HAS_DB ? describe : describe.skip;
@@ -71,6 +74,12 @@ async function seedApps() {
       return_url, support_contact, discord_handle, backup_contact, hosting_provider) VALUES
     (1, 1, 'APPROVED', 'Shop', 'A shop', 'balance.read,payments.create', 'To charge', 'https://shop.example/done', 's', 'h', 'b', 'p'),
     (2, 2, 'DRAFT', 'Secret draft', 'd', 'balance.read', 'r', NULL, 's', 'h', 'b', 'p')`.execute(db);
+  for (const [token, ref, expires, used] of [
+    [TOKEN, 'order-1042', 1, false], ['used-link-token-000000', 'order-used', 1, true], ['old-link-token-0000000', 'order-old', -1, false],
+  ] as const) {
+    await sql`INSERT INTO developer_app_link (app_id, token_hash, customer_ref, expires_at, used_at)
+      VALUES (1, ${createHash('sha256').update(token).digest()}, ${ref}, NOW() + INTERVAL ${expires} DAY, ${used ? new Date() : null})`.execute(db);
+  }
   await sql`INSERT INTO developer_app_webhook (app_id, target_url, secret) VALUES (1, 'https://shop.example/hook', REPEAT('a', 64))`.execute(db);
   // Alice approved a grant on Acme's account (#3), which she is proprietor of.
   await sql`INSERT INTO developer_app_grant (grant_id, public_id, app_id, account_id, firm_id, approver_uuid_bin, permissions,
@@ -114,7 +123,7 @@ d('developer apps against the real schema', () => {
       () => service.loadConnectTarget(bob, APP), () => service.requireMyKey(bob, 1),
       () => appActions.createCredentialAction(APP), () => grantActions.revokeGrantAction(GRANT),
       () => keyActions.revokeKeyAction(1),
-      () => decideConnectAction({ appId: APP, customer: false, decision: 'approve', accountId: 2 }),
+      () => decideConnectAction({ appId: APP, versionId: 1, customer: false, decision: 'approve', accountId: 2 }),
     ]) await expect(call()).rejects.toThrow(FeatureDisabledError);
     for (const fn of Object.values(state.rest)) expect(fn).not.toHaveBeenCalled();
   });
@@ -187,7 +196,7 @@ d('developer apps against the real schema', () => {
     it('sends the link token from the cookie, refuses other accounts, and returns only where REST says', async () => {
       state.viewer = bobPreview;
       const decide = (over: Record<string, unknown> = {}) => decideConnectAction({
-        appId: APP, customer: true, decision: 'approve', accountId: 2, paymentLimit: '5', dailyLimit: '20', ...over,
+        appId: APP, versionId: 1, customer: true, customerRef: 'order-1042', decision: 'approve', accountId: 2, paymentLimit: '5', dailyLimit: '20', ...over,
       });
       await expect(decide({ accountId: 3 })).resolves.toMatchObject({ ok: false });
       await expect(decide({ paymentLimit: '0' })).resolves.toMatchObject({ ok: false });
@@ -195,16 +204,75 @@ d('developer apps against the real schema', () => {
       expect(state.rest.decideConnect).not.toHaveBeenCalled();
 
       state.cookies.set(`app_link_${APP}`, TOKEN);
-      state.rest.decideConnect!.mockResolvedValue({ grantId: GRANT, status: 'PENDING', returnUrl: 'https://shop.example/done?x=1' });
+      state.rest.decideConnect!.mockResolvedValue({ grantId: GRANT, status: 'pending', returnUrl: 'https://shop.example/done?x=1' });
       await expect(decide({ returnUrl: 'https://evil.example/' })).resolves.toEqual({
         ok: true, status: 'pending', grantId: GRANT,
         redirectTo: `https://shop.example/done?x=1&status=pending&grant_id=${GRANT}`,
       });
       expect(state.rest.decideConnect).toHaveBeenCalledWith(APP, {
-        decision: 'approve', accountId: 2, linkToken: TOKEN, paymentLimit: '5', dailyLimit: '20',
+        decision: 'approve', accountId: 2, versionId: 1, linkToken: TOKEN, paymentLimit: '5', dailyLimit: '20',
       });
       const audit = await sql<{ rows: string }>`SELECT GROUP_CONCAT(CONCAT_WS(' ', path, after_json)) AS \`rows\` FROM explorer_audit`.execute(db);
       expect(audit.rows[0]!.rows).not.toContain(TOKEN);
+    });
+
+    it('tells the customer to confirm in game on a pending answer, and reads only the three statuses', async () => {
+      state.viewer = bobPreview;
+      const decide = (decision: 'approve' | 'decline' = 'approve') => decideConnectAction({
+        appId: APP, versionId: 1, customer: false, decision, accountId: 2, paymentLimit: '5', dailyLimit: '20',
+      });
+      for (const [status, decision] of [['approved', 'approve'], ['pending', 'approve'], ['declined', 'decline']] as const) {
+        state.rest.decideConnect!.mockResolvedValue({ grantId: GRANT, status });
+        await expect(decide(decision)).resolves.toMatchObject({ ok: true, status });
+      }
+      for (const answer of [{ grantId: GRANT, status: 'PENDING' }, { status: 'pending' }, { grantId: GRANT }]) {
+        state.rest.decideConnect!.mockResolvedValue(answer);
+        await expect(decide()).resolves.toMatchObject({ ok: false });
+      }
+    });
+
+    it('refuses consent to a version the page did not show', async () => {
+      state.viewer = bobPreview;
+      for (const decision of ['approve', 'decline'] as const) {
+        await expect(decideConnectAction({ appId: APP, versionId: 2, customer: false, decision, accountId: 2 }))
+          .resolves.toMatchObject({ ok: false, error: expect.stringContaining('Reload') });
+      }
+      expect(state.rest.decideConnect).not.toHaveBeenCalled();
+      // Approved between the check here and the one in REST.
+      state.rest.decideConnect!.mockRejectedValue(new TreasuryApiError('Version changed.', 409, 'VERSION_CHANGED'));
+      await expect(decideConnectAction({ appId: APP, versionId: 1, customer: false, decision: 'decline', accountId: 2 }))
+        .resolves.toMatchObject({ ok: false, error: expect.stringContaining('Reload') });
+    });
+
+    it('shows whose link it is, and refuses a missing, used, expired or swapped one', async () => {
+      state.viewer = bobPreview;
+      const page = async () => JSON.stringify(await ConnectPage({
+        params: Promise.resolve({ appId: APP }), searchParams: Promise.resolve({ customer: '1' }),
+      }));
+      for (const [token, shown] of [[TOKEN, 'order-1042'], ['unknown-token-00000000', 'not valid'],
+        ['used-link-token-000000', 'already been used'], ['old-link-token-0000000', 'has expired']] as const) {
+        state.cookies.set(`app_link_${APP}`, token);
+        const html = await page();
+        expect(html).toContain(shown);
+        expect(html.includes('"versionId":1')).toBe(token === TOKEN);
+        const outcome = await decideConnectAction({
+          appId: APP, versionId: 1, customer: true, customerRef: 'someone-else', decision: 'approve',
+          accountId: 2, paymentLimit: '5', dailyLimit: '20',
+        });
+        expect(outcome).toMatchObject({ ok: false });
+      }
+      expect(state.rest.decideConnect).not.toHaveBeenCalled();
+    });
+
+    it('passes the API’s own refusals to the form', async () => {
+      state.viewer = alice;
+      const fields = { name: 'n', description: 'd', permissions: ['balance.read'], permissionReason: 'r',
+        supportContact: 's', discordHandle: 'h', backupContact: 'b', hostingProvider: 'p' };
+      for (const [status, code, message] of [[409, 'APP_LIMIT', 'You can have at most 10 apps.'],
+        [400, 'BAD_REQUEST', 'name must not contain control or invisible characters']] as const) {
+        state.rest.createDeveloperApp!.mockRejectedValue(new TreasuryApiError(message, status, code));
+        await expect(appActions.createAppAction(fields, null)).resolves.toEqual({ ok: false, error: message });
+      }
     });
 
     it('shows a grant to its approver with payments, and lets limits only go down', async () => {

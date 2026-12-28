@@ -381,3 +381,14 @@ export async function selectKey(keyId: number): Promise<ManagedKeyRow | null> {
     accountId: k.account_id, revoked: !!Number(k.revoked),
   } : null;
 }
+
+/** The customer link behind a token, found by the token's SHA-256. REST uses it up; this only reads. */
+export async function selectLink(appId: number, tokenHash: Buffer): Promise<{ customerRef: string; used: boolean; expired: boolean } | null> {
+  const r = await sql<{ customer_ref: string; used: number; expired: number }>`
+    SELECT customer_ref, used_at IS NOT NULL AS used, expires_at <= CURRENT_TIMESTAMP(3) AS expired
+      FROM developer_app_link
+     WHERE app_id = ${appId} AND token_hash = ${tokenHash}
+  `.execute(db);
+  const l = r.rows[0];
+  return l ? { customerRef: l.customer_ref, used: !!Number(l.used), expired: !!Number(l.expired) } : null;
+}

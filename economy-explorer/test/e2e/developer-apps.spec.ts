@@ -10,7 +10,7 @@ import { assertDisposableDb } from '../integration/disposableDb';
 
 // The approval and registration pages with real sessions, proxy and database.
 // treasury-rest-api is not part of this run, so a decision or registration stops
-// at the client's "not configured" answer; test/integration/developerApps.test.ts
+// at the client's "not configured" answer; test/integration/developerAppsPlayer.test.ts
 // covers what is sent and what happens after.
 const secret = process.env.E2E_AUTH_SECRET;
 const baseURL = process.env.E2E_BASE_URL ?? 'http://127.0.0.1:3100';
@@ -42,6 +42,7 @@ const test = base.extend<{ fx: Fixture }>({
     try {
       await use({ conn, developer, player, app, accountId: account.insertId });
     } finally {
+      await conn.query('DELETE FROM developer_app_link WHERE app_id = ?', [row.insertId]);
       await conn.query('DELETE FROM developer_app_version WHERE app_id = ?', [row.insertId]);
       await conn.query('DELETE FROM developer_app WHERE app_id = ?', [row.insertId]);
       await conn.query('DELETE FROM accounts WHERE account_id = ?', [account.insertId]);
@@ -59,6 +60,9 @@ test.beforeEach(async ({ context }) => { await context.clearCookies(); });
 
 test('a customer link keeps its token out of the address, through sign-in to the approval page', async ({ context, page, fx }) => {
   const token = `e2e-${randomUUID().replaceAll('-', '')}`;
+  const [app] = await fx.conn.query<mysql.RowDataPacket[]>('SELECT app_id FROM developer_app WHERE public_id = ?', [fx.app]);
+  await fx.conn.query(`INSERT INTO developer_app_link (app_id, token_hash, customer_ref, expires_at)
+    VALUES (?, UNHEX(SHA2(?, 256)), 'order-77', NOW() + INTERVAL 1 DAY)`, [app[0]!.app_id, token]);
   // Signed out: the token is held in a cookie and the way back carries none of it.
   await page.goto(`/connect/${fx.app}?link=${token}`);
   await expect(page).toHaveURL(/\/access\?callbackUrl=/);
@@ -78,6 +82,7 @@ test('a customer link keeps its token out of the address, through sign-in to the
 
   await expect(page.getByRole('heading', { name: 'Corner Shop Till' })).toBeVisible();
   await expect(page.getByText('Not reviewed', { exact: true })).toBeVisible();
+  await expect(page.getByText('order-77')).toBeVisible();
   await expect(page.getByText('Pay money out of this account, up to the limits you set.')).toBeVisible();
   await expect(page.getByLabel('Account to connect')).toContainText(`#${fx.accountId}`);
   const results = await new AxeBuilder({ page }).include('.da-connect').analyze();
