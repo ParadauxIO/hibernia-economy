@@ -200,6 +200,35 @@ public class TransferService {
                 fromAccountId, toAccountId, amount, memo, initiator, idempotencyKey, bypassAuthRequired, null);
     }
 
+    /**
+     * {@link #executeTransfer} for a caller that pays on someone's behalf (developer apps).
+     * Its idempotency keys live in {@code scope}, apart from the account holder's own, and
+     * {@code guard} runs for a new payment only, after the balances are locked and checked.
+     */
+    @Transactional
+    public TransferResponse executeScoped(
+            long fromAccountId,
+            long toAccountId,
+            BigDecimal amount,
+            String memo,
+            UUID initiator,
+            String scope,
+            String idempotencyKey,
+            java.util.function.Consumer<BigDecimal> guard) {
+        // An unscoped dedup input starts with the account id, so a named scope never matches one.
+        return executeTransfer(
+                fromAccountId,
+                toAccountId,
+                amount,
+                memo,
+                initiator,
+                idempotencyKey,
+                false,
+                null,
+                scope + ":",
+                guard);
+    }
+
     private TransferResponse executeTransfer(
             long fromAccountId,
             long toAccountId,
@@ -209,6 +238,30 @@ public class TransferService {
             String idempotencyKey,
             boolean bypassAuthRequired,
             Long governmentKey) {
+        return executeTransfer(
+                fromAccountId,
+                toAccountId,
+                amount,
+                memo,
+                initiator,
+                idempotencyKey,
+                bypassAuthRequired,
+                governmentKey,
+                "",
+                null);
+    }
+
+    private TransferResponse executeTransfer(
+            long fromAccountId,
+            long toAccountId,
+            BigDecimal amount,
+            String memo,
+            UUID initiator,
+            String idempotencyKey,
+            boolean bypassAuthRequired,
+            Long governmentKey,
+            String dedupScope,
+            java.util.function.Consumer<BigDecimal> guard) {
         // ledger_txns.message is VARCHAR(255) and NOT NULL. Pre-validate so a too-long
         // memo surfaces as a clean 400 INVALID_BODY rather than a driver-level 500.
         String safeMemo = memo == null ? "" : memo;
@@ -232,7 +285,7 @@ public class TransferService {
         // either blocked (409 IDEMPOTENCY_CONFLICT on a body mismatch) or, on a body
         // match, handed back a transaction that isn't theirs. Folding fromAccountId in
         // confines collisions to the one account a caller is already authorised to debit.
-        String dedupKey = idempotencyKey != null ? sha256Hex(fromAccountId + ":" + idempotencyKey) : null;
+        String dedupKey = idempotencyKey != null ? sha256Hex(dedupScope + fromAccountId + ":" + idempotencyKey) : null;
         if (dedupKey != null) {
             LedgerTxn existing = ledgerMapper.findByDedupKey(dedupKey);
             if (existing != null) {
@@ -351,6 +404,7 @@ public class TransferService {
                         "This payment exceeds the key's per-payment or daily spending limit.");
             }
         }
+        if (guard != null) guard.accept(amount);
         var result = postTransfer(fromAccountId, toAccountId, amount, safeMemo, initiator, dedupKey);
         if (governmentKey != null) ledgerMapper.track(governmentKey, result.txnId(), amount);
         return result;
