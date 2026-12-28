@@ -29,6 +29,8 @@ export const ADMIN_TOOLS: AdminTool[] = [
   { href: '/admin/role-grants', title: 'Role grants', permission: 'roles.read', alsoRequires: ['groups.read'], desc: 'Every role each user holds, and where it comes from.', group: 'Access' },
   { href: '/admin/api-keys', title: 'API keys', permission: 'api_keys.read', desc: 'Review keys, government spending and issuer rate limits.', group: 'Integrations' },
   { href: '/admin/webhooks', title: 'Webhooks', permission: 'webhooks.read.all', desc: 'Every transaction-feed webhook.', group: 'Integrations' },
+  { href: '/admin/apps', title: 'Developer apps', permission: 'apps.review', desc: 'Review developer apps and look up registered ones.', group: 'Integrations' },
+  { href: '/admin/apps/activity', title: 'API activity', permission: 'apps.trace', desc: 'Search API requests by address, player, app, key or transaction.', group: 'Oversight' },
   { href: '/admin/audit', title: 'Audit log', permission: 'audit.read', desc: 'Who viewed or changed what, with the values before and after.', group: 'Oversight' },
   { href: '/admin/gov-units', title: 'Government units', permission: 'gov_units.manage', desc: 'Group government accounts into units for the government workspace.', group: 'Oversight' },
 ];
