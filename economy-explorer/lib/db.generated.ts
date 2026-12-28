@@ -72,6 +72,43 @@ export interface Accounts {
   systemPluginKey: Generated<string | null>;
 }
 
+export interface ApiActivity {
+  activityId: Generated<number>;
+  appId: Generated<number | null>;
+  at: Generated<Date>;
+  /**
+   * key owner, grant approver or acting player
+   */
+  authorityUuidBin: Generated<Buffer | null>;
+  credentialId: Generated<number | null>;
+  grantId: Generated<number | null>;
+  keyId: Generated<number | null>;
+  method: string;
+  /**
+   * HTTP status
+   */
+  outcome: number;
+  /**
+   * route pattern, never the raw URL
+   */
+  route: string;
+  /**
+   * NULL when the gateway did not supply one
+   */
+  sourceIp: Generated<string | null>;
+  txnId: Generated<number | null>;
+  userAgent: Generated<string | null>;
+}
+
+export interface ApiAddressUsage {
+  firstSeen: Date;
+  lastSeen: Date;
+  requests: Generated<number>;
+  sourceIp: string;
+  subjectId: number;
+  subjectType: "APP" | "KEY";
+}
+
 export interface ApiKeys {
   accountId: Generated<number | null>;
   expiresAt: Date;
@@ -83,6 +120,10 @@ export interface ApiKeys {
   jwtId: string;
   keyId: Generated<number>;
   keyType: Generated<"BUSINESS" | "GOVERNMENT" | "PERSONAL" | "SERVICE">;
+  /**
+   * name the owner gave the key
+   */
+  label: Generated<string | null>;
   ownerUuidBin: Buffer;
   revoked: Generated<number>;
   /**
@@ -210,6 +251,178 @@ export interface ChestshopShop {
   visible: Generated<number>;
   world: string;
   worldUuid: Generated<Buffer | null>;
+}
+
+export interface DeveloperApp {
+  addressExemptAt: Generated<Date | null>;
+  addressExemptBy: Generated<Buffer | null>;
+  /**
+   * set when staff allow spending from undeclared addresses
+   */
+  addressExemptReason: Generated<string | null>;
+  appId: Generated<number>;
+  createdAt: Generated<Date>;
+  /**
+   * approved version; NULL until first approval
+   */
+  liveVersionId: Generated<number | null>;
+  /**
+   * NULL when the responsible player owns the app
+   */
+  ownerFirmId: Generated<number | null>;
+  /**
+   * UUID used in links and by the developer
+   */
+  publicId: string;
+  responsibleUuidBin: Buffer;
+  status: Generated<"ACTIVE" | "DELETED" | "SUSPENDED">;
+  statusReason: Generated<string | null>;
+}
+
+export interface DeveloperAppAddress {
+  addedAt: Generated<Date>;
+  addedBy: Buffer;
+  addressId: Generated<number>;
+  appId: number;
+  /**
+   * canonical network address and prefix
+   */
+  cidr: string;
+  label: Generated<string | null>;
+  removedAt: Generated<Date | null>;
+  removedBy: Generated<Buffer | null>;
+}
+
+export interface DeveloperAppCredential {
+  appId: number;
+  createdAt: Generated<Date>;
+  createdBy: Buffer;
+  credentialId: Generated<number>;
+  revokedAt: Generated<Date | null>;
+  /**
+   * SHA-256 of a 256-bit random secret
+   */
+  secretHash: Buffer;
+}
+
+export interface DeveloperAppDomain {
+  appId: number;
+  code: string;
+  host: string;
+  verifiedAt: Generated<Date | null>;
+}
+
+export interface DeveloperAppEvent {
+  actorUuidBin: Generated<Buffer | null>;
+  appId: number;
+  attempts: Generated<number>;
+  createdAt: Generated<Date>;
+  deliveryStatus: Generated<"DELIVERED" | "FAILED" | "NONE" | "PENDING">;
+  eventId: Generated<number>;
+  eventType: string;
+  grantId: Generated<number | null>;
+  httpStatus: Generated<number | null>;
+  lastError: Generated<string | null>;
+  nextAttemptAt: Generated<Date | null>;
+  payload: string;
+  /**
+   * stable id sent to the developer
+   */
+  publicId: string;
+}
+
+export interface DeveloperAppGrant {
+  accountId: number;
+  appId: number;
+  approverUuidBin: Buffer;
+  confirmedAt: Generated<Date | null>;
+  createdAt: Generated<Date>;
+  customerRef: Generated<string | null>;
+  dailyLimit: Generated<Decimal | null>;
+  endedAt: Generated<Date | null>;
+  endedBy: Generated<Buffer | null>;
+  endReason: Generated<string | null>;
+  expiresAt: Generated<Date | null>;
+  /**
+   * set when the account belongs to a firm
+   */
+  firmId: Generated<number | null>;
+  grantId: Generated<number>;
+  lastUsedAt: Generated<Date | null>;
+  paymentLimit: Generated<Decimal | null>;
+  permissions: string;
+  /**
+   * UUID the app names on each request
+   */
+  publicId: string;
+  spent: Generated<Decimal>;
+  /**
+   * UTC
+   */
+  spentDay: Generated<Date | null>;
+  status: "ACTIVE" | "DECLINED" | "EXPIRED" | "PENDING" | "REVOKED";
+}
+
+export interface DeveloperAppLink {
+  appId: number;
+  createdAt: Generated<Date>;
+  customerRef: string;
+  expiresAt: Date;
+  linkId: Generated<number>;
+  tokenHash: Buffer;
+  usedAt: Generated<Date | null>;
+}
+
+export interface DeveloperAppVersion {
+  appId: number;
+  backupContact: string;
+  createdAt: Generated<Date>;
+  description: string;
+  discordHandle: string;
+  discordUrl: Generated<string | null>;
+  hostingProvider: string;
+  name: string;
+  permissionReason: string;
+  /**
+   * comma-separated: balance.read,transactions.read,payments.create
+   */
+  permissions: string;
+  returnUrl: Generated<string | null>;
+  reviewedAt: Generated<Date | null>;
+  reviewedBy: Generated<Buffer | null>;
+  /**
+   * shown to the developer
+   */
+  reviewNote: Generated<string | null>;
+  sourceUrl: Generated<string | null>;
+  state: Generated<"APPROVED" | "CHANGES_REQUESTED" | "DRAFT" | "REJECTED" | "SUBMITTED" | "SUPERSEDED">;
+  submittedAt: Generated<Date | null>;
+  supportContact: string;
+  termsVersion: Generated<number | null>;
+  versionId: Generated<number>;
+  websiteUrl: Generated<string | null>;
+}
+
+export interface DeveloperAppWebhook {
+  active: Generated<number>;
+  appId: number;
+  consecutiveFailures: Generated<number>;
+  disabledAt: Generated<Date | null>;
+  /**
+   * HMAC-SHA256 signing key (hex)
+   */
+  secret: string;
+  targetUrl: string;
+  updatedAt: Generated<Date>;
+}
+
+export interface DeveloperTermsAcceptance {
+  acceptanceId: Generated<number>;
+  acceptedAt: Generated<Date>;
+  appId: number;
+  playerUuidBin: Buffer;
+  sourceIp: Generated<string | null>;
+  termsVersion: number;
 }
 
 export interface DirectDebitCollection {
@@ -945,6 +1158,8 @@ export interface DB {
   accountReadAccessWeb: AccountReadAccessWeb;
   accountRedirects: AccountRedirects;
   accounts: Accounts;
+  apiActivity: ApiActivity;
+  apiAddressUsage: ApiAddressUsage;
   apiKeys: ApiKeys;
   apiRateLimitOverride: ApiRateLimitOverride;
   authorizedWebhook: AuthorizedWebhook;
@@ -953,6 +1168,16 @@ export interface DB {
   chestshopPreviewPreference: ChestshopPreviewPreference;
   chestshopSale: ChestshopSale;
   chestshopShop: ChestshopShop;
+  developerApp: DeveloperApp;
+  developerAppAddress: DeveloperAppAddress;
+  developerAppCredential: DeveloperAppCredential;
+  developerAppDomain: DeveloperAppDomain;
+  developerAppEvent: DeveloperAppEvent;
+  developerAppGrant: DeveloperAppGrant;
+  developerAppLink: DeveloperAppLink;
+  developerAppVersion: DeveloperAppVersion;
+  developerAppWebhook: DeveloperAppWebhook;
+  developerTermsAcceptance: DeveloperTermsAcceptance;
   directDebitCollection: DirectDebitCollection;
   directDebitIntervention: DirectDebitIntervention;
   directDebitMandate: DirectDebitMandate;

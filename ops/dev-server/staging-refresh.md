@@ -92,8 +92,8 @@ python3 ops/dev-server/infisical_secrets.py staging -- \
 The tool preserves schema defaults, recreates tables/views/triggers/routines,
 maps their definers to the local importing user and compares the object inventory.
 It removes webhook subscriptions and deliveries, clears account-link identities
-and codes, deletes copied API keys and stored tokens, expires pending business
-transfer requests, and advances the webhook cursor. It preserves the financial
+and codes, deletes copied API keys and stored tokens, empties the developer app
+and API activity tables, expires pending business transfer requests, and advances the webhook cursor. It preserves the financial
 history and permissions needed for realistic testing. This is **not general
 anonymization**: player identities, transaction descriptions, audit records and
 other private data remain. Keep staging restricted. LuckPerms is copied as-is:
