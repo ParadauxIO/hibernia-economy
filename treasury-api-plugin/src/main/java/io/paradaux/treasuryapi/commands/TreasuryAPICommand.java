@@ -8,8 +8,6 @@ import io.paradaux.hibernia.framework.commander.annotations.*;
 import io.paradaux.hibernia.framework.commander.spi.CommandHandler;
 import io.paradaux.hibernia.framework.i18n.Message;
 import io.paradaux.treasuryapi.TreasuryAPI;
-import io.paradaux.treasuryapi.commands.resolvers.GrantRef;
-import io.paradaux.treasuryapi.listeners.DeveloperAppSessions;
 import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
 
@@ -40,9 +38,6 @@ public class TreasuryAPICommand implements CommandHandler {
 
     @Inject
     private GovernmentKeyHandler governmentHandler;
-
-    @Inject
-    private DeveloperAppHandler appHandler;
 
     // /treasuryapi — plugin info
     @Route("")
@@ -258,33 +253,5 @@ public class TreasuryAPICommand implements CommandHandler {
     @Description("Sync your explorer roles from your current in-game ranks")
     public void uiSync(@Sender Player sender) {
         uiHandler.doSelfSync(sender);
-    }
-
-    // ---- Developer apps ----
-    // The permission is attached only to players the feature is open to, so everyone else
-    // gets no help entry, no completion and the server's unknown command reply.
-
-    @Route("apps")
-    @Permission(DeveloperAppSessions.PERMISSION)
-    @Async
-    @Description("List app access requests waiting for you")
-    public void apps(@Sender Player sender) {
-        appHandler.doList(sender);
-    }
-
-    @Route("apps confirm <grantId>")
-    @Permission(DeveloperAppSessions.PERMISSION)
-    @Async
-    @Description("Give an app the access it asked for")
-    public void appsConfirm(@Sender Player sender, @Arg("grantId") GrantRef grant) {
-        appHandler.doConfirm(sender, grant.id());
-    }
-
-    @Route("apps decline <grantId>")
-    @Permission(DeveloperAppSessions.PERMISSION)
-    @Async
-    @Description("Refuse an app access request")
-    public void appsDecline(@Sender Player sender, @Arg("grantId") GrantRef grant) {
-        appHandler.doDecline(sender, grant.id());
     }
 }

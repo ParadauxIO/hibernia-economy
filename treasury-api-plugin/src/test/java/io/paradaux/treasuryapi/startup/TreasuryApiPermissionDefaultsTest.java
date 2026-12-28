@@ -3,6 +3,7 @@ package io.paradaux.treasuryapi.startup;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import io.paradaux.hibernia.framework.commander.annotations.Permission;
+import io.paradaux.treasuryapi.commands.DeveloperAppCommand;
 import io.paradaux.treasuryapi.commands.TreasuryAPICommand;
 import java.io.InputStream;
 import java.lang.reflect.Method;
@@ -67,10 +68,11 @@ class TreasuryApiPermissionDefaultsTest {
                 .isEqualTo(PermissionDefault.FALSE);
     }
 
-    /** The class-level root node plus every method-level route node. */
+    /** The class-level nodes plus every method-level route node. */
     private static Set<String> routePermissions() {
         Set<String> nodes = new TreeSet<>();
         nodes.add(TreasuryAPICommand.class.getAnnotation(Permission.class).value());
+        nodes.add(DeveloperAppCommand.class.getAnnotation(Permission.class).value());
         for (Method m : TreasuryAPICommand.class.getDeclaredMethods()) {
             Permission p = m.getAnnotation(Permission.class);
             if (p != null) nodes.add(p.value());

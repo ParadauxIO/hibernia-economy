@@ -8,6 +8,7 @@ import io.paradaux.hibernia.framework.commander.CommandManager;
 import io.paradaux.hibernia.framework.events.ListenerManager;
 import io.paradaux.hibernia.framework.guice.HiberniaModule;
 import io.paradaux.treasury.api.TreasuryApi;
+import io.paradaux.treasuryapi.commands.DeveloperAppCommand;
 import io.paradaux.treasuryapi.commands.TreasuryAPICommand;
 import io.paradaux.treasuryapi.commands.resolvers.GrantRefResolver;
 import io.paradaux.treasuryapi.guice.DatabaseModule;
@@ -36,7 +37,7 @@ public final class TreasuryAPI extends JavaPlugin {
         //    multibinder (TreasuryAPICommand, which also carries /treasuryapi help).
         HiberniaModule hibernia = HiberniaModule.forPlugin(this)
                 .scanConfiguration("io.paradaux.treasuryapi.model.config")
-                .handlers(TreasuryAPICommand.class)
+                .handlers(TreasuryAPICommand.class, DeveloperAppCommand.class)
                 .resolvers(GrantRefResolver.class)
                 .listeners(DeveloperAppSessions.class)
                 .build();

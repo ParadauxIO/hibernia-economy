@@ -42,13 +42,13 @@ class DeveloperAppGateTest {
      * answered as a command the player lacks permission for.
      */
     @Test
-    void withoutPreviewTheCommandIsNotCompletedAndAnswersAsUnknown() {
+    void withoutPreviewTheCommandIsNotOfferedAndAnswersAsUnknown() {
         try (MockPlayer customer = DeveloperApps.player("AGu")) {
             DeveloperApps.awaitRestGate(customer.getUuid(), false);
             DeveloperApps.awaitInGame(customer, false);
             Barrier.settle(customer);
 
-            assertThat(customer.suggest("/treasuryapi ", TIMEOUT)).contains("personal").doesNotContain("apps");
+            assertThat(customer.subcommands("treasuryapi")).contains("personal").doesNotContain("apps");
 
             customer.drainMessages();
             customer.chatCommand("/treasuryapi apps");
@@ -74,6 +74,8 @@ class DeveloperAppGateTest {
                 DeveloperApps.approval(app, DeveloperApps.account(preview), "5.00", "50.00"), "pending");
         DeveloperApps.confirm(preview, own);
         assertThat(DeveloperApps.get(credential, "/account", own).status()).isEqualTo(200);
+
+        assertThat(preview.subcommands("treasuryapi")).contains("apps");
 
         // Everyone else finds nothing.
         assertRefused(DeveloperApps.developer(customer.getUuid(), "POST", "/apps",
