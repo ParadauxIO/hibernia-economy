@@ -71,7 +71,8 @@ export default async function AppPage({ params }: { params: Promise<{ appId: str
     <Section title="Details" divider>
       <details open={!live && editable}>
         <summary>Edit details</summary>
-        <AppForm key={version?.versionId ?? 0} appId={id} initial={formValues(version)} />
+        {/* No key on the version: saving an approved app makes a new one, and a remount would drop the confirmation. */}
+        <AppForm appId={id} initial={formValues(version)} />
       </details>
     </Section>
 
@@ -111,7 +112,8 @@ export default async function AppPage({ params }: { params: Promise<{ appId: str
 
     <Section title="Webhook" divider description="We POST a signed event when customers connect, change or remove access, and when your app’s status changes.">
       {webhook?.disabledAt && <p className="state-warn">Turned off after {webhook.consecutiveFailures} failed deliveries. Fix your endpoint, then save it again.</p>}
-      <WebhookSettings key={webhook ? 'on' : 'off'} appId={id} webhook={webhook} />
+      {/* No key on the webhook: remounting it when one is created would drop the secret shown once. */}
+      <WebhookSettings appId={id} webhook={webhook} />
       {deliveries.length > 0 && <TableWrap label="Recent deliveries">
         <table className="data-table">
           <thead><tr><th scope="col">Event</th><th scope="col">When</th><th scope="col">Status</th><th scope="col">Response</th></tr></thead>

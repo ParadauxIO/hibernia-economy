@@ -113,9 +113,9 @@ export function WebhookSettings({ appId, webhook }: { appId: string; webhook: { 
   const [active, setActive] = useState(webhook?.active ?? true);
   const [secret, setSecret] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
-  const perform = (action: () => ReturnType<typeof deleteAppAction>, done: string) => {
+  const perform = (action: () => ReturnType<typeof deleteAppAction>, done: string, then?: () => void) => {
     setMessage(null);
-    run(action, (r) => { if (r.token) setSecret(r.token); setMessage(done); });
+    run(action, (r) => { if (r.token) setSecret(r.token); setMessage(done); then?.(); });
   };
   return <div className="da-stack">
     <form className="da-form" onSubmit={(e) => { e.preventDefault(); perform(() => saveAppWebhookAction(appId, url, active), 'Webhook saved.'); }}>
@@ -130,7 +130,7 @@ export function WebhookSettings({ appId, webhook }: { appId: string; webhook: { 
           <ConfirmButton disabled={pending} confirm="Make a new signing secret? The old one stops working at once."
             onConfirm={() => perform(() => rotateAppSecretAction(appId), 'New secret made.')}>New secret</ConfirmButton>
           <ConfirmButton disabled={pending} label="Delete webhook" confirm="Delete the webhook? No more events will be sent."
-            onConfirm={() => perform(() => deleteAppWebhookAction(appId), 'Webhook deleted.')}>Delete</ConfirmButton>
+            onConfirm={() => perform(() => deleteAppWebhookAction(appId), 'Webhook deleted.', () => { setUrl(''); setActive(true); setSecret(null); })}>Delete</ConfirmButton>
         </>}
       </div>
     </form>
