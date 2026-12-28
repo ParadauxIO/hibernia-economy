@@ -26,13 +26,19 @@ public class DepartmentService {
     private final FeatureFlagService flags;
     private final AccountMapper accounts;
     private final TransferService transfers;
+    private final ApiActivityRecorder activity;
 
     public DepartmentService(
-            DataSource source, FeatureFlagService flags, AccountMapper accounts, TransferService transfers) {
+            DataSource source,
+            FeatureFlagService flags,
+            AccountMapper accounts,
+            TransferService transfers,
+            ApiActivityRecorder activity) {
         this.db = new JdbcTemplate(source);
         this.flags = flags;
         this.accounts = accounts;
         this.transfers = transfers;
+        this.activity = activity;
     }
 
     private long department(VerifiedToken token) {
@@ -75,6 +81,7 @@ public class DepartmentService {
         if (!existing.isEmpty()) {
             var row = existing.getFirst();
             if (((Number) row.get("same")).intValue() != 1) throw conflict();
+            activity.recordReplay();
             return ((Number) row.get("fine_id")).longValue();
         }
         var payment =
@@ -152,6 +159,7 @@ public class DepartmentService {
             var row = prior.getFirst();
             if (!player.toString().equalsIgnoreCase(row.get("player").toString())
                     || amount.compareTo((BigDecimal) row.get("amount")) != 0) throw conflict();
+            activity.recordReplay();
             return ((Number) row.get("txn_id")).longValue();
         }
         if (salaries.isEmpty() || salaries.getFirst().compareTo(amount) != 0) throw conflict();
