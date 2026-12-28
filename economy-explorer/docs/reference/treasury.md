@@ -93,6 +93,22 @@ See the richest players on the server, ten per page.
 > The leaderboard and the `/economy` totals are cached and recomputed at most every 30
 > seconds. A change in balance can take up to two minutes to show.
 
+### `/baltop online [page]`
+
+The same leaderboard, but only for players who are online right now. Ranks count
+from 1 among online players, and the balances are live rather than cached.
+
+```text
+/baltop online
+/baltop online 2
+```
+
+| Argument | Required | What it is |
+|---|---|---|
+| `page` | no | Which page to view (defaults to 1) |
+
+Players you can't see in game, such as vanished staff, are left off.
+
 ### `/economy`
 
 Show server-wide money statistics — the total money supply and related totals across

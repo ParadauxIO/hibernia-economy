@@ -574,6 +574,16 @@ public class AccountServiceImpl implements AccountService {
     }
 
     @Override
+    public Page<BalanceEntry> getTopBalancesAmong(Collection<UUID> owners, int offset, int limit) {
+        if (owners == null || owners.isEmpty()) return new Page<>(List.of(), 0, offset, limit);
+        // Bounded by the online player count, so one query and an in-memory page.
+        List<BalanceEntry> ranked = accountMapper.getBalancesForOwners(owners);
+        int from = Math.min(offset, ranked.size());
+        int to = (int) Math.min((long) from + limit, ranked.size());
+        return new Page<>(ranked.subList(from, to), ranked.size(), offset, limit);
+    }
+
+    @Override
     public EconomySummary getEconomySummary() {
         return leaderboardCaches()
                 .map(caches -> caches.economySummary().getBlocking(Boolean.TRUE))

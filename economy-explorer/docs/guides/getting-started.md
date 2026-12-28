@@ -24,7 +24,8 @@ Curious about someone else, or want to see who's doing well?
 ```
 
 `/baltop` lists the richest players, ten at a time — add a page number like
-`/baltop 2` to see further down.
+`/baltop 2` to see further down, or use `/baltop online` to rank only the players
+online now.
 
 ## Pay another player
 

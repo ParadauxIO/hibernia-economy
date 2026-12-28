@@ -190,6 +190,12 @@ public interface AccountService {
 
     Page<BalanceEntry> getTopBalances(int offset, int limit);
 
+    /**
+     * The personal-balance leaderboard restricted to {@code owners} (the online players for
+     * {@code /baltop online}). Not cached: who is online changes faster than the cache TTL.
+     */
+    Page<BalanceEntry> getTopBalancesAmong(Collection<UUID> owners, int offset, int limit);
+
     // ---- Economy summary ----
 
     /** Top-level money supply by account type (active PERSONAL/BUSINESS/GOVERNMENT, SYSTEM excluded). */
