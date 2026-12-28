@@ -60,6 +60,10 @@ export const PERMISSION_DESCRIPTIONS = {
   "roles.update": "Edit role permissions, limited to permissions you hold.",
   "roles.delete": "Delete roles and their assignments.",
   "roles.assign": "Manage direct role assignments, limited to permissions you hold.",
+  "apps.preview": "Use developer apps and manage API keys on the web before they are open to every player.",
+  "apps.review": "Review developer apps and approve, reject or request changes.",
+  "apps.suspend": "Suspend and resume developer apps and exempt them from the server address rule.",
+  "apps.trace": "See the addresses and contact details behind apps and keys, and search API activity.",
   "docs.admin.read": "Read administrator documentation.",
   "wrapped.read": "Read every player's stored Treasury Wrapped recap, including their year's income, spending and trading partners.",
   "audit.read": "Read the full explorer audit log, including what each admin change altered."
