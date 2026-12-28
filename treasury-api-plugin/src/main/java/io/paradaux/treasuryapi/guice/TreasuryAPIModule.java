@@ -11,10 +11,12 @@ import io.paradaux.treasuryapi.commands.BusinessKeyHandler;
 import io.paradaux.treasuryapi.commands.PersonalKeyHandler;
 import io.paradaux.treasuryapi.commands.UiAccessHandler;
 import io.paradaux.treasuryapi.services.ApiKeyService;
+import io.paradaux.treasuryapi.services.DeveloperGrantService;
 import io.paradaux.treasuryapi.services.ExplorerUiService;
 import io.paradaux.treasuryapi.services.KeycloakAdminClient;
 import io.paradaux.treasuryapi.services.PlayerGroupSync;
 import io.paradaux.treasuryapi.services.impl.ApiKeyServiceImpl;
+import io.paradaux.treasuryapi.services.impl.DeveloperGrantServiceImpl;
 import io.paradaux.treasuryapi.services.impl.ExplorerUiServiceImpl;
 import io.paradaux.treasuryapi.services.impl.KeycloakAdminClientImpl;
 
@@ -67,6 +69,8 @@ public class TreasuryAPIModule extends AbstractModule {
         bind(ApiKeyService.class).to(ApiKeyServiceImpl.class).in(Singleton.class);
         bind(ExplorerUiService.class).to(ExplorerUiServiceImpl.class).in(Singleton.class);
         bind(KeycloakAdminClient.class).to(KeycloakAdminClientImpl.class).in(Singleton.class);
+
+        bind(DeveloperGrantService.class).to(DeveloperGrantServiceImpl.class).in(Singleton.class);
 
         // Command handlers
         bind(PersonalKeyHandler.class).in(Singleton.class);
