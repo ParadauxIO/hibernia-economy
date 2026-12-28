@@ -1,10 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Viewer } from '@/lib/auth/viewer';
+import type * as FeatureFlags from '@/lib/featureFlags';
 import { permissionsFor } from '../role-fixtures';
 
 const flag = vi.hoisted(() => vi.fn<(key: string) => Promise<boolean>>());
 vi.mock('@/lib/featureFlags', async (original) => ({
-  ...(await original<typeof import('@/lib/featureFlags')>()),
+  ...(await original<typeof FeatureFlags>()),
   isFeatureEnabled: flag,
 }));
 import { developerAppsAvailable, requireDeveloperApps } from '@/lib/developerApps/gate';
