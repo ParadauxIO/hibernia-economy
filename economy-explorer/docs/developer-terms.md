@@ -62,5 +62,4 @@ customers.
 
 Staff can suspend an app at any time, for example if it breaks these terms or
 server rules, if its contacts do not answer, or while something is investigated.
-A suspended app cannot read accounts or make payments. Staff can also end a single
-customer's access.
+A suspended app cannot read accounts or make payments.
