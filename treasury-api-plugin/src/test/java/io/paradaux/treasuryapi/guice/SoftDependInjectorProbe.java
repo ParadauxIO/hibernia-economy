@@ -50,6 +50,8 @@ public final class SoftDependInjectorProbe {
                         bind(ExplorerGroupMapper.class).toInstance(mock(ExplorerGroupMapper.class));
                         bind(io.paradaux.treasuryapi.mappers.DerivedGroupMapper.class)
                                 .toInstance(mock(io.paradaux.treasuryapi.mappers.DerivedGroupMapper.class));
+                        bind(io.paradaux.treasuryapi.mappers.DeveloperGrantMapper.class)
+                                .toInstance(mock(io.paradaux.treasuryapi.mappers.DeveloperGrantMapper.class));
                         bind(ApiConfiguration.class).toInstance(mock(ApiConfiguration.class));
                         bind(KeycloakConfiguration.class).toInstance(mock(KeycloakConfiguration.class));
                         bind(Message.class).toInstance(mock(Message.class));

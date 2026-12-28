@@ -56,6 +56,12 @@ permissions:
         description: Revoke your government API keys
         default: true
 
+    # Developer apps: the plugin attaches this to players the feature is open to.
+    # Operators do not need to grant it.
+    treasuryapi.apps:
+        description: Shows /treasuryapi apps (set by the plugin while developer apps are open to the player)
+        default: false
+
     # Explorer UI access
     treasuryapi.ui.user:
         description: Grant/revoke any configured explorer role (privileged recovery access)

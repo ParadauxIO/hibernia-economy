@@ -5,6 +5,7 @@ import com.google.inject.Singleton;
 import io.paradaux.business.api.BusinessApi;
 import io.paradaux.business.model.Firm;
 import io.paradaux.hibernia.framework.i18n.Message;
+import io.paradaux.treasury.api.FeatureFlagApi;
 import io.paradaux.treasuryapi.model.economy.ApiKey;
 import io.paradaux.treasuryapi.model.economy.KeyType;
 import io.paradaux.treasuryapi.services.ApiKeyService;
@@ -17,12 +18,15 @@ public class BusinessKeyHandler {
     private final ApiKeyService apiKeyService;
     private final BusinessApi businessApi;
     private final Message message;
+    private final FeatureFlagApi flags;
 
     @Inject
-    public BusinessKeyHandler(ApiKeyService apiKeyService, BusinessApi businessApi, Message message) {
+    public BusinessKeyHandler(
+            ApiKeyService apiKeyService, BusinessApi businessApi, Message message, FeatureFlagApi flags) {
         this.apiKeyService = apiKeyService;
         this.businessApi = businessApi;
         this.message = message;
+        this.flags = flags;
     }
 
     public void doIssue(Player sender, String firmName) {
@@ -62,6 +66,7 @@ public class BusinessKeyHandler {
                 scope(key),
                 "token",
                 key.getToken());
+        ApiKeyView.noticeIfLogged(flags, message, sender);
     }
 
     public void doList(Player sender) {
@@ -139,6 +144,7 @@ public class BusinessKeyHandler {
                 String.valueOf(updated.getKeyId()),
                 "token",
                 updated.getToken());
+        ApiKeyView.noticeIfLogged(flags, message, sender);
     }
 
     public void doRevoke(Player sender, int keyId) {
