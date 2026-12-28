@@ -1,6 +1,6 @@
 ---
 title: Developer apps
-order: 19
+order: 27
 description: Reviewing developer apps, suspending them, tracing API activity by address, player, app, key or transaction, turning on the activity log, and testing the feature before opening it to players.
 ---
 
