@@ -48,7 +48,8 @@ class BusinessKeyHandlerTest {
         firms = mock(FirmApi.class);
         when(businessApi.firms()).thenReturn(firms);
         message = mock(Message.class);
-        handler = new BusinessKeyHandler(apiKeyService, businessApi, message);
+        handler = new BusinessKeyHandler(
+                apiKeyService, businessApi, message, io.paradaux.treasury.api.FeatureFlagApi.DISABLED);
 
         proprietor = mock(Player.class);
         when(proprietor.getUniqueId()).thenReturn(proprietorId);
