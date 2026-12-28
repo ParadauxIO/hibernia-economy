@@ -13,6 +13,11 @@ import lombok.Data;
 public class DueDelivery {
     private long deliveryId;
     private String debitEvent;
+    /** Set for a developer app event: its app, type and stored JSON body. */
+    private Long appId;
+
+    private String appEvent;
+    private String appPayload;
     private Long mandateId;
     private Long collectionId;
     private long subscriptionId;

@@ -2,6 +2,8 @@ package io.paradaux.treasuryrestapi.service;
 
 import io.paradaux.treasuryrestapi.dto.TransactionItem;
 import io.paradaux.treasuryrestapi.dto.WebhookEvent;
+import io.paradaux.treasuryrestapi.mapper.AppEventMapper;
+import io.paradaux.treasuryrestapi.mapper.DeveloperAppMapper;
 import io.paradaux.treasuryrestapi.mapper.LedgerMapper;
 import io.paradaux.treasuryrestapi.mapper.WebhookCursorMapper;
 import io.paradaux.treasuryrestapi.mapper.WebhookDeliveryMapper;
@@ -79,6 +81,10 @@ public class WebhookDispatcherService {
     private final WebhookRedisLock lock;
     private final WebhookTargetPolicy targetPolicy;
     private final ObjectMapper objectMapper;
+    private final AppSchema appSchema;
+    private final AppEventMapper appEventMapper;
+    private final DeveloperAppMapper appMapper;
+    private final AppExpiryService appExpiry;
     private final HttpClient httpClient;
 
     @Value("${treasury.webhook.enabled:true}")
@@ -135,6 +141,10 @@ public class WebhookDispatcherService {
             WebhookRedisLock lock,
             WebhookTargetPolicy targetPolicy,
             ObjectMapper objectMapper,
+            AppSchema appSchema,
+            AppEventMapper appEventMapper,
+            DeveloperAppMapper appMapper,
+            AppExpiryService appExpiry,
             @Value("${treasury.webhook.connect-timeout-ms:5000}") long connectTimeoutMs) {
         this.ledgerMapper = ledgerMapper;
         this.flags = flags;
@@ -144,6 +154,10 @@ public class WebhookDispatcherService {
         this.lock = lock;
         this.targetPolicy = targetPolicy;
         this.objectMapper = objectMapper;
+        this.appSchema = appSchema;
+        this.appEventMapper = appEventMapper;
+        this.appMapper = appMapper;
+        this.appExpiry = appExpiry;
         this.httpClient = HttpClient.newBuilder()
                 .connectTimeout(Duration.ofMillis(connectTimeoutMs))
                 .followRedirects(HttpClient.Redirect.NEVER)
@@ -176,10 +190,29 @@ public class WebhookDispatcherService {
         if (!enabled) return;
         if (!lock.tryAcquireOrRenew()) return;
         try {
+            expireAppGrants();
             ingest();
             deliverDue();
         } catch (Exception e) {
             log.warn("Webhook dispatcher tick failed", e);
+        }
+    }
+
+    /** Its own try, so a developer app fault cannot hold back ledger deliveries. */
+    private void expireAppGrants() {
+        try {
+            appExpiry.expire();
+        } catch (Exception e) {
+            log.warn("App grant expiry failed", e);
+        }
+    }
+
+    private List<DueDelivery> dueAppEvents() {
+        try {
+            return appSchema.present() ? appEventMapper.findDue(deliveryBatch) : List.of();
+        } catch (Exception e) {
+            log.warn("App events could not be read", e);
+            return List.of();
         }
     }
 
@@ -230,7 +263,9 @@ public class WebhookDispatcherService {
     }
 
     private void deliverDue() {
-        List<DueDelivery> due = deliveryMapper.findDue(deliveryBatch, flags.isEnabled("treasury.government_api_keys"));
+        List<DueDelivery> due = new ArrayList<>(
+                deliveryMapper.findDue(deliveryBatch, flags.isEnabled("treasury.government_api_keys")));
+        due.addAll(dueAppEvents());
         if (due.isEmpty()) return;
 
         // One task per subscription, fanned out across a bounded pool: each delivery
@@ -356,7 +391,11 @@ public class WebhookDispatcherService {
             Duration wait = deliver(d);
             if (wait != null) {
                 long seconds = Math.max(1, (wait.toMillis() + 999) / 1000);
-                deliveryMapper.deferSubscription(d.getSubscriptionId(), seconds);
+                if (d.getAppId() != null) {
+                    appEventMapper.deferApp(d.getAppId(), seconds);
+                } else {
+                    deliveryMapper.deferSubscription(d.getSubscriptionId(), seconds);
+                }
                 return;
             }
         }
@@ -388,8 +427,14 @@ public class WebhookDispatcherService {
             // signature/event headers, so we render a rich embed and skip the HMAC
             // (the body isn't our documented event — there's nothing to verify).
             boolean discord = DiscordWebhook.isDiscordWebhook(uri);
-            String event = d.getDebitEvent() == null ? "transaction" : "direct_debit." + d.getDebitEvent();
-            byte[] body = d.getDebitEvent() != null
+            String event = d.getAppEvent() != null
+                    ? d.getAppEvent()
+                    : d.getDebitEvent() == null ? "transaction" : "direct_debit." + d.getDebitEvent();
+            byte[] body = d.getAppEvent() != null
+                    ? discord
+                            ? objectMapper.writeValueAsBytes(Map.of("content", "App event · " + d.getAppEvent()))
+                            : d.getAppPayload().getBytes(java.nio.charset.StandardCharsets.UTF_8)
+                    : d.getDebitEvent() != null
                     ? objectMapper.writeValueAsBytes(
                             discord
                                     ? Map.of("content", "Direct debit #" + d.getMandateId() + " · " + d.getDebitEvent())
@@ -422,7 +467,11 @@ public class WebhookDispatcherService {
                 // Rate limited: not the endpoint's fault, so no attempt and no failure
                 // count. Retry once the advertised window has passed.
                 Duration wait = clampWait(rateLimitWait(resp.headers(), true));
-                deliveryMapper.markRateLimited(d.getDeliveryId(), sc, "HTTP 429 rate limited");
+                if (d.getAppId() != null) {
+                    appEventMapper.markRateLimited(d.getDeliveryId(), sc, "HTTP 429 rate limited");
+                } else {
+                    deliveryMapper.markRateLimited(d.getDeliveryId(), sc, "HTTP 429 rate limited");
+                }
                 log.info(
                         "Webhook subscription {} rate limited; retrying in {}s",
                         d.getSubscriptionId(),
@@ -430,8 +479,13 @@ public class WebhookDispatcherService {
                 return wait;
             }
             if (sc >= 200 && sc < 300) {
-                deliveryMapper.markDelivered(d.getDeliveryId(), sc);
-                subscriptionMapper.resetFailures(d.getSubscriptionId());
+                if (d.getAppId() != null) {
+                    appEventMapper.markDelivered(d.getDeliveryId(), sc);
+                    appMapper.resetWebhookFailures(d.getAppId());
+                } else {
+                    deliveryMapper.markDelivered(d.getDeliveryId(), sc);
+                    subscriptionMapper.resetFailures(d.getSubscriptionId());
+                }
                 // Discord reports when the bucket is empty; pause before the next send
                 // rather than spend a request on a 429. Paced hosts also wait a fixed
                 // interval between posts, for the limit they don't report.
@@ -513,6 +567,10 @@ public class WebhookDispatcherService {
     }
 
     private void onFailure(DueDelivery d, Integer httpStatus, String error) {
+        if (d.getAppId() != null) {
+            onAppFailure(d, httpStatus, error);
+            return;
+        }
         if (d.getAttempts() + 1 >= maxAttempts) {
             deliveryMapper.markFailed(d.getDeliveryId(), httpStatus, truncate(error));
             subscriptionMapper.incrementFailures(d.getSubscriptionId());
@@ -524,9 +582,28 @@ public class WebhookDispatcherService {
                         failureThreshold);
             }
         } else {
-            long delay = Math.min(retryMaxSeconds, retryBaseSeconds * (1L << d.getAttempts()));
-            deliveryMapper.markRetry(d.getDeliveryId(), httpStatus, truncate(error), delay);
+            deliveryMapper.markRetry(d.getDeliveryId(), httpStatus, truncate(error), retryDelay(d));
         }
+    }
+
+    /** The same retry and auto-disable rules, recorded on the event and the app's webhook. */
+    private void onAppFailure(DueDelivery d, Integer httpStatus, String error) {
+        if (d.getAttempts() + 1 >= maxAttempts) {
+            appEventMapper.markFailed(d.getDeliveryId(), httpStatus, truncate(error));
+            appMapper.incrementWebhookFailures(d.getAppId());
+            if (appMapper.disableWebhookIfOverThreshold(d.getAppId(), failureThreshold) > 0) {
+                log.warn(
+                        "Webhook of app {} auto-disabled after {} consecutive failed deliveries",
+                        d.getAppId(),
+                        failureThreshold);
+            }
+        } else {
+            appEventMapper.markRetry(d.getDeliveryId(), httpStatus, truncate(error), retryDelay(d));
+        }
+    }
+
+    private long retryDelay(DueDelivery d) {
+        return Math.min(retryMaxSeconds, retryBaseSeconds * (1L << d.getAttempts()));
     }
 
     record DebitEvent(
