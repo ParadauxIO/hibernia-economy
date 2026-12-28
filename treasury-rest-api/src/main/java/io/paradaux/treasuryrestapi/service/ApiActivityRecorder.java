@@ -65,13 +65,7 @@ public class ApiActivityRecorder {
     }
 
     /** Who made the current request. */
-    private record Caller(
-            Long keyId,
-            Long appId,
-            Long credentialId,
-            Long grantId,
-            UUID authority,
-            String sourceIp) {}
+    private record Caller(Long keyId, Long appId, Long credentialId, Long grantId, UUID authority, String sourceIp) {}
 
     @Autowired
     public ApiActivityRecorder(
@@ -206,8 +200,7 @@ public class ApiActivityRecorder {
         Object principal = authentication == null ? null : authentication.getPrincipal();
         if (principal instanceof VerifiedToken token) {
             UUID authority = token.keyType() == KeyType.SERVICE ? actingPlayer(request, token) : token.ownerUuid();
-            return new Caller(
-                    token.keyId(), null, null, null, authority, ClientAddress.resolve(request, principal));
+            return new Caller(token.keyId(), null, null, null, authority, ClientAddress.resolve(request, principal));
         }
         if (principal instanceof AppCaller app) {
             return new Caller(
