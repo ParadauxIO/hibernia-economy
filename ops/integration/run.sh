@@ -140,6 +140,8 @@ case "$PROFILE" in
   explorer|explorer-keycloak)
     PROFILE_ARGS=()
     GRADLE_TASKS=(:tests:preflight :tests:explorerFixture)
+    # Address counts are written in the background; the browser journey reads them.
+    REST_PROFILE_ARGS=(--treasury.activity.flush-ms=1000)
     if [ "${#TEST_ARGS[@]}" -ne 0 ]; then echo "explorer profile does not accept Gradle test filters" >&2; exit 2; fi
     ;;
   webhook-failure)
@@ -568,6 +570,10 @@ fi
 mkdir -p "$SERVER/plugins/GriefPreventionData"
 printf 'GriefPrevention:\n  MaxPlayersPerIpAddress: 0\n  PvP:\n    ProtectFreshSpawns: false\n' \
     >"$SERVER/plugins/GriefPreventionData/config.yml"
+# The Explorer journey rejoins a player moments after they left, to type one command.
+if [ "$PROFILE" = explorer ]; then
+  printf '  Spam:\n    LoginCooldownSeconds: 0\n' >>"$SERVER/plugins/GriefPreventionData/config.yml"
+fi
 
 # LuckPerms tells every op about each permission change ("[LP] LOG > ..."), on its own
 # thread and some time after the change applies. Tests op players and change their

@@ -13,7 +13,7 @@ export function GrantControls({ grantId, name, limits }: {
   return <div className="da-stack">
     <div className="da-actions">
       {limits && !edit && <button type="button" className="btn" onClick={() => setEdit(limits)}>Lower limits</button>}
-      <ConfirmButton disabled={pending} label={`Remove ${name}`} confirm={`Remove ${name}’s access? It stops at once.`}
+      <ConfirmButton disabled={pending} label={`Remove access for ${name}`} confirm={`Remove ${name}’s access? It stops at once.`}
         onConfirm={() => run(() => revokeGrantAction(grantId))}>Remove access</ConfirmButton>
     </div>
     {edit && limits && <form className="da-row" onSubmit={(e) => {

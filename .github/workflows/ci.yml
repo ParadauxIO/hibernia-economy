@@ -7,14 +7,16 @@ name: CI
 # nothing).
 #
 #   changes ──┬─ explorer (typecheck, lint, vitest; playwright ×4 if explorer changed)
-#             └─ integration ×N (live Paper server suite, if JVM/schema/suite changed)
+#             ├─ integration ×N (live Paper server suite, if JVM/schema/suite changed)
+#             └─ journey (browser on the live stack, if Explorer/REST/schema changed)
 #   jvm ── coverage (PR comment)
 #   mutation (PIT; incremental on PRs/pushes, full nightly — if JVM changed)
 #   api-contract (OpenAPI breaking-change diff, PRs only)
 #   migrations (guard, upgrade test, money invariants, kysely schema drift)
 #   ci-gate ◄── all of the above
 #
-# Only the two expensive suites (explorer e2e, live integration) are skipped on
+# Only the three expensive suites (explorer e2e, live integration, browser
+# journey) are skipped on
 # PRs that can't affect them; push to main, the nightly schedule and
 # manual runs always run everything. Both are split across parallel runners, so
 # the pipeline's wall-clock time is one shard, not the sum of the suite (PAR-631).
@@ -90,6 +92,7 @@ jobs:
     outputs:
       explorer: ${{ github.event_name != 'pull_request' || steps.filter.outputs.explorer == 'true' }}
       live: ${{ github.event_name != 'pull_request' || steps.filter.outputs.live == 'true' }}
+      journey: ${{ github.event_name != 'pull_request' || steps.filter.outputs.journey == 'true' }}
       integration-plan: ${{ steps.shards.outputs.plan }}
     steps:
       - name: Filter paths
@@ -98,6 +101,15 @@ jobs:
         uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
         with:
           filters: |
+            journey:
+              - 'economy-explorer/**'
+              - 'treasury-rest-api/**'
+              - 'treasury-api-plugin/**'
+              - 'economy-flyway/**'
+              - 'ops/integration/**'
+              - 'integration-tests/**'
+              - '.github/workflows/ci.yml'
+              - '.github/actions/setup-jvm/**'
             explorer:
               - 'economy-explorer/**'
               - 'economy-flyway/**'   # the explorer test DB is built from the migrations
@@ -539,11 +551,83 @@ jobs:
             integration-tests/tests/build/test-results/
           if-no-files-found: ignore
 
+  # A real browser on the same kind of stack: Explorer built from this commit,
+  # writing through the REST API to the Paper server's ledger, with mock players
+  # where a step has to happen in game.
+  journey:
+    name: Browser journey (live stack)
+    needs: changes
+    if: needs.changes.outputs.journey == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    services:
+      mariadb:
+        image: mariadb:10.11
+        env:
+          MARIADB_ROOT_PASSWORD: dev
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="healthcheck.sh --connect --innodb_initialized"
+          --health-interval=5s --health-timeout=5s --health-retries=20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: economy-explorer/package-lock.json
+
+      # The `integration` shards already save the Gradle caches.
+      - name: Set up JVM build
+        uses: ./.github/actions/setup-jvm
+        with:
+          cache-read-only: true
+
+      - name: Cache server downloads
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/hibernia-it
+          key: hibernia-it-${{ hashFiles('ops/integration/run.sh') }}
+          restore-keys: |
+            hibernia-it-
+
+      - name: Install explorer deps
+        working-directory: economy-explorer
+        run: npm ci --no-audit --no-fund
+
+      - name: Install Chromium
+        working-directory: economy-explorer
+        run: npx playwright install --with-deps chromium
+
+      - name: Run the browser journey
+        env:
+          IT_DB_EXTERNAL: '1'
+          IT_DB_HOST: 127.0.0.1
+          IT_DB_PORT: '3306'
+          IT_DB_USER: root
+          IT_DB_PASSWORD: dev
+        run: bash ops/integration/run.sh --profile explorer
+
+      - name: Upload logs and traces
+        if: failure()
+        continue-on-error: true
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: browser-journey
+          path: |
+            build/integration/*.log
+            economy-explorer/test-results/
+          if-no-files-found: ignore
+
   # The required check. `needs` must list every job above.
   ci-gate:
     name: ci-gate
     if: always()
-    needs: [ release-metadata, changes, jvm, coverage, mutation, api-contract, explorer, migrations, integration ]
+    needs: [ release-metadata, changes, jvm, coverage, mutation, api-contract, explorer, migrations, integration, journey ]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions: {}
