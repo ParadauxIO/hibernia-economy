@@ -372,6 +372,25 @@ public interface AccountMapper {
     })
     List<BalanceEntry> getTopBalances(@Param("limit") int limit, @Param("offset") int offset);
 
+    /**
+     * Every active PERSONAL balance owned by one of {@code owners}, richest first. Backs
+     * {@code /baltop online}: the caller passes the online players, so the result is
+     * bounded by the player count. {@code owners} must not be empty.
+     */
+    @Select("""
+            <script>
+            SELECT a.account_id, a.owner_uuid_bin, a.display_name, b.balance
+              FROM accounts a
+              JOIN account_balances_mat b ON a.account_id = b.account_id
+             WHERE a.account_type = 'PERSONAL' AND a.is_archived = 0
+               AND a.owner_uuid_bin IN
+               <foreach item='owner' collection='owners' open='(' separator=',' close=')'>#{owner}</foreach>
+             ORDER BY b.balance DESC, a.account_id
+            </script>
+            """)
+    @ResultMap("balanceEntryMap")
+    List<BalanceEntry> getBalancesForOwners(@Param("owners") java.util.Collection<java.util.UUID> owners);
+
     // ---- economy summary ----
 
     /**
