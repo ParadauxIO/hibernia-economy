@@ -95,12 +95,21 @@ public interface DeveloperGrantMapper {
             + "WHERE g.status = 'PENDING' AND " + OPEN + " ORDER BY g.grant_id")
     List<WaitingGrant> listWaiting();
 
+    @Select("SELECT grant_id FROM developer_app_grant WHERE public_id = #{publicId} AND approver_uuid_bin = #{player}")
+    Long findGrantId(@Param("publicId") String publicId, @Param("player") UUID player);
+
+    @Select("SELECT app_id FROM developer_app_grant WHERE grant_id = #{grantId}")
+    long findAppId(@Param("grantId") long grantId);
+
+    @Select("SELECT app_id FROM developer_app WHERE app_id = #{appId} FOR UPDATE")
+    Long lockApp(@Param("appId") long appId);
+
     @Select("SELECT g.grant_id, g.public_id, g.app_id, g.account_id, g.firm_id, "
             + "g.approver_uuid_bin AS approver_uuid, g.permissions, g.payment_limit, g.daily_limit, "
             + "g.status, g.customer_ref, g.expires_at, (" + OPEN + ") AS open "
             + "FROM developer_app_grant g "
-            + "WHERE g.public_id = #{publicId} AND g.approver_uuid_bin = #{player} FOR UPDATE")
-    Grant lockGrant(@Param("publicId") String publicId, @Param("player") UUID player);
+            + "WHERE g.grant_id = #{grantId} FOR UPDATE")
+    Grant lockGrant(@Param("grantId") long grantId);
 
     @Select("SELECT g.grant_id, g.public_id, g.app_id, g.account_id, g.firm_id, "
             + "g.approver_uuid_bin AS approver_uuid, g.permissions, g.payment_limit, g.daily_limit, "

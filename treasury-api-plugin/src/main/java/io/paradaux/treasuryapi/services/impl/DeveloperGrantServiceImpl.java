@@ -110,8 +110,16 @@ public class DeveloperGrantServiceImpl implements DeveloperGrantService {
         return new Decision(Outcome.DECLINED, app.getName());
     }
 
+    /**
+     * The app row first, then the grant, as treasury-rest-api does. Changing a grant's status
+     * also locks its app (foreign key check), so the other order could deadlock with it.
+     */
     private Grant lock(UUID player, String grantId) {
-        return PUBLIC_ID.matcher(grantId).matches() ? mapper.lockGrant(grantId, player) : null;
+        if (!PUBLIC_ID.matcher(grantId).matches()) return null;
+        Long id = mapper.findGrantId(grantId, player);
+        if (id == null) return null;
+        mapper.lockApp(mapper.findAppId(id));
+        return mapper.lockGrant(id);
     }
 
     private static Decision refuseUnlessPending(Grant grant) {

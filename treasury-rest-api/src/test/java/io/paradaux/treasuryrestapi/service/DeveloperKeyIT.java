@@ -206,6 +206,8 @@ class DeveloperKeyIT extends EmbeddedDbIT {
         String path = BASE + "/" + key.keyId();
         assertThat(send(patch(path), ALICE, "{\"label\":\"till\"}").getStatus()).isEqualTo(204);
         assertThat(rows("label = 'till'")).isEqualTo(1);
+        assertThat(send(patch(path), ALICE, "{\"label\":\"a\\u202Eb\"}").getStatus())
+                .isEqualTo(400);
         assertThat(send(patch(path), ALICE, "{\"label\":\"" + "a".repeat(65) + "\"}")
                         .getStatus())
                 .isEqualTo(400);

@@ -204,6 +204,7 @@ public class DeveloperKeyService {
         if (label.length() > MAX_LABEL || label.chars().anyMatch(Character::isISOControl)) {
             throw invalid("Field 'label' must be at most 64 characters on one line.");
         }
+        AppRules.requirePrintable(label, "label", false);
         return label;
     }
 

@@ -367,19 +367,23 @@ class DeveloperGrantServiceIT extends IntegrationTestBase {
         String grant = personalGrant();
 
         List<Decision> results = behindTheRowLock(
-                grant, "UPDATE developer_app_grant SET status = 'REVOKED'", () -> service.confirm(db.player, grant));
+                grant,
+                "UPDATE developer_app_grant SET status = 'REVOKED' WHERE public_id = '" + grant + "'",
+                () -> service.confirm(db.player, grant));
 
         assertThat(results).extracting(Decision::outcome).containsExactly(CLOSED);
         assertThat(db.status(grant)).isEqualTo("REVOKED");
     }
 
-    /** Holds the grant row, waits for every call to queue on it, then changes it and commits. */
+    /** Holds the app and grant rows as the REST API does, waits for every call to queue, then changes the grant and commits. */
     @SafeVarargs
     private List<Decision> behindTheRowLock(String grant, String change, Callable<Decision>... calls) throws Exception {
         try (Connection holder = dataSource.getConnection();
                 ExecutorService workers = Executors.newFixedThreadPool(calls.length)) {
             holder.setAutoCommit(false);
             try (var s = holder.createStatement()) {
+                s.executeQuery("SELECT app_id FROM developer_app WHERE app_id = "
+                        + "(SELECT app_id FROM developer_app_grant WHERE public_id = '" + grant + "') FOR UPDATE");
                 s.executeQuery("SELECT grant_id FROM developer_app_grant WHERE public_id = '" + grant + "' FOR UPDATE");
                 List<Future<Decision>> results =
                         java.util.Arrays.stream(calls).map(workers::submit).toList();
@@ -403,7 +407,7 @@ class DeveloperGrantServiceIT extends IntegrationTestBase {
 
     private int queuedOnTheLock() {
         return Integer.parseInt(db.strings("SELECT COUNT(*) FROM information_schema.PROCESSLIST "
-                        + "WHERE INFO LIKE 'SELECT g.grant_id%FOR UPDATE'")
+                        + "WHERE INFO LIKE 'SELECT app_id FROM developer_app WHERE%FOR UPDATE'")
                 .getFirst());
     }
 }
