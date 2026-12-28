@@ -37,7 +37,7 @@ export const ADMIN_SECTION = 'admin';
 const TERMS_FILE = 'developer-terms.md';
 
 export function getDeveloperTerms(): Promise<DocPage | null> {
-  return renderDoc(['developer-terms'], path.join(DOCS_DIR, TERMS_FILE));
+  return renderDoc(['developer-terms'], true);
 }
 
 /** True if a slug addresses the admin-only docs section. */
@@ -84,14 +84,14 @@ interface FrontMatter {
 /** Resolve a URL slug to an on-disk file, or null if it doesn't exist / escapes
  *  the docs dir. `/docs` (slug []) maps to docs/index.md; `/docs/x` tries
  *  docs/x.md then docs/x/index.md. */
-async function resolveDocFile(slug: string[]): Promise<string | null> {
+async function resolveDocFile(slug: string[], includeTerms: boolean): Promise<string | null> {
   if (slug.some((s) => !s || s.includes('..') || s.includes('/') || s.includes('\\'))) return null;
   const rel = slug.join('/');
   const candidates = slug.length === 0 ? ['index.md'] : [`${rel}.md`, `${rel}/index.md`];
   for (const c of candidates) {
     const abs = path.resolve(DOCS_DIR, c);
     if (abs !== DOCS_DIR && !abs.startsWith(DOCS_DIR + path.sep)) continue; // traversal guard
-    if (abs === path.join(DOCS_DIR, TERMS_FILE)) continue;
+    if (!includeTerms && abs === path.join(DOCS_DIR, TERMS_FILE)) continue;
     try {
       const st = await fs.stat(abs);
       if (st.isFile()) return abs;
@@ -149,8 +149,8 @@ export function getDocBySlug(slug: string[]): Promise<DocPage | null> {
   return page;
 }
 
-async function renderDoc(slug: string[], known?: string): Promise<DocPage | null> {
-  const file = known ?? await resolveDocFile(slug);
+async function renderDoc(slug: string[], includeTerms = false): Promise<DocPage | null> {
+  const file = await resolveDocFile(slug, includeTerms);
   if (!file) return null;
   const raw = await fs.readFile(file, 'utf8');
   const { content, data } = matter(raw, MATTER_OPTIONS);
