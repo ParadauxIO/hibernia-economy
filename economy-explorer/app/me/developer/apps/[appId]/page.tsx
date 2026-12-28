@@ -4,7 +4,7 @@ import { MeGateView } from '@/app/me/_components/MeGateView';
 import { CopyButton } from '@/components/entity/CopyButton';
 import { developerPageViewer, orNotFound } from '@/lib/developerApps/page';
 import { permissionText } from '@/lib/developerApps/permissions';
-import { appState, grantState } from '@/lib/developerApps/status';
+import { accountText, appState, grantState } from '@/lib/developerApps/status';
 import { buildMetadata } from '@/lib/metadata';
 import { loadOwnApp } from '@/lib/services/developerApps';
 import type { VersionRow } from '@/lib/sql/developerApps';
@@ -133,7 +133,7 @@ export default async function AppPage({ params }: { params: Promise<{ appId: str
             const s = grantState(c);
             return <tr key={c.grantId}>
               <th scope="row">{c.playerName ?? 'Unknown player'}{c.customerRef && <span className="dt-sub"> {c.customerRef}</span>}</th>
-              <td>{c.accountName ?? 'Account'} <span className="dt-sub">#{c.accountId}</span></td>
+              <td>{accountText(c.accountName)} <span className="dt-sub">#{c.accountId}</span></td>
               <td>{c.permissions.map((p) => permissionText(p).label).join(', ')}</td>
               <td><Tag tone={s.tone}>{s.text}</Tag></td>
               <td>{c.lastUsedAt ? <When value={c.lastUsedAt} /> : 'Never'}</td>

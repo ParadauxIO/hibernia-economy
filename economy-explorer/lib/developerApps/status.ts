@@ -1,4 +1,6 @@
 // Plain words and tag tones for app and grant states. Pure.
+import { isUuid } from '@/lib/util/ids';
+
 type Tone = 'neutral' | 'pos' | 'neg' | 'warn';
 
 export function appState(app: { status: string; state: string | null; live: boolean }): { text: string; tone: Tone } {
@@ -23,4 +25,9 @@ export function grantState(grant: { status: string; expiresAt: Date | null }, no
     case 'REVOKED': return { text: 'Revoked', tone: 'neutral', live: false };
     default: return { text: 'Expired', tone: 'neutral', live: false };
   }
+}
+
+/** A personal account's stored name is its owner's id, which means nothing to a reader. */
+export function accountText(name: string | null): string {
+  return name && !isUuid(name) ? name : 'Personal account';
 }

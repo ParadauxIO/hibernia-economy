@@ -3,7 +3,7 @@ import Link from 'next/link';
 import { MeGateView } from '@/app/me/_components/MeGateView';
 import { developerPageViewer } from '@/lib/developerApps/page';
 import { permissionText } from '@/lib/developerApps/permissions';
-import { grantState } from '@/lib/developerApps/status';
+import { accountText, grantState } from '@/lib/developerApps/status';
 import { buildMetadata } from '@/lib/metadata';
 import { listMyGrants, type MyGrant } from '@/lib/services/developerApps';
 import { GrantControls } from './GrantControls';
@@ -25,7 +25,7 @@ function GrantCard({ grant }: { grant: MyGrant }) {
       <Tag tone={state.tone}>{state.text}</Tag>
     </div>
     <span className="da-sub">
-      {grant.firmName ? `${grant.firmName}: ` : ''}{grant.accountName ?? 'Account'} (#{grant.accountId}) · connected <When value={grant.createdAt} />
+      {grant.firmName ? `${grant.firmName}: ` : ''}{accountText(grant.accountName)} (#{grant.accountId}) · connected <When value={grant.createdAt} />
       {' '}· last used {grant.lastUsedAt ? <When value={grant.lastUsedAt} /> : 'never'}
       {grant.expiresAt && <> · ends <When value={grant.expiresAt} /></>}
     </span>
