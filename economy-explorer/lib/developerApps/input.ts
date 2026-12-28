@@ -9,12 +9,12 @@ const required = (max: number, label: string) =>
 
 const webUrl = (label: string) => z.union([z.string(), z.null()]).optional()
   .transform((v) => v?.trim() || null)
-  .refine((v) => v === null || (v.length <= 2048 && isWebUrl(v)), `${label} must be a web address starting with https:// or http://.`);
+  .refine((v) => v === null || (v.length <= 2048 && isWebUrl(v)), `${label} must be a web address starting with https://.`);
 
 export function isWebUrl(value: string): boolean {
   try {
     const url = new URL(value);
-    return (url.protocol === 'https:' || url.protocol === 'http:') && !url.username && !url.password;
+    return url.protocol === 'https:' && !url.username && !url.password;
   } catch {
     return false;
   }

@@ -77,7 +77,9 @@ describe('posted values', () => {
       returnUrl: '', supportContact: 's', discordHandle: 'h', backupContact: 'b', hostingProvider: 'p' };
     expect(versionSchema.parse(good)).toMatchObject({ permissions: ['balance.read', 'payments.create'], returnUrl: null, sourceUrl: null });
     for (const bad of [{ permissions: [] }, { permissions: ['admin'] }, { returnUrl: 'javascript:alert(1)' },
-      { name: ' ' }, { returnUrl: 'https://user:pw@a.example/' }]) {
+      { name: ' ' }, { returnUrl: 'https://user:pw@a.example/' },
+      { returnUrl: 'http://a.example/' }, { websiteUrl: 'http://a.example/' }, { discordUrl: 'http://a.example/' },
+      { sourceUrl: 'http://a.example/' }]) {
       expect(versionSchema.safeParse({ ...good, ...bad }).success).toBe(false);
     }
   });
