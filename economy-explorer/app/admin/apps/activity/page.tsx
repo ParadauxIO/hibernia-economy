@@ -47,7 +47,7 @@ export default async function ApiActivityPage({ searchParams }: { searchParams: 
       <PageHeader title="API activity" subtitle="Payments and other changes made through the API, and the addresses behind them. Every view is recorded in the audit log." />
       <LoggingNotice on={loggingOn} />
 
-      <form method="get" action="/admin/apps/activity" className={styles.row} role="search">
+      <form method="get" action="/admin/apps/activity" className={`${styles.row} ${styles.searchForm}`} role="search">
         <label className="field">
           <span className="field-label">Search by</span>
           <select name="type" className="select" defaultValue={type} key={type}>
@@ -67,7 +67,7 @@ export default async function ApiActivityPage({ searchParams }: { searchParams: 
       {addressUsers && (
         <Section id="activity-address" title="Keys and apps seen on this address" description="Reads count here too.">
           <p className="state-warn">Hosting providers often share one address between many customers. A match is not proof that two keys or apps belong to the same person.</p>
-          <DataTable id="admin-address-users" label="Keys and apps seen on this address" columns={userColumns} rows={addressUsers}
+          <DataTable id="admin-address-users" label="Address matches" columns={userColumns} rows={addressUsers}
             rowKey={(u) => `${u.type}:${u.id}`} link={RouterLink} density="compact"
             empty={<EmptyState title="No key or app recorded on this address" compact />} />
           {addressUsersCut && <p className="muted small">Showing the {addressUsers.length} most recent.</p>}
@@ -91,7 +91,7 @@ export default async function ApiActivityPage({ searchParams }: { searchParams: 
 
       {sharedKeys && (
         <Section id="activity-shared" title="Keys seen on several addresses" description="The 50 keys used from the most addresses. A move to a new host also shows up here." divider>
-          <DataTable id="admin-shared-keys" label="Keys seen on several addresses" columns={sharedColumns} rows={sharedKeys}
+          <DataTable id="admin-shared-keys" label="Shared keys" columns={sharedColumns} rows={sharedKeys}
             rowKey={(k) => k.keyId} link={RouterLink} density="compact"
             empty={<EmptyState title="No key has been seen on more than one address" compact>Addresses are only recorded while activity logging is on.</EmptyState>} />
         </Section>

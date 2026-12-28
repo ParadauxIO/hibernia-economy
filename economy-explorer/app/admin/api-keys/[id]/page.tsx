@@ -52,7 +52,6 @@ async function TracedKey({ viewer, id, page }: { viewer: Viewer; id: string; pag
       </Section>
       <Section id="key-activity" title="Recent payments and changes" divider
         actions={<Link href={`/admin/apps/activity?type=key&q=${key.keyId}`} prefetch={false}>See all activity</Link>}>
-        <LoggingNotice on={loggingOn} />
         <ActivityTable id="admin-key-activity" rows={activity.rows} transactions={hasPermission(viewer, 'transactions.read')} />
       </Section>
     </>

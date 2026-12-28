@@ -48,14 +48,14 @@ export default async function AdminAppsPage({ searchParams }: { searchParams: Pr
       <PageHeader title="Developer apps" subtitle="Review what developers have submitted and look up any registered app."
         actions={hasPermission(viewer, 'apps.trace') ? <Link href="/admin/apps/activity" prefetch={false}>Search API activity</Link> : undefined} />
 
-      <Section id="apps-queue" title="Waiting for review" description="The longest waiting first.">
-        <DataTable id="admin-apps-queue" label="Waiting for review" columns={queueColumns} rows={queue} rowKey={(r) => r.versionId} link={RouterLink}
+      <Section id="apps-queue" className={styles.searchForm} title="Waiting for review" description="The longest waiting first.">
+        <DataTable id="admin-apps-queue" label="Review queue" columns={queueColumns} rows={queue} rowKey={(r) => r.versionId} link={RouterLink}
           empty={<EmptyState title="Nothing is waiting for review" compact />} />
         {queueCut && <p className="muted small">Showing the {queue.length} longest waiting.</p>}
       </Section>
 
       <Section id="apps-all" title="All apps" divider>
-        <form method="get" action="/admin/apps" className={styles.row} role="search">
+        <form method="get" action="/admin/apps" className={`${styles.row} ${styles.searchForm}`} role="search">
           <label className={`field ${styles.grow}`}>
             <span className="field-label">App, player, firm or app id</span>
             <input name="q" className="input" defaultValue={q} maxLength={100} autoComplete="off" spellCheck={false} />
@@ -72,7 +72,7 @@ export default async function AdminAppsPage({ searchParams }: { searchParams: Pr
           <button type="submit" className="btn btn-primary">Search</button>
           {(q || status) && <Link href="/admin/apps" prefetch={false}>Clear</Link>}
         </form>
-        <DataTable id="admin-apps-all" label="All apps" columns={columns} rows={apps} rowKey={(r) => r.publicId} link={RouterLink}
+        <DataTable id="admin-apps-all" label="Registered apps" columns={columns} rows={apps} rowKey={(r) => r.publicId} link={RouterLink}
           empty={<EmptyState title={q || status ? 'No app matches' : 'No apps registered yet'} compact />} />
         {(page > 1 || more) && (
           <nav className="pagination" aria-label="Apps pages">

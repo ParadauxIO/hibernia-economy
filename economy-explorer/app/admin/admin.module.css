@@ -57,3 +57,6 @@
 @media (max-width: 720px) {
   .compareRow { grid-template-columns: minmax(0, 1fr); }
 }
+.searchForm { margin: var(--space-4) 0; }
+.spaced { display: block; margin-bottom: var(--space-4); }
+.nowrap { white-space: nowrap; }

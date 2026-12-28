@@ -37,7 +37,7 @@ export default async function AdminAppPage({ params }: { params: Promise<{ appId
         meta={<><StatusTag status={app.status} />{app.liveVersionId === null && <> <Tag>Not approved yet</Tag></>}</>}
       />
 
-      <Section id="app-facts" title="Owner">
+      <Section id="app-facts" title="Owner" className={styles.searchForm}>
         <DescriptionList items={[
           { label: 'Responsible player', value: <Player name={app.responsibleName} uuid={app.responsibleUuid} /> },
           { label: 'Owner firm', value: app.ownerFirmId === null ? 'None. The player owns the app.' : hasPermission(viewer, 'firm.admin.read')
@@ -168,7 +168,7 @@ function TraceSection({ detail, trace, transactions }: { detail: AppDetail; trac
         )}
       </Section>
       <Section id="app-declared" title="Declared addresses" description="Ranges the developer listed, including removed ones." divider>
-        <DataTable id="admin-app-declared" label="Declared addresses" columns={addressColumns} rows={trace.declared} link={RouterLink} density="compact"
+        <DataTable id="admin-app-declared" label="Declared ranges" columns={addressColumns} rows={trace.declared} link={RouterLink} density="compact"
           rowKey={(a) => `${a.cidr}:${a.addedAt.getTime()}`} empty={<EmptyState title="No address declared" compact />} />
       </Section>
       <Section id="app-seen" title="Seen addresses" description="Where the app's requests came from." divider>
@@ -176,12 +176,11 @@ function TraceSection({ detail, trace, transactions }: { detail: AppDetail; trac
         <SeenAddressTable id="admin-app-seen" rows={trace.seen} declared cut={trace.seenCut} />
       </Section>
       <Section id="app-grants" title="Access grants" description="The newest 50." divider>
-        <DataTable id="admin-app-grants" label="Access grants" columns={grantColumns} rows={trace.grants} rowKey={(g) => g.publicId} link={RouterLink} density="compact"
+        <DataTable id="admin-app-grants" label="Grant list" columns={grantColumns} rows={trace.grants} rowKey={(g) => g.publicId} link={RouterLink} density="compact"
           empty={<EmptyState title="No one has granted this app access" compact />} />
       </Section>
       <Section id="app-activity" title="Recent payments and changes" divider
         actions={<Link href={`/admin/apps/activity?type=app&q=${app.publicId}`} prefetch={false}>See all activity</Link>}>
-        <LoggingNotice on={trace.loggingOn} />
         <ActivityTable id="admin-app-activity" rows={trace.activity.rows} transactions={transactions} />
       </Section>
     </>
