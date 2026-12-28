@@ -91,8 +91,8 @@ export default async function AdminAppPage({ params }: { params: Promise<{ appId
 function ReviewSection({ detail }: { detail: AppDetail }) {
   const { app, can } = detail;
   const { pending, approved, current } = detail.review!;
-  const field = (label: string, read: (v: VersionRow) => string | null): CompareField => ({
-    label, approved: current && read(current), pending: pending && read(pending),
+  const field = (label: string, read: (v: VersionRow) => string | null, render?: CompareField['render']): CompareField => ({
+    label, approved: current && read(current), pending: pending && read(pending), ...(render ? { render } : {}),
   });
   return (
     <Section id="app-review" title={pending ? 'Version under review' : approved ? 'Approved version' : 'Latest version'}
@@ -104,6 +104,9 @@ function ReviewSection({ detail }: { detail: AppDetail }) {
           field('Permissions', (v) => v.permissions.join(', ')),
           field('Why it needs them', (v) => v.permissionReason),
           field('Return URL', (v) => v.returnUrl),
+          field('Website', (v) => v.websiteUrl, webLink),
+          field('Discord server', (v) => v.discordUrl, webLink),
+          field('Source code', (v) => v.sourceUrl, webLink),
           field('Hosting provider', (v) => v.hostingProvider),
         ]} />
       )}
@@ -155,15 +158,18 @@ function TraceSection({ detail, trace, transactions }: { detail: AppDetail; trac
   });
   return (
     <>
-      <Section id="app-contacts" title="Contacts and links" description="The developer typed these. The Discord handle is not verified." divider>
+      <Section id="app-contacts" title={detail.review ? 'Contacts' : 'Contacts and links'} description="The developer typed these. The Discord handle is not verified." divider>
         {current === null && pending === null ? <p className="muted">No contacts given.</p> : (
           <VersionCompare hasApproved={current !== null} hasPending={pending !== null} fields={[
             field('Discord handle (not verified)', 'discordHandle'),
             field('Support contact', 'supportContact'),
             field('Backup contact', 'backupContact'),
-            field('Website', 'websiteUrl', true),
-            field('Discord server', 'discordUrl', true),
-            field('Source code', 'sourceUrl', true),
+            // With apps.review they are already in the version above.
+            ...(detail.review ? [] : [
+              field('Website', 'websiteUrl', true),
+              field('Discord server', 'discordUrl', true),
+              field('Source code', 'sourceUrl', true),
+            ]),
           ]} />
         )}
       </Section>

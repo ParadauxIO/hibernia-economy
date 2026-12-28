@@ -6,7 +6,7 @@ import { likeContains } from '@/lib/sql/tableState';
 
 // Staff reads of the developer app tables (V79). Callers check an apps.*
 // permission first: V79 seeds those, so holding one proves the tables exist.
-// Contacts, public links, addresses and grants are only read by the queries a
+// Contacts, addresses and grants are only read by the queries a
 // service calls for apps.trace holders.
 
 export const APPS_PAGE_SIZE = 50;
@@ -126,6 +126,9 @@ export interface VersionRow {
   permissions: string[];
   permissionReason: string;
   returnUrl: string | null;
+  websiteUrl: string | null;
+  discordUrl: string | null;
+  sourceUrl: string | null;
   hostingProvider: string;
   termsVersion: number | null;
   submittedAt: Date | null;
@@ -134,11 +137,12 @@ export interface VersionRow {
   reviewNote: string | null;
 }
 
-/** Newest first. Holds no contact or public link: see findVersionContacts. */
+/** Newest first, with the public links a reviewer opens. Holds no contact: see findVersionContacts. */
 export async function listVersions(appId: number): Promise<VersionRow[]> {
   const rows = (await sql<Omit<VersionRow, 'permissions'> & { permissions: string }>`
     SELECT v.version_id AS versionId, v.state, v.name, v.description, v.permissions,
-           v.permission_reason AS permissionReason, v.return_url AS returnUrl, v.hosting_provider AS hostingProvider,
+           v.permission_reason AS permissionReason, v.return_url AS returnUrl, v.website_url AS websiteUrl,
+           v.discord_url AS discordUrl, v.source_url AS sourceUrl, v.hosting_provider AS hostingProvider,
            v.terms_version AS termsVersion, v.submitted_at AS submittedAt, p.current_name AS reviewedByName,
            v.reviewed_at AS reviewedAt, v.review_note AS reviewNote
       FROM developer_app_version v

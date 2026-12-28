@@ -47,8 +47,9 @@ A note is required unless you approve, and the developer sees it. You cannot
 decide on an app you are responsible for.
 
 > [!NOTE]
-> Contacts and public links are shown only with `apps.trace`. The Discord handle
-> is typed by the developer and is not verified.
+> The app's website, Discord server and source code links are shown for review.
+> Contacts are shown only with `apps.trace`. The Discord handle is typed by the
+> developer and is not verified.
 
 ## Suspending and resuming
 

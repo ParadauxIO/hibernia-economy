@@ -37,8 +37,9 @@ const UNDECLARED = '203.0.113.9';
 // Everything only apps.trace may show.
 const PRIVATE = [
   SEEN, UNDECLARED, '198.51.100.0/24', 'secret-handle', 'backup@private.test', 'support@private.test',
-  'https://site.private.test', 'https://discord.private.test', 'https://source.private.test',
 ];
+// What a reviewer opens; not shown for apps.suspend alone.
+const LINKS = { websiteUrl: 'https://site.private.test', discordUrl: 'https://discord.private.test', sourceUrl: 'https://source.private.test' };
 
 const rows = async <T>(q: RawBuilder<T>) => (await q.execute(db)).rows;
 const run = (q: RawBuilder<unknown>) => q.execute(db);
@@ -124,8 +125,10 @@ d('developer app staff pages against migrated MariaDB', () => {
     expect(review?.can).toMatchObject({ review: true, suspend: false, decide: true });
     expect(review?.review?.pending).toMatchObject({ versionId: 11, permissions: ['balance.read', 'payments.create'] });
     expect(review?.review?.approved?.versionId).toBe(10);
+    expect(review?.review?.pending).toMatchObject(LINKS);
     const suspend = await getAppDetail(viewer('apps.suspend'), APP);
     expect(suspend).toMatchObject({ review: null, trace: null, can: { suspend: true, decide: false } });
+    for (const link of Object.values(LINKS)) expect(JSON.stringify(suspend)).not.toContain(link);
     const trace = await getAppDetail(viewer('apps.trace'), APP);
     expect(trace).toMatchObject({ review: null, can: { suspend: false, decide: false } });
     expect(trace?.trace?.contacts.pending?.discordHandle).toBe('secret-handle');

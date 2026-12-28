@@ -5,7 +5,7 @@ import { PERMISSIONS, type Permission } from '@/lib/auth/policy';
 import { adminToolsFor } from '@/lib/auth/admin';
 import * as actions from '@/lib/actions/admin-apps';
 import { getAppDetail, getAppsIndex, inRanges, versionsToCompare } from '@/lib/services/developerAppsAdmin';
-import { getKeyTrace, searchActivity } from '@/lib/services/appTrace';
+import { canonicalAddress, getKeyTrace, searchActivity } from '@/lib/services/appTrace';
 import type { VersionRow } from '@/lib/sql/developerAppsAdmin';
 
 // Holding an apps.* permission is what proves the V79 tables exist, so nothing
@@ -129,6 +129,18 @@ describe('actions refuse what they should not change', () => {
 });
 
 describe('helpers', () => {
+  it.each([
+    ['198.51.100.7', '198.51.100.7'],
+    ['2001:0DB8:0:0:0:0:0:5', '2001:db8::5'],
+    ['2001:db8:0:1:0:0:0:1', '2001:db8:0:1::1'],
+    ['2001:db8:0:1:1:1:1:1', '2001:db8:0:1:1:1:1:1'],
+    ['::ffff:198.51.100.7', '198.51.100.7'],
+    ['::FFFF:c633:6407', '198.51.100.7'],
+    ['fe80::1%eth0', null],
+    ['10.0.0', null],
+  ])('searches %s as REST stores it', (typed, stored) => {
+    expect(canonicalAddress(typed)).toBe(stored);
+  });
   it('says whether an address is in a declared range', () => {
     expect(inRanges('198.51.100.7', ['198.51.100.0/24'])).toBe(true);
     expect(inRanges('198.51.101.7', ['198.51.100.0/24'])).toBe(false);

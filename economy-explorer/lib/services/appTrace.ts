@@ -26,6 +26,21 @@ export type SearchType = (typeof SEARCH_TYPES)[number]['value'];
 
 const NAME_RE = /^\.?[A-Za-z0-9_]{1,16}$/;
 
+/**
+ * An address in the one spelling REST stores (its ClientAddress): shortened
+ * lower-case IPv6, and an IPv4 address carried in IPv6 as plain IPv4.
+ */
+export function canonicalAddress(value: string): string | null {
+  const family = isIP(value);
+  if (family !== 6) return family === 4 ? value : null;
+  if (value.includes('%')) return null;
+  const short = new URL(`http://[${value}]`).hostname.slice(1, -1);
+  const mapped = /^::ffff:([0-9a-f]{1,4}):([0-9a-f]{1,4})$/.exec(short);
+  if (!mapped) return short;
+  const [high, low] = [parseInt(mapped[1]!, 16), parseInt(mapped[2]!, 16)];
+  return [high >> 8, high & 255, low >> 8, low & 255].join('.');
+}
+
 type Resolved =
   | { subject: ActivitySubject; audit: { targetType: AuditTargetType; targetId: string | null } }
   | { error: string };
@@ -33,8 +48,9 @@ type Resolved =
 async function resolve(type: SearchType, term: string): Promise<Resolved> {
   switch (type) {
     case 'ip': {
-      if (!isIP(term)) return { error: 'Enter a full IPv4 or IPv6 address.' };
-      return { subject: { kind: 'ip', value: term.toLowerCase() }, audit: { targetType: 'global', targetId: null } };
+      const address = canonicalAddress(term);
+      if (!address) return { error: 'Enter a full IPv4 or IPv6 address.' };
+      return { subject: { kind: 'ip', value: address }, audit: { targetType: 'global', targetId: null } };
     }
     case 'player': {
       const uuid = isUuid(term) ? term.toLowerCase() : NAME_RE.test(term) ? await findPlayerUuidByName(term) : null;
