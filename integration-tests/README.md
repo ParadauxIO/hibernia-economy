@@ -390,6 +390,12 @@ and launches Explorer against that database. It does not run the standalone
 Explorer global setup or reset/reseed the database. `ExplorerFixture` checks exact
 ledger outcomes and writes only disposable IDs/memo to `explorer-fixture.json`.
 
+Explorer writes through the stack's REST API with a SERVICE key minted for the
+run (`economy-explorer/scripts/mint-service-token.mjs`), so browser actions reach
+the ledger. CI runs the profile as the `journey` job on pull requests that change
+Explorer, the REST API, `treasury-api-plugin`, the migrations or the integration
+tooling, and on pushes to `main`; a failed run uploads the logs and traces.
+
 Explorer dependencies are installed from the lockfile when absent. A matching
 Playwright Chromium must be installed (from `economy-explorer`, run
 `npx playwright install chromium`). The profile builds Explorer by default;
@@ -397,12 +403,29 @@ Playwright Chromium must be installed (from `economy-explorer`, run
 defaults to 3100, bound to loopback. Browser counts/logs are retained separately;
 stale Java JUnit reports cannot inflate an Explorer result.
 
+Two specs run, serially:
+
+- `developer-apps.spec.ts` covers [developer apps](../wiki/developer-apps.md) with
+  separate browsers for a developer, a reviewer, a customer, a tracing admin and
+  a player without the preview: registration and review, credentials, customer
+  links, the in-game confirmation, payments and limits, tracing, suspension, the
+  refused approval states, own API keys and the feature flag. The app's own calls
+  are plain HTTP from the test, and each browser sends the client address the
+  gateway would add. `ExplorerPlayer` (the `explorerPlayer` Gradle task) joins as
+  a mock player where a step happens in game. The profile turns off
+  GriefPrevention's login cooldown so a player can rejoin at once.
+- `ledger.spec.ts` covers balances, private history, expiring grants and the
+  firm, market and taxation pages.
+
+Set `IT_SCREENSHOT_DIR` to keep light, dark and phone screenshots of the approval
+page.
+
 The browser journey uses signed Auth.js test sessions for the actual game UUIDs,
 not the legacy `e2e_viewer` role shim. External OAuth is the substituted seam.
-It asserts public balances, owner/recipient history, private history/direct
-transaction denial for anonymous and unrelated viewers, and persistence on reload.
-It also checks page errors and same-origin HTTP 5xx responses. This is not yet a
-complete Explorer page/role/browser matrix or a real Keycloak login test.
+Both specs check page errors and same-origin HTTP 5xx responses; the developer
+apps pages also get an axe pass and a sideways-scroll check at phone width. This
+is not yet a complete Explorer page/role/browser matrix or a real Keycloak login
+test.
 
 ### Local export capture
 
