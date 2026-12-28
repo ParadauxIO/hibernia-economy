@@ -116,6 +116,9 @@ SERVICE key plus `X-Acting-Player`, which these routes require. REST checks the 
 and ownership again. Explorer checks staff permissions, as for other admin routes.
 Explorer reads through its own SQL layer and sends every write here. JSON fields are
 the camelCase column names, app and grant ids are `public_id`, and money is a string.
+`permissions` is a JSON array of permission names in every request, response and event;
+only the database column is comma-separated. Optional fields may be null or left out.
+Only the app's responsible player may manage it.
 
 Player routes, under `/api/v1/admin/developer`:
 
