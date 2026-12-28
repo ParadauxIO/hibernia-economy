@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import { MeGateView } from '@/app/me/_components/MeGateView';
 import { developerPageViewer } from '@/lib/developerApps/page';
-import { getDeveloperTerms } from '@/lib/docs';
+import { getGatedDoc } from '@/lib/docs';
 import { buildMetadata } from '@/lib/metadata';
 import { notFound } from 'next/navigation';
 import '@/app/docs/docs.css';
@@ -16,7 +16,7 @@ export async function generateMetadata() {
 export default async function TermsPage() {
   const { gate } = await developerPageViewer();
   if (!gate.ok) return <MeGateView kind={gate.kind} title="Developer terms" />;
-  const doc = await getDeveloperTerms();
+  const doc = await getGatedDoc('developer-terms');
   if (!doc) notFound();
   return <>
     <p><Link href="/me/developer/apps" prefetch={false}>Back to your apps</Link></p>

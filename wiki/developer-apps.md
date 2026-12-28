@@ -186,3 +186,24 @@ Write the event in the transaction that makes the change. Set `delivery_status` 
 Delivery uses the existing signature headers, target checks, retries, lock and
 auto-disable rules. `address.added` and `address.undeclared` also notify staff through
 the REST API's Discord webhook helper when one is configured.
+
+## Rollout
+
+1. Merge V79 on its own. The plugins apply it at the next server restart.
+2. Let the REST API's database user write to the new tables: `SELECT, INSERT, UPDATE,
+   DELETE` on `developer_*`, `api_activity`, `api_address_usage` and `api_keys`, and
+   `SELECT` on `explorer_identity` and the `explorer_role*` and `explorer_group*` tables.
+   Without write access, API payments fail once activity logging is on.
+3. Deploy the REST API and Explorer. Optionally set `APPS_STAFF_DISCORD_WEBHOOK` for staff alerts.
+4. Turn on `treasury.api_activity_log` and follow **Turning on the activity log** in
+   `economy-explorer/docs/admin/developer-apps.md`.
+5. Test with roles that hold `apps.preview`, with `treasury.developer_apps` off.
+6. Before turning on `treasury.developer_apps`, approve the terms in
+   `economy-explorer/docs/developer-terms.md` and remove their draft notice, and update
+   `docs/guides/api.md`, which says keys are only issued in Minecraft.
+
+The guide for developers and customers is `economy-explorer/docs/developer-apps.md`. It is
+served at `/me/developer/apps/guide` behind the same gate, and is left out of `/docs`.
+
+Grant expiry and webhook delivery run only while the webhook dispatcher is enabled. A ban
+does not pause a player's apps: suspend them on the app's page.

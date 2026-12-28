@@ -121,13 +121,15 @@ test('registering is open to the preview permission and a 404 for everyone else'
 
   await signIn(context, fx.player);
   for (const path of ['/me/developer/apps', '/me/developer/apps/new', `/me/developer/apps/${fx.app}`,
-    '/me/developer/apps/terms', '/me/apps', `/connect/${fx.app}`]) {
+    '/me/developer/apps/terms', '/me/developer/apps/guide', '/me/apps', `/connect/${fx.app}`]) {
     await page.goto(path);
     await expect(page.getByRole('heading', { name: 'Page not found' }), path).toBeVisible();
   }
   await visit(page, '/me/developer');
   await expect(page.getByRole('button', { name: 'Issue key', exact: true })).toHaveCount(0);
   await expect(page.getByRole('link', { name: 'Connected apps' })).toHaveCount(0);
-  await page.goto('/docs/developer-terms');
-  await expect(page.getByRole('heading', { name: 'Page not found' })).toBeVisible();
+  for (const path of ['/docs/developer-terms', '/docs/developer-apps']) {
+    await page.goto(path);
+    await expect(page.getByRole('heading', { name: 'Page not found' }), path).toBeVisible();
+  }
 });

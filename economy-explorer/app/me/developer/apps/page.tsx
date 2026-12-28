@@ -19,7 +19,7 @@ export default async function AppsPage() {
   const apps = await listMyApps(viewer);
   return <>
     <PageHeader eyebrow={<Link href="/me/developer" prefetch={false}>Developer</Link>} title="Your apps"
-      subtitle="Register an app, get staff approval, then let players and firms connect it to an account."
+      subtitle={<>Register an app, get staff approval, then let players and firms connect it to an account. <Link href="/me/developer/apps/guide" prefetch={false}>Read the guide</Link>.</>}
       actions={<Link href="/me/developer/apps/new" className="btn btn-primary" prefetch={false}>Register an app</Link>} />
     {apps.length === 0 ? <p className="me-empty">You have no apps yet.</p> : <ul className="da-list">
       {apps.map((app) => {
