@@ -14,9 +14,15 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
-/** Staff decisions on apps. Explorer checks the staff member's permissions. */
+/**
+ * Staff decisions on apps. Explorer checks the staff member's permissions.
+ *
+ * <p>Transactions run at READ_COMMITTED so that what is read after the app lock includes what
+ * the previous holder committed.
+ */
 @Service
 public class AppReviewService {
 
@@ -35,7 +41,7 @@ public class AppReviewService {
         this.events = events;
     }
 
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public void decide(VerifiedToken token, UUID actor, String appId, long versionId, AppRequests.Decision request) {
         DeveloperApp app = lockApp(token, actor, appId);
         String decision = request.decision() == null ? "" : request.decision();
@@ -52,6 +58,7 @@ public class AppReviewService {
         if (note != null && note.length() > 1000) {
             throw AppRules.invalid("Field 'note' must be at most 1000 characters.");
         }
+        AppRules.requirePrintable(note, "note", true);
         if (actor.equals(app.getResponsibleUuid())
                 || (app.getOwnerFirmId() != null && access.ownerIsActiveProprietor(app.getOwnerFirmId(), actor))) {
             throw new ApiException(HttpStatus.FORBIDDEN, "OWN_APP", "You cannot review your own app.");
@@ -77,7 +84,7 @@ public class AppReviewService {
         log.info("App {} version {} {} by {}", app.getPublicId(), versionId, state, actor);
     }
 
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public void suspend(VerifiedToken token, UUID actor, String appId, String reason) {
         DeveloperApp app = lockApp(token, actor, appId);
         String text = reason(reason);
@@ -87,7 +94,7 @@ public class AppReviewService {
         log.info("App {} suspended by {}", app.getPublicId(), actor);
     }
 
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public void resume(VerifiedToken token, UUID actor, String appId, String reason) {
         DeveloperApp app = lockApp(token, actor, appId);
         String text = reason(reason);
@@ -98,7 +105,7 @@ public class AppReviewService {
     }
 
     /** @param exempt whether the app may pay from addresses it has not declared */
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public void setAddressExemption(VerifiedToken token, UUID actor, String appId, String reason, boolean exempt) {
         DeveloperApp app = lockApp(token, actor, appId);
         String text = reason(reason);

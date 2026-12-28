@@ -248,11 +248,20 @@ abstract class AppIT extends EmbeddedDbIT {
     MockHttpServletResponse connect(TestApp app, UUID player, int account, String linkToken) {
         java.util.Map<String, Object> request = new java.util.LinkedHashMap<>();
         request.put("decision", "approve");
+        request.put("versionId", versionInForce(app));
         request.put("accountId", account);
         request.put("paymentLimit", "100");
         request.put("dailyLimit", "250");
         request.put("linkToken", linkToken);
         return explorer("POST", "/developer/connect/" + app.id(), player, request);
+    }
+
+    /** The live version, or the newest while none is approved. */
+    long versionInForce(TestApp app) {
+        return Long.parseLong(value(
+                "SELECT COALESCE(a.live_version_id, (SELECT MAX(v.version_id) FROM developer_app_version v "
+                        + "WHERE v.app_id = a.app_id)) FROM developer_app a WHERE a.public_id = ?",
+                app.id()));
     }
 
     /** A grant, confirmed as the in-game command would when it is pending. */

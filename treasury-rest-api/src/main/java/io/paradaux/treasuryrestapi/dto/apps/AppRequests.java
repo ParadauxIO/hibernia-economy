@@ -40,6 +40,7 @@ public final class AppRequests {
 
     public record Connect(
             String decision,
+            Long versionId,
             String linkToken,
             Long accountId,
             String paymentLimit,
@@ -47,7 +48,7 @@ public final class AppRequests {
             Integer expiresInDays) {
         @Override
         public String toString() {
-            return "Connect[decision=" + decision + ", accountId=" + accountId + "]";
+            return "Connect[decision=" + decision + ", versionId=" + versionId + ", accountId=" + accountId + "]";
         }
     }
 

@@ -16,6 +16,8 @@ import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 
@@ -26,6 +28,7 @@ public class AppApiService {
     static final int DEFAULT_LINK_MINUTES = 24 * 60;
     static final int MAX_LINK_MINUTES = 7 * 24 * 60;
     private static final int MAX_PAGE = 100;
+    private static final Logger log = LoggerFactory.getLogger(AppApiService.class);
 
     private final AppAccessService access;
     private final DeveloperAppGate gate;
@@ -105,6 +108,7 @@ public class AppApiService {
         if (ref == null || ref.isBlank() || ref.length() > 128) {
             throw AppRules.invalid("Field 'customerRef' is required and at most 128 characters.");
         }
+        AppRules.requirePrintable(ref, "customerRef", false);
         int minutes = request.expiresInMinutes() == null ? DEFAULT_LINK_MINUTES : request.expiresInMinutes();
         if (minutes < 1 || minutes > MAX_LINK_MINUTES) {
             throw AppRules.invalid("Field 'expiresInMinutes' must be between 1 and " + MAX_LINK_MINUTES + ".");
@@ -123,13 +127,25 @@ public class AppApiService {
         String balance = AppViews.permissions(grant.getPermissions()).contains("balance.read")
                 ? accounts.findBalance(grant.getAccountId()).getBalance().toPlainString()
                 : null;
+        touch(grant);
         return new AppApi.Account(grant.getAccountId(), grant.getAccountName(), balance);
     }
 
     public TransactionFeedResponse transactions(AppCaller caller, long since, int limit) {
         DeveloperApp app = access.workingApp(caller);
         AppGrant grant = access.activeGrant(caller, app, "transactions.read");
-        return transactions.readFeed(grant.getAccountId(), since, limit);
+        TransactionFeedResponse feed = transactions.readFeed(grant.getAccountId(), since, limit);
+        touch(grant);
+        return feed;
+    }
+
+    /** Records that the grant was used. Never fails the read it follows. */
+    private void touch(AppGrant grant) {
+        try {
+            grants.touch(grant.getGrantId());
+        } catch (RuntimeException e) {
+            log.warn("Grant {} last use could not be recorded: {}", grant.getGrantId(), e.toString());
+        }
     }
 
     /** Another app's grant answers as one that does not exist. */

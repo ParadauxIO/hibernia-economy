@@ -89,6 +89,18 @@ public final class DiscordWebhook {
         return new Payload("Treasury", List.of(embed), new AllowedMentions(List.of()));
     }
 
+    /**
+     * A one-line message for a developer app event. The names are escaped and no mention
+     * in them pings anyone. Each of the last three may be {@code null}.
+     */
+    public static Message appEvent(String event, String player, String account, String status) {
+        StringBuilder content = new StringBuilder("App event · ").append(event);
+        if (notBlank(player)) content.append(" · Player: ").append(escapeMarkdown(player));
+        if (notBlank(account)) content.append(" · Account: ").append(escapeMarkdown(account));
+        if (notBlank(status)) content.append(" · Status: ").append(status);
+        return new Message(content.toString(), new AllowedMentions(List.of()));
+    }
+
     /** Signed, grouped money string: {@code +$1,234.56} / {@code -$500.00}. */
     private static String money(BigDecimal amount) {
         // DecimalFormat is not thread-safe; build a fresh instance per call rather
@@ -126,6 +138,12 @@ public final class DiscordWebhook {
     public record Payload(
             String username,
             List<Embed> embeds,
+
+            @com.fasterxml.jackson.annotation.JsonProperty("allowed_mentions")
+            AllowedMentions allowedMentions) {}
+
+    public record Message(
+            String content,
 
             @com.fasterxml.jackson.annotation.JsonProperty("allowed_mentions")
             AllowedMentions allowedMentions) {}

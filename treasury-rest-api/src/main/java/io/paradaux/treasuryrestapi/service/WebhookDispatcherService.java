@@ -402,6 +402,16 @@ public class WebhookDispatcherService {
     }
 
     /** Sends one delivery; returns how long its subscription must wait before the next send, or null. */
+    private DiscordWebhook.Message discordAppEvent(DueDelivery d) {
+        var grant = objectMapper.readTree(d.getAppPayload()).path("grant");
+        String player = grant.path("playerName").asString(null);
+        return DiscordWebhook.appEvent(
+                d.getAppEvent(),
+                player == null ? grant.path("playerUuid").asString(null) : player,
+                grant.path("accountName").asString(null),
+                grant.path("status").asString(null));
+    }
+
     private Duration deliver(DueDelivery d) {
         // Recheck when admitting each send; leave paused deliveries pending without consuming attempts.
         if (heldByGovernmentFlag(d) && !flags.isEnabled("treasury.government_api_keys")) return null;
@@ -432,7 +442,7 @@ public class WebhookDispatcherService {
                     : d.getDebitEvent() == null ? "transaction" : "direct_debit." + d.getDebitEvent();
             byte[] body = d.getAppEvent() != null
                     ? discord
-                            ? objectMapper.writeValueAsBytes(Map.of("content", "App event · " + d.getAppEvent()))
+                            ? objectMapper.writeValueAsBytes(discordAppEvent(d))
                             : d.getAppPayload().getBytes(java.nio.charset.StandardCharsets.UTF_8)
                     : d.getDebitEvent() != null
                             ? objectMapper.writeValueAsBytes(

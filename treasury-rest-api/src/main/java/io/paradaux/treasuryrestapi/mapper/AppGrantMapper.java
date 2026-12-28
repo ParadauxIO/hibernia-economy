@@ -89,6 +89,11 @@ public interface AppGrantMapper {
             + "AND daily_limit >= IF(spent_day = UTC_DATE(), spent, 0) + #{amount}")
     int spend(@Param("grantId") long grantId, @Param("amount") BigDecimal amount);
 
+    /** Records a use, at most once a minute. */
+    @Update("UPDATE developer_app_grant SET last_used_at = UTC_TIMESTAMP(3) WHERE grant_id = #{grantId} "
+            + "AND (last_used_at IS NULL OR last_used_at <= UTC_TIMESTAMP(3) - INTERVAL 1 MINUTE)")
+    void touch(long grantId);
+
     // ── account eligibility ─────────────────────────────────────────────────
 
     /** The unarchived PERSONAL account belongs to the player. */

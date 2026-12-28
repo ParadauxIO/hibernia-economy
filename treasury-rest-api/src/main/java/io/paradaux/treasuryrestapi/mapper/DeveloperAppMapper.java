@@ -54,6 +54,13 @@ public interface DeveloperAppMapper {
     @Select("SELECT EXISTS (SELECT 1 FROM explorer_identity WHERE player_uuid_bin = #{player})")
     boolean hasIdentity(@Param("player") UUID player);
 
+    /** Locks the player's identity row. */
+    @Select("SELECT 1 FROM explorer_identity WHERE player_uuid_bin = #{player} FOR UPDATE")
+    List<Integer> lockIdentity(@Param("player") UUID player);
+
+    @Select("SELECT COUNT(*) FROM developer_app WHERE responsible_uuid_bin = #{player} AND status <> 'DELETED'")
+    int countApps(@Param("player") UUID player);
+
     // ── versions and terms ──────────────────────────────────────────────────
 
     String VERSION_COLUMNS = "SELECT version_id, app_id, state, name, description, permissions, permission_reason, "

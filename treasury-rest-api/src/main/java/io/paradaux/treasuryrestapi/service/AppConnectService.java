@@ -17,11 +17,15 @@ import java.math.BigDecimal;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
  * A customer's side of a grant: approving or declining an app, lowering its caps and
  * revoking it. Each locks the app row before any grant row.
+ *
+ * <p>Transactions run at READ_COMMITTED so that what is read after a row lock includes what
+ * the previous holder committed.
  */
 @Service
 public class AppConnectService {
@@ -50,13 +54,14 @@ public class AppConnectService {
         this.events = events;
     }
 
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public AppRequests.Connected connect(VerifiedToken token, UUID actor, String appId, AppRequests.Connect request) {
         requireActor(token, actor);
         boolean approve = "approve".equals(request.decision());
         if (!approve && !"decline".equals(request.decision())) {
             throw AppRules.invalid("Field 'decision' must be approve or decline.");
         }
+        if (request.versionId() == null) throw AppRules.invalid("Field 'versionId' is required.");
         DeveloperApp found = apps.findByPublicId(appId);
         if (found == null) throw AppRules.appNotFound();
         DeveloperApp app = apps.lockById(found.getAppId());
@@ -71,6 +76,11 @@ public class AppConnectService {
         AppVersion version = app.getLiveVersionId() == null
                 ? apps.findNewestVersion(app.getAppId())
                 : apps.findVersion(app.getLiveVersionId());
+        // The decision is about what the player was shown.
+        if (version.getVersionId() != request.versionId()) {
+            throw new ApiException(
+                    HttpStatus.CONFLICT, "VERSION_CHANGED", "The app has changed. Review it again before deciding.");
+        }
 
         String customerRef = request.linkToken() == null ? null : consume(app, request.linkToken());
         if (!approve) {
@@ -127,7 +137,7 @@ public class AppConnectService {
     }
 
     /** Lowers a payment grant's caps at once. Raising one needs a new grant. */
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public void lowerLimits(VerifiedToken token, UUID actor, String grantId, AppRequests.Limits request) {
         requireActor(token, actor);
         BigDecimal payment = limit(request.paymentLimit(), "paymentLimit");
@@ -149,7 +159,7 @@ public class AppConnectService {
         events.emitGrant(managed.app(), "grant.changed", grant.getGrantId(), actor);
     }
 
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public void revoke(VerifiedToken token, UUID actor, String grantId) {
         requireActor(token, actor);
         Managed managed = lockManaged(actor, grantId);

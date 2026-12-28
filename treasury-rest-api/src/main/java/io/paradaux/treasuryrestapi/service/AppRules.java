@@ -58,6 +58,22 @@ public class AppRules {
                         : grants.proprietorOfFirmAccount(grant.getAccountId(), grant.getFirmId(), approver));
     }
 
+    /**
+     * Refuses control and format characters, which include bidirectional overrides and
+     * zero-width characters: this text is shown in chat and on approval pages.
+     *
+     * @param newlines whether line breaks are allowed
+     */
+    public static void requirePrintable(String text, String field, boolean newlines) {
+        if (text == null) return;
+        boolean hidden = text.codePoints().anyMatch(c -> {
+            if (newlines && (c == '\n' || c == '\r')) return false;
+            int type = Character.getType(c);
+            return type == Character.CONTROL || type == Character.FORMAT;
+        });
+        if (hidden) throw invalid("Field '" + field + "' contains characters that are not allowed.");
+    }
+
     public static ApiException appNotFound() {
         return new ApiException(HttpStatus.NOT_FOUND, "APP_NOT_FOUND", "App not found.");
     }

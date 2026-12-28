@@ -38,6 +38,10 @@ search).
   app request, so losing either pauses the app without a stored state.
 - An app with no approved version works only for its responsible player: they alone
   can grant it access, on accounts they control. It uses the newest version.
+- A player can be responsible for at most 10 apps that are not deleted: 409 `APP_LIMIT`.
+- App names, labels, `customerRef`, contacts and the hosting provider refuse control and
+  format characters (Unicode Cc and Cf). `description`, `permissionReason` and review notes
+  also allow line breaks.
 - A personal grant needs the approver to own the unarchived PERSONAL account. A firm
   grant needs the approver to be the active proprietor of the firm that owns the
   account. Both are checked on every request. No other account type can be granted.
@@ -138,13 +142,18 @@ Player routes, under `/api/v1/admin/developer`:
 | `POST /apps/{appId}/webhook/secret` | → `{secret}` |
 | `DELETE /apps/{appId}/webhook` | 204 |
 | `POST /apps/{appId}/webhook/test` | 202 |
-| `POST /connect/{appId}` | `{decision: approve or decline, linkToken?, accountId, paymentLimit?, dailyLimit?, expiresInDays?}` → `{grantId?, status, returnUrl?}` |
+| `POST /connect/{appId}` | `{decision: approve or decline, versionId, linkToken?, accountId, paymentLimit?, dailyLimit?, expiresInDays?}` → `{grantId?, status, returnUrl?}` |
 | `PATCH /grants/{grantId}` | `{paymentLimit, dailyLimit}`, lower only → 204 |
 | `POST /grants/{grantId}/revoke` | 204. Approver or the firm's current proprietor |
 | `POST /keys` | `{type: PERSONAL or BUSINESS, firmId?, accountId?, label?}` → `{keyId, token, expiresAt}` |
 | `POST /keys/{keyId}/reissue` | → `{keyId, token, expiresAt}` |
 | `POST /keys/{keyId}/revoke` | 204 |
 | `PATCH /keys/{keyId}` | `{label}` → 204 |
+
+`versionId` is the number of the version the player was shown, and is required for both
+decisions. It must be the version in force (the live one, or the newest when none is
+approved), otherwise 409 `VERSION_CHANGED` and the link token stays usable. The returned
+`status` is lower-case: `approved`, `pending` or `declined`.
 
 Key routes follow the same rules as `ApiKeyServiceImpl` in treasury-api-plugin and need
 no in-game confirmation.

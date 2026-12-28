@@ -267,4 +267,98 @@ class AppLifecycleIT extends AppIT {
         assertThat(status).isEqualTo(429);
         ok(get(other, "", null));
     }
+
+    @Test
+    void aDecisionOnAnOutdatedVersionIsRefusedAndTheLinkSurvives() {
+        TestApp app = approvedApp("balance.read");
+        long shown = versionInForce(app);
+        String link = ok(send(asApp("POST", "/links", app, null)
+                        .contentType("application/json")
+                        .content("{\"customerRef\":\"x\"}")))
+                .get("token")
+                .asString();
+        ok(explorer("PUT", "/developer/apps/" + app.id() + "/draft", DEVELOPER, fields(ALL)));
+        submit(app);
+        ok(decide(app, "APPROVE", STAFF));
+        String path = "/developer/connect/" + app.id();
+        var request = new java.util.HashMap<String, Object>(
+                Map.of("accountId", CUSTOMER_ACCOUNT, "paymentLimit", "1", "dailyLimit", "1", "linkToken", link));
+
+        for (String decision : List.of("approve", "decline")) {
+            request.put("decision", decision);
+            request.remove("versionId");
+            refused(explorer("POST", path, CUSTOMER, request), 400, "INVALID_BODY");
+            request.put("versionId", shown);
+            refused(explorer("POST", path, CUSTOMER, request), 409, "VERSION_CHANGED");
+        }
+        assertThat(value("SELECT COUNT(*) FROM developer_app_grant")).isEqualTo("0");
+        assertThat(events("grant.declined")).isEmpty();
+
+        request.put("versionId", versionInForce(app));
+        assertThat(ok(explorer("POST", path, CUSTOMER, request)).get("status").asString())
+                .isEqualTo("declined");
+        assertThat(events("grant.declined")).hasSize(1);
+    }
+
+    @Test
+    void aPlayerHasAtMostTenLiveApps() {
+        TestApp first = draftApp(ALL);
+        for (int i = 0; i < 9; i++) ok(explorer("POST", "/developer/apps", DEVELOPER, fields(ALL)));
+        refused(explorer("POST", "/developer/apps", DEVELOPER, fields(ALL)), 409, "APP_LIMIT");
+
+        ok(explorer("DELETE", "/developer/apps/" + first.id(), DEVELOPER, null));
+        ok(explorer("POST", "/developer/apps", DEVELOPER, fields(ALL)));
+    }
+
+    @Test
+    void textShownToPeopleRefusesHiddenCharacters() {
+        for (String field : List.of("name", "supportContact", "discordHandle", "backupContact", "hostingProvider")) {
+            for (String bad : List.of("a\u202Eb", "a\u200Bb", "a\nb", "a\u0007b")) {
+                var fields = fields(ALL);
+                fields.put(field, bad);
+                refused(explorer("POST", "/developer/apps", DEVELOPER, fields), 400, "INVALID_BODY");
+            }
+        }
+        var fields = fields(ALL);
+        fields.put("description", "one\r\ntwo");
+        fields.put("permissionReason", "one\ntwo");
+        ok(explorer("POST", "/developer/apps", DEVELOPER, fields));
+        fields.put("description", "a\u2066b");
+        refused(explorer("POST", "/developer/apps", DEVELOPER, fields), 400, "INVALID_BODY");
+
+        TestApp app = approvedApp(ALL);
+        refused(
+                explorer(
+                        "POST",
+                        "/developer/apps/" + app.id() + "/addresses",
+                        DEVELOPER,
+                        Map.of("cidr", "1.1.1.1", "label", "a\u200Db")),
+                400,
+                "INVALID_BODY");
+        refused(
+                send(asApp("POST", "/links", app, null)
+                        .contentType("application/json")
+                        .content("{\"customerRef\":\"a\\u202eb\"}")),
+                400,
+                "INVALID_BODY");
+    }
+
+    @Test
+    void readsUnderAGrantRecordItsUseAtMostOnceAMinute() {
+        TestApp app = approvedApp("balance.read", "transactions.read");
+        String grant = activeGrant(app, CUSTOMER, CUSTOMER_ACCOUNT);
+        String used = "SELECT last_used_at FROM developer_app_grant";
+        assertThat(value(used)).isNull();
+
+        ok(get(app, "/account", grant));
+        String first = value(used);
+        assertThat(first).isNotNull();
+        ok(get(app, "/transactions", grant));
+        assertThat(value(used)).isEqualTo(first);
+
+        sql("UPDATE developer_app_grant SET last_used_at = last_used_at - INTERVAL 2 MINUTE");
+        String old = value(used);
+        ok(get(app, "/transactions", grant));
+        assertThat(value(used)).isNotEqualTo(old);
+    }
 }

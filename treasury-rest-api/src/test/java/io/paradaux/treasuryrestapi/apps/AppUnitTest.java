@@ -11,6 +11,7 @@ import io.paradaux.treasuryrestapi.security.AppCredentialVerifier;
 import io.paradaux.treasuryrestapi.security.TokenException;
 import io.paradaux.treasuryrestapi.service.AppSchema;
 import io.paradaux.treasuryrestapi.util.Cidr;
+import io.paradaux.treasuryrestapi.util.DiscordWebhook;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -89,5 +90,16 @@ class AppUnitTest {
         assertThat(range.contains("8.8.8.128")).isFalse();
         assertThat(range.contains("2606:4700::1")).isFalse();
         assertThat(range.contains(null)).isFalse();
+    }
+
+    @Test
+    void discordMessagesNameTheGrantWithoutFormattingOrPings() {
+        var message = DiscordWebhook.appEvent("grant.approved", "a_b", "@everyone [x](y)", "ACTIVE");
+        assertThat(message.content())
+                .isEqualTo("App event · grant.approved · Player: a\\_b"
+                        + " · Account: \\@everyone \\[x\\]\\(y\\) · Status: ACTIVE");
+        assertThat(message.allowedMentions().parse()).isEmpty();
+        assertThat(DiscordWebhook.appEvent("app.approved", null, null, null).content())
+                .isEqualTo("App event · app.approved");
     }
 }

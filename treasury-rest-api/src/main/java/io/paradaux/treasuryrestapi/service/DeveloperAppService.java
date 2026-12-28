@@ -30,12 +30,18 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * A developer's management of their own apps, called by Explorer with a SERVICE key and the
  * acting player. Only the app's responsible player may manage it.
+ *
+ * <p>Transactions run at READ_COMMITTED so that what is read after a row lock includes what
+ * the previous holder committed.
  */
 @Service
 public class DeveloperAppService {
@@ -44,6 +50,7 @@ public class DeveloperAppService {
     static final int MAX_LIVE_CREDENTIALS = 2;
     static final int MAX_ADDRESSES = 20;
     static final int MAX_DOMAINS = 10;
+    static final int MAX_APPS = 10;
 
     static final List<String> PERMISSIONS = List.of("balance.read", "transactions.read", "payments.create");
 
@@ -75,7 +82,7 @@ public class DeveloperAppService {
             AppStaffNotifier staff,
             WebhookTargetPolicy targetPolicy,
             AppDomainFetcher domainFetcher,
-            TransactionTemplate transaction) {
+            PlatformTransactionManager transactionManager) {
         this.gate = gate;
         this.apps = apps;
         this.grants = grants;
@@ -86,12 +93,13 @@ public class DeveloperAppService {
         this.staff = staff;
         this.targetPolicy = targetPolicy;
         this.domainFetcher = domainFetcher;
-        this.transaction = transaction;
+        this.transaction = new TransactionTemplate(transactionManager);
+        this.transaction.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
     }
 
     // ── apps and versions ───────────────────────────────────────────────────
 
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public AppRequests.Created create(VerifiedToken token, UUID actor, AppFields fields) {
         requireActor(token, actor);
         AppVersion version = version(fields);
@@ -102,6 +110,12 @@ public class DeveloperAppService {
         if (fields.ownerFirmId() != null && !access.ownerIsActiveProprietor(fields.ownerFirmId(), actor)) {
             throw new ApiException(
                     HttpStatus.FORBIDDEN, "NOT_PROPRIETOR", "Only the firm's proprietor can register its apps.");
+        }
+        // The player's identity row serialises their creations, so the count cannot be passed.
+        apps.lockIdentity(actor);
+        if (apps.countApps(actor) >= MAX_APPS) {
+            throw new ApiException(
+                    HttpStatus.CONFLICT, "APP_LIMIT", "You can have " + MAX_APPS + " apps. Delete one first.");
         }
         DeveloperApp app = new DeveloperApp();
         app.setPublicId(UUID.randomUUID().toString());
@@ -115,7 +129,7 @@ public class DeveloperAppService {
     }
 
     /** Creates or edits the open draft. A version under review is left alone. */
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public void saveDraft(VerifiedToken token, UUID actor, String appId, AppFields fields) {
         DeveloperApp app = lockOwned(token, actor, appId);
         rules.requireNotPaused(app);
@@ -134,7 +148,7 @@ public class DeveloperAppService {
         }
     }
 
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public void submit(VerifiedToken token, UUID actor, String appId, Integer termsVersion, String sourceIp) {
         DeveloperApp app = lockOwned(token, actor, appId);
         rules.requireNotPaused(app);
@@ -151,7 +165,7 @@ public class DeveloperAppService {
     }
 
     /** Ends the app's grants and credentials. Allowed even while the app is paused. */
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public void delete(VerifiedToken token, UUID actor, String appId) {
         DeveloperApp app = lockOwned(token, actor, appId);
         for (AppGrant grant : grants.liveForApp(app.getAppId())) {
@@ -166,7 +180,7 @@ public class DeveloperAppService {
 
     // ── credentials ─────────────────────────────────────────────────────────
 
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public AppRequests.Credential createCredential(VerifiedToken token, UUID actor, String appId) {
         DeveloperApp app = lockOwned(token, actor, appId);
         rules.requireNotPaused(app);
@@ -183,7 +197,7 @@ public class DeveloperAppService {
         return new AppRequests.Credential(holder.getCredentialId(), "hbapp_" + holder.getCredentialId() + "_" + secret);
     }
 
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public void revokeCredential(VerifiedToken token, UUID actor, String appId, long credentialId) {
         DeveloperApp app = lockOwned(token, actor, appId);
         if (apps.revokeCredential(app.getAppId(), credentialId) == 0) {
@@ -194,7 +208,7 @@ public class DeveloperAppService {
 
     // ── addresses ───────────────────────────────────────────────────────────
 
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public AppRequests.Address addAddress(
             VerifiedToken token, UUID actor, String appId, AppRequests.AddAddress request) {
         DeveloperApp app = lockOwned(token, actor, appId);
@@ -225,7 +239,7 @@ public class DeveloperAppService {
         return new AppRequests.Address(holder.getAddressId(), canonical);
     }
 
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public void removeAddress(VerifiedToken token, UUID actor, String appId, long addressId) {
         DeveloperApp app = lockOwned(token, actor, appId);
         if (apps.removeAddress(app.getAppId(), addressId, actor) == 0) {
@@ -235,7 +249,7 @@ public class DeveloperAppService {
 
     // ── domains ─────────────────────────────────────────────────────────────
 
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public AppRequests.DomainCode addDomain(VerifiedToken token, UUID actor, String appId, String rawHost) {
         DeveloperApp app = lockOwned(token, actor, appId);
         rules.requireNotPaused(app);
@@ -293,7 +307,7 @@ public class DeveloperAppService {
         });
     }
 
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public AppRequests.WebhookSecret rotateWebhookSecret(VerifiedToken token, UUID actor, String appId) {
         DeveloperApp app = lockOwned(token, actor, appId);
         rules.requireNotPaused(app);
@@ -303,14 +317,14 @@ public class DeveloperAppService {
         return new AppRequests.WebhookSecret(secret);
     }
 
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public void deleteWebhook(VerifiedToken token, UUID actor, String appId) {
         DeveloperApp app = lockOwned(token, actor, appId);
         eventRows.cancelPending(app.getAppId());
         apps.deleteWebhook(app.getAppId());
     }
 
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public void testWebhook(VerifiedToken token, UUID actor, String appId) {
         DeveloperApp app = lockOwned(token, actor, appId);
         rules.requireNotPaused(app);
@@ -373,10 +387,10 @@ public class DeveloperAppService {
         }
         AppVersion v = new AppVersion();
         v.setName(required(f.name(), "name", 64));
-        v.setDescription(required(f.description(), "description", 1000));
+        v.setDescription(prose(f.description(), "description"));
         v.setPermissions(String.join(
                 ",", PERMISSIONS.stream().filter(requested::contains).toList()));
-        v.setPermissionReason(required(f.permissionReason(), "permissionReason", 1000));
+        v.setPermissionReason(prose(f.permissionReason(), "permissionReason"));
         v.setReturnUrl(url(f.returnUrl(), "returnUrl"));
         v.setWebsiteUrl(url(f.websiteUrl(), "websiteUrl"));
         v.setDiscordUrl(url(f.discordUrl(), "discordUrl"));
@@ -388,13 +402,28 @@ public class DeveloperAppService {
         return v;
     }
 
+    /** Required text of up to 1000 characters that may run over several lines. */
+    private static String prose(String value, String field) {
+        String text = stripped(value, field, 1000);
+        if (text == null) throw AppRules.invalid("Field '" + field + "' is required.");
+        AppRules.requirePrintable(text, field, true);
+        return text;
+    }
+
     private static String required(String value, String field, int max) {
         String text = optional(value, field, max);
         if (text == null) throw AppRules.invalid("Field '" + field + "' is required.");
         return text;
     }
 
+    /** A single line. */
     private static String optional(String value, String field, int max) {
+        String text = stripped(value, field, max);
+        AppRules.requirePrintable(text, field, false);
+        return text;
+    }
+
+    private static String stripped(String value, String field, int max) {
         if (value == null || value.isBlank()) return null;
         String text = value.strip();
         if (text.length() > max) {

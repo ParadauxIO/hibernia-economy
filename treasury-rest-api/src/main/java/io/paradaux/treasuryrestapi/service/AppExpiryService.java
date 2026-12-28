@@ -7,6 +7,8 @@ import io.paradaux.treasuryrestapi.model.apps.DeveloperApp;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
@@ -30,12 +32,14 @@ public class AppExpiryService {
             AppGrantMapper grants,
             DeveloperAppMapper apps,
             AppEventService events,
-            TransactionTemplate transaction) {
+            PlatformTransactionManager transactionManager) {
         this.schema = schema;
         this.grants = grants;
         this.apps = apps;
         this.events = events;
-        this.transaction = transaction;
+        // READ_COMMITTED: the grant read after the lock must include a confirmation made meanwhile.
+        this.transaction = new TransactionTemplate(transactionManager);
+        this.transaction.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
     }
 
     public void expire() {
