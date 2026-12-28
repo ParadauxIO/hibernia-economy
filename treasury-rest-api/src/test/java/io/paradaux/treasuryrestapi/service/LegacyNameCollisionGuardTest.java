@@ -37,7 +37,7 @@ class LegacyNameCollisionGuardTest {
         when(accounts.existsGovernmentAccountByName("Treasury")).thenReturn(true);
         var error = catchThrowableOfType(
                 ApiException.class,
-                () -> new TransferService(accounts, ledger, players)
+                () -> new TransferService(accounts, ledger, players, mock(ApiActivityRecorder.class))
                         .transferToPlayer(
                                 new VerifiedToken(1L, player, "PERSONAL", 1L, null),
                                 new PlayerTransferRequest(null, null, "Treasury", "25.00", null),

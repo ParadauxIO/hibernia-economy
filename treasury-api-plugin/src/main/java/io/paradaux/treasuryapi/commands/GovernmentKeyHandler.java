@@ -38,6 +38,7 @@ public class GovernmentKeyHandler {
                 String.valueOf(key.getAccountId()),
                 "token",
                 key.getToken());
+        ApiKeyView.noticeIfLogged(flags, message, sender);
     }
 
     public void doList(Player sender) {
@@ -92,6 +93,7 @@ public class GovernmentKeyHandler {
                 String.valueOf(updated.getKeyId()),
                 "token",
                 updated.getToken());
+        ApiKeyView.noticeIfLogged(flags, message, sender);
     }
 
     public void doRevoke(Player sender, int keyId) {

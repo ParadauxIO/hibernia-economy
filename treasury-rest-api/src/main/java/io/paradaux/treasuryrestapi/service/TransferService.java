@@ -51,11 +51,17 @@ public class TransferService {
     private final AccountMapper accountMapper;
     private final LedgerMapper ledgerMapper;
     private final FirmMapper firmMapper;
+    private final ApiActivityRecorder activity;
 
-    public TransferService(AccountMapper accountMapper, LedgerMapper ledgerMapper, FirmMapper firmMapper) {
+    public TransferService(
+            AccountMapper accountMapper,
+            LedgerMapper ledgerMapper,
+            FirmMapper firmMapper,
+            ApiActivityRecorder activity) {
         this.accountMapper = accountMapper;
         this.ledgerMapper = ledgerMapper;
         this.firmMapper = firmMapper;
+        this.activity = activity;
     }
 
     /**
@@ -233,7 +239,9 @@ public class TransferService {
                 log.info(
                         "Idempotent replay: dedupKey found for txnId={}, returning cached response",
                         existing.getTxnId());
-                return replayIdempotent(existing, fromAccountId, toAccountId, amount, safeMemo);
+                TransferResponse replayed = replayIdempotent(existing, fromAccountId, toAccountId, amount, safeMemo);
+                activity.recordReplay();
+                return replayed;
             }
             log.debug("Idempotency key provided but no prior transaction found; proceeding with new transfer");
         }
@@ -467,6 +475,9 @@ public class TransferService {
         // Java-side delta. The pessimistic SELECT FOR UPDATE locks
         // (sourceBalance, destBalance) above serialise concurrent writers
         // long enough for the trigger-driven update to commit.
+
+        // In the same transaction as the postings, so a payment is never left unrecorded.
+        activity.recordPayment(txn.getTxnId());
 
         log.info(
                 "Transfer completed: txnId={} fromAccount={} toAccount={} amount={} initiator={}",
