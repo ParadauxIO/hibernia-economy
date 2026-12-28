@@ -54,7 +54,9 @@ function moneyIn(p) {
   const lines = [[cash(p.in.total), t(' came into your firm\'s accounts.')]];
   for (const row of breakdown(p.in, IN_LABELS, p.in.total)) lines.push([t(`${row.label}: `), cash(row.amount)]);
   // Deposits by the people who work there are not sales, and the total must not read as if they were.
-  if (p.in.players >= 1) lines.push([muted('Deposits by your team are not sales. Shop sales are on the Shops screen.')]);
+  // Point at the Shops screen only when the recap has one.
+  const hasShops = p.shop.ownTrades >= 1 || p.shop.restockTrades >= 1;
+  if (p.in.players >= 1) lines.push([muted(hasShops ? 'Deposits by your team are not sales. Shop sales are on the Shops screen.' : 'Deposits by your team are not sales.')]);
   return { title: 'Money in', lines };
 }
 

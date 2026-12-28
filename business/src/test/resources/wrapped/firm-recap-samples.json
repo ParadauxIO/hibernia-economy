@@ -72,7 +72,7 @@
           [{"t":"Payments from other firms: "},{"t":"$4,800","s":"money"}],
           [{"t":"Government payments: "},{"t":"$800","s":"money"}],
           [{"t":"Deposits and payments from players: "},{"t":"$600","s":"money"}],
-          [{"t":"Deposits by your team are not sales. Shop sales are on the Shops screen.","s":"muted"}]
+          [{"t":"Deposits by your team are not sales.","s":"muted"}]
         ]},
         {"title":"Money out","lines":[
           [{"t":"$1,250","s":"money"},{"t":" went out."}],
