@@ -207,6 +207,12 @@ CREATE TABLE explorer_identity_review LIKE explorer_identity;
 INSERT INTO explorer_identity_review VALUES (1);
 CREATE TABLE explorer_identity_backup_v63 LIKE explorer_identity;
 INSERT INTO explorer_identity_backup_v63 VALUES (1);
+CREATE TABLE developer_app (app_id INT PRIMARY KEY) ENGINE=InnoDB;
+INSERT INTO developer_app VALUES (1);
+CREATE TABLE developer_app_webhook (app_id INT, secret TEXT, FOREIGN KEY (app_id) REFERENCES developer_app(app_id)) ENGINE=InnoDB;
+INSERT INTO developer_app_webhook VALUES (1, 'production-secret');
+CREATE TABLE api_activity (source_ip TEXT) ENGINE=InnoDB;
+INSERT INTO api_activity VALUES ('203.0.113.7');
 CREATE TABLE firm_transfer_requests (status VARCHAR(20), token VARCHAR(64)) ENGINE=InnoDB;
 INSERT INTO firm_transfer_requests VALUES ('PENDING', 'pending-token'), ('ACCEPTED', 'accepted-token');
 """, economy)
@@ -232,7 +238,7 @@ INSERT INTO firm_transfer_requests VALUES ('PENDING', 'pending-token'), ('ACCEPT
         self.assertEqual(refresh.query(self.connection, "SELECT key_id,key_type,revoked,token IS NULL FROM api_keys", economy), '1\tSERVICE\t0\t1')
         self.assertEqual(refresh.query(self.connection, "SELECT GROUP_CONCAT(status ORDER BY status) FROM firm_transfer_requests", economy), 'ACCEPTED,EXPIRED')
         self.assertEqual(refresh.query(self.connection, "SELECT COUNT(*) FROM firm_transfer_requests WHERE token IN ('pending-token','accepted-token')", economy), '0')
-        for table in ('webhook_delivery', 'webhook_subscription', 'explorer_link_code', 'explorer_identity', 'explorer_password_recovery', 'explorer_identity_review', 'explorer_identity_backup_v63'):
+        for table in ('webhook_delivery', 'webhook_subscription', 'explorer_link_code', 'explorer_identity', 'explorer_password_recovery', 'explorer_identity_review', 'explorer_identity_backup_v63', 'developer_app_webhook', 'developer_app', 'api_activity'):
             self.assertEqual(refresh.query(self.connection, f'SELECT COUNT(*) FROM {table}', economy), '0')
         with (destination / f'{economy}.sql').open('a') as f:
             f.write('-- corrupted\n')

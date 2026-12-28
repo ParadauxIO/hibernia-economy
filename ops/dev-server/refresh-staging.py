@@ -202,12 +202,19 @@ def import_dump(connection, schema, path, defaults):
                 p.terminate()
 
 
+# Credentials, webhook signing keys, addresses, contacts and undelivered events. Children first:
+# most of them reference developer_app.
+DEVELOPER_APP_TABLES = (
+    "developer_app_version", "developer_terms_acceptance", "developer_app_credential",
+    "developer_app_address", "developer_app_domain", "developer_app_link", "developer_app_grant",
+    "developer_app_event", "developer_app_webhook", "developer_app", "api_activity",
+    "api_address_usage")
 # Tables sanitize() empties or rewrites; the rest of the economy schema is copied as is.
 CLEARED_TABLES = frozenset((
     "webhook_delivery", "webhook_subscription", "explorer_link_code", "explorer_identity",
     "explorer_identity_review", "explorer_identity_backup_v63", "explorer_password_recovery",
     "api_keys", "firm_transfer_requests", "webhook_cursor", "explorer_audit",
-    "external_announcement_cursor"))
+    "external_announcement_cursor", *DEVELOPER_APP_TABLES))
 # Reviewed as holding no credentials, webhook targets or personal identifiers beyond what the
 # ledger itself carries. A table that is in neither set stops the refresh until it is reviewed
 # and added to one of them (ADT-289).
@@ -241,7 +248,8 @@ def sanitize(connection, extra_known=frozenset()):
                          "CLEARED_TABLES in refresh-staging.py): " + ", ".join(unknown))
     statements = []
     for table in ("webhook_delivery", "webhook_subscription", "explorer_link_code", "explorer_identity",
-                  "explorer_identity_review", "explorer_identity_backup_v63", "explorer_password_recovery"):
+                  "explorer_identity_review", "explorer_identity_backup_v63", "explorer_password_recovery",
+                  *DEVELOPER_APP_TABLES):
         if table in tables:
             statements.append(f"DELETE FROM `{table}`;")
     if "api_keys" in tables:
