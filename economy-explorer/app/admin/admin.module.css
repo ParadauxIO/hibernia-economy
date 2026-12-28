@@ -47,3 +47,13 @@
 .segStrong { font-weight: 700; }
 .raw pre { margin: var(--space-2) 0 0; max-height: 28rem; overflow: auto; font-size: var(--text-sm); }
 .personaList { display: flex; flex-wrap: wrap; gap: var(--space-2); margin: 0; padding: 0; list-style: none; }
+
+/* Admin → Developer apps: the approved version beside the one under review. */
+.compare { display: grid; margin: 0; }
+.compareRow { display: grid; grid-template-columns: 11rem repeat(auto-fit, minmax(14rem, 1fr)); gap: var(--space-2) var(--space-4); padding: var(--space-3) 0; border-top: 1px solid var(--border-soft); }
+.compareRow > dt { color: var(--fg-muted); font-size: var(--text-sm); }
+.compareRow > dd { margin: 0; min-width: 0; overflow-wrap: anywhere; white-space: pre-line; }
+.compareSide { display: block; color: var(--fg-muted); font-size: var(--text-sm); }
+@media (max-width: 720px) {
+  .compareRow { grid-template-columns: minmax(0, 1fr); }
+}
