@@ -32,9 +32,7 @@ public class RateLimitOperationCustomizer implements OperationCustomizer {
                         + "HTTP 429 with a `Retry-After` header (in seconds). The response also "
                         + "includes `X-RateLimit-Limit` and `X-RateLimit-Remaining` headers on "
                         + "every successful call.",
-                existing.isBlank() ? "" : existing,
-                ann.personalPerMinute(),
-                ann.businessPerMinute());
+                existing.isBlank() ? "" : existing, ann.personalPerMinute(), ann.businessPerMinute());
         operation.setDescription(rateLimitDoc.trim());
         return operation;
     }

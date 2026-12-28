@@ -58,9 +58,8 @@ public class AppApiService {
         AppVersion version = app.getLiveVersionId() == null
                 ? apps.findNewestVersion(app.getAppId())
                 : apps.findVersion(app.getLiveVersionId());
-        String status = "SUSPENDED".equals(app.getStatus())
-                ? "SUSPENDED"
-                : rules.responsibleInPlace(app) ? "ACTIVE" : "PAUSED";
+        String status =
+                "SUSPENDED".equals(app.getStatus()) ? "SUSPENDED" : rules.responsibleInPlace(app) ? "ACTIVE" : "PAUSED";
         return new AppApi.AppInfo(
                 app.getPublicId(),
                 version.getName(),

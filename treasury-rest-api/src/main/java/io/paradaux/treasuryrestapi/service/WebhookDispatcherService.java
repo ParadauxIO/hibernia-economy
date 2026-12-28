@@ -263,8 +263,8 @@ public class WebhookDispatcherService {
     }
 
     private void deliverDue() {
-        List<DueDelivery> due = new ArrayList<>(
-                deliveryMapper.findDue(deliveryBatch, flags.isEnabled("treasury.government_api_keys")));
+        List<DueDelivery> due =
+                new ArrayList<>(deliveryMapper.findDue(deliveryBatch, flags.isEnabled("treasury.government_api_keys")));
         due.addAll(dueAppEvents());
         if (due.isEmpty()) return;
 
@@ -435,19 +435,21 @@ public class WebhookDispatcherService {
                             ? objectMapper.writeValueAsBytes(Map.of("content", "App event · " + d.getAppEvent()))
                             : d.getAppPayload().getBytes(java.nio.charset.StandardCharsets.UTF_8)
                     : d.getDebitEvent() != null
-                    ? objectMapper.writeValueAsBytes(
-                            discord
-                                    ? Map.of("content", "Direct debit #" + d.getMandateId() + " · " + d.getDebitEvent())
-                                    : new DebitEvent(
-                                            event,
-                                            d.getDeliveryId(),
-                                            d.getSubscriptionId(),
-                                            d.getAccountId(),
-                                            d.getMandateId(),
-                                            d.getCollectionId()))
-                    : discord
-                            ? objectMapper.writeValueAsBytes(DiscordWebhook.toPayload(d))
-                            : objectMapper.writeValueAsBytes(toEvent(d));
+                            ? objectMapper.writeValueAsBytes(
+                                    discord
+                                            ? Map.of(
+                                                    "content",
+                                                    "Direct debit #" + d.getMandateId() + " · " + d.getDebitEvent())
+                                            : new DebitEvent(
+                                                    event,
+                                                    d.getDeliveryId(),
+                                                    d.getSubscriptionId(),
+                                                    d.getAccountId(),
+                                                    d.getMandateId(),
+                                                    d.getCollectionId()))
+                            : discord
+                                    ? objectMapper.writeValueAsBytes(DiscordWebhook.toPayload(d))
+                                    : objectMapper.writeValueAsBytes(toEvent(d));
 
             HttpRequest.Builder builder = HttpRequest.newBuilder(uri)
                     .timeout(Duration.ofMillis(httpTimeoutMs))

@@ -40,6 +40,65 @@
         },
         "type" : "object"
       },
+      "AppAccount" : {
+        "properties" : {
+          "accountId" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "accountName" : {
+            "type" : "string"
+          },
+          "balance" : {
+            "description" : "Only with balance.read",
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "AppGrantPage" : {
+        "properties" : {
+          "grants" : {
+            "items" : {
+              "$ref" : "#/components/schemas/GrantView"
+            },
+            "type" : "array"
+          },
+          "nextCursor" : {
+            "description" : "Pass as 'after' for the next page; null on the last page",
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "AppInfo" : {
+        "properties" : {
+          "appId" : {
+            "type" : "string"
+          },
+          "approved" : {
+            "description" : "False until staff approve a version; until then only the developer can grant access",
+            "type" : "boolean"
+          },
+          "description" : {
+            "type" : "string"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "permissions" : {
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
+          },
+          "status" : {
+            "enum" : [ "ACTIVE", "SUSPENDED", "PAUSED" ],
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
       "BalanceTax" : {
         "properties" : {
           "brackets" : {
@@ -591,6 +650,80 @@
         },
         "type" : "object"
       },
+      "GrantView" : {
+        "properties" : {
+          "accountId" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "accountName" : {
+            "type" : "string"
+          },
+          "customerRef" : {
+            "type" : "string"
+          },
+          "dailyLimit" : {
+            "type" : "string"
+          },
+          "expiresAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "id" : {
+            "type" : "string"
+          },
+          "paymentLimit" : {
+            "type" : "string"
+          },
+          "permissions" : {
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
+          },
+          "playerName" : {
+            "type" : "string"
+          },
+          "playerUuid" : {
+            "type" : "string"
+          },
+          "status" : {
+            "enum" : [ "PENDING", "ACTIVE", "DECLINED", "REVOKED", "EXPIRED" ],
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "Link" : {
+        "properties" : {
+          "expiresAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "path" : {
+            "description" : "Path on the Explorer site to send the customer to",
+            "type" : "string"
+          },
+          "token" : {
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "LinkRequest" : {
+        "properties" : {
+          "customerRef" : {
+            "description" : "Your reference for the customer, returned on the grant",
+            "type" : "string"
+          },
+          "expiresInMinutes" : {
+            "description" : "Default 1440 (1 day), at most 10080 (7 days)",
+            "format" : "int32",
+            "type" : "integer"
+          }
+        },
+        "type" : "object"
+      },
       "MeResponse" : {
         "properties" : {
           "accountId" : {
@@ -611,6 +744,21 @@
           "ownerUuid" : {
             "format" : "uuid",
             "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "Payment" : {
+        "properties" : {
+          "amount" : {
+            "type" : "string"
+          },
+          "memo" : {
+            "type" : "string"
+          },
+          "toAccountId" : {
+            "format" : "int64",
+            "type" : "integer"
           }
         },
         "type" : "object"
@@ -989,6 +1137,11 @@
       }
     },
     "securitySchemes" : {
+      "AppCredential" : {
+        "description" : "A developer app credential, `hbapp_<credentialId>_<secret>`.",
+        "scheme" : "bearer",
+        "type" : "http"
+      },
       "BearerJWT" : {
         "bearerFormat" : "JWT",
         "description" : "Pass the full JWT issued by `/treasuryapi personal issue` or `/treasuryapi business issue` in the `Authorization: Bearer <jwt>` header.\n",
@@ -1231,6 +1384,262 @@
           }
         },
         "tags" : [ "account-controller" ]
+      }
+    },
+    "/api/v1/app" : {
+      "get" : {
+        "description" : "**Rate limit:** 120 requests/minute per app. Exceeding it returns HTTP 429 with a `Retry-After` header.",
+        "operationId" : "info",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AppInfo"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "security" : [ {
+          "AppCredential" : [ ]
+        } ],
+        "summary" : "The app, its state and permissions",
+        "tags" : [ "Developer apps" ]
+      }
+    },
+    "/api/v1/app/account" : {
+      "get" : {
+        "description" : "The balance is present only with balance.read.\n\n**Rate limit:** 600 requests/minute per app. Exceeding it returns HTTP 429 with a `Retry-After` header.",
+        "operationId" : "account",
+        "parameters" : [ {
+          "in" : "header",
+          "name" : "X-Grant-Id",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AppAccount"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "security" : [ {
+          "AppCredential" : [ ]
+        } ],
+        "summary" : "The granted account",
+        "tags" : [ "Developer apps" ]
+      }
+    },
+    "/api/v1/app/grants" : {
+      "get" : {
+        "description" : "**Rate limit:** 120 requests/minute per app. Exceeding it returns HTTP 429 with a `Retry-After` header.",
+        "operationId" : "grants",
+        "parameters" : [ {
+          "description" : "nextCursor of the previous page",
+          "in" : "query",
+          "name" : "after",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "limit",
+          "required" : false,
+          "schema" : {
+            "default" : 50,
+            "format" : "int32",
+            "type" : "integer"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AppGrantPage"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "security" : [ {
+          "AppCredential" : [ ]
+        } ],
+        "summary" : "The app's grants, oldest first",
+        "tags" : [ "Developer apps" ]
+      }
+    },
+    "/api/v1/app/grants/{grantId}" : {
+      "get" : {
+        "description" : "**Rate limit:** 600 requests/minute per app. Exceeding it returns HTTP 429 with a `Retry-After` header.",
+        "operationId" : "grant",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "grantId",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/GrantView"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "security" : [ {
+          "AppCredential" : [ ]
+        } ],
+        "summary" : "One grant",
+        "tags" : [ "Developer apps" ]
+      }
+    },
+    "/api/v1/app/links" : {
+      "post" : {
+        "description" : "The grant the customer makes through it carries your customerRef.\n\n**Rate limit:** 60 requests/minute per app. Exceeding it returns HTTP 429 with a `Retry-After` header.",
+        "operationId" : "link",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/LinkRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Link"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "security" : [ {
+          "AppCredential" : [ ]
+        } ],
+        "summary" : "Make a single-use customer link",
+        "tags" : [ "Developer apps" ]
+      }
+    },
+    "/api/v1/app/payments" : {
+      "post" : {
+        "description" : "Needs payments.create, an Idempotency-Key, and a request from one of the app's declared addresses. The payment counts against the grant's per-payment and daily limits.\n\n**Rate limit:** 60 requests/minute per app. Exceeding it returns HTTP 429 with a `Retry-After` header.",
+        "operationId" : "pay_1",
+        "parameters" : [ {
+          "in" : "header",
+          "name" : "X-Grant-Id",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "header",
+          "name" : "Idempotency-Key",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/Payment"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/TransferResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "security" : [ {
+          "AppCredential" : [ ]
+        } ],
+        "summary" : "Pay from the granted account",
+        "tags" : [ "Developer apps" ]
+      }
+    },
+    "/api/v1/app/transactions" : {
+      "get" : {
+        "description" : "Needs transactions.read. A forward cursor feed, like the account transaction feed.\n\n**Rate limit:** 600 requests/minute per app. Exceeding it returns HTTP 429 with a `Retry-After` header.",
+        "operationId" : "transactions",
+        "parameters" : [ {
+          "in" : "header",
+          "name" : "X-Grant-Id",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "since",
+          "required" : false,
+          "schema" : {
+            "default" : 0,
+            "format" : "int64",
+            "type" : "integer"
+          }
+        }, {
+          "in" : "query",
+          "name" : "limit",
+          "required" : false,
+          "schema" : {
+            "default" : 0,
+            "format" : "int32",
+            "type" : "integer"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/TransactionFeedResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "security" : [ {
+          "AppCredential" : [ ]
+        } ],
+        "summary" : "The granted account's settled transactions",
+        "tags" : [ "Developer apps" ]
       }
     },
     "/api/v1/auth/me" : {
@@ -2458,5 +2867,9 @@
   },
   "security" : [ {
     "BearerJWT" : [ ]
+  } ],
+  "tags" : [ {
+    "description" : "Endpoints for a registered developer app. API keys cannot call them, and an app credential cannot call anything else.\n\nAuthenticate with `Authorization: Bearer hbapp_<credentialId>_<secret>`. Routes that act on a customer's account also need `X-Grant-Id`, the id of that customer's grant. Rate limits are per app.\n\nError codes: `APP_SUSPENDED`, `APP_PAUSED`, `GRANT_NOT_FOUND`, `GRANT_NOT_ACTIVE`, `PERMISSION_NOT_GRANTED`, `SPENDING_LIMIT_EXCEEDED`, `ADDRESS_NOT_DECLARED`.\n",
+    "name" : "Developer apps"
   } ]
 }

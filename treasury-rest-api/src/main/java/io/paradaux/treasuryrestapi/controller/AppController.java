@@ -94,8 +94,7 @@ public class AppController {
     @Operation(summary = "The granted account", description = "The balance is present only with balance.read.")
     @GetMapping("/account")
     @RateLimit(appPerMinute = 600)
-    public AppApi.Account account(
-            @AuthenticationPrincipal AppCaller app, @RequestHeader(GRANT) String grantId) {
+    public AppApi.Account account(@AuthenticationPrincipal AppCaller app, @RequestHeader(GRANT) String grantId) {
         return api.account(app);
     }
 

@@ -12,6 +12,9 @@
             <appender-ref ref="CONSOLE"/>
         </root>
         <logger name="io.paradaux.treasuryrestapi" level="DEBUG"/>
+        <!-- These bind an app's webhook secret; statement DEBUG logging would print it. -->
+        <logger name="io.paradaux.treasuryrestapi.mapper.DeveloperAppMapper.insertWebhook" level="INFO"/>
+        <logger name="io.paradaux.treasuryrestapi.mapper.DeveloperAppMapper.updateWebhookSecret" level="INFO"/>
     </springProfile>
 
     <springProfile name="uat">

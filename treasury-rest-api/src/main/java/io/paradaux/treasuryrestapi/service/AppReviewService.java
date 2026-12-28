@@ -28,10 +28,7 @@ public class AppReviewService {
     private final AppEventService events;
 
     public AppReviewService(
-            DeveloperAppGate gate,
-            DeveloperAppMapper apps,
-            GovernmentKeyAccessMapper access,
-            AppEventService events) {
+            DeveloperAppGate gate, DeveloperAppMapper apps, GovernmentKeyAccessMapper access, AppEventService events) {
         this.gate = gate;
         this.apps = apps;
         this.access = access;
@@ -39,8 +36,7 @@ public class AppReviewService {
     }
 
     @Transactional
-    public void decide(
-            VerifiedToken token, UUID actor, String appId, long versionId, AppRequests.Decision request) {
+    public void decide(VerifiedToken token, UUID actor, String appId, long versionId, AppRequests.Decision request) {
         DeveloperApp app = lockApp(token, actor, appId);
         String decision = request.decision() == null ? "" : request.decision();
         String state = switch (decision) {
@@ -57,8 +53,7 @@ public class AppReviewService {
             throw AppRules.invalid("Field 'note' must be at most 1000 characters.");
         }
         if (actor.equals(app.getResponsibleUuid())
-                || (app.getOwnerFirmId() != null
-                        && access.ownerIsActiveProprietor(app.getOwnerFirmId(), actor))) {
+                || (app.getOwnerFirmId() != null && access.ownerIsActiveProprietor(app.getOwnerFirmId(), actor))) {
             throw new ApiException(HttpStatus.FORBIDDEN, "OWN_APP", "You cannot review your own app.");
         }
         AppVersion version = apps.findVersion(versionId);
@@ -104,8 +99,7 @@ public class AppReviewService {
 
     /** @param exempt whether the app may pay from addresses it has not declared */
     @Transactional
-    public void setAddressExemption(
-            VerifiedToken token, UUID actor, String appId, String reason, boolean exempt) {
+    public void setAddressExemption(VerifiedToken token, UUID actor, String appId, String reason, boolean exempt) {
         DeveloperApp app = lockApp(token, actor, appId);
         String text = reason(reason);
         apps.setExemption(app.getAppId(), exempt ? text : null, exempt ? actor : null);

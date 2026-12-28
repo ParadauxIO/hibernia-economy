@@ -51,8 +51,7 @@ public class AppConnectService {
     }
 
     @Transactional
-    public AppRequests.Connected connect(
-            VerifiedToken token, UUID actor, String appId, AppRequests.Connect request) {
+    public AppRequests.Connected connect(VerifiedToken token, UUID actor, String appId, AppRequests.Connect request) {
         requireActor(token, actor);
         boolean approve = "approve".equals(request.decision());
         if (!approve && !"decline".equals(request.decision())) {
@@ -81,7 +80,16 @@ public class AppConnectService {
                     customerRef == null
                             ? null
                             : new GrantView(
-                                    null, "DECLINED", actor.toString(), null, null, null, null, null, null, null,
+                                    null,
+                                    "DECLINED",
+                                    actor.toString(),
+                                    null,
+                                    null,
+                                    null,
+                                    null,
+                                    null,
+                                    null,
+                                    null,
                                     customerRef),
                     actor);
             return new AppRequests.Connected(null, "declined", version.getReturnUrl());
@@ -133,7 +141,9 @@ public class AppConnectService {
                 || payment.compareTo(grant.getPaymentLimit()) > 0
                 || daily.compareTo(grant.getDailyLimit()) > 0) {
             throw new ApiException(
-                    HttpStatus.CONFLICT, "LIMIT_RAISE", "Caps can only be lowered. Approve the app again to raise one.");
+                    HttpStatus.CONFLICT,
+                    "LIMIT_RAISE",
+                    "Caps can only be lowered. Approve the app again to raise one.");
         }
         grants.updateLimits(grant.getGrantId(), payment, daily);
         events.emitGrant(managed.app(), "grant.changed", grant.getGrantId(), actor);
@@ -153,8 +163,7 @@ public class AppConnectService {
         AppGrant found = grants.findByPublicId(grantId);
         if (found == null
                 || !(found.getApproverUuid().equals(actor)
-                        || (found.getFirmId() != null
-                                && access.ownerIsActiveProprietor(found.getFirmId(), actor)))) {
+                        || (found.getFirmId() != null && access.ownerIsActiveProprietor(found.getFirmId(), actor)))) {
             throw AppRules.grantNotFound();
         }
         DeveloperApp app = apps.lockById(found.getAppId());
@@ -174,8 +183,7 @@ public class AppConnectService {
     private String consume(DeveloperApp app, String linkToken) {
         AppLink link = apps.findLink(app.getAppId(), Secrets.sha256(linkToken));
         if (link == null || apps.useLink(link.getLinkId()) != 1) {
-            throw new ApiException(
-                    HttpStatus.CONFLICT, "LINK_INVALID", "This link has been used or has expired.");
+            throw new ApiException(HttpStatus.CONFLICT, "LINK_INVALID", "This link has been used or has expired.");
         }
         return link.getCustomerRef();
     }

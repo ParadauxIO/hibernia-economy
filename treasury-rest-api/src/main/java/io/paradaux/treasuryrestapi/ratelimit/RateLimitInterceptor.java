@@ -89,8 +89,7 @@ public class RateLimitInterceptor implements HandlerInterceptor {
             if (ann.appPerMinute() <= 0) return true;
             String issuerKey = "app:" + app.appId();
             String bucketKey = issuerKey + ":" + routeKey + ":" + ann.appPerMinute();
-            return consume(
-                    response, routeKey, bucketKey, ann.appPerMinute(), issuerKey, ann.failClosed(), "APP");
+            return consume(response, routeKey, bucketKey, ann.appPerMinute(), issuerKey, ann.failClosed(), "APP");
         }
 
         if (token == null) {
@@ -118,7 +117,13 @@ public class RateLimitInterceptor implements HandlerInterceptor {
         // Limit is part of the key so a multiplier change re-buckets immediately.
         String bucketKey = issuerKey + ":" + routeKey + ":" + limit;
         return consume(
-                response, routeKey, bucketKey, limit, issuerKey, failClosed, token.keyType().name());
+                response,
+                routeKey,
+                bucketKey,
+                limit,
+                issuerKey,
+                failClosed,
+                token.keyType().name());
     }
 
     private boolean throttleAnonymous(
@@ -226,13 +231,7 @@ public class RateLimitInterceptor implements HandlerInterceptor {
         //     unbounded); anonymous traffic collapses to key_type=ANONYMOUS.
         // The per-key/per-IP bucket KEY used for actual throttling is unaffected.
         try {
-            metrics.counter(
-                            METRIC,
-                            "key_type",
-                            keyType,
-                            "outcome",
-                            outcome)
-                    .increment();
+            metrics.counter(METRIC, "key_type", keyType, "outcome", outcome).increment();
         } catch (RuntimeException e) {
             log.debug("metric emit failed: {}", e.toString());
         }

@@ -180,8 +180,7 @@ public class DeveloperAppService {
         AppCredential holder = new AppCredential();
         apps.insertCredential(holder, app.getAppId(), Secrets.sha256(secret), actor);
         log.info("App {} credential {} created by {}", app.getPublicId(), holder.getCredentialId(), actor);
-        return new AppRequests.Credential(
-                holder.getCredentialId(), "hbapp_" + holder.getCredentialId() + "_" + secret);
+        return new AppRequests.Credential(holder.getCredentialId(), "hbapp_" + holder.getCredentialId() + "_" + secret);
     }
 
     @Transactional
@@ -262,7 +261,8 @@ public class DeveloperAppService {
             throw new ApiException(HttpStatus.NOT_FOUND, "DOMAIN_NOT_FOUND", "Add the domain first.");
         }
         String body = domainFetcher.fetch(host);
-        boolean verified = body != null && body.lines().anyMatch(line -> line.strip().equals(code));
+        boolean verified =
+                body != null && body.lines().anyMatch(line -> line.strip().equals(code));
         if (verified) apps.markDomainVerified(app.getAppId(), host);
         return new AppRequests.DomainVerified(verified);
     }
@@ -343,7 +343,9 @@ public class DeveloperAppService {
     }
 
     private static DeveloperApp requireOwnedBy(DeveloperApp app, UUID actor) {
-        if (app == null || "DELETED".equals(app.getStatus()) || !app.getResponsibleUuid().equals(actor)) {
+        if (app == null
+                || "DELETED".equals(app.getStatus())
+                || !app.getResponsibleUuid().equals(actor)) {
             throw AppRules.appNotFound();
         }
         return app;
@@ -372,7 +374,8 @@ public class DeveloperAppService {
         AppVersion v = new AppVersion();
         v.setName(required(f.name(), "name", 64));
         v.setDescription(required(f.description(), "description", 1000));
-        v.setPermissions(String.join(",", PERMISSIONS.stream().filter(requested::contains).toList()));
+        v.setPermissions(String.join(
+                ",", PERMISSIONS.stream().filter(requested::contains).toList()));
         v.setPermissionReason(required(f.permissionReason(), "permissionReason", 1000));
         v.setReturnUrl(url(f.returnUrl(), "returnUrl"));
         v.setWebsiteUrl(url(f.websiteUrl(), "websiteUrl"));

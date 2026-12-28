@@ -18,8 +18,7 @@ public class AppAccessService {
     private final AppGrantMapper grants;
     private final AppRules rules;
 
-    public AppAccessService(
-            DeveloperAppGate gate, DeveloperAppMapper apps, AppGrantMapper grants, AppRules rules) {
+    public AppAccessService(DeveloperAppGate gate, DeveloperAppMapper apps, AppGrantMapper grants, AppRules rules) {
         this.gate = gate;
         this.apps = apps;
         this.grants = grants;
@@ -56,8 +55,7 @@ public class AppAccessService {
         if (!"ACTIVE".equals(grant.getStatus())
                 || grant.isExpired()
                 || !rules.approverControlsAccount(grant)
-                || (app.getLiveVersionId() == null
-                        && !grant.getApproverUuid().equals(app.getResponsibleUuid()))) {
+                || (app.getLiveVersionId() == null && !grant.getApproverUuid().equals(app.getResponsibleUuid()))) {
             throw new ApiException(HttpStatus.FORBIDDEN, "GRANT_NOT_ACTIVE", "The grant is not active.");
         }
         if (permission != null && !AppViews.permissions(grant.getPermissions()).contains(permission)) {

@@ -53,18 +53,19 @@ public class AppStaffNotifier {
 
     private void send(String message) {
         try {
-            byte[] body = json.writeValueAsBytes(
-                    Map.of("content", message, "allowed_mentions", Map.of("parse", List.of())));
+            byte[] body =
+                    json.writeValueAsBytes(Map.of("content", message, "allowed_mentions", Map.of("parse", List.of())));
             HttpRequest request = HttpRequest.newBuilder(target)
                     .timeout(Duration.ofSeconds(10))
                     .header("Content-Type", "application/json")
                     .POST(HttpRequest.BodyPublishers.ofByteArray(body))
                     .build();
-            var unused = http.sendAsync(request, HttpResponse.BodyHandlers.discarding()).whenComplete((response, error) -> {
-                if (error != null || response.statusCode() >= 300) {
-                    log.warn("Staff notification was not accepted");
-                }
-            });
+            var unused = http.sendAsync(request, HttpResponse.BodyHandlers.discarding())
+                    .whenComplete((response, error) -> {
+                        if (error != null || response.statusCode() >= 300) {
+                            log.warn("Staff notification was not accepted");
+                        }
+                    });
         } catch (RuntimeException e) {
             log.warn("Staff notification failed: {}", e.getClass().getSimpleName());
         }

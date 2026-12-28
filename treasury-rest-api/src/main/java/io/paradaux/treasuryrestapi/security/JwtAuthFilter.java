@@ -38,8 +38,7 @@ public class JwtAuthFilter extends OncePerRequestFilter {
 
     private final AppCredentialVerifier appVerifier;
 
-    public JwtAuthFilter(
-            JwtTokenVerifier tokenVerifier, AppCredentialVerifier appVerifier, ObjectMapper objectMapper) {
+    public JwtAuthFilter(JwtTokenVerifier tokenVerifier, AppCredentialVerifier appVerifier, ObjectMapper objectMapper) {
         this.appVerifier = appVerifier;
         this.tokenVerifier = tokenVerifier;
         this.objectMapper = objectMapper;

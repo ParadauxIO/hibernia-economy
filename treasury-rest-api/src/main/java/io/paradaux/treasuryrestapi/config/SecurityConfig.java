@@ -101,11 +101,7 @@ public class SecurityConfig {
                                 "MISSING_TOKEN",
                                 "Authorization header with a Bearer token is required."))
                         .accessDeniedHandler((req, res, ex) -> JwtAuthFilter.writeError(
-                                objectMapper,
-                                res,
-                                HttpStatus.FORBIDDEN,
-                                "FORBIDDEN",
-                                refusal(req))))
+                                objectMapper, res, HttpStatus.FORBIDDEN, "FORBIDDEN", refusal(req))))
                 .addFilterBefore(jwtAuthFilter, UsernamePasswordAuthenticationFilter.class)
                 .httpBasic(AbstractHttpConfigurer::disable)
                 .formLogin(AbstractHttpConfigurer::disable);

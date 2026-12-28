@@ -35,12 +35,13 @@ public interface AppEventMapper {
      * sends them like any other. One app takes at most 20 rows of a batch. The grouping id
      * is the negated app id, so it cannot collide with a subscription id.
      */
-    @Select("SELECT x.* FROM (SELECT e.event_id AS deliveryId, -CAST(e.app_id AS SIGNED) AS subscriptionId, e.app_id AS appId, "
-            + "e.event_type AS appEvent, e.payload AS appPayload, e.attempts, w.target_url AS targetUrl, w.secret, "
-            + "ROW_NUMBER() OVER (PARTITION BY e.app_id ORDER BY e.next_attempt_at, e.event_id) AS subscriptionRank "
-            + "FROM developer_app_event e JOIN developer_app_webhook w ON w.app_id = e.app_id AND w.active = 1 "
-            + "WHERE e.delivery_status = 'PENDING' AND e.next_attempt_at <= CURRENT_TIMESTAMP(3)) x "
-            + "WHERE x.subscriptionRank <= 20 ORDER BY x.deliveryId LIMIT #{limit}")
+    @Select(
+            "SELECT x.* FROM (SELECT e.event_id AS deliveryId, -CAST(e.app_id AS SIGNED) AS subscriptionId, e.app_id AS appId, "
+                    + "e.event_type AS appEvent, e.payload AS appPayload, e.attempts, w.target_url AS targetUrl, w.secret, "
+                    + "ROW_NUMBER() OVER (PARTITION BY e.app_id ORDER BY e.next_attempt_at, e.event_id) AS subscriptionRank "
+                    + "FROM developer_app_event e JOIN developer_app_webhook w ON w.app_id = e.app_id AND w.active = 1 "
+                    + "WHERE e.delivery_status = 'PENDING' AND e.next_attempt_at <= CURRENT_TIMESTAMP(3)) x "
+                    + "WHERE x.subscriptionRank <= 20 ORDER BY x.deliveryId LIMIT #{limit}")
     List<DueDelivery> findDue(int limit);
 
     @Update("UPDATE developer_app_event SET delivery_status = 'DELIVERED', attempts = attempts + 1, "
@@ -57,8 +58,7 @@ public interface AppEventMapper {
             @Param("delaySeconds") long delaySeconds);
 
     @Update("UPDATE developer_app_event SET http_status = #{httpStatus}, last_error = #{error} WHERE event_id = #{id}")
-    void markRateLimited(
-            @Param("id") long id, @Param("httpStatus") Integer httpStatus, @Param("error") String error);
+    void markRateLimited(@Param("id") long id, @Param("httpStatus") Integer httpStatus, @Param("error") String error);
 
     @Update("UPDATE developer_app_event SET next_attempt_at = GREATEST(next_attempt_at, "
             + "CURRENT_TIMESTAMP(3) + INTERVAL #{delaySeconds} SECOND) "

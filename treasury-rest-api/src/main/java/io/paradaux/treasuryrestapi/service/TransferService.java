@@ -217,16 +217,7 @@ public class TransferService {
             java.util.function.Consumer<BigDecimal> guard) {
         // An unscoped dedup input starts with the account id, so a named scope never matches one.
         return executeTransfer(
-                fromAccountId,
-                toAccountId,
-                amount,
-                memo,
-                initiator,
-                idempotencyKey,
-                false,
-                null,
-                scope + ":",
-                guard);
+                fromAccountId, toAccountId, amount, memo, initiator, idempotencyKey, false, null, scope + ":", guard);
     }
 
     private TransferResponse executeTransfer(

@@ -7,7 +7,10 @@ import java.util.List;
 /** A customer's grant of one account to an app, as API responses and events carry it. */
 public record GrantView(
         String id,
-        @Schema(allowableValues = {"PENDING", "ACTIVE", "DECLINED", "REVOKED", "EXPIRED"}) String status,
+
+        @Schema(allowableValues = {"PENDING", "ACTIVE", "DECLINED", "REVOKED", "EXPIRED"})
+        String status,
+
         String playerUuid,
         String playerName,
         Long accountId,

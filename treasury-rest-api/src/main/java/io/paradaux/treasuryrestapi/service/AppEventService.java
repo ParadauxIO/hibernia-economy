@@ -66,8 +66,7 @@ public class AppEventService {
         emitGrant(app, "EXPIRED".equals(status) ? "grant.expired" : "grant.revoked", grantId, actor);
     }
 
-    private void write(
-            DeveloperApp app, String type, Long grantId, GrantView grant, UUID actor, Map<String, ?> extra) {
+    private void write(DeveloperApp app, String type, Long grantId, GrantView grant, UUID actor, Map<String, ?> extra) {
         String id = UUID.randomUUID().toString();
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("id", id);

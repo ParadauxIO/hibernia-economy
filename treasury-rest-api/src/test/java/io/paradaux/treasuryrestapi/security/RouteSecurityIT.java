@@ -4,7 +4,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.request;
 
 import io.paradaux.treasuryrestapi.testsupport.EmbeddedDbIT;
+import io.paradaux.treasuryrestapi.testsupport.EmbeddedMariaDb;
 import io.paradaux.treasuryrestapi.testsupport.TestTokens;
+import io.paradaux.treasuryrestapi.util.Secrets;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -65,7 +67,9 @@ class RouteSecurityIT extends EmbeddedDbIT {
         /** Mandates may be managed by either type of payee. */
         PAYEE,
         /** SERVICE keys only (the hidden /admin surface, PAR-210/PAR-217). */
-        SERVICE
+        SERVICE,
+        /** Developer app credentials only; every API key is refused. */
+        APP
     }
 
     /** {@code body} is a minimal valid JSON body so scope checks aren't pre-empted by a 400. */
@@ -89,6 +93,10 @@ class RouteSecurityIT extends EmbeddedDbIT {
 
     private static Rule government() {
         return new Rule(Access.GOVERNMENT, null, "{}");
+    }
+
+    private static Rule app() {
+        return new Rule(Access.APP, null, "{}");
     }
 
     private static Rule service() {
@@ -169,6 +177,37 @@ class RouteSecurityIT extends EmbeddedDbIT {
                     "PATCH /api/v1/firms/me/accounts/{accountId}/display-name", business("{\"displayName\":\"Till\"}")),
 
             // ── SERVICE keys only ───────────────────────────────────────────────────
+            Map.entry("POST /api/v1/admin/developer/apps", service()),
+            Map.entry("PUT /api/v1/admin/developer/apps/{appId}/draft", service()),
+            Map.entry("POST /api/v1/admin/developer/apps/{appId}/submit", service()),
+            Map.entry("DELETE /api/v1/admin/developer/apps/{appId}", service()),
+            Map.entry("POST /api/v1/admin/developer/apps/{appId}/credentials", service()),
+            Map.entry("DELETE /api/v1/admin/developer/apps/{appId}/credentials/{credentialId}", service()),
+            Map.entry("POST /api/v1/admin/developer/apps/{appId}/addresses", service()),
+            Map.entry("DELETE /api/v1/admin/developer/apps/{appId}/addresses/{addressId}", service()),
+            Map.entry("POST /api/v1/admin/developer/apps/{appId}/domains", service()),
+            Map.entry("POST /api/v1/admin/developer/apps/{appId}/domains/{host}/verify", service()),
+            Map.entry("PUT /api/v1/admin/developer/apps/{appId}/webhook", service()),
+            Map.entry("POST /api/v1/admin/developer/apps/{appId}/webhook/secret", service()),
+            Map.entry("DELETE /api/v1/admin/developer/apps/{appId}/webhook", service()),
+            Map.entry("POST /api/v1/admin/developer/apps/{appId}/webhook/test", service()),
+            Map.entry("POST /api/v1/admin/developer/connect/{appId}", service()),
+            Map.entry("PATCH /api/v1/admin/developer/grants/{grantId}", service()),
+            Map.entry("POST /api/v1/admin/developer/grants/{grantId}/revoke", service()),
+            Map.entry("POST /api/v1/admin/apps/{appId}/versions/{versionId}/decision", service()),
+            Map.entry("POST /api/v1/admin/apps/{appId}/suspend", service()),
+            Map.entry("POST /api/v1/admin/apps/{appId}/resume", service()),
+            Map.entry("PUT /api/v1/admin/apps/{appId}/address-exemption", service()),
+            Map.entry("DELETE /api/v1/admin/apps/{appId}/address-exemption", service()),
+
+            // developer app credentials only
+            Map.entry("GET /api/v1/app", app()),
+            Map.entry("GET /api/v1/app/grants", app()),
+            Map.entry("GET /api/v1/app/grants/{grantId}", app()),
+            Map.entry("POST /api/v1/app/links", app()),
+            Map.entry("GET /api/v1/app/account", app()),
+            Map.entry("GET /api/v1/app/transactions", app()),
+            Map.entry("POST /api/v1/app/payments", app()),
             Map.entry("PATCH /api/v1/admin/accounts/{id}/display-name", service()),
             Map.entry("PATCH /api/v1/admin/accounts/{id}/owner", service()),
             Map.entry("POST /api/v1/admin/accounts/{id}/archive", service()),
@@ -264,7 +303,9 @@ class RouteSecurityIT extends EmbeddedDbIT {
                 "malformed token", "Bearer not.a.jwt",
                 "expired token", "Bearer " + tokens.expiredPersonal(),
                 "wrong-key signature", "Bearer " + tokens.personalSignedWithWrongKey(),
-                "alg:none token", "Bearer " + tokens.personalUnsigned()));
+                "alg:none token", "Bearer " + tokens.personalUnsigned(),
+                "unknown app credential", "Bearer hbapp_999_" + "a".repeat(43),
+                "malformed app credential", "Bearer hbapp_nonsense"));
         List<String> failures = new ArrayList<>();
         for (Route r : protectedRoutes()) {
             for (var bad : badTokens.entrySet()) {
@@ -286,9 +327,11 @@ class RouteSecurityIT extends EmbeddedDbIT {
         for (Route r : protectedRoutes()) {
             Rule rule = ROUTES.get(r.key());
             if (rule.access() == Access.AUTHENTICATED) continue;
-            Set<String> allowed = rule.access() == Access.PAYEE
-                    ? Set.of("BUSINESS", "GOVERNMENT")
-                    : Set.of(rule.access().name());
+            Set<String> allowed = switch (rule.access()) {
+                case PAYEE -> Set.of("BUSINESS", "GOVERNMENT");
+                case APP -> Set.of();
+                default -> Set.of(rule.access().name());
+            };
             for (String keyType : KEY_TYPES) {
                 if (allowed.contains(keyType)) continue;
                 MockHttpServletResponse res = send(r, bearer(keyType), rule.body());
@@ -311,6 +354,7 @@ class RouteSecurityIT extends EmbeddedDbIT {
         for (Route r : protectedRoutes()) {
             Rule rule = ROUTES.get(r.key());
             String keyType = switch (rule.access()) {
+                case APP -> "APP";
                 case AUTHENTICATED -> "PERSONAL";
                 case PAYEE -> "BUSINESS";
                 default -> rule.access().name();
@@ -319,7 +363,8 @@ class RouteSecurityIT extends EmbeddedDbIT {
             // admin revoke/rotate), so start each request from freshly seeded keys.
             exec("DELETE FROM api_keys", ps -> {});
             tokens.seedAll();
-            MockHttpServletResponse res = send(r, bearer(keyType), rule.body());
+            String credential = keyType.equals("APP") ? "Bearer " + appToken() : bearer(keyType);
+            MockHttpServletResponse res = send(r, credential, rule.body());
             int status = res.getStatus();
             // Key-type refusals all read "This endpoint requires a <TYPE> API key."; other
             // 403s here are ownership (ReBAC) checks on the placeholder ids, which is fine.
@@ -329,6 +374,39 @@ class RouteSecurityIT extends EmbeddedDbIT {
             }
         }
         assertThat(failures).isEmpty();
+    }
+
+    @Test
+    void appCredentialsAreRefusedOnEveryOtherRoute() throws Exception {
+        String credential = "Bearer " + appToken();
+        List<String> failures = new ArrayList<>();
+        for (Route r : protectedRoutes()) {
+            Rule rule = ROUTES.get(r.key());
+            if (rule.access() == Access.APP) continue;
+            MockHttpServletResponse res = send(r, credential, rule.body());
+            if (res.getStatus() != 403 || !res.getContentAsString().contains("App credentials cannot call")) {
+                failures.add(r + " with an app credential -> " + res.getStatus() + " " + res.getContentAsString());
+            }
+        }
+        assertThat(failures).isEmpty();
+        assertThat(routes(Access.APP)).hasSize(7);
+    }
+
+    /** A live app and credential, inserted directly. */
+    private String appToken() {
+        String secret = "s".repeat(43);
+        byte[] owner = EmbeddedMariaDb.uuidBytes(TestTokens.PERSONAL_OWNER);
+        exec(
+                "INSERT IGNORE INTO developer_app (app_id, public_id, responsible_uuid_bin) VALUES (1, 'app-1', ?)",
+                ps -> ps.setBytes(1, owner));
+        exec(
+                "INSERT IGNORE INTO developer_app_credential (credential_id, app_id, secret_hash, created_by) "
+                        + "VALUES (1, 1, ?, ?)",
+                ps -> {
+                    ps.setBytes(1, Secrets.sha256(secret));
+                    ps.setBytes(2, owner);
+                });
+        return "hbapp_1_" + secret;
     }
 
     @Test
