@@ -90,4 +90,13 @@ class ApiActivityRecorderTest {
                 .insertActivity(any(), any(), any(), any(), any(), any(), any(), anyInt(), any(), any(), any());
         recorder.recordChange(204);
     }
+
+    @Test
+    void aRateLimitedRequestIsCountedButWritesNoRow() {
+        recorder.recordChange(429);
+        verifyNoInteractions(mapper);
+
+        recorder.recordChange(403);
+        verify(mapper).insertActivity(eq(7L), any(), any(), any(), any(), any(), any(), eq(403), any(), any(), any());
+    }
 }
