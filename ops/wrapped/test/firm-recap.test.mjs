@@ -50,6 +50,15 @@ describe('the screens', () => {
     assert.match(text, /Deposits by your team are not sales/);
   });
 
+  test('the deposits note points at the Shops screen only when there is one', () => {
+    for (const f of firms) {
+      const recap = render(f).recap;
+      const pointer = lines(recap).some((l) => l.includes('Shop sales are on the Shops screen'));
+      assert.equal(pointer, titles(recap).includes('Shops'), f.name);
+    }
+    assert.ok(lines(render(firmFactsOf(firms, ACME)).recap).some((l) => l.includes('Shop sales are on the Shops screen')));
+  });
+
   test('the biggest customer and supplier are named, and the team is said not to count', () => {
     const text = recapToText(render(firmFactsOf(firms, ACME)).recap);
     assert.match(text, /Cass paid your firm the most/);
