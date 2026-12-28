@@ -5,6 +5,7 @@ import { PERMISSIONS, type Permission } from '@/lib/auth/policy';
 import * as accounts from '@/lib/actions/admin-accounts';
 import * as firms from '@/lib/actions/admin-firms';
 import * as admin from '@/lib/actions/admin';
+import * as apps from '@/lib/actions/admin-apps';
 import * as firmAccess from '@/lib/actions/firmAccess';
 import * as names from '@/lib/actions/admin-names';
 import * as redirects from '@/lib/actions/accountRedirects';
@@ -34,6 +35,8 @@ const boundary = vi.hoisted(() => {
     firm: functions(['getFirmHeader', 'getFirmOperationState', 'findFirmById', 'findFirmByDisplayName', 'isFirmMember', 'hasFirmFinancialAccess']),
     admin: functions(['findAdminApiKey', 'findRateLimitOverride', 'findAdminWebhook']),
     me: functions(['findAccountsForPlayer']),
+    apps: functions(['decideAppVersion', 'suspendApp', 'resumeApp', 'setAddressExemption', 'clearAddressExemption']),
+    appReads: functions(['findAdminApp', 'listVersions']),
     audit: functions(['auditMutation', 'auditView']),
     cache: { revalidatePath: vi.fn() },
     ssrf: { assertPublicHttpsUrl: vi.fn() },
@@ -54,6 +57,8 @@ vi.mock('@/lib/sql/admin', () => boundary.admin);
 vi.mock('@/lib/sql/accountRedirects', () => boundary.redirect);
 vi.mock('@/lib/sql/players', () => boundary.player);
 vi.mock('@/lib/sql/me', () => boundary.me);
+vi.mock('@/lib/treasuryApps', () => boundary.apps);
+vi.mock('@/lib/sql/developerAppsAdmin', () => boundary.appReads);
 vi.mock('@/lib/audit', () => boundary.audit);
 vi.mock('@/lib/services/firmRoleEdit', () => ({ firmRoleEditPermission: async () => 'firm.roles.manage' }));
 vi.mock('@/lib/util/ssrf', () => boundary.ssrf);
@@ -115,7 +120,17 @@ const linkedGovernment = {
 const nameClashes = [clashedFirm(7, 'Acme', false), clashedFirm(8, 'Borealis', true), linkedGovernment];
 const renameFix = (firmId: number) => names.applyNameFixesAction({ selection: { kind: 'row', key: 'firm-player:7' }, expected: [{ firmId, action: 'rename-firm', newName: 'Acme-Firm' }], confirmation: 'Acme' });
 const releaseFix = (firmId: number) => names.applyNameFixesAction({ selection: { kind: 'row', key: 'firm-player:8' }, expected: [{ firmId, action: 'release-name', newName: null }], confirmation: 'Borealis' });
+const decideApp = (app: string, version: number) => apps.decideAppVersionAction(app, version, 'APPROVE', '');
+const appId = '22222222-2222-4222-8222-222222222222';
+const appChange = (permission: Permission, name: string, change: (app: string, reason: string) => Promise<Outcome>, write: string): ActionCase => ({
+  name, permission, invoke: () => change(appId, 'because'), write: boundary.apps[write]!, withPlayer: (app) => change(app, 'because'),
+});
 const cases: ActionCase[] = [
+  { name: 'decide on an app version', permission: 'apps.review', invoke: () => decideApp(appId, 4), write: boundary.apps.decideAppVersion!, withId: [(id) => decideApp(appId, id)], withPlayer: (app) => decideApp(app, 4) },
+  appChange('apps.suspend', 'suspend an app', apps.suspendAppAction, 'suspendApp'),
+  appChange('apps.suspend', 'resume an app', apps.resumeAppAction, 'resumeApp'),
+  appChange('apps.suspend', 'exempt an app from the address rule', apps.setAddressExemptionAction, 'setAddressExemption'),
+  appChange('apps.suspend', 'remove an address exemption', apps.clearAddressExemptionAction, 'clearAddressExemption'),
   { name: 'transfer money', permission: 'account.transfer', invoke: () => accounts.adminTransferAction({ fromAccountId: 1, toAccountId: 2, amount: '1.00', memo: 'test', idempotencyKey: retryKey }), write: boundary.rest.adminTransfer!, withId: [(id) => accounts.adminTransferAction({ fromAccountId: id, toAccountId: 2, amount: '1.00', memo: 'test', idempotencyKey: retryKey }), (id) => accounts.adminTransferAction({ fromAccountId: 1, toAccountId: id, amount: '1.00', memo: 'test', idempotencyKey: retryKey })] },
   { name: 'rename account', permission: 'account.rename', invoke: () => accounts.renameAccountAction(1, 'Savings'), write: boundary.rest.renameAccount!, withId: [(id) => accounts.renameAccountAction(id, 'Savings')] },
   { name: 'change account owner', permission: 'account.owner.change', invoke: () => accounts.changeAccountOwnerAction(1, uuid), write: boundary.rest.changeAccountOwner!, withId: [(id) => accounts.changeAccountOwnerAction(id, uuid)] },
@@ -190,6 +205,8 @@ beforeEach(() => {
   boundary.group.resolvePlayerUuid!.mockResolvedValue(uuid);
   boundary.admin.findAdminApiKey!.mockResolvedValue(null);
   boundary.admin.findAdminWebhook!.mockResolvedValue(null);
+  boundary.appReads.findAdminApp!.mockResolvedValue({ appId: 1, publicId: appId, status: 'ACTIVE', responsibleUuid: '00000000-0000-0000-0000-000000000b0b', addressExemptReason: null });
+  boundary.appReads.listVersions!.mockResolvedValue([{ versionId: 4, state: 'SUBMITTED', name: 'Shop bot' }]);
   boundary.me.findAccountsForPlayer!.mockResolvedValue([{ account_id: 1, account_type: 'PERSONAL', owner_uuid: uuid }]);
 });
 

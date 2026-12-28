@@ -107,8 +107,13 @@ public class ApiActivityRecorder {
         if (request != null) request.setAttribute(COVERED, Boolean.TRUE);
     }
 
-    /** Records any other non-GET request, after it finished. A failure is logged only. */
+    /**
+     * Records any other non-GET request, after it finished. A failure is logged only. A
+     * rate-limited request changed nothing and is only counted: a row for each would turn a
+     * flood of requests into a flood of writes.
+     */
     public void recordChange(int status) {
+        if (status == 429) return;
         try {
             if (!flags.isEnabled(FLAG)) return;
             HttpServletRequest request = currentRequest();

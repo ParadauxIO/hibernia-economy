@@ -10,6 +10,7 @@ import io.paradaux.common.mybatis.NoParameterMetadataLanguageDriver;
 import io.paradaux.common.mybatis.UuidBinaryTypeHandler;
 import io.paradaux.treasuryapi.mappers.ApiKeyMapper;
 import io.paradaux.treasuryapi.mappers.DerivedGroupMapper;
+import io.paradaux.treasuryapi.mappers.DeveloperGrantMapper;
 import io.paradaux.treasuryapi.mappers.ExplorerGroupMapper;
 import io.paradaux.treasuryapi.mappers.ExplorerUiMapper;
 import io.paradaux.treasuryapi.model.config.DatabaseConfiguration;
@@ -41,6 +42,7 @@ public final class DatabaseModule extends AbstractModule {
                 addMapperClass(ExplorerUiMapper.class);
                 addMapperClass(ExplorerGroupMapper.class);
                 addMapperClass(DerivedGroupMapper.class);
+                addMapperClass(DeveloperGrantMapper.class);
 
                 addTypeHandlerClass(UuidBinaryTypeHandler.class);
 

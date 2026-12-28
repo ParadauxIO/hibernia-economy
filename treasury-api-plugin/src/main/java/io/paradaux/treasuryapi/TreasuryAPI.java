@@ -5,11 +5,14 @@ import com.google.inject.Injector;
 import io.paradaux.business.api.BusinessApi;
 import io.paradaux.common.JwtKeys;
 import io.paradaux.hibernia.framework.commander.CommandManager;
+import io.paradaux.hibernia.framework.events.ListenerManager;
 import io.paradaux.hibernia.framework.guice.HiberniaModule;
 import io.paradaux.treasury.api.TreasuryApi;
 import io.paradaux.treasuryapi.commands.TreasuryAPICommand;
+import io.paradaux.treasuryapi.commands.resolvers.GrantRefResolver;
 import io.paradaux.treasuryapi.guice.DatabaseModule;
 import io.paradaux.treasuryapi.guice.TreasuryAPIModule;
+import io.paradaux.treasuryapi.listeners.DeveloperAppSessions;
 import io.paradaux.treasuryapi.model.config.ApiConfiguration;
 import io.paradaux.treasuryapi.model.config.DatabaseConfiguration;
 import io.paradaux.treasuryapi.model.config.ReconciliationConfiguration;
@@ -34,6 +37,8 @@ public final class TreasuryAPI extends JavaPlugin {
         HiberniaModule hibernia = HiberniaModule.forPlugin(this)
                 .scanConfiguration("io.paradaux.treasuryapi.model.config")
                 .handlers(TreasuryAPICommand.class)
+                .resolvers(GrantRefResolver.class)
+                .listeners(DeveloperAppSessions.class)
                 .build();
 
         DatabaseConfiguration dbCfg = hibernia.configuration(DatabaseConfiguration.class);
@@ -101,6 +106,10 @@ public final class TreasuryAPI extends JavaPlugin {
 
         // 5) Register commands (/treasuryapi … and /treasuryapi help).
         injector.getInstance(CommandManager.class).registerAll();
+
+        // Developer app requests: session listener and the poll for new ones.
+        injector.getInstance(ListenerManager.class).registerAll();
+        injector.getInstance(DeveloperAppSessions.class).schedule();
 
         // 6) Schedule independent membership sources. Only the LP task requires LuckPerms;
         // check by plugin name so absent optional API classes are never referenced.

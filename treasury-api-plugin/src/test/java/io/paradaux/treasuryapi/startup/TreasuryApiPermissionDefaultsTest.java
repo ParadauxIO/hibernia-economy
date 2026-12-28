@@ -46,6 +46,8 @@ class TreasuryApiPermissionDefaultsTest {
             PermissionDefault expected = node.equals("treasuryapi.government.issue")
                     ? PermissionDefault.FALSE
                     : OP_ONLY.contains(node) ? PermissionDefault.OP : PermissionDefault.TRUE;
+            // Attached by the plugin per session; a default would show /treasuryapi apps to everyone.
+            if (node.equals("treasuryapi.apps")) expected = PermissionDefault.FALSE;
             assertThat(declared.get(node).getDefault())
                     .as("plugin.yml default for %s", node)
                     .isEqualTo(expected);

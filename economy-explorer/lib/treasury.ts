@@ -1,4 +1,5 @@
 import 'server-only';
+import { headers } from 'next/headers';
 import { getViewer } from '@/lib/auth/viewer';
 import { isDecimalId, isId, isUuid } from '@/lib/util/ids';
 
@@ -61,6 +62,21 @@ export function treasuryAdminConfigured(): boolean {
 export const ACTING_PLAYER_HEADER = 'X-Acting-Player';
 
 /**
+ * Header carrying the acting player's address, as the trusted gateway reported it
+ * to Explorer. treasury-rest-api accepts it only with a SERVICE key.
+ */
+export const ACTING_PLAYER_ADDRESS_HEADER = 'X-Acting-Player-Address';
+
+/** The caller's address from the one header the gateway overwrites, or null. */
+async function actingAddress(): Promise<string | null> {
+  try {
+    return (await headers()).get('x-envoy-external-address')?.trim() || null;
+  } catch {
+    return null; // outside a request
+  }
+}
+
+/**
  * The acting player's UUID for the current request, or null (signed out,
  * unlinked, or outside a request). Every admin call goes through a server
  * action, so the viewer is the person who clicked.
@@ -77,10 +93,12 @@ async function actingPlayer(): Promise<string | null> {
 
 /** Request headers for an admin call: the service token and, when known, the acting player. */
 export async function adminHeaders(): Promise<Record<string, string>> {
-  const headers: Record<string, string> = { authorization: `Bearer ${TOKEN}`, 'content-type': 'application/json' };
+  const result: Record<string, string> = { authorization: `Bearer ${TOKEN}`, 'content-type': 'application/json' };
   const player = await actingPlayer();
-  if (player) headers[ACTING_PLAYER_HEADER] = player;
-  return headers;
+  if (player) result[ACTING_PLAYER_HEADER] = player;
+  const address = await actingAddress();
+  if (address) result[ACTING_PLAYER_ADDRESS_HEADER] = address;
+  return result;
 }
 
 // ── Admin URLs ───────────────────────────────────────────────────────────────
@@ -127,6 +145,20 @@ function uuid(value: unknown): Segment {
 function flag(value: unknown): Segment {
   if (typeof value !== 'boolean') throw new Error('Invalid request.');
   return new Segment(String(value));
+}
+
+/** A DNS name of at least two labels: nothing that could change the URL's meaning. */
+const HOST = /^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9-]{2,63}$/;
+
+function host(value: unknown): Segment {
+  if (typeof value !== 'string' || !HOST.test(value)) throw new Error('Invalid host.');
+  return new Segment(value);
+}
+
+/** A UUID that names something other than a player (an app, a grant). */
+function publicId(value: unknown): Segment {
+  if (!isUuid(value)) throw new Error('Invalid id.');
+  return new Segment(value.toLowerCase());
 }
 
 /** How long one admin request may take before it is given up. */
@@ -196,6 +228,12 @@ async function call<T>(path: AdminPath, method: string, body?: unknown, headers?
 async function callVoid(path: AdminPath, method: string, body?: unknown): Promise<void> {
   await request(path, method, body);
 }
+
+/**
+ * The request and path helpers, for other server-only admin clients
+ * (lib/treasuryApps.ts). Every URL still has to be built with `adminPath`.
+ */
+export const adminApi = { adminPath, id, publicId, host, call, callVoid, request } as const;
 
 export interface TransferResult {
   txnId: number;
