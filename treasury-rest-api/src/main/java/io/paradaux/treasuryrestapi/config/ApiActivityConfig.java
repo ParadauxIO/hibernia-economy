@@ -33,8 +33,8 @@ public class ApiActivityConfig implements WebMvcConfigurer {
                     @Override
                     public void afterCompletion(
                             HttpServletRequest request, HttpServletResponse response, Object handler, Exception ex) {
-                        if (!(handler instanceof HandlerMethod)
-                                || request.getDispatcherType() == DispatcherType.ERROR) return;
+                        if (!(handler instanceof HandlerMethod) || request.getDispatcherType() == DispatcherType.ERROR)
+                            return;
                         try {
                             activity.countAddress();
                         } catch (RuntimeException e) {
