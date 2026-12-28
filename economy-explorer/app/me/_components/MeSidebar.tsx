@@ -17,15 +17,16 @@ const GROUPS: SidebarGroup[] = [
     { label: 'Market', href: '/me/market' },
     { label: 'Firms', href: '/me/firms' },
     { label: 'Developer', href: '/me/developer' },
+    { label: 'Connected apps', href: '/me/apps' },
   ] },
 ];
 
 /** The workspace sidebar. A section stays current on its sub-pages (a statement month, a webhook). */
-export function MeSidebar({ children, debits, pending }: { children: ReactNode; debits?: boolean; pending?: number }) {
+export function MeSidebar({ children, debits, pending, apps }: { children: ReactNode; debits?: boolean; pending?: number; apps?: boolean }) {
   const path = usePathname();
   const nav = GROUPS.map((g) => ({
     ...g,
-    items: g.items.filter(i => debits || i.href !== '/me/direct-debits').map((i) => ({ ...i,
+    items: g.items.filter(i => (debits || i.href !== '/me/direct-debits') && (apps || i.href !== '/me/apps')).map((i) => ({ ...i,
       label: pending && i.href === '/me/direct-debits' ? `Direct debits (${pending})` : i.label,
       current: i.href === '/me' ? path === '/me' : path === i.href || path.startsWith(`${i.href}/`) })),
   }));

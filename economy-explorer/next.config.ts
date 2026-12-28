@@ -30,6 +30,13 @@ const config: NextConfig = {
         headers: SECURITY_HEADERS,
       },
       {
+        // The customer approval page sends no address to other sites (it is
+        // already unframeable, above). Not `no-referrer`: that would blank the
+        // Origin header its server action is checked against.
+        source: '/connect/:path*',
+        headers: [{ key: 'Referrer-Policy', value: 'same-origin' }],
+      },
+      {
         // /api/avatar sets its own 24 h public cache (player heads hold no private data).
         source: '/((?!docs|_next/static|api/avatar/).*)',
         headers: [

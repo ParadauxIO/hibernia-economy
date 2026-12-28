@@ -30,6 +30,16 @@ const DOCS_DIR = path.join(process.cwd(), 'docs');
 /** Folder whose pages are admin-only (gated at render; hidden from public nav). */
 export const ADMIN_SECTION = 'admin';
 
+/**
+ * docs/developer-terms.md is not part of the public documentation: it has no
+ * /docs page, sidebar entry or sitemap line. The gated developer pages render it.
+ */
+const TERMS_FILE = 'developer-terms.md';
+
+export function getDeveloperTerms(): Promise<DocPage | null> {
+  return renderDoc(['developer-terms'], true);
+}
+
 /** True if a slug addresses the admin-only docs section. */
 export function isAdminDoc(slug: string[]): boolean {
   return slug[0] === ADMIN_SECTION;
@@ -74,13 +84,14 @@ interface FrontMatter {
 /** Resolve a URL slug to an on-disk file, or null if it doesn't exist / escapes
  *  the docs dir. `/docs` (slug []) maps to docs/index.md; `/docs/x` tries
  *  docs/x.md then docs/x/index.md. */
-async function resolveDocFile(slug: string[]): Promise<string | null> {
+async function resolveDocFile(slug: string[], includeTerms: boolean): Promise<string | null> {
   if (slug.some((s) => !s || s.includes('..') || s.includes('/') || s.includes('\\'))) return null;
   const rel = slug.join('/');
   const candidates = slug.length === 0 ? ['index.md'] : [`${rel}.md`, `${rel}/index.md`];
   for (const c of candidates) {
     const abs = path.resolve(DOCS_DIR, c);
     if (abs !== DOCS_DIR && !abs.startsWith(DOCS_DIR + path.sep)) continue; // traversal guard
+    if (!includeTerms && abs === path.join(DOCS_DIR, TERMS_FILE)) continue;
     try {
       const st = await fs.stat(abs);
       if (st.isFile()) return abs;
@@ -138,8 +149,8 @@ export function getDocBySlug(slug: string[]): Promise<DocPage | null> {
   return page;
 }
 
-async function renderDoc(slug: string[]): Promise<DocPage | null> {
-  const file = await resolveDocFile(slug);
+async function renderDoc(slug: string[], includeTerms = false): Promise<DocPage | null> {
+  const file = await resolveDocFile(slug, includeTerms);
   if (!file) return null;
   const raw = await fs.readFile(file, 'utf8');
   const { content, data } = matter(raw, MATTER_OPTIONS);
@@ -194,7 +205,7 @@ export async function getDocsTree(): Promise<DocsNavGroup[]> {
   const sections: DocsNavGroup[] = [];
 
   for (const entry of entries) {
-    if (entry.isFile() && entry.name.endsWith('.md')) {
+    if (entry.isFile() && entry.name.endsWith('.md') && entry.name !== TERMS_FILE) {
       const slug = entry.name === 'index.md' ? '' : entry.name.slice(0, -3);
       const fm = await readFrontMatter(path.join(DOCS_DIR, entry.name));
       topItems.push({
@@ -243,7 +254,7 @@ export async function getAllDocSlugs(): Promise<string[][]> {
   const slugs: string[][] = [];
   const entries = await fs.readdir(DOCS_DIR, { withFileTypes: true });
   for (const entry of entries) {
-    if (entry.isFile() && entry.name.endsWith('.md')) {
+    if (entry.isFile() && entry.name.endsWith('.md') && entry.name !== TERMS_FILE) {
       slugs.push(entry.name === 'index.md' ? [] : [entry.name.slice(0, -3)]);
     } else if (entry.isDirectory()) {
       const files = await fs.readdir(path.join(DOCS_DIR, entry.name));

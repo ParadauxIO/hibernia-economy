@@ -84,6 +84,7 @@ export interface ConnectDecision {
   decision: 'approve' | 'decline';
   linkToken?: string;
   accountId: number;
+  versionId: number;
   paymentLimit?: string;
   dailyLimit?: string;
   expiresInDays?: number;
