@@ -44,6 +44,8 @@ routine checklist and procedures by task.
   through one.
 - **[Treasury Wrapped recaps](/docs/admin/treasury-wrapped)** — read every player's stored year-end
   recap, before or after release.
+- **[Developer apps](/docs/admin/developer-apps)** — review and suspend apps, trace API
+  activity, and test the feature before release.
 - **[Operator commands](/docs/admin/operator-commands)** — `/eco` balance adjustments,
   `/tax` cycles, and where salaries are configured.
 - **[Plugin configuration](/docs/admin/configuration)** — every config setting across
