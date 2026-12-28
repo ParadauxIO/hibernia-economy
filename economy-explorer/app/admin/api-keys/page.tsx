@@ -45,10 +45,13 @@ export default async function AdminApiKeysPage({ searchParams }: { searchParams:
   const canLimit = hasPermission(viewer, 'rate_limits.update');
   const canRotate = hasPermission(viewer, 'api_keys.rotate');
   const canRevoke = hasPermission(viewer, 'api_keys.revoke');
+  // Seeded by V79: holding it means the key page can show the key's activity.
+  const canTrace = hasPermission(viewer, 'apps.trace');
   const usageOf = (k: AdminApiKeyRow): KeyUsage | undefined => usage.get(k.key_id);
 
   const columns: Column<AdminApiKeyRow>[] = [
-    { key: 'id', header: 'Key', sort: 'id', cell: (k) => <><span className="mono">{government && k.key_type === 'GOVERNMENT' ? <Link href={`/admin/api-keys/${k.key_id}`}>#{k.key_id} · Usage and limits</Link> : '#'+k.key_id}</span><span className="dt-sub">{` · ${TYPE_LABEL[k.key_type] ?? k.key_type}`}</span></> },
+    { key: 'id', header: 'Key', sort: 'id', cell: (k) => <><span className="mono">{government && k.key_type === 'GOVERNMENT' ? <Link href={`/admin/api-keys/${k.key_id}`}>#{k.key_id} · Usage and limits</Link>
+      : canTrace ? <Link href={`/admin/api-keys/${k.key_id}`} prefetch={false}>#{k.key_id} · Activity</Link> : '#'+k.key_id}</span><span className="dt-sub">{` · ${TYPE_LABEL[k.key_type] ?? k.key_type}`}</span></> },
     { key: 'owner', header: 'Owner', cell: (k) => <Player name={k.owner_name} uuid={k.owner_uuid} /> },
     {
       key: 'scope',

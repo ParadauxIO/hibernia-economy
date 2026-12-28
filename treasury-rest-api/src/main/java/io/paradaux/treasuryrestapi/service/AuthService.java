@@ -25,7 +25,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class AuthService {
 
     private static final Logger log = LoggerFactory.getLogger(AuthService.class);
-    private static final long TOKEN_LIFETIME_DAYS = 180;
+    static final long TOKEN_LIFETIME_DAYS = 180;
 
     private final ApiKeyMapper apiKeyMapper;
     private final SecretKey signingKey;
@@ -116,18 +116,39 @@ public class AuthService {
     }
 
     private String buildJwt(VerifiedToken verified, UUID jti, Instant issuedAt, Instant expiresAt) {
+        return signKey(
+                verified.keyId(),
+                verified.ownerUuid(),
+                verified.keyType(),
+                verified.accountId(),
+                verified.firmId(),
+                jti,
+                issuedAt,
+                expiresAt);
+    }
+
+    /** Signs an API key token with the claims the plugin's issuer uses. The result is never stored. */
+    String signKey(
+            long keyId,
+            UUID owner,
+            KeyType keyType,
+            Long accountId,
+            Long firmId,
+            UUID jti,
+            Instant issuedAt,
+            Instant expiresAt) {
         JwtBuilder builder = Jwts.builder()
                 .header()
-                .add("kid", String.valueOf(verified.keyId()))
+                .add("kid", String.valueOf(keyId))
                 .and()
-                .subject(verified.ownerUuid().toString())
-                .claim("type", verified.keyType().name())
+                .subject(owner.toString())
+                .claim("type", keyType.name())
                 .id(jti.toString())
                 .issuedAt(Date.from(issuedAt))
                 .expiration(Date.from(expiresAt));
 
-        if (verified.accountId() != null) builder.claim("acc", verified.accountId());
-        if (verified.firmId() != null) builder.claim("firm", verified.firmId());
+        if (accountId != null) builder.claim("acc", accountId);
+        if (firmId != null) builder.claim("firm", firmId);
 
         // Pin HS256 explicitly. JJWT picks HS256 from the SecretKey's algorithm
         // today, but a future major version could change the default. The

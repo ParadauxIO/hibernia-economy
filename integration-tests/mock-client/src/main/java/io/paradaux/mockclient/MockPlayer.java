@@ -630,6 +630,24 @@ public final class MockPlayer implements AutoCloseable {
         return List.of(reply.getMatches());
     }
 
+    private volatile org.geysermc.mcprotocollib.protocol.packet.ingame.clientbound.ClientboundCommandsPacket commandTree;
+
+    /**
+     * The words a client offers after {@code /command }. It completes literals from the command
+     * tree it was last sent, which leaves out what the player may not use. {@link #suggest} does
+     * not: the server names every literal when asked directly.
+     */
+    public List<String> subcommands(String command) {
+        var tree = commandTree;
+        if (tree == null) return List.of();
+        var nodes = tree.getNodes();
+        for (int root : nodes[tree.getFirstNodeIndex()].getChildIndices()) {
+            if (!command.equals(nodes[root].getName())) continue;
+            return java.util.Arrays.stream(nodes[root].getChildIndices()).mapToObj(i -> nodes[i].getName()).toList();
+        }
+        return List.of();
+    }
+
     // ------------------------------------------------------------------ generic packet observation
 
     /**
@@ -904,6 +922,10 @@ public final class MockPlayer implements AutoCloseable {
                     playerLoadedSent = true;
                     session.send(ServerboundPlayerLoadedPacket.INSTANCE);
                 }
+            }
+
+            if (p instanceof org.geysermc.mcprotocollib.protocol.packet.ingame.clientbound.ClientboundCommandsPacket tree) {
+                commandTree = tree;
             }
 
             // Chunk-batch flow control. After every chunk batch the server

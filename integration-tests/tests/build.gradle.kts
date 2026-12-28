@@ -119,3 +119,12 @@ tasks.register<JavaExec>("explorerTransfer") {
     mainClass.set("net.democracycraft.inttests.support.ExplorerTransfer")
     doFirst { systemProperties(tasks.test.get().systemProperties) }
 }
+
+tasks.register<JavaExec>("explorerPlayer") {
+    group = "verification"
+    description = "Join, or run one command as, a real player for the Explorer browser specs."
+    dependsOn(tasks.testClasses)
+    classpath = sourceSets.test.get().runtimeClasspath
+    mainClass.set("net.democracycraft.inttests.support.ExplorerPlayer")
+    doFirst { systemProperties(tasks.test.get().systemProperties) }
+}

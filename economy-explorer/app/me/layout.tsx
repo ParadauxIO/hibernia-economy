@@ -4,6 +4,7 @@ import './me.css';
 import type { ReactNode } from 'react';
 import { getViewer } from '@/lib/auth/viewer';
 import { meGate } from '@/lib/services/me';
+import { developerAppsAvailable } from '@/lib/developerApps/gate';
 import { MeSidebar } from './_components/MeSidebar';
 
 /**
@@ -12,8 +13,9 @@ import { MeSidebar } from './_components/MeSidebar';
  * layout is not re-rendered on every navigation and is not an access check.
  */
 export default async function MeLayout({ children }: { children: ReactNode }) {
-  const gate = meGate(await getViewer());
+  const viewer = await getViewer();
+  const gate = meGate(viewer);
   if (!gate.ok) return <>{children}</>;
-  const debits = await isFeatureEnabled('business.direct_debits');
-  return <MeSidebar debits={debits} pending={debits ? await pendingDebits(gate.uuid) : 0}>{children}</MeSidebar>;
+  const [debits, apps] = await Promise.all([isFeatureEnabled('business.direct_debits'), developerAppsAvailable(viewer)]);
+  return <MeSidebar apps={apps} debits={debits} pending={debits ? await pendingDebits(gate.uuid) : 0}>{children}</MeSidebar>;
 }

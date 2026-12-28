@@ -46,6 +46,9 @@ rate-limit:
 # is single-holder via the rate-limit Redis lease; with no Redis it runs in
 # single-process mode. Disable it entirely with WEBHOOK_ENABLED=false.
 treasury:
+  apps:
+    # Optional Discord webhook told when a developer app's addresses change.
+    staff-discord-webhook: ${APPS_STAFF_DISCORD_WEBHOOK:}
   feed:
     settlement-lag-seconds: ${FEED_SETTLEMENT_LAG_SECONDS:3}
   webhook:

@@ -1,24 +1,24 @@
 package io.paradaux.treasuryapi.commands;
 
-import io.paradaux.hibernia.framework.i18n.Message;
-import io.paradaux.treasury.api.TreasuryApi;
-import io.paradaux.treasuryapi.model.economy.ApiKey;
-import io.paradaux.treasuryapi.model.economy.KeyType;
-import io.paradaux.treasuryapi.services.ApiKeyService;
-import org.bukkit.entity.Player;
-import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Test;
-
-import java.time.Instant;
-import java.time.temporal.ChronoUnit;
-import java.util.UUID;
-
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+
+import io.paradaux.hibernia.framework.i18n.Message;
+import io.paradaux.treasury.api.FeatureFlagApi;
+import io.paradaux.treasury.api.TreasuryApi;
+import io.paradaux.treasuryapi.model.economy.ApiKey;
+import io.paradaux.treasuryapi.model.economy.KeyType;
+import io.paradaux.treasuryapi.services.ApiKeyService;
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
+import java.util.UUID;
+import org.bukkit.entity.Player;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 
 /**
  * Pins the owner-UUID equality authorization on {@link PersonalKeyHandler}: a
@@ -44,7 +44,7 @@ class PersonalKeyHandlerTest {
         apiKeyService = mock(ApiKeyService.class);
         treasuryApi = mock(TreasuryApi.class);
         message = mock(Message.class);
-        handler = new PersonalKeyHandler(apiKeyService, treasuryApi, message);
+        handler = new PersonalKeyHandler(apiKeyService, treasuryApi, message, FeatureFlagApi.DISABLED);
 
         owner = mock(Player.class);
         when(owner.getUniqueId()).thenReturn(ownerId);
@@ -82,8 +82,7 @@ class PersonalKeyHandlerTest {
         handler.doReissue(owner, 11);
 
         verify(apiKeyService).reissueKey(11, ownerId);
-        verify(message).send(owner, "treasuryapi.personal.reissue.success",
-                "keyId", "11", "token", "new-token");
+        verify(message).send(owner, "treasuryapi.personal.reissue.success", "keyId", "11", "token", "new-token");
     }
 
     @Test

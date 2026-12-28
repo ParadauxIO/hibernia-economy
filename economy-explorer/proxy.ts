@@ -11,6 +11,7 @@ import { metrics } from '@/lib/metrics';
 import { claimUnfurlCard, type UnfurlClaim } from '@/lib/unfurlBudget';
 import { siteUrl } from '@/lib/siteUrl';
 import { buildCspReportOnly, generateNonce } from '@/lib/csp';
+import { CUSTOMER_PARAM, LINK_COOKIE_MAX_AGE, LINK_PARAM, connectAppId, isLinkToken, linkCookieName } from '@/lib/developerApps/connectLink';
 
 const blockRequest = createRequestBlocker(process.env);
 
@@ -84,6 +85,11 @@ async function route(req: NextRequest, event: NextFetchEvent) {
       status: 403, headers: { 'Cache-Control': 'no-store', 'Content-Type': 'text/plain' },
     });
   }
+  // A customer link's token leaves the address before anything can record it.
+  if (req.nextUrl.searchParams.has(LINK_PARAM)) {
+    const appId = connectAppId(req.nextUrl.pathname);
+    if (appId) return holdLinkToken(req, appId);
+  }
   // Pre-consolidation Health bookmarks keep their window on the overview. Done
   // here as a plain HTTP redirect: a redirect() from the page fires after the
   // loading.tsx shell has streamed, so the browser got a 200, a client-side
@@ -105,6 +111,26 @@ async function route(req: NextRequest, event: NextFetchEvent) {
     return extendsSession(req) ? res : withoutSessionRefresh(res);
   }
   return handleRequest(req);
+}
+
+/**
+ * Redirects /connect/{appId}?link=… to /connect/{appId}?customer=1 with the token
+ * in an HttpOnly cookie (lib/developerApps/connectLink). Nothing on the server
+ * changes, and a token that is not one is dropped.
+ */
+function holdLinkToken(req: NextRequest, appId: string): NextResponse {
+  const token = req.nextUrl.searchParams.get(LINK_PARAM);
+  const url = new URL(`/connect/${appId}?${CUSTOMER_PARAM}=1`, req.url);
+  const res = NextResponse.redirect(url, { headers: { 'Cache-Control': 'private, no-store', 'Referrer-Policy': 'no-referrer' } });
+  if (isLinkToken(token)) {
+    res.cookies.set(linkCookieName(appId), token, {
+      httpOnly: true, sameSite: 'lax', path: '/connect', maxAge: LINK_COOKIE_MAX_AGE,
+      secure: process.env.NODE_ENV === 'production',
+    });
+  } else {
+    res.cookies.set(linkCookieName(appId), '', { path: '/connect', maxAge: 0 });
+  }
+  return res;
 }
 
 /**

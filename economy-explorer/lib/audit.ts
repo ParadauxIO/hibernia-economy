@@ -31,7 +31,8 @@ import {
 
 export type AuditTargetType =
   | 'account' | 'transaction' | 'firm' | 'player' | 'chestshop' | 'global'
-  | 'group' | 'role' | 'api_key' | 'webhook' | 'feature_flag' | 'direct_debit' | 'account_redirect';
+  | 'group' | 'role' | 'api_key' | 'webhook' | 'feature_flag' | 'direct_debit' | 'account_redirect'
+  | 'developer_app' | 'app_grant';
 
 type SignedIn = Extract<Viewer, { anon: false }>;
 

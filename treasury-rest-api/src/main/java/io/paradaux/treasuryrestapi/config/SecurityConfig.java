@@ -82,8 +82,14 @@ public class SecurityConfig {
                         // a non-SERVICE key is refused before its request body is parsed.
                         .requestMatchers("/api/v1/admin/**")
                         .hasAuthority(JwtAuthFilter.authorityFor(KeyType.SERVICE))
+                        // Developer apps have their own surface, and only that: controllers
+                        // elsewhere expect an API key's principal.
+                        .requestMatchers("/api/v1/app", "/api/v1/app/**")
+                        .hasAuthority(JwtAuthFilter.APP_AUTHORITY)
                         .anyRequest()
-                        .authenticated())
+                        .hasAnyAuthority(java.util.Arrays.stream(KeyType.values())
+                                .map(JwtAuthFilter::authorityFor)
+                                .toArray(String[]::new)))
                 .exceptionHandling(e -> e
                         // Same envelope and codes as JwtAuthFilter / AdminScope. The entry
                         // point is a backstop: the filter already 401s every non-public
@@ -95,14 +101,22 @@ public class SecurityConfig {
                                 "MISSING_TOKEN",
                                 "Authorization header with a Bearer token is required."))
                         .accessDeniedHandler((req, res, ex) -> JwtAuthFilter.writeError(
-                                objectMapper,
-                                res,
-                                HttpStatus.FORBIDDEN,
-                                "FORBIDDEN",
-                                "This endpoint requires a SERVICE API key.")))
+                                objectMapper, res, HttpStatus.FORBIDDEN, "FORBIDDEN", refusal(req))))
                 .addFilterBefore(jwtAuthFilter, UsernamePasswordAuthenticationFilter.class)
                 .httpBasic(AbstractHttpConfigurer::disable)
                 .formLogin(AbstractHttpConfigurer::disable);
         return http.build();
+    }
+
+    private static String refusal(jakarta.servlet.http.HttpServletRequest request) {
+        var auth = org.springframework.security.core.context.SecurityContextHolder.getContext()
+                .getAuthentication();
+        if (auth != null && auth.getPrincipal() instanceof io.paradaux.treasuryrestapi.security.AppCaller) {
+            return "App credentials cannot call this endpoint.";
+        }
+        String path = request.getRequestURI().substring(request.getContextPath().length());
+        return path.equals("/api/v1/app") || path.startsWith("/api/v1/app/")
+                ? "This endpoint requires an app credential."
+                : "This endpoint requires a SERVICE API key.";
     }
 }

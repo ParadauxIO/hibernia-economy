@@ -20,15 +20,19 @@ public class RateLimitOperationCustomizer implements OperationCustomizer {
         if (ann == null) return operation;
 
         String existing = operation.getDescription() == null ? "" : operation.getDescription();
+        if (ann.appPerMinute() > 0) {
+            operation.setDescription((existing + "\n\n**Rate limit:** " + ann.appPerMinute()
+                            + " requests/minute per app. Exceeding it returns HTTP 429 with a `Retry-After` header.")
+                    .trim());
+            return operation;
+        }
         String rateLimitDoc = String.format(
                 "%s\n\n**Rate limits:** %d requests/minute for PERSONAL keys, "
                         + "%d requests/minute for BUSINESS keys. Exceeding the limit returns "
                         + "HTTP 429 with a `Retry-After` header (in seconds). The response also "
                         + "includes `X-RateLimit-Limit` and `X-RateLimit-Remaining` headers on "
                         + "every successful call.",
-                existing.isBlank() ? "" : existing,
-                ann.personalPerMinute(),
-                ann.businessPerMinute());
+                existing.isBlank() ? "" : existing, ann.personalPerMinute(), ann.businessPerMinute());
         operation.setDescription(rateLimitDoc.trim());
         return operation;
     }

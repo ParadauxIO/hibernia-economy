@@ -1,7 +1,7 @@
-import { test, expect, type BrowserContext } from '@playwright/test';
-import { encode } from 'next-auth/jwt';
+import { test, expect, type Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
-import mysql, { type ResultSetHeader, type RowDataPacket } from 'mysql2/promise';
+import { type ResultSetHeader, type RowDataPacket } from 'mysql2/promise';
+import { openDb, signIn } from './support';
 
 type Fixture = {
   senderUuid: string; senderName: string; senderAccount: number;
@@ -10,14 +10,12 @@ type Fixture = {
 };
 const fixture: Fixture = JSON.parse(readFileSync(process.env.IT_EXPLORER_FIXTURE!, 'utf8'));
 
-async function signIn(context: BrowserContext, uuid: string, name: string) {
-  const cookie = 'authjs.session-token';
-  const token = await encode({ secret: process.env.E2E_AUTH_SECRET!, salt: cookie, maxAge: 3600,
-    token: { sub: `live-${uuid}`, minecraftUuid: uuid, minecraftName: name } });
-  await context.clearCookies();
-  await context.addCookies([{ name: cookie, value: token, url: process.env.E2E_BASE_URL!,
-    httpOnly: true, sameSite: 'Lax' }]);
-}
+const history = (page: Page) => page.getByRole('table', { name: 'Transactions', exact: true });
+const privateHistory = (page: Page) => page.getByText('This account’s history is private', { exact: true });
+const metric = (page: Page, label: string) => page.locator('.metric')
+  .filter({ has: page.locator('.metric-label').getByText(label, { exact: true }) }).locator('.metric-value');
+const section = (page: Page, heading: string) => page.locator('section')
+  .filter({ has: page.getByRole('heading', { name: heading, exact: true }) }).last();
 
 test('real in-game payment is public as a balance but private as history', async ({ page, context }) => {
   const errors: string[] = [];
@@ -27,26 +25,25 @@ test('real in-game payment is public as a balance but private as history', async
       errors.push(`HTTP ${response.status()} ${new URL(response.url()).pathname}`);
     }
   });
-  await page.goto(`/accounts/${fixture.senderAccount}`);
-  await expect(page.getByText('Current balance', { exact: true })).toBeVisible();
-  await expect(page.locator('.kpi-value').filter({ hasText: '9,976.55' })).toBeVisible();
-  await expect(page.getByText('Transaction history is private', { exact: true })).toBeVisible();
-  await expect(page.getByText(fixture.memo, { exact: false })).toHaveCount(0);
-
-  await page.goto(`/transactions/${fixture.transactionId}`);
-  await expect(page.getByText('Transaction detail is private', { exact: true })).toBeVisible();
-  await expect(page.getByText(fixture.memo, { exact: false })).toHaveCount(0);
+  // Signed out, only the directory previews are open: an account page asks for a login.
+  for (const path of [`/accounts/${fixture.senderAccount}`, `/transactions/${fixture.transactionId}`]) {
+    await page.goto(path);
+    await expect(page).toHaveURL(/\/access\?callbackUrl=/);
+    await expect(page.getByText(fixture.memo, { exact: false })).toHaveCount(0);
+    await expect(page.getByText('9,976.55', { exact: false })).toHaveCount(0);
+  }
 
   await signIn(context, fixture.senderUuid, fixture.senderName);
   await page.goto(`/accounts/${fixture.senderAccount}`);
-  await expect(page.getByRole('region', { name: 'Recent activity' })).toContainText(fixture.memo);
-  await expect(page.getByText('Transaction history is private', { exact: true })).toHaveCount(0);
+  await expect(history(page)).toContainText(fixture.memo);
+  await expect(privateHistory(page)).toHaveCount(0);
   await page.goto(`/transactions/${fixture.transactionId}`);
   await expect(page.getByText(fixture.memo, { exact: false }).first()).toBeVisible();
 
   await signIn(context, fixture.outsiderUuid, fixture.outsiderName);
   await page.goto(`/accounts/${fixture.senderAccount}`);
-  await expect(page.getByText('Transaction history is private', { exact: true })).toBeVisible();
+  await expect(metric(page, 'Balance')).toContainText('9,976.55');
+  await expect(privateHistory(page)).toBeVisible();
   await expect(page.getByText(fixture.memo, { exact: false })).toHaveCount(0);
 
   await page.goto(`/transactions/${fixture.transactionId}`);
@@ -55,19 +52,16 @@ test('real in-game payment is public as a balance but private as history', async
 
   await signIn(context, fixture.recipientUuid, fixture.recipientName);
   await page.goto(`/accounts/${fixture.recipientAccount}`);
-  await expect(page.locator('.kpi-value').filter({ hasText: '10,023.45' })).toBeVisible();
-  await expect(page.getByRole('region', { name: 'Recent activity' })).toContainText(fixture.memo);
+  await expect(metric(page, 'Balance')).toContainText('10,023.45');
+  await expect(history(page)).toContainText(fixture.memo);
   await page.reload();
-  await expect(page.getByRole('region', { name: 'Recent activity' })).toContainText(fixture.memo);
+  await expect(history(page)).toContainText(fixture.memo);
   expect(errors).toEqual([]);
 });
 
 
 test('scheduled Business grants revoke in the same browser session and expired leases fail closed', async ({ page, context }) => {
-  const connection = await mysql.createConnection({
-    host: process.env.DB_HOST!, port: Number(process.env.DB_PORT), database: process.env.DB_NAME!,
-    user: process.env.DB_USERNAME!, password: process.env.DB_PASSWORD!,
-  });
+  const connection = await openDb();
   const role = `live_${fixture.outsiderName}`;
   const uuid = Buffer.from(fixture.outsiderUuid.replaceAll('-', ''), 'hex');
   let group: number | undefined;
@@ -81,9 +75,9 @@ test('scheduled Business grants revoke in the same browser session and expired l
   const visible = async (access: boolean) => {
     await page.goto(`/accounts/${fixture.senderAccount}`);
     if (access) {
-      await expect(page.getByRole('region', { name: 'Recent activity' })).toContainText(fixture.memo);
+      await expect(history(page)).toContainText(fixture.memo);
     } else {
-      await expect(page.getByText('Transaction history is private', { exact: true })).toBeVisible();
+      await expect(privateHistory(page)).toBeVisible();
       await expect(page.getByText(fixture.memo, { exact: false })).toHaveCount(0);
     }
   };
@@ -146,40 +140,35 @@ test('real business trade and fine appear in firm, market and public taxation pa
       errors.push(`HTTP ${response.status()} ${new URL(response.url()).pathname}`);
   });
   await page.goto(`/firms/${fixture.outsiderFirmName}`);
-  await expect(page.getByRole('heading', { name: fixture.outsiderFirmName, exact: true })).toBeVisible();
-  await expect(page.getByText('Firm internals are private', { exact: true })).toBeVisible();
-  await expect(page.getByRole('region', { name: 'Accounts', exact: true })).toHaveCount(0);
+  await expect(page).toHaveURL(/\/access\?callbackUrl=/);
   await signIn(context, fixture.outsiderUuid, fixture.outsiderName);
-  await page.reload();
-  const accounts = page.getByRole('region', { name: 'Accounts', exact: true });
+  await page.goto(`/firms/${fixture.outsiderFirmName}`);
+  await expect(page.getByRole('heading', { name: fixture.outsiderFirmName, exact: true })).toBeVisible();
+  const accounts = section(page, 'Accounts');
   await expect(accounts).toContainText('140.45');
   await expect(accounts.locator(`a[href="/accounts/${fixture.firmAccount}"]`)).toBeVisible();
-  const activity = page.getByRole('region', { name: 'ChestShop activity', exact: true });
-  await expect(activity.locator('tbody tr')).toHaveCount(1);
-  await expect(activity.locator('tbody tr td').nth(2)).toHaveText('1');
-  await expect(activity.locator('tbody tr td').nth(3)).toHaveText('2');
-  await expect(activity.locator('tbody tr td').nth(4)).toContainText('17.00');
-  await context.clearCookies();
-  await page.reload();
-  await expect(page.getByText('Firm internals are private', { exact: true })).toBeVisible();
+  const sold = page.getByRole('table', { name: 'Top items' }).locator('tbody tr');
+  await expect(sold).toHaveCount(1);
+  await expect(sold.locator('td').nth(1)).toHaveText('1');
+  await expect(sold.locator('td').nth(2)).toHaveText('2');
 
   await page.goto('/market');
   const item = page.getByRole('table', { name: 'Most traded items' }).locator('tbody tr');
   await expect(item).toHaveCount(1);
-  await expect(item.locator('.item-price')).toContainText('8.50');
-  await expect(item.locator('.item-trades')).toHaveText('1');
-  await expect(item.locator('.item-volume')).toContainText('17.00');
+  await expect(item.locator('td').nth(1)).toHaveText('1');
+  await expect(item.locator('td').nth(2)).toHaveText('2');
+  await expect(item.locator('td').nth(3)).toContainText('8.50');
+  await expect(item.locator('td').nth(4)).toContainText('17');
   await item.getByRole('link').click();
   await expect(page).toHaveURL(new RegExp(`/chestshop/items/${encodeURIComponent(fixture.itemKey)}`));
 
   await page.goto('/economy/taxation');
   await expect(page.getByRole('heading', { name: 'Taxation', exact: true })).toBeVisible();
-  const kpi = (label: string) => page.locator('.kpi').filter({ has: page.getByText(label, { exact: true }) }).locator('.kpi-value');
-  await expect(kpi('Collected')).toContainText('11.25');
-  await expect(kpi('Fine refunds')).toContainText('0.00');
-  await expect(kpi('Net revenue')).toContainText('11.25');
-  await expect(kpi('Receiving accounts')).toHaveText('1');
-  await expect(page.getByRole('region', { name: 'Where it lands' })).toContainText('GovernmentFines');
+  await expect(metric(page, 'Collected')).toContainText('11.25');
+  await expect(metric(page, 'Fine refunds')).toContainText('0.00');
+  await expect(metric(page, 'Net revenue')).toContainText('11.25');
+  await expect(metric(page, 'Receiving accounts')).toHaveText('1');
+  await expect(section(page, 'Where it lands')).toContainText('GovernmentFines');
   await expect(page.getByText('browser-private-reason', { exact: false })).toHaveCount(0);
   expect(errors).toEqual([]);
 });

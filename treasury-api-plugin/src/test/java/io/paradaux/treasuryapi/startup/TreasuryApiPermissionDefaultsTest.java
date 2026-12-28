@@ -3,6 +3,7 @@ package io.paradaux.treasuryapi.startup;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import io.paradaux.hibernia.framework.commander.annotations.Permission;
+import io.paradaux.treasuryapi.commands.DeveloperAppCommand;
 import io.paradaux.treasuryapi.commands.TreasuryAPICommand;
 import java.io.InputStream;
 import java.lang.reflect.Method;
@@ -46,6 +47,8 @@ class TreasuryApiPermissionDefaultsTest {
             PermissionDefault expected = node.equals("treasuryapi.government.issue")
                     ? PermissionDefault.FALSE
                     : OP_ONLY.contains(node) ? PermissionDefault.OP : PermissionDefault.TRUE;
+            // Attached by the plugin per session; a default would show /treasuryapi apps to everyone.
+            if (node.equals("treasuryapi.apps")) expected = PermissionDefault.FALSE;
             assertThat(declared.get(node).getDefault())
                     .as("plugin.yml default for %s", node)
                     .isEqualTo(expected);
@@ -65,10 +68,11 @@ class TreasuryApiPermissionDefaultsTest {
                 .isEqualTo(PermissionDefault.FALSE);
     }
 
-    /** The class-level root node plus every method-level route node. */
+    /** The class-level nodes plus every method-level route node. */
     private static Set<String> routePermissions() {
         Set<String> nodes = new TreeSet<>();
         nodes.add(TreasuryAPICommand.class.getAnnotation(Permission.class).value());
+        nodes.add(DeveloperAppCommand.class.getAnnotation(Permission.class).value());
         for (Method m : TreasuryAPICommand.class.getDeclaredMethods()) {
             Permission p = m.getAnnotation(Permission.class);
             if (p != null) nodes.add(p.value());

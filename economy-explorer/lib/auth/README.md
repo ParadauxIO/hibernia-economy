@@ -23,6 +23,9 @@ to admin only.
 | moderator | Global read-only player/account/firm/government investigations, ledger and market figures/sales |
 | admin | All 44 initial permissions, plus `audit.read` (V44) |
 
+V79 adds `apps.preview`, `apps.review`, `apps.suspend` and `apps.trace` for
+[developer apps](../../../wiki/developer-apps.md), granted to admin only.
+
 Read, write, assignment and source-management operations have separate grants.
 For example `account.admin.read` opens the account tools, `account.rename` changes
 names, and `account.transfer` moves funds. Reading keys does not grant revocation,
