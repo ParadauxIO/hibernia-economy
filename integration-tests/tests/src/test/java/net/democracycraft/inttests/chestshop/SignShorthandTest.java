@@ -57,6 +57,23 @@ class SignShorthandTest {
         }
     }
 
+    /** The same brew with its data in another order was given a second code, so its shops were split (PAR-674). */
+    @Test
+    void oneItemHasOneCodeWhateverOrderItsDataIsIn() {
+        try (MockPlayer player = MockPlayer.connectLocal(Usernames.fresh("Sho"))) {
+            String first = signNameWhileHolding(player,
+                    "minecraft:potion[custom_name='Order Elixir',tooltip_display={hidden_components:"
+                            + "[\"minecraft:potion_contents\",\"minecraft:enchantments\",\"minecraft:unbreakable\"]}]");
+            String second = signNameWhileHolding(player,
+                    "minecraft:potion[tooltip_display={hidden_components:"
+                            + "[\"minecraft:unbreakable\",\"minecraft:potion_contents\",\"minecraft:enchantments\"]},"
+                            + "custom_name='Order Elixir']");
+
+            assertThat(first).contains("#");
+            assertThat(second).isEqualTo(first);
+        }
+    }
+
     @ParameterizedTest
     @CsvSource({
             "ENCHANTED_BOOK, minecraft:enchanted_book[stored_enchantments={sharpness:5}], bk sharpness v, Bk Sharpness V, minecraft:enchanted_book[stored_enchantments={mending:1}]",

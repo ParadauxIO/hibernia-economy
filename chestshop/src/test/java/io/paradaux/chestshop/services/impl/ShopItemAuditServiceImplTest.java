@@ -228,6 +228,53 @@ class ShopItemAuditServiceImplTest {
         assertThat(service.mismatchCount()).isEqualTo(1);
     }
 
+    /** What the registered key itself resolves to now. */
+    private void registeredKeyHolds(String key, boolean sameItem) {
+        ItemStack held = mock(ItemStack.class);
+        when(held.isSimilar(any())).thenReturn(sameItem);
+        when(items.parse(key)).thenReturn(held);
+    }
+
+    @Test
+    void anotherCodeForTheSameItemIsNotADifference() {
+        shop(0, "Potion#Fx", "Pot#Fx", "Potion#aB");
+        registeredKeyHolds("Potion#Fx", true);
+
+        run();
+
+        assertThat(service.mismatchCount()).isZero();
+    }
+
+    @Test
+    void aShopRegisteredWithoutACodeIsNotADifferenceOnceItsItemHasOne() {
+        shop(0, "Potion#", "Potion#Fx", "Potion#aB");
+
+        run();
+
+        assertThat(service.mismatchCount()).isZero();
+    }
+
+    @Test
+    void aCodeThatHoldsAnotherItemOrNoneIsStillCounted() {
+        shop(0, "Potion#Fx", "Pot#Fx", "Potion#aB");
+        registeredKeyHolds("Potion#Fx", false);
+        shop(1, "Potion#Fy", "Pot#Fy", "Potion#aC");
+
+        run();
+
+        assertThat(service.mismatchCount()).isEqualTo(2);
+    }
+
+    @Test
+    void aCodeUnderAnotherNameOrWithNoRegisteredKeyIsStillCounted() {
+        shop(0, "Grass#Fx", "Grass#Fx", "Short_Grass#Fx");
+        shop(1, null, "Potion#Fx", "Potion#Fx");
+
+        run();
+
+        assertThat(service.mismatchCount()).isEqualTo(2);
+    }
+
     @Test
     void whenEverySignStillResolvesToItsRegisteredItem_nothingIsCountedOrSent() {
         shop(0, "Diamond", "Diamond", "Diamond");

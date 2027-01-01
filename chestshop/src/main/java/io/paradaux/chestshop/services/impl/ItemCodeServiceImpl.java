@@ -10,24 +10,32 @@ import io.paradaux.chestshop.utils.MaterialUtil;
 import io.paradaux.chestshop.utils.SimpleCache;
 import io.paradaux.chestshop.utils.StringUtil;
 import io.paradaux.chestshop.utils.encoding.Base62;
+import io.paradaux.chestshop.utils.encoding.StableItemRepresenter;
 import java.io.ByteArrayInputStream;
 import java.io.File;
 import java.io.IOException;
 import java.io.ObjectInputFilter;
 import java.io.ObjectInputStream;
 import java.nio.charset.StandardCharsets;
-import java.util.Map;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
+import java.util.ArrayList;
+import java.util.List;
 import lombok.extern.slf4j.Slf4j;
+import org.bukkit.Bukkit;
 import org.bukkit.Material;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.configuration.file.YamlConstructor;
-import org.bukkit.configuration.file.YamlRepresenter;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.Damageable;
 import org.bukkit.inventory.meta.ItemMeta;
 import org.yaml.snakeyaml.DumperOptions;
 import org.yaml.snakeyaml.Yaml;
+import org.yaml.snakeyaml.constructor.AbstractConstruct;
+import org.yaml.snakeyaml.constructor.Construct;
 import org.yaml.snakeyaml.error.YAMLException;
+import org.yaml.snakeyaml.nodes.Node;
 import org.yaml.snakeyaml.nodes.Tag;
 
 /**
@@ -66,8 +74,14 @@ public class ItemCodeServiceImpl implements ItemCodeService {
     private final Object unregisteredLock = new Object();
     // SnakeYAML instances are not thread-safe, and codes are also decoded off the main
     // thread (the /find suggestion refresh), so each thread gets its own.
-    private final ThreadLocal<Yaml> yamls = ThreadLocal.withInitial(
-            () -> new Yaml(new YamlBukkitConstructor(), new YamlRepresenter(), new DumperOptions()));
+    private final ThreadLocal<Yaml> yamls = ThreadLocal.withInitial(() -> yaml(false));
+    // Reads an item only if all of it can be read. Bukkit otherwise hands back what is left, such as a
+    // full shulker box without its contents, and the rewrite would store that in the item's place.
+    private final ThreadLocal<Yaml> strictYamls = ThreadLocal.withInitial(() -> yaml(true));
+
+    private static Yaml yaml(boolean strict) {
+        return new Yaml(new YamlBukkitConstructor(strict), new StableItemRepresenter(), new DumperOptions());
+    }
 
     private final java.util.function.IntSupplier maxCodeLength;
 
@@ -96,7 +110,6 @@ public class ItemCodeServiceImpl implements ItemCodeService {
         this.maxCodeLength = maxCodeLength;
     }
 
-    /** Runs the one-time metadata re-serialisation if the server's data version advanced. */
     @Override
     public boolean migrateIfNeeded() {
         try {
@@ -126,12 +139,15 @@ public class ItemCodeServiceImpl implements ItemCodeService {
         }
 
         int previousVersion = versionConfig.getInt("metadata-version", -1);
-        int newVersion = currentMetadataVersion();
-        if (previousVersion >= newVersion) {
+        int newVersion = Bukkit.getUnsafe().getDataVersion();
+        // Rows written before the text of an item had a fixed order are rewritten once, whatever their version.
+        boolean unordered = versionConfig.getInt("item-order", 0) < ITEM_ORDER_SORTED;
+        if (previousVersion >= newVersion && !unordered) {
             return false;
         }
-        if (reserialiseAll(previousVersion, newVersion)) {
-            versionConfig.set("metadata-version", newVersion);
+        if (backUpStore(newVersion) && reserialiseAll(previousVersion, newVersion, unordered)) {
+            versionConfig.set("metadata-version", Math.max(previousVersion, newVersion));
+            versionConfig.set("item-order", ITEM_ORDER_SORTED);
             try {
                 versionConfig.save(versionFile);
             } catch (IOException e) {
@@ -139,9 +155,34 @@ public class ItemCodeServiceImpl implements ItemCodeService {
             }
         } else {
             log.warn(
-                    "Error while updating Item Metadata database! While the plugin will still run it will work less efficiently.");
+                    "The item codes in items.db were not brought up to date. Shops keep trading, but some may be missing from /find. This is tried again at the next start.");
         }
         return true;
+    }
+
+    /**
+     * Copies items.db next to itself before its rows are rewritten. An existing copy is kept: it is from
+     * an earlier attempt that stopped part way, so it is the older of the two.
+     */
+    private boolean backUpStore(int newVersion) {
+        Path store = dataFolder.toPath().resolve("items.db");
+        Path backup = dataFolder.toPath().resolve("items-before-" + newVersion + ".db");
+        if (!Files.exists(store) || Files.exists(backup)) {
+            return true;
+        }
+        Path partial = dataFolder.toPath().resolve(backup.getFileName() + ".part");
+        try {
+            Files.copy(store, partial, StandardCopyOption.REPLACE_EXISTING);
+            Files.move(partial, backup, StandardCopyOption.ATOMIC_MOVE);
+            log.info("Copied items.db to " + backup.getFileName() + " before updating the stored items");
+            return true;
+        } catch (IOException e) {
+            partial.toFile().delete();
+            log.error(
+                    "Could not copy items.db to " + backup.getFileName() + ", so the stored items are left as they are",
+                    e);
+            return false;
+        }
     }
 
     /** The short Base62 code of an item that already has a store row, or {@code null}. Never writes. */
@@ -391,18 +432,10 @@ public class ItemCodeServiceImpl implements ItemCodeService {
         return item == null ? null : item.getItemMeta();
     }
 
-    private int currentMetadataVersion() {
-        ItemStack item = new ItemStack(Material.STONE);
-        ItemMeta meta = item.getItemMeta();
-        if (meta != null) {
-            meta.setDisplayName("GetCurrentMetadataVersion");
-            item.setItemMeta(meta);
-        }
-        Map<String, Object> serialized = item.serialize();
-        return (int) serialized.getOrDefault("v", -1);
-    }
+    private static final int REWRITE_BATCH = 500;
 
-    private boolean reserialiseAll(int previousVersion, int newVersion) {
+    /** Rewrites every stored item that is not at {@code newVersion}, or every one if {@code all}. */
+    private boolean reserialiseAll(int previousVersion, int newVersion, boolean all) {
         if (previousVersion > -1) {
             log.info("Data version change detected! Previous version was " + previousVersion);
         }
@@ -410,6 +443,8 @@ public class ItemCodeServiceImpl implements ItemCodeService {
 
         int seen = 0;
         int updated = 0;
+        int kept = 0;
+        List<Item> changed = new ArrayList<>();
         long start = System.currentTimeMillis();
         try {
             // Stream the ids, then fetch + re-serialise each blob by id, so the whole
@@ -423,14 +458,21 @@ public class ItemCodeServiceImpl implements ItemCodeService {
                 try {
                     String serialized = decodeBlob(blob);
                     // Cheap version sniff: re-serialise only items not already at newVersion.
-                    if (previousVersion < 0 || !serialized.contains("\nv: " + newVersion + "\n")) {
+                    if (all || !serialized.contains("\nDataVersion: " + newVersion + "\n")) {
                         try {
-                            ItemStack itemStack = yamls.get().loadAs(serialized, ItemStack.class);
-                            items.updateBlob(id, encodeBlob(yamls.get().dump(itemStack)));
-                            updated++;
+                            ItemStack itemStack = strictYamls.get().loadAs(serialized, ItemStack.class);
+                            String fresh = encodeBlob(yamls.get().dump(itemStack));
+                            if (!fresh.equals(blob)) {
+                                Item row = new Item(fresh);
+                                row.setId(id);
+                                changed.add(row);
+                                updated++;
+                            }
                         } catch (RuntimeException e) {
-                            log.error("YAML of the item with ID "
-                                    + Base62.encode(id) + " (" + id + ") is corrupted: \n"
+                            kept++;
+                            log.error("The item with ID "
+                                    + Base62.encode(id) + " (" + id
+                                    + ") could not be read in full and is left as it is: \n"
                                     + serialized + "\n" + e.getMessage());
                         }
                     }
@@ -439,9 +481,16 @@ public class ItemCodeServiceImpl implements ItemCodeService {
                 } catch (StackOverflowError e) {
                     log.error("Item with ID " + Base62.encode(id) + " (" + id + ") is corrupted. Sorry :(");
                 }
+                if (changed.size() == REWRITE_BATCH) {
+                    items.updateBlobs(changed);
+                    changed.clear();
+                }
                 if (seen % 1000 == 0) {
                     log.info("Checked " + seen + " items. Updated " + updated + "...");
                 }
+            }
+            if (!changed.isEmpty()) {
+                items.updateBlobs(changed);
             }
         } catch (RuntimeException e) {
             log.error(
@@ -450,7 +499,8 @@ public class ItemCodeServiceImpl implements ItemCodeService {
         }
 
         log.info("Finished updating database in " + (System.currentTimeMillis() - start) / 1000.0 + "s. " + updated
-                + " items out of " + seen + " were updated!");
+                + " items out of " + seen + " were updated, and " + kept
+                + " could not be read and were left as they are.");
         return true;
     }
 
@@ -463,6 +513,9 @@ public class ItemCodeServiceImpl implements ItemCodeService {
     // to plain, so the legacy path is transitional; readObject is String-filtered regardless.
 
     private static final int BLOB_ENCODING_PLAIN = 1;
+
+    /** Items are stored with their components and hidden component lists sorted ({@link StableItemRepresenter}). */
+    private static final int ITEM_ORDER_SORTED = 1;
 
     /** Encode a YAML string as plain Base64 of its UTF-8 bytes (the PAR-290 format). */
     static String encodeBlob(String yamlString) {
@@ -546,9 +599,26 @@ public class ItemCodeServiceImpl implements ItemCodeService {
     }
 
     private static final class YamlBukkitConstructor extends YamlConstructor {
-        YamlBukkitConstructor() {
+        YamlBukkitConstructor(boolean strict) {
+            if (strict) {
+                this.yamlConstructors.put(Tag.MAP, refuseUnreadable(yamlConstructors.get(Tag.MAP)));
+            }
             this.yamlConstructors.put(
                     new Tag(Tag.PREFIX + "org.bukkit.inventory.ItemStack"), yamlConstructors.get(Tag.MAP));
+        }
+
+        /** Bukkit logs a failure to build an object and gives {@code null} for it; this stops there. */
+        private static Construct refuseUnreadable(Construct bukkit) {
+            return new AbstractConstruct() {
+                @Override
+                public Object construct(Node node) {
+                    Object built = bukkit.construct(node);
+                    if (built == null) {
+                        throw new YAMLException("Part of the item could not be read");
+                    }
+                    return built;
+                }
+            };
         }
     }
 }

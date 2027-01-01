@@ -154,7 +154,7 @@ public class ShopItemAuditServiceImpl implements ShopItemAuditService {
     private void begin(Map<ChunkId, List<ShopResult>> snapshot) {
         snapshot.forEach((id, rows) -> pending.put(id, new ArrayList<>(rows)));
         startedAt = clock.getAsLong();
-        log.info("Checking the items of shop signs in {} chunks after a data-version change", pending.size());
+        log.info("Checking the items of shop signs in {} chunks after the stored items were updated", pending.size());
         new BukkitRunnable() {
             @Override
             public void run() {
@@ -254,7 +254,7 @@ public class ShopItemAuditServiceImpl implements ShopItemAuditService {
             try {
                 ItemStack item = items.parse(read.line());
                 String key = item == null ? null : market.itemKeyOf(item);
-                if (!Objects.equals(key, read.row().itemKey())) {
+                if (!sameItem(read.row().itemKey(), key, item)) {
                     differences.add(new Difference(read.row(), read.line(), key));
                 }
             } catch (RuntimeException e) {
@@ -268,6 +268,29 @@ public class ShopItemAuditServiceImpl implements ShopItemAuditService {
             }
         }
         return differences;
+    }
+
+    /**
+     * Whether the key a shop is registered under still means the item its sign resolves to. An item
+     * stored under several codes now has the oldest one (PAR-674), so two keys that differ only in the
+     * code are the same if both codes hold that item. A key that ends at the marker never had a code.
+     */
+    private boolean sameItem(String registered, String now, ItemStack item) {
+        if (Objects.equals(registered, now)) {
+            return true;
+        }
+        if (registered == null || now == null) {
+            return false;
+        }
+        int code = registered.indexOf(ItemService.UNREGISTERED_KEY_MARKER) + 1;
+        if (code == 0 || !now.startsWith(registered.substring(0, code))) {
+            return false;
+        }
+        if (code == registered.length()) {
+            return true;
+        }
+        ItemStack before = items.parse(registered);
+        return before != null && before.isSimilar(item);
     }
 
     private void record(ShopResult row, String line, String key) {

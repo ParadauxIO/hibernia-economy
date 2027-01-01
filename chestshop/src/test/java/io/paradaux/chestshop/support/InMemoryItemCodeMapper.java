@@ -35,7 +35,7 @@ public final class InMemoryItemCodeMapper implements ItemCodeMapper {
         Integer found = rows.entrySet().stream()
                 .filter(e -> e.getValue().equals(blob))
                 .map(Map.Entry::getKey)
-                .findFirst()
+                .min(Integer::compare)
                 .orElse(null);
         Runnable action = afterNextRead;
         if (action != null) {
@@ -61,6 +61,11 @@ public final class InMemoryItemCodeMapper implements ItemCodeMapper {
     @Override
     public void updateBlob(int id, String blob) {
         rows.put(id, blob);
+    }
+
+    @Override
+    public void updateBlobs(List<Item> changed) {
+        changed.forEach(row -> rows.put(row.getId(), row.getBase64ItemCode()));
     }
 
     @Override
