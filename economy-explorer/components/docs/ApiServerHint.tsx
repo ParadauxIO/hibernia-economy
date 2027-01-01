@@ -1,18 +1,18 @@
 'use client';
 // Progressive enhancement for the API guide: the docs are statically generated
-// and server-neutral, so the Swagger links for BOTH servers are rendered in the
+// and server-neutral, so the Swagger links for every server are rendered in the
 // markdown. On the client we detect which server this Explorer belongs to (from
-// the hostname) and emphasise the matching link, dim the other, and tag it
-// "your server". On an unrecognised host (e.g. a dev domain) we leave both as-is.
+// the hostname) and emphasise the matching link, dim the others, and tag it
+// "your server". On an unrecognised host (e.g. a dev domain) we leave them as-is.
 
 import { usePathname } from 'next/navigation';
 import { useEffect } from 'react';
 
-function tenantFromHost(host: string): 'statecraft' | 'democracycraft' | null {
+const TENANTS = ['democracycraft', 'statecraft', 'businesscraft'];
+
+function tenantFromHost(host: string): string | null {
   const h = host.toLowerCase();
-  if (h.includes('statecraft')) return 'statecraft';
-  if (h.includes('democracycraft')) return 'democracycraft';
-  return null;
+  return TENANTS.find((tenant) => h.includes(tenant)) ?? null;
 }
 
 export function ApiServerHint() {
@@ -25,10 +25,7 @@ export function ApiServerHint() {
     );
     const badges: HTMLElement[] = [];
     for (const a of links) {
-      const href = a.href.toLowerCase();
-      const isCurrent =
-        (tenant === 'statecraft' && (href.includes('mcstatecraft') || href.includes('statecraft'))) ||
-        (tenant === 'democracycraft' && href.includes('democracycraft'));
+      const isCurrent = a.href.toLowerCase().includes(tenant);
       a.classList.add(isCurrent ? 'api-link-current' : 'api-link-other');
       if (isCurrent && !a.dataset.apiBadged) {
         a.dataset.apiBadged = '1';

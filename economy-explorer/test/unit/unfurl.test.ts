@@ -8,6 +8,7 @@ vi.mock('@/lib/sql/identity', () => ({ findIdentityBySub: identity, upsertIdenti
 vi.mock('@/lib/unfurlBudget', () => ({ claimUnfurlCard: claim }));
 import proxy from '@/proxy';
 import { cardTarget, unfurlAgent, unfurlHtml, unfurlTarget } from '@/lib/unfurl';
+import { THEMES, type Theme } from '@/lib/themes';
 import { metrics, resetMetricsForTests } from '@/lib/metrics';
 
 const DISCORD = 'Mozilla/5.0 (compatible; Discordbot/2.0; +https://discordapp.com)';
@@ -76,9 +77,21 @@ describe('unfurlHtml', () => {
     expect(html).toContain('<meta property="og:image" content="https://eco.example/market/opengraph-image">');
     expect(html).toContain('StateCraft Economy Explorer');
   });
+
+  it('colours the card stripe for each brand', () => {
+    const stripe = (theme: Theme) => /theme-color" content="([^"]+)"/.exec(unfurlHtml(unfurlTarget('/market')!, 'https://eco.example', theme))?.[1];
+    expect(THEMES.map(stripe)).toEqual(['#4c8dff', '#e5484d', '#ebb747']);
+  });
 });
 
 describe('proxy', () => {
+  it.each([['yellow', 'theme=yellow'], ['clear', 'theme=;']])('previews the %s theme through a cookie', async (theme, cookie) => {
+    const response = await proxy(request(`/?theme=${theme}&q=1`, 'Mozilla/5.0'), event);
+    expect(response?.status).toBe(307);
+    expect(new URL(response!.headers.get('location')!).search).toBe('?q=1');
+    expect(response?.headers.get('set-cookie')).toContain(cookie);
+  });
+
   it('answers a chat crawler with tags, before any identity or data read', async () => {
     const response = await proxy(request('/players/Alice', DISCORD), event);
     expect(response?.status).toBe(200);

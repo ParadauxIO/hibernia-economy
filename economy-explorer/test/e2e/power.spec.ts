@@ -182,7 +182,7 @@ test.describe('full exports', () => {
   });
 });
 
-for (const theme of ['blue', 'red']) {
+for (const theme of ['blue', 'red', 'yellow']) {
   for (const mode of ['dark', 'light']) {
     for (const path of ['/transactions?txn=1', '/chestshop/sales', '/search?q=acme']) {
       test(`${theme} ${mode}: ${path} is readable, accessible and fits`, async ({ page, context }) => {

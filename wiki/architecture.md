@@ -129,8 +129,8 @@ Some integrations live outside Minecraft:
 
 ## Multi-tenancy
 
-The same images run for more than one server (e.g. `democracycraft` and
-`statecraft`). Tenanting is configuration-only (database URL, secrets, Redis) —
+The same images run for more than one server (e.g. `democracycraft`,
+`statecraft` and `businesscraft`). Tenanting is configuration-only (database URL, secrets, Redis) —
 there is no per-tenant code fork. See [database.md](database.md) and
 [ci-cd.md](ci-cd.md) for how environments and image tags are wired.
 

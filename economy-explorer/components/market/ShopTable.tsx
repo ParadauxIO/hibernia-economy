@@ -3,7 +3,7 @@ import { DataTable, type Column } from '@democracycraft/design-system/table';
 import { Tag, When } from '@democracycraft/design-system';
 import { itemHref, previewHref } from '@/lib/entityLinks';
 import { itemIconUrl } from '@/lib/itemIcon';
-import { blueMapUrl } from '@/lib/serverIdentity';
+import { shopMapUrl } from '@/lib/serverIdentity';
 import { availability } from '@/lib/market/availability';
 import { formatShopPrice, shopUnitPrice } from '@/lib/shopPrice';
 
@@ -71,7 +71,7 @@ export function ShopTable<R extends ShopTableRow>({ id, label, shops, mapBase, s
       key: 'where', header: 'Location', secondary: true,
       cell: (s) => {
         const text = `${s.world ?? '—'} ${s.sign_x ?? ''}, ${s.sign_y ?? ''}, ${s.sign_z ?? ''}`;
-        const url = blueMapUrl(mapBase, s.world, s.sign_x, s.sign_y, s.sign_z);
+        const url = shopMapUrl(mapBase, s.world, s.sign_x, s.sign_y, s.sign_z);
         return url ? <a href={url} target="_blank" rel="noopener noreferrer" className="num" aria-label={`Open ${text} on the map`}>{text} <span aria-hidden="true">↗</span></a> : <span className="num">{text}</span>;
       },
     },

@@ -393,10 +393,10 @@ options:
 
 ## Tenancy
 
-The same schema and images serve multiple servers (e.g. `democracycraft` and
-`statecraft`). Tenanting is **configuration only** — a different database
+The same schema and images serve multiple servers (e.g. `democracycraft`,
+`statecraft` and `businesscraft`). Tenanting is **configuration only** — a different database
 URL/schema and secrets per environment — not a code or schema fork. The
-`democracycraft` / `statecraft` names you'll see in `economy-explorer` and the
+`democracycraft` / `statecraft` / `businesscraft` names you'll see in `economy-explorer` and the
 deploy workflows are these tenant identities; treat them as infrastructure, not
 branding.
 

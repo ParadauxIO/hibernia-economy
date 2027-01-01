@@ -1,16 +1,15 @@
 import 'server-only';
 import { cookies } from 'next/headers';
+import { envTheme, parseTheme, type Theme } from '@/lib/themes';
 
 /**
  * Resolve the active brand theme: ?theme= cookie override (set by the proxy)
  * then the THEME env default. Shared by the layout and any page that needs
- * server-identity (e.g. the BlueMap base URL on the shops pages).
+ * server-identity (e.g. the map link on the shops pages).
  */
-export async function resolveTheme(): Promise<'blue' | 'red'> {
+export async function resolveTheme(): Promise<Theme> {
   const c = await cookies();
-  const ck = c.get('theme')?.value.toLowerCase().trim();
-  if (ck === 'red' || ck === 'blue') return ck;
-  return (process.env.THEME ?? 'blue').toLowerCase().trim() === 'red' ? 'red' : 'blue';
+  return parseTheme(c.get('theme')?.value) ?? envTheme();
 }
 
 /** The user's surface-mode *choice*. 'system' follows the OS preference and is
