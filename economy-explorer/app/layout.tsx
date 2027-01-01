@@ -119,7 +119,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
           suppressHydrationWarning
           dangerouslySetInnerHTML={{
             __html:
-              `(function(){try{var m=document.cookie.match(/(?:^|; )mode=([^;]+)/);var c=m?decodeURIComponent(m[1]):'dark';if(c==='system'){c=window.matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-mode',c);var t=document.cookie.match(/(?:^|; )theme=([^;]+)/);if(t){var tv=decodeURIComponent(t[1]).toLowerCase();if(${JSON.stringify(THEMES)}.indexOf(tv)>=0)document.documentElement.setAttribute('data-theme',tv);}}catch(e){}})();`,
+              `(function(){try{var m=document.cookie.match(/(?:^|; )mode=([^;]+)/);var c=m?decodeURIComponent(m[1]):'dark';if(c==='system'){c=window.matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-mode',c);var t=document.cookie.match(/(?:^|; )theme=([^;]+)/);if(t){var tv=decodeURIComponent(t[1]).toLowerCase();if(/^(${THEMES.join('|')})$/.test(tv))document.documentElement.setAttribute('data-theme',tv);}}catch(e){}})();`,
           }}
         />
         <a href="#main-content" className="skip-link">Skip to content</a>
