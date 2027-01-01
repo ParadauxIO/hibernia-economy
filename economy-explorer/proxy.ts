@@ -10,6 +10,7 @@ import { cardTarget, fallbackCardUrl, isUnfurlAgent, unfurlAgent, unfurlHtml, un
 import { metrics } from '@/lib/metrics';
 import { claimUnfurlCard, type UnfurlClaim } from '@/lib/unfurlBudget';
 import { siteUrl } from '@/lib/siteUrl';
+import { envTheme, parseTheme } from '@/lib/themes';
 import { buildCspReportOnly, generateNonce } from '@/lib/csp';
 import { CUSTOMER_PARAM, LINK_COOKIE_MAX_AGE, LINK_PARAM, connectAppId, isLinkToken, linkCookieName } from '@/lib/developerApps/connectLink';
 
@@ -190,8 +191,7 @@ async function anonymousUnfurl(req: NextRequest): Promise<NextResponse | null> {
   const target = isUnfurlAgent(ua) ? unfurlTarget(pathname) : null;
   if (!target) return null;
   metrics().unfurlPages.inc({ page: target.kind, agent });
-  const theme = (process.env.THEME ?? 'blue').toLowerCase().trim() === 'red' ? 'red' : 'blue';
-  return new NextResponse(unfurlHtml(target, siteUrl(), theme), {
+  return new NextResponse(unfurlHtml(target, siteUrl(), envTheme()), {
     headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex, nofollow' },
   });
 }
@@ -219,18 +219,19 @@ function handleRequest(req: NextRequest) {
   const ip = blockRequest(req.headers).ip;
   const hasSession = hasSessionCookie(req);
 
-  // Theme preview override: ?theme=red|blue sets a cookie and redirects to
+  // Theme preview override: ?theme=blue|red|yellow sets a cookie and redirects to
   // the same path without the param so the layout (which reads cookies on
   // the next render) picks it up. ?theme=clear drops the cookie.
   const themeParam = req.nextUrl.searchParams.get('theme');
-  if (themeParam === 'red' || themeParam === 'blue' || themeParam === 'clear') {
+  const preview = parseTheme(themeParam);
+  if (preview || themeParam === 'clear') {
     const url = req.nextUrl.clone();
     url.searchParams.delete('theme');
     const redirect = NextResponse.redirect(url);
-    if (themeParam === 'clear') {
+    if (!preview) {
       redirect.cookies.delete('theme');
     } else {
-      redirect.cookies.set('theme', themeParam, {
+      redirect.cookies.set('theme', preview, {
         path: '/',
         sameSite: 'lax',
         maxAge: 60 * 60 * 24 * 30,

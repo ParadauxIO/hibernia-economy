@@ -98,4 +98,4 @@ they share `ChartFrame`, `kit.ts` and the tokens above. Import them from
 
 From `economy-explorer/`: `npm run typecheck`, `npm run lint`, `npm test`,
 `npm run test:e2e` (includes `test/e2e/charts.spec.ts` and axe on the gallery in
-all four theme × mode combinations).
+all six theme × mode combinations).

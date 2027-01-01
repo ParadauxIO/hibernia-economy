@@ -229,9 +229,9 @@
 .fb-btn-primary {
     background: var(--accent-fill);
     border-color: var(--accent-fill);
-    color: #fff;
+    color: var(--on-accent);
 }
-.fb-btn-primary:hover { color: #fff; border-color: var(--accent); background: var(--accent); }
+.fb-btn-primary:hover { color: var(--on-accent); filter: brightness(0.93); }
 .fb-btn-quiet { border-color: transparent; background: transparent; }
 .fb-btn-quiet:hover { border-color: transparent; background: var(--bg-soft); }
 .fb-btn-sm { height: 30px; padding: 0 10px; }

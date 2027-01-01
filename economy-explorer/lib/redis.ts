@@ -32,7 +32,7 @@ export function redis(): Redis | null {
   return client;
 }
 
-// One Redis instance is shared by both tenants (democracycraft / statecraft), so
+// One Redis instance is shared by every tenant (democracycraft, statecraft, …), so
 // every key is namespaced by TENANT to keep their caches isolated.
 const PREFIX = `ee:${(process.env.TENANT ?? 'default').trim().toLowerCase()}:`;
 

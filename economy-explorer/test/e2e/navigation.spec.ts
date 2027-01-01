@@ -63,8 +63,8 @@ test.describe('desktop chrome', () => {
     await expect(page.getByRole('group', { name: 'Recent' }).getByRole('option')).toHaveCount(1);
   });
 
-  test('the open palette passes axe in both themes', async ({ page, context }) => {
-    for (const theme of ['blue', 'red']) {
+  test('the open palette passes axe in every theme', async ({ page, context }) => {
+    for (const theme of ['blue', 'red', 'yellow']) {
       await context.addCookies([{ name: 'theme', value: theme, url: baseURL }, { name: 'mode', value: 'light', url: baseURL }]);
       await visit(page, '/');
       await page.keyboard.press('Control+k');

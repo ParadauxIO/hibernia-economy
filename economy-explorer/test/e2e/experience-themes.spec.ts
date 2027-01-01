@@ -3,9 +3,9 @@ import { test, expect } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import { visit } from './helpers';
 
-// Shared tokens must work for both servers and both surface modes. Exercise
+// Shared tokens must work for every server and both surface modes. Exercise
 // representative full screens because an isolated swatch misses real contrast.
-for (const theme of ['blue', 'red']) {
+for (const theme of ['blue', 'red', 'yellow']) {
   for (const mode of ['dark', 'light']) {
     for (const path of ['/', '/economy/wealth', '/money-flow', '/economy/taxation', '/market', '/chestshop', '/chestshop/shops?item=DIAMOND', '/chestshop/items/DIAMOND', '/accounts/1', '/accounts/3', '/players/Alice', '/firms/Acme%20Corp', '/design-system', '/design-system/mock-account', '/design-system/mock-me']) {
       test(`${theme} ${mode}: ${path} remains readable and fits the viewport`, async ({ page, context, baseURL }) => {

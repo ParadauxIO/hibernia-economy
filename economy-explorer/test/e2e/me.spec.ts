@@ -91,8 +91,8 @@ test('/me asks an anonymous visitor to log in, without the workspace', async ({ 
   await expect(page.getByRole('navigation', { name: 'My finances' })).toHaveCount(0);
 });
 
-// Axe in both themes and both modes, every /me route.
-for (const theme of ['blue', 'red']) {
+// Axe in every theme and both modes, every /me route.
+for (const theme of ['blue', 'red', 'yellow']) {
   for (const mode of ['dark', 'light']) {
     for (const route of ROUTES) {
       test(`a11y ${theme} ${mode}: ${route.path}`, async ({ page, context, isMobile }) => {

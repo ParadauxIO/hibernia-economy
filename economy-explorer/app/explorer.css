@@ -64,7 +64,7 @@ p a:not(.btn), .sub a { text-decoration: underline; text-decoration-thickness: 1
 .item-heading { align-items: center; }
 .item-heading-text { display: flex; flex-direction: column; gap: 2px; }
 .item-heading-text h1 { margin: 0; }
-/* BlueMap coordinate link in shop and sale location cells. */
+/* Live-map coordinate link in shop and sale location cells. */
 .map-link { display: inline-flex; align-items: center; gap: 5px; color: var(--fg-soft); border-bottom: 1px dotted var(--fg-faint); white-space: nowrap; }
 .map-link .map-pin { font-size: 0.95em; line-height: 1; }
 .map-link:hover { color: var(--accent); border-bottom-color: var(--accent); }

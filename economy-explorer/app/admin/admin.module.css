@@ -17,7 +17,7 @@
 .narrow { width: 9rem; }
 .message { font-size: var(--text-sm); }
 .danger { color: var(--bad); border-color: var(--bad); }
-.danger:hover:not(:disabled) { background: var(--bad); color: var(--on-accent); }
+.danger:hover:not(:disabled) { background: var(--bad); color: var(--bg-card); }
 .dangerZone { border-top: 1px solid var(--border-soft); padding-top: var(--space-4); }
 .hint { margin: 0; color: var(--fg-muted); font-size: var(--text-sm); max-width: 64ch; }
 .checklist { display: grid; gap: var(--space-2); margin: 0; padding: 0; list-style: none; }

@@ -3,22 +3,27 @@
  *
  * Two axes, both attributes on <html>, set by the host before first paint:
  *   data-mode  = "dark" | "light"   surface mode (dark when absent)
- *   data-theme = "blue" | "red"     brand: blue = DemocracyCraft, red = StateCraft
+ *   data-theme = "blue" | "red" | "yellow"
+ *                                   brand: blue = DemocracyCraft, red = StateCraft,
+ *                                   yellow = BusinessCraft
  *
- * Cascade, in four blocks (A is the default, blue · dark):
+ * Cascade, in six blocks (A is the default, blue · dark):
  *   A  :root                                          scales + dark surfaces + blue·dark brand
  *   B  :root[data-mode="light"]                       light surfaces + blue·light brand
  *   C  :root[data-theme="red"]                        red·dark brand
  *   D  :root[data-theme="red"][data-mode="light"]     red·light brand
+ *   E  :root[data-theme="yellow"]                     yellow·dark brand
+ *   F  :root[data-theme="yellow"][data-mode="light"]  yellow·light brand
  * Red · light matches B and C at equal specificity, so C (later) wins and D must
- * redefine every token C sets. test/unit/tokens.test.ts enforces that and checks
- * contrast for all four combinations.
+ * redefine every token C sets; likewise F for E. test/unit/tokens.test.ts enforces
+ * that and checks contrast for all six combinations.
  *
  * Rules:
  *   - One accent per brand. --accent is links, focus, active state and series 1.
  *   - --pos / --neg are money direction only. --good / --warn / --bad are status.
  *   - --cat-* are chart categories; --seq-0…5 a sequential scale (0 = empty).
  *     The red brand has no green: green next to red reads as profit / loss.
+ *   - Text on --accent-fill is --on-accent, never white: yellow fills take dark text.
  *   - Cards use borders; --shadow-* is for popovers, dialogs and the palette.
  *
  * Legacy names (--radius, --c-1…7, --section-gap, --accent-2, --brand-*) remain
@@ -249,4 +254,72 @@
     --seq-3: #d79a9a;
     --seq-4: #c77171;
     --seq-5: #b54444;
+}
+
+/* ══ E · yellow · dark brand ═══════════════════════════════════════════════ */
+:root[data-theme="yellow"] {
+    --accent:      #ebb747; /* BusinessCraft's own gold */
+    --accent-2:    #4cc4dd;
+    --accent-soft: #2a2415;
+    --accent-line: #4d3e1c;
+    --accent-fill: #ebb747;
+    --on-accent:   #1c1a17; /* dark on gold: 9.42:1 (white would be 1.8:1) */
+    --brand-bg:    #33270f;
+    --brand-bg-2:  #42331a;
+    --brand-fg:    #fff3cf;
+    --brand-fg-muted: #d2bd8a;
+    --brand-edge:  rgb(235 183 71 / 0.06);
+    /* Orange: the shared amber would read as the brand. */
+    --warn: #fb923c;
+    /* Ordered so that neighbours, and the account types (1, 3, 4, 8) against
+       each other, stay apart with red-green colour blindness (OKLab ΔE ≥ 8)
+       and with full colour vision (≥ 15). F keeps the same hue per slot. */
+    --cat-1: #ebb747;
+    --cat-2: #4cc4dd;
+    --cat-3: #a78bfa;
+    --cat-4: #cc5f98;
+    --cat-5: #4fbfb5;
+    --cat-6: #e2703f;
+    --cat-7: #5b8def;
+    --cat-8: #b9c1cf;
+    --cat-9: #4fb985;
+    --cat-10: #a87650;
+    --seq-0: var(--bg-soft);
+    --seq-1: #2a2415;
+    --seq-2: #4d3e1c;
+    --seq-3: #7b6127;
+    --seq-4: #b18a37;
+    --seq-5: #ebb747;
+}
+
+/* ══ F · yellow · light brand ══════════════════════════════════════════════ */
+:root[data-theme="yellow"][data-mode="light"] {
+    --accent:      #8a5a00; /* gold is unreadable as text on white */
+    --accent-2:    #166f87;
+    --accent-soft: #fbf1d9;
+    --accent-line: #ecd79c;
+    --accent-fill: #ebb747;
+    --on-accent:   #1c1a17;
+    --brand-bg:    #fff3cf;
+    --brand-bg-2:  #fae8b5;
+    --brand-fg:    #402e11;
+    --brand-fg-muted: #705a29;
+    --brand-edge:  rgb(138 90 0 / 0.05);
+    --warn: #b0420a;
+    --cat-1: #8a5a00;
+    --cat-2: #166f87;
+    --cat-3: #7a46c2;
+    --cat-4: #7f2057;
+    --cat-5: #0f766e;
+    --cat-6: #c2410c;
+    --cat-7: #1d4488;
+    --cat-8: #667590;
+    --cat-9: #3c7a1f;
+    --cat-10: #674a30;
+    --seq-0: var(--bg-soft);
+    --seq-1: #f8ecd0;
+    --seq-2: #ecd08c;
+    --seq-3: #d6ab4c;
+    --seq-4: #b17f1f;
+    --seq-5: #8a5a00;
 }

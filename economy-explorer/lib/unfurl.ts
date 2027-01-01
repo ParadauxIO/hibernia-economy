@@ -1,4 +1,5 @@
 import { serverIdentity } from '@/lib/serverIdentity';
+import type { Theme } from '@/lib/themes';
 
 // Link unfurls for signed-in pages. Chat crawlers (Discordbot, Slackbot...)
 // can't sign in, so the proxy answers them with a bare page of Open Graph tags
@@ -98,8 +99,11 @@ export function fallbackCardUrl(path: string): string {
 
 const escape = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
+/** The stripe Discord draws beside the card. */
+const STRIPE: Record<Theme, string> = { blue: '#4c8dff', red: '#e5484d', yellow: '#ebb747' };
+
 /** A head-only page of Open Graph tags for a crawler. Every string is from the URL or the brand. */
-export function unfurlHtml(target: UnfurlTarget, base: string, theme: 'blue' | 'red'): string {
+export function unfurlHtml(target: UnfurlTarget, base: string, theme: Theme): string {
   const id = serverIdentity(theme);
   const site = `${id.name} Economy Explorer`;
   const title = `${target.title} · ${target.eyebrow}`;
@@ -115,7 +119,7 @@ export function unfurlHtml(target: UnfurlTarget, base: string, theme: 'blue' | '
     ['property', 'og:image:height', '630'],
     ['property', 'og:image:alt', `${title} card`],
     ['name', 'twitter:card', 'summary_large_image'],
-    ['name', 'theme-color', theme === 'red' ? '#e5484d' : '#4c8dff'],
+    ['name', 'theme-color', STRIPE[theme]],
     ['name', 'robots', 'noindex, nofollow'],
   ];
   const meta = tags.map(([attr, key, value]) => `<meta ${attr}="${key}" content="${escape(value)}">`).join('');

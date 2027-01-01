@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
-// Design tokens hold in all four theme × mode combinations. The stylesheet is
+// Design tokens hold in all six theme × mode combinations. The stylesheet is
 // parsed directly, so a new colour that fails contrast in one block fails here
 // before anyone has to spot it in a screenshot.
 
@@ -19,6 +19,8 @@ const A = block(':root');
 const B = block(':root[data-mode="light"]');
 const C = block(':root[data-theme="red"]');
 const D = block(':root[data-theme="red"][data-mode="light"]');
+const E = block(':root[data-theme="yellow"]');
+const F = block(':root[data-theme="yellow"][data-mode="light"]');
 
 const COMBOS = {
   'blue · dark': { ...A },
@@ -26,6 +28,8 @@ const COMBOS = {
   'red · dark': { ...A, ...C },
   // B and C have equal specificity; C comes later, then D overrides.
   'red · light': { ...A, ...B, ...C, ...D },
+  'yellow · dark': { ...A, ...E },
+  'yellow · light': { ...A, ...B, ...E, ...F },
 } as const;
 
 function resolveVar(tokens: Record<string, string>, value: string, depth = 0): string {
@@ -47,15 +51,29 @@ function contrast(a: string, b: string): number {
   return (x + 0.05) / (y + 0.05);
 }
 
+/** OKLab ΔE × 100. */
+function distance(a: string, b: string): number {
+  const [p, q] = [a, b].map((hex) => {
+    const [r, g, bl] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4)) as [number, number, number];
+    const l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * bl);
+    const m = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * bl);
+    const s = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * bl);
+    return [0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s, 1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s, 0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s];
+  }) as [number[], number[]];
+  return 100 * Math.hypot(...p.map((v, i) => v - q[i]!));
+}
+
 const TEXT = ['--fg', '--fg-soft', '--fg-muted', '--accent', '--pos', '--neg', '--good', '--warn', '--bad'];
 const GRAPHIC = [...Array.from({ length: 10 }, (_, i) => `--cat-${i + 1}`), '--seq-5'];
+/** Series whose colour also titles their axis (TimeSeriesPlot). */
+const AXIS = ['--cat-1', '--cat-3', '--cat-5'];
 const SURFACES = ['--bg', '--bg-soft', '--bg-card', '--bg-elev'];
 
 describe('design tokens', () => {
-  it('redefines every red · dark token in red · light, and blue · light covers them too', () => {
-    // Otherwise a red · dark value leaks into red · light (C beats B on source order).
-    expect(Object.keys(C).filter((k) => !(k in D))).toEqual([]);
-    expect(Object.keys(C).filter((k) => !(k in B))).toEqual([]);
+  it.each([['red', C, D], ['yellow', E, F]] as const)('redefines every %s · dark token in its light block, and blue · light covers them too', (_, dark, light) => {
+    // Otherwise a dark value leaks into light (the brand block beats B on source order).
+    expect(Object.keys(dark).filter((k) => !(k in light))).toEqual([]);
+    expect(Object.keys(dark).filter((k) => !(k in B))).toEqual([]);
   });
 
   it('keeps every legacy token name', () => {
@@ -87,11 +105,22 @@ describe('design tokens', () => {
         const colour = resolveVar(tokens, tokens[token]!);
         expect(contrast(colour, resolveVar(tokens, tokens['--bg-card']!))).toBeGreaterThanOrEqual(3);
       });
-      it('puts white text on the filled accent at 4.5:1', () => {
+      it.each(AXIS)('%s is a readable chart axis title (4.5:1) on cards', (token) => {
+        expect(contrast(resolveVar(tokens, tokens[token]!), resolveVar(tokens, tokens['--bg-card']!))).toBeGreaterThanOrEqual(4.5);
+      });
+      it('puts --on-accent text on the filled accent at 4.5:1', () => {
         expect(contrast(resolveVar(tokens, tokens['--on-accent']!), resolveVar(tokens, tokens['--accent-fill']!))).toBeGreaterThanOrEqual(4.5);
       });
     });
   }
+
+  it('keeps the yellow brand and its warnings apart', () => {
+    // The shared amber --warn is all but the BusinessCraft accent, so a warning would read as branding.
+    for (const tokens of [COMBOS['yellow · dark'], COMBOS['yellow · light']]) {
+      expect(distance(tokens['--accent']!, tokens['--warn']!)).toBeGreaterThanOrEqual(8);
+      expect(distance(tokens['--warn']!, resolveVar(tokens, tokens['--bad']!))).toBeGreaterThanOrEqual(5);
+    }
+  });
 
   it('keeps green out of the red brand palette', () => {
     for (const tokens of [COMBOS['red · dark'], COMBOS['red · light']]) {

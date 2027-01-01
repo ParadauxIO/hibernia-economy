@@ -11,6 +11,7 @@ import localFont from 'next/font/local';
 import { GeistMono } from 'geist/font/mono';
 import { Money } from '@democracycraft/design-system';
 import { serverIdentity } from '@/lib/serverIdentity';
+import { envTheme, THEMES } from '@/lib/themes';
 import { CURRENCY_SYMBOL } from '@/lib/currency';
 import { parseMoney, abs } from '@/lib/money';
 import { getViewer, type Viewer } from '@/lib/auth/viewer';
@@ -86,7 +87,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   // Set per request by proxy.ts for the Content-Security-Policy-Report-Only header.
   const nonce = (await headers()).get('x-nonce') ?? undefined;
   const chrome = await chromeViewer(viewer);
-  const theme = (process.env.THEME ?? 'blue').toLowerCase().trim() === 'red' ? 'red' : 'blue';
+  const theme = envTheme();
   const mode = 'dark';
   const server = serverIdentity(theme);
   // Umami analytics — one project (website id) per prod instance. Both vars are
@@ -118,7 +119,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
           suppressHydrationWarning
           dangerouslySetInnerHTML={{
             __html:
-              "(function(){try{var m=document.cookie.match(/(?:^|; )mode=([^;]+)/);var c=m?decodeURIComponent(m[1]):'dark';if(c==='system'){c=window.matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-mode',c);var t=document.cookie.match(/(?:^|; )theme=([^;]+)/);if(t){var tv=decodeURIComponent(t[1]).toLowerCase();if(tv==='red'||tv==='blue')document.documentElement.setAttribute('data-theme',tv);}}catch(e){}})();",
+              `(function(){try{var m=document.cookie.match(/(?:^|; )mode=([^;]+)/);var c=m?decodeURIComponent(m[1]):'dark';if(c==='system'){c=window.matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-mode',c);var t=document.cookie.match(/(?:^|; )theme=([^;]+)/);if(t){var tv=decodeURIComponent(t[1]).toLowerCase();if(${JSON.stringify(THEMES)}.indexOf(tv)>=0)document.documentElement.setAttribute('data-theme',tv);}}catch(e){}})();`,
           }}
         />
         <a href="#main-content" className="skip-link">Skip to content</a>

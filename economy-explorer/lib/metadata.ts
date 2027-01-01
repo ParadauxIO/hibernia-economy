@@ -4,10 +4,10 @@ import { resolveTheme } from '@/lib/theme';
 import { serverIdentity } from '@/lib/serverIdentity';
 
 /**
- * Per-instance metadata. The deployed server (DemocracyCraft *or* StateCraft —
- * never both) is resolved from the same THEME/SERVER_NAME env the rest of the
- * brand chrome uses, so titles, descriptions and OG tags name only the server
- * this instance actually serves.
+ * Per-instance metadata. The deployed server (DemocracyCraft, StateCraft or
+ * BusinessCraft — only ever one) is resolved from the same THEME/SERVER_NAME env
+ * the rest of the brand chrome uses, so titles, descriptions and OG tags name
+ * only the server this instance actually serves.
  */
 
 export { siteUrl } from '@/lib/siteUrl';

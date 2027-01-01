@@ -1,4 +1,5 @@
 import { ImageResponse } from 'next/og';
+import type { Theme } from '@/lib/themes';
 
 // The link-unfurl card (spec §9.5): Discord and other chats show it when an
 // explorer link is pasted. It carries only what any linked account sees on
@@ -14,10 +15,11 @@ export const OG_SIZE = { width: 1200, height: 630 };
 const PALETTE = {
   blue: { bg: '#0d1117', panel: '#161b22', fg: '#e6edf3', muted: '#8b949e', accent: '#4c8dff' },
   red: { bg: '#130d0d', panel: '#1d1414', fg: '#f3e6e6', muted: '#a39090', accent: '#e5484d' },
-} as const;
+  yellow: { bg: '#12100b', panel: '#1d1910', fg: '#f4efe3', muted: '#a39a86', accent: '#ebb747' },
+} as const satisfies Record<Theme, unknown>;
 
 export interface OgCardProps {
-  theme: 'blue' | 'red';
+  theme: Theme;
   server: string;
   /** "Business account · #1204" */
   eyebrow: string;
