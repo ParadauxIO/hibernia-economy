@@ -26,6 +26,9 @@ import java.util.Map;
  *       over the matched variants, and the order is trade count descending, then
  *       {@code item_name}. Grouping, "greatest" and the order use the database's own
  *       sort keys, so they follow the column collation;</li>
+ *   <li>one exception to that: a key that carries a {@code #} code is grouped byte for
+ *       byte. The code is base 62, so two that differ only by letter case are two
+ *       items, which the collation would merge (PAR-673);</li>
  *   <li>items equal on both trade count and name are ordered by {@code item_key}.
  *       The query left their order to the database.</li>
  * </ul>
@@ -39,7 +42,8 @@ public final class ChestShopItemDirectory {
 
     /**
      * Totals over every sale: what {@code COUNT(*)}, {@code SUM(total_price)} and
-     * {@code COUNT(DISTINCT item_key)} return for the whole table.
+     * {@code COUNT(DISTINCT item_key)} return for the whole table, with codes that
+     * differ only by letter case counted separately.
      */
     public record Totals(long sales, BigDecimal volume, long distinctItems) {}
 
@@ -91,11 +95,11 @@ public final class ChestShopItemDirectory {
     }
 
     private static List<ChestShopItemResponse> collapse(List<Variant> variants) {
-        Map<SortKey, Item> byKey = new HashMap<>();
+        Map<ItemId, Item> byKey = new HashMap<>();
         for (Variant v : variants) {
-            Item item = byKey.get(v.key);
+            Item item = byKey.get(v.id);
             if (item == null) {
-                byKey.put(v.key, new Item(v));
+                byKey.put(v.id, new Item(v));
             } else {
                 item.add(v);
             }
@@ -134,6 +138,18 @@ public final class ChestShopItemDirectory {
         }
     }
 
+    /**
+     * What makes two variants the same item: the exact key if it carries a code, else the
+     * key's sort key. Exactly one of the two is set, so the kinds never equal each other.
+     */
+    private record ItemId(String exactKey, SortKey collatedKey) {
+        static ItemId of(String itemKey, byte[] weight) {
+            return itemKey.indexOf('#') >= 0
+                    ? new ItemId(itemKey.stripTrailing(), null) // the collation pads, so trailing spaces never count
+                    : new ItemId(null, new SortKey(weight));
+        }
+    }
+
     /** One {@code (item_key, material, item_name, item_custom)} group, with its search and sort forms. */
     private static final class Variant {
         final String itemKey;
@@ -143,7 +159,7 @@ public final class ChestShopItemDirectory {
         final long trades;
         final long quantity;
         final BigDecimal volume;
-        final SortKey key;
+        final ItemId id;
         final SortKey materialKey;
         final SortKey nameKey;
         final String foldedKey;
@@ -158,7 +174,7 @@ public final class ChestShopItemDirectory {
             this.trades = row.getTradeCount();
             this.quantity = row.getTotalQuantity();
             this.volume = row.getTotalVolume() != null ? row.getTotalVolume() : BigDecimal.ZERO;
-            this.key = new SortKey(row.getItemKeyWeight());
+            this.id = ItemId.of(itemKey, row.getItemKeyWeight());
             this.materialKey = new SortKey(row.getMaterialWeight());
             this.nameKey = new SortKey(row.getItemNameWeight());
             this.foldedKey = LikePattern.fold(itemKey);

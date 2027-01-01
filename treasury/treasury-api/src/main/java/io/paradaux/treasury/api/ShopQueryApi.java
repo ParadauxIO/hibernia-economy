@@ -47,7 +47,8 @@ public interface ShopQueryApi {
 
     /**
      * Distinct item keys of active shops whose key contains {@code substring}
-     * (case-insensitive), for {@code /find} tab-completion. Capped at {@code limit}.
+     * (case-insensitive), for {@code /find} tab-completion. Keys that differ only by
+     * letter case are all returned. Capped at {@code limit}.
      */
     List<String> matchingItemKeys(String substring, int limit);
 

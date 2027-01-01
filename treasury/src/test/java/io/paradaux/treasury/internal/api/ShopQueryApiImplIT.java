@@ -85,6 +85,61 @@ class ShopQueryApiImplIT extends IntegrationTestBase {
                 fuzzy.stream().map(ShopResult::itemKey).collect(java.util.stream.Collectors.toSet()));
     }
 
+    /** Codes are base 62, so two that differ only by letter case are two items (PAR-673). */
+    @Test
+    void searchShops_codesThatDifferOnlyByCase_areDifferentItems() {
+        insertShop("world", 1, 64, 10, "Potion#9FC", "Fireball Elixir", bd("9.00"), null, 4, 0, 1, 1);
+        insertShop("world", 2, 64, 10, "Potion#9fC", "Pot Invis Ext", bd("1.50"), null, 4, 0, 1, 1);
+        insertShop("world", 3, 64, 10, "Potion#9fc", "Lemonade", bd("2.00"), null, 4, 0, 1, 1);
+
+        assertEquals(
+                List.of("Fireball Elixir"),
+                names(ShopSearchQuery.builder().itemKey("Potion#9FC").build()));
+        assertEquals(
+                List.of("Pot Invis Ext"),
+                names(ShopSearchQuery.builder().itemKey("Potion#9fC").build()));
+        assertEquals(
+                List.of("Fireball Elixir"),
+                names(ShopSearchQuery.builder()
+                        .itemKey("Potion#9FC")
+                        .fuzzy(true)
+                        .build()),
+                "similar items are those that contain the code, not those that resemble it");
+        assertEquals(
+                List.of("Fireball Elixir", "Lemonade"),
+                names(ShopSearchQuery.builder()
+                        .itemKey("Potion#9FC")
+                        .equivalentItemKeys(java.util.Set.of("Potion#9fc"))
+                        .build()));
+    }
+
+    /** A key without a code is a readable name or a custom id, where case carries no meaning. */
+    @Test
+    void searchShops_keyWithoutACode_ignoresCase() {
+        insertShop("world", 1, 64, 10, "Diamond", "Diamond", bd("5.00"), null, 4, 0, 1, 1);
+        insertShop("world", 2, 64, 10, "Diamond Sword#9fD", "Excalibur", bd("50.00"), null, 4, 0, 1, 1);
+
+        assertEquals(
+                List.of("Diamond"),
+                names(ShopSearchQuery.builder().itemKey("DIAMOND").build()));
+        assertEquals(
+                List.of("Diamond", "Excalibur"),
+                names(ShopSearchQuery.builder().itemKey("DIAMOND").fuzzy(true).build()));
+        assertEquals(
+                List.of("Diamond"),
+                names(ShopSearchQuery.builder()
+                        .itemKey("Emerald")
+                        .equivalentItemKeys(java.util.Set.of("DIAMOND"))
+                        .build()));
+    }
+
+    private List<String> names(ShopSearchQuery query) {
+        return shopQuery.searchShops(query).stream()
+                .map(ShopResult::itemName)
+                .sorted()
+                .toList();
+    }
+
     @Test
     void completeSearchIncludesMatchesBeyondTheDefault500RowCap() throws Exception {
         for (int i = 0; i < 501; i++) {
@@ -208,6 +263,20 @@ class ShopQueryApiImplIT extends IntegrationTestBase {
         assertTrue(keys.contains("DIAMOND"));
         assertTrue(keys.contains("DIAMOND_BLOCK"));
         assertFalse(keys.contains("EMERALD"));
+    }
+
+    /** Every code is listed: one left out is missing from the /find suggestions (PAR-673). */
+    @Test
+    void matchingItemKeys_listsCodesThatDifferOnlyByCase() {
+        insertShop("world", 1, 64, 1, "Potion#9FC", "Fireball Elixir", bd("9.00"), null, 10, 0, 1, 1);
+        insertShop("world", 2, 64, 2, "Potion#9fC", "Pot Invis Ext", bd("1.50"), null, 10, 0, 1, 1);
+        insertShop("world", 3, 64, 3, "Potion#9fC", "Pot Invis Ext", bd("2.00"), null, 10, 0, 1, 1);
+
+        assertEquals(List.of("Potion#9FC", "Potion#9fC"), shopQuery.matchingItemKeys("", 10));
+        assertEquals(
+                List.of("Potion#9FC", "Potion#9fC"),
+                shopQuery.matchingItemKeys("potion", 10),
+                "the substring itself still ignores case");
     }
 
     // ── previewVisible ──────────────────────────────────────────────────────────

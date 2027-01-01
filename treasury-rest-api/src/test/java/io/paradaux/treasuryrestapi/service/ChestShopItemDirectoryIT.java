@@ -1,6 +1,7 @@
 package io.paradaux.treasuryrestapi.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 
 import io.paradaux.treasuryrestapi.dto.ChestShopItemResponse;
 import io.paradaux.treasuryrestapi.dto.ChestShopItemsResponse;
@@ -282,6 +283,35 @@ class ChestShopItemDirectoryIT extends EmbeddedDbIT {
             assertThat(i.totalQuantity()).isEqualTo(6);
             assertThat(i.totalVolume()).isEqualTo("9.50");
         });
+    }
+
+    /**
+     * The code after {@code #} is base 62, so letter case tells two items apart there,
+     * even when they share a name (PAR-673).
+     */
+    @Test
+    void listItems_keepsCodesThatDifferOnlyByCaseApart() {
+        sale("POTION", "Potion#9FC", "Fireball Elixir", 1, "9.00");
+        for (int i = 0; i < 2; i++) sale("POTION", "Potion#9fC", "Pot Invis Ext", 1, "1.50");
+        for (int i = 0; i < 3; i++) sale("WHITE_BANNER", "White Banner#a6C", "White Banner", 1, "2.00");
+        for (int i = 0; i < 4; i++) sale("WHITE_BANNER", "White Banner#a6c", "White Banner", 1, "3.00");
+
+        assertThat(service.listItems(null, 1, 50).items())
+                .extracting(
+                        ChestShopItemResponse::itemKey,
+                        ChestShopItemResponse::itemName,
+                        ChestShopItemResponse::tradeCount,
+                        ChestShopItemResponse::totalVolume)
+                .containsExactly(
+                        tuple("White Banner#a6c", "White Banner", 4L, "12.00"),
+                        tuple("White Banner#a6C", "White Banner", 3L, "6.00"),
+                        tuple("Potion#9fC", "Pot Invis Ext", 2L, "3.00"),
+                        tuple("Potion#9FC", "Fireball Elixir", 1L, "9.00"));
+        assertThat(service.marketStats().distinctItems()).isEqualTo(4);
+        // Free-text search still ignores case.
+        assertThat(service.listItems("potion#9fc", 1, 50).items())
+                .extracting(ChestShopItemResponse::itemKey)
+                .containsExactly("Potion#9fC", "Potion#9FC");
     }
 
     @Test
