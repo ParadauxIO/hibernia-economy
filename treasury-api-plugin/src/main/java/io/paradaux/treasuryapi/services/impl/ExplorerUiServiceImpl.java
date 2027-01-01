@@ -146,12 +146,12 @@ public class ExplorerUiServiceImpl implements ExplorerUiService {
 
         try {
             if (mapper.insertIdentity(sub, playerUuid, playerName, "in-game:" + playerName) != 1) {
-                throw new ConflictException("treasuryapi.ui.link.conflict");
+                throw linkRefusal(playerUuid);
             }
         } catch (org.apache.ibatis.exceptions.PersistenceException e) {
             for (Throwable cause = e; cause != null; cause = cause.getCause()) {
                 if (cause instanceof java.sql.SQLException sql && sql.getErrorCode() == 1062) {
-                    throw new ConflictException("treasuryapi.ui.link.conflict");
+                    throw linkRefusal(playerUuid);
                 }
             }
             throw e;
@@ -167,6 +167,18 @@ public class ExplorerUiServiceImpl implements ExplorerUiService {
             }
         }
         return LinkOutcome.LINKED;
+    }
+
+    /**
+     * Why a link was refused. A player who already has an active link can recover that
+     * login alone at {@code /recover}; any other refusal (the web login belongs to another
+     * player, or the link is held for review) needs staff.
+     */
+    private ConflictException linkRefusal(UUID playerUuid) {
+        return new ConflictException(
+                mapper.findLinkedSubjects(playerUuid).isEmpty()
+                        ? "treasuryapi.ui.link.conflict"
+                        : "treasuryapi.ui.link.already-linked");
     }
 
     @Override

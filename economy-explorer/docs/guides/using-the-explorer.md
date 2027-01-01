@@ -423,6 +423,11 @@ code in game. This restores access to your Minecraft finances. It does not
 change the password on a previous login. Contact staff if you need that login
 or see a link conflict.
 
+Each Minecraft player can have one web login. If Minecraft says your account is
+already linked to a web login, you don't need to register another. Follow the
+steps below to choose a new password for the one you have; the last step shows
+its username.
+
 Select **Forgot your password?** on the Explorer sign-in prompt,
 or open [Recover your account](/recover). `/recover` is a website path, not an
 in-game command. The flow supports Java and Bedrock without copying passwords

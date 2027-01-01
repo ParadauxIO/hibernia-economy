@@ -134,10 +134,43 @@ class ExplorerUiServiceImplTest {
     void reviewHoldBlocksLinkBeforeKeycloakWrite() {
         when(mapper.findValidLinkSub("ABC123")).thenReturn("held");
         when(mapper.claimLinkCode("ABC123")).thenReturn(1);
-        assertThrows(
-                io.paradaux.hibernia.framework.exceptions.ConflictException.class,
-                () -> service.redeemLinkCode("abc123", playerId, "Alice"));
+        ConflictException ex =
+                assertThrows(ConflictException.class, () -> service.redeemLinkCode("abc123", playerId, "Alice"));
+        assertEquals("treasuryapi.ui.link.conflict", ex.getMessage());
         org.mockito.Mockito.verifyNoInteractions(keycloak);
+    }
+
+    @Test
+    void redeemLinkCode_playerAlreadyLinked_isSentToRecovery() {
+        refuseInsertAsDuplicate();
+        when(mapper.findLinkedSubjects(playerId)).thenReturn(java.util.List.of("first-login"));
+
+        ConflictException ex =
+                assertThrows(ConflictException.class, () -> service.redeemLinkCode("abc123", playerId, "Alice"));
+
+        assertEquals("treasuryapi.ui.link.already-linked", ex.getMessage());
+        org.mockito.Mockito.verifyNoInteractions(keycloak);
+    }
+
+    @Test
+    void redeemLinkCode_loginLinkedToAnotherPlayer_isSentToStaff() {
+        refuseInsertAsDuplicate();
+        when(mapper.findLinkedSubjects(playerId)).thenReturn(java.util.List.of());
+
+        ConflictException ex =
+                assertThrows(ConflictException.class, () -> service.redeemLinkCode("abc123", playerId, "Alice"));
+
+        assertEquals("treasuryapi.ui.link.conflict", ex.getMessage());
+        org.mockito.Mockito.verifyNoInteractions(keycloak);
+    }
+
+    /** A valid code whose identity row breaks one of the table's unique keys. */
+    private void refuseInsertAsDuplicate() {
+        when(mapper.findValidLinkSub("ABC123")).thenReturn("sub-1");
+        when(mapper.claimLinkCode("ABC123")).thenReturn(1);
+        when(mapper.insertIdentity(anyString(), any(), anyString(), anyString()))
+                .thenThrow(new org.apache.ibatis.exceptions.PersistenceException(
+                        new java.sql.SQLException("Duplicate entry", "23000", 1062)));
     }
 
     @Test

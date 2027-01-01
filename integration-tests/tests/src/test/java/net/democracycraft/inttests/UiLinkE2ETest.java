@@ -33,7 +33,7 @@ class UiLinkE2ETest {
 
     @Test
     void inGameLinkWritesIdentityRow() {
-        seedLinkCode();
+        seedLinkCode(SEEDED_SUB, SEEDED_CODE);
         try (MockPlayer p = MockPlayer.connectLocal("LinkE2E")) {
             Ledger.waitForPersonalBalance(p.getUuid(), TIMEOUT);
 
@@ -57,23 +57,45 @@ class UiLinkE2ETest {
         }
     }
 
+    /** A linked player who tries to link a second web login is sent to account recovery. */
+    @Test
+    void linkingASecondLoginPointsToRecovery() {
+        String firstSub = "e2e-relink-first-sub";
+        String secondSub = "e2e-relink-second-sub";
+        seedLinkCode(firstSub, "E2ELINK2");
+        seedLinkCode(secondSub, "E2ELINK3");
+        try (MockPlayer p = MockPlayer.connectLocal("RelinkE2E")) {
+            Ledger.waitForPersonalBalance(p.getUuid(), TIMEOUT);
+
+            Ops.run(p.getUsername(), () -> {
+                p.chatCommand("/treasuryapi ui link confirm E2ELINK2");
+                p.awaitMessageContaining("linked", TIMEOUT);
+                p.chatCommand("/treasuryapi ui link confirm E2ELINK3");
+                p.awaitMessageContaining("Open /recover", TIMEOUT);
+            });
+
+            assertThat(Ledger.explorerIdentityUuid(firstSub)).contains(p.getUuid().toString());
+            assertThat(Ledger.explorerIdentityUuid(secondSub)).isEmpty();
+        }
+    }
+
     /**
-     * Issue the code the way the web UI would: an unexpired row for
-     * {@link #SEEDED_SUB}. Any identity left by an earlier run is cleared so the
-     * assertion proves THIS redemption wrote the link.
+     * Issue a code the way the web UI would: an unexpired row for {@code sub}. Any
+     * identity left by an earlier run is cleared so the assertion proves THIS
+     * redemption wrote the link.
      */
-    private static void seedLinkCode() {
+    private static void seedLinkCode(String sub, String code) {
         try (Connection c = connect()) {
             try (PreparedStatement ps = c.prepareStatement(
                     "DELETE FROM explorer_identity WHERE keycloak_sub = ?")) {
-                ps.setString(1, SEEDED_SUB);
+                ps.setString(1, sub);
                 ps.executeUpdate();
             }
             try (PreparedStatement ps = c.prepareStatement(
                     "REPLACE INTO explorer_link_code (code, keycloak_sub, minecraft_name, expires_at) "
                             + "VALUES (?, ?, NULL, NOW() + INTERVAL 10 MINUTE)")) {
-                ps.setString(1, SEEDED_CODE);
-                ps.setString(2, SEEDED_SUB);
+                ps.setString(1, code);
+                ps.setString(2, sub);
                 ps.executeUpdate();
             }
         } catch (SQLException e) {
