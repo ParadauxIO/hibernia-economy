@@ -23,14 +23,18 @@ defaults:
 
 jobs:
   # ── Typecheck, lint, unit + SQL integration tests with coverage thresholds ──
+  # Once per MariaDB major in production: the SQL tests are most of the run.
   test:
-    name: typecheck · lint · vitest
+    name: typecheck · lint · vitest (MariaDB ${{ matrix.mariadb }})
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    strategy:
+      fail-fast: false   # a failure on one version says nothing about the other
+      matrix:
+        mariadb: ['10.11', '11.8']
     services:
       mariadb:
-        # Production's major (10.11), like every other suite in CI.
-        image: mariadb:10.11
+        image: mariadb:${{ matrix.mariadb }}
         env:
           MARIADB_ROOT_PASSWORD: testpw
           MARIADB_DATABASE: economy_test
@@ -73,7 +77,7 @@ jobs:
         continue-on-error: true
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: economy-explorer-coverage
+          name: economy-explorer-coverage-mariadb-${{ matrix.mariadb }}
           path: economy-explorer/coverage/
           if-no-files-found: ignore
 

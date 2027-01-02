@@ -21,6 +21,10 @@ on:
         description: Name of the JUnit check run, unique per calling workflow.
         type: string
         default: JVM tests
+      mariadb:
+        description: MariaDB version the DB-backed suites run against (an image tag).
+        type: string
+        default: '10.11'
 
 permissions:
   contents: read
@@ -35,12 +39,11 @@ jobs:
     # One real MariaDB for every DB-backed suite, each on its own database.
     # The harnesses (MariadbContainerExtension / EmbeddedMariaDb) see the
     # *_TEST_JDBC_URL below and skip MariaDB4j, whose bundled binary needs system
-    # libs the runner image doesn't ship. 10.11 is production's major; 11.6+
-    # turns on innodb_snapshot_isolation, which makes concurrent transfers that
-    # share a balance row fail with error 1020 under REPEATABLE READ.
+    # libs the runner image doesn't ship. Production has both 10.11 (the
+    # default) and 11.8, so ci.yml also runs the DB-backed suites on 11.8.
     services:
       mariadb:
-        image: mariadb:10.11
+        image: mariadb:${{ inputs.mariadb }}
         env:
           MARIADB_ROOT_PASSWORD: ci
         ports:
@@ -75,16 +78,26 @@ jobs:
 
       - name: Set up JVM build
         uses: ./.github/actions/setup-jvm
+        with:
+          # Every call of this workflow in a run saves under the same cache key, and
+          # the first to finish wins. Keep that to the full build's results.
+          cache-read-only: ${{ inputs.mariadb != '10.11' }}
 
       # The harnesses run the economy-flyway migrations themselves; they only
-      # need the empty databases to exist.
+      # need the empty databases to exist. The server's version goes into every
+      # test task's inputs (io.paradaux.jvm-conventions), so results cached from
+      # one version are never reused for another.
       - name: Create the test databases
         run: |
-          docker exec "${{ job.services.mariadb.id }}" mariadb -uroot -pci -e "
+          db() { docker exec "${{ job.services.mariadb.id }}" mariadb -uroot -pci "$@"; }
+          db -e "
             CREATE DATABASE treasury_test;
             CREATE DATABASE business_test;
             CREATE DATABASE treasuryapi_test;
             CREATE DATABASE treasury_rest_test;"
+          version="$(db -Ne 'SELECT VERSION()')"
+          echo "Testing against MariaDB $version"
+          echo "TEST_MARIADB_VERSION=$version" >> "$GITHUB_ENV"
 
       # --parallel: the suites use separate databases, so projects can test
       # concurrently. --continue: report every failing project, not just the first.
@@ -106,9 +119,10 @@ jobs:
           require_tests: true
           detailed_summary: true
 
-      # Consumed by ci.yml's PR coverage comment.
+      # Consumed by ci.yml's PR coverage comment. Only the full build uploads it: a
+      # second upload of the same name in one run would be rejected.
       - name: Upload coverage XML
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && inputs.tasks == 'build' }}
         continue-on-error: true   # a convenience for the comment, not a gate
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -124,7 +138,7 @@ jobs:
         continue-on-error: true
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: jvm-test-reports
+          name: jvm-test-reports-mariadb-${{ inputs.mariadb }}
           path: |
             **/build/reports/tests/
             **/build/reports/jacoco/

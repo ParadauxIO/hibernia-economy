@@ -363,7 +363,8 @@ if [ "$DB_EXTERNAL" != 1 ]; then
   log "Starting a scratch MariaDB on :$DB_PORT"
   # Snapshot isolation is ON by default from MariaDB 11.6.2 and makes concurrent
   # ledger transfers that share a balance row fail with error 1020 under Treasury's
-  # REPEATABLE READ. The JVM suites pin mariadb:10.11 for the same reason; match it.
+  # REPEATABLE READ. Our own connections turn it off; do it server-wide as well so
+  # the suite's direct connections behave as on CI's mariadb:10.11.
   MARIADBD="$(command -v mariadbd || echo /usr/sbin/mariadbd)"
   mariadb-install-db --no-defaults --datadir="$WORK/mariadb" --auth-root-authentication-method=normal >/dev/null
   "$MARIADBD" --no-defaults --datadir="$WORK/mariadb" --socket="$WORK/mariadb.sock" \

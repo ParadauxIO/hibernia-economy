@@ -25,3 +25,14 @@ tasks.withType<JavaCompile>().configureEach {
     options.encoding = "UTF-8"
     options.release.set(25)
 }
+
+// Which database the DB-backed suites use comes from the environment, which Gradle
+// does not track: without this, results from one server are reused as up to date
+// (or from the build cache) after pointing the suites at another. CI sets the
+// version because its URLs are the same for every MariaDB it tests.
+tasks.withType<Test>().configureEach {
+    inputs.property(
+        "testDatabase",
+        System.getenv().filterKeys { it == "TEST_MARIADB_VERSION" || it.endsWith("_TEST_JDBC_URL") }.toSortedMap(),
+    )
+}

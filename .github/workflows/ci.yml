@@ -10,6 +10,7 @@ name: CI
 #             ├─ integration ×N (live Paper server suite, if JVM/schema/suite changed)
 #             └─ journey (browser on the live stack, if Explorer/REST/schema changed)
 #   jvm ── coverage (PR comment)
+#   jvm-mariadb-11 (the database-backed JVM suites again, on MariaDB 11.8)
 #   mutation (PIT; incremental on PRs/pushes, full nightly — if JVM changed)
 #   api-contract (OpenAPI breaking-change diff, PRs only)
 #   migrations (guard, upgrade test, money invariants, kysely schema drift)
@@ -181,6 +182,20 @@ jobs:
     permissions:
       contents: read
       checks: write
+
+  # The database-backed suites again on MariaDB 11.8, which some servers run.
+  # Newer versions change defaults under us: 11.6 turned on
+  # innodb_snapshot_isolation, which made concurrent transfers fail (PAR-675).
+  jvm-mariadb-11:
+    name: JVM on MariaDB 11.8
+    uses: ./.github/workflows/jvm-check.yml
+    permissions:
+      contents: read
+      checks: write
+    with:
+      tasks: ':treasury:test :business:test :treasury-api-plugin:test :treasury-rest-api:test'
+      check-name: JVM tests (MariaDB 11.8)
+      mariadb: '11.8'
 
   # PR-only coverage comment for the two plugins with a coverage gate. The gates
   # themselves (line + branch ratchets, in-scope classes) are
@@ -641,7 +656,7 @@ jobs:
   ci-gate:
     name: ci-gate
     if: always()
-    needs: [ release-metadata, changes, jvm, coverage, mutation, api-contract, explorer, migrations, integration, journey ]
+    needs: [ release-metadata, changes, jvm, jvm-mariadb-11, coverage, mutation, api-contract, explorer, migrations, integration, journey ]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions: {}

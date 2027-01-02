@@ -8,8 +8,8 @@
 # github-actions: Dependabot bumps the full-SHA pins in place and rewrites the
 # trailing `# vX.Y.Z` comment, so the pinning convention survives updates. The
 # composite action lives outside .github/workflows, so it is listed explicitly.
-# The mariadb:10.11 service images in the workflows are deliberately not
-# covered: they track production's major, which is changed by hand.
+# The mariadb:10.11 and 11.8 service images in the workflows are deliberately not
+# covered: they track the majors in production, which are changed by hand.
 
 version: 2
 
