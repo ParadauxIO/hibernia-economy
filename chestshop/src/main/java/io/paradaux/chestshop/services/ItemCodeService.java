@@ -16,9 +16,10 @@ import org.bukkit.inventory.ItemStack;
 public interface ItemCodeService {
 
     /**
-     * Runs the one-time metadata re-serialisation if the server's data version advanced.
+     * Rewrites the stored items if the server's data version advanced, or if they were stored before
+     * their text had a fixed order. {@code items.db} is copied first; without a copy nothing is rewritten.
      *
-     * @return whether the data version advanced, so signs may now resolve to different items
+     * @return whether a rewrite was due, so signs may now resolve to different items or codes
      */
     boolean migrateIfNeeded();
 

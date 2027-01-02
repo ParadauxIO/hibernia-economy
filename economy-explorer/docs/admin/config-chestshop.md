@@ -64,7 +64,7 @@ buy and sell after changing these settings.
 | `FIND_QUEUE_WAIT_MILLIS` | `2000` | Longest time in milliseconds a `/find` search waits for queued shop registry writes (trades, toggles, removals) before it reads. After that it reads the rows as they are. `0` or less means it does not wait. `/cs reload` applies a new value. |
 | `ALLOW_AUTO_ITEM_FILL` | `true` | Allows `?` on the item line to fill in the item: from the first item in the connected container, or, when the container is empty, from the item held when clicking the sign afterwards. |
 | `ITEM_REGISTRATION_MAX_NEW_PER_MINUTE` | `20` | Most new item codes one player can store per minute (counted in fixed one-minute windows), shared by `/iteminfo`, shop creation and the `?` sign fill. A player who has used it up gets a message and nothing is stored. Looking up a code that already exists is free, and sales, custom-item integrations and add-on calls are not limited. `0` or less turns the limit off. `/cs reload` applies a new value. |
-| `ITEM_REGISTRATION_MAX_CODE_LENGTH` | `131072` | Longest stored item code, in characters of stored text (128 KB), that may be added. An item over it is refused with a message and nothing is stored; codes already stored are never changed and keep working. `0` or less means no cap. |
+| `ITEM_REGISTRATION_MAX_CODE_LENGTH` | `131072` | Longest stored item code, in characters of stored text (128 KB), that may be added. An item over it is refused with a message and nothing is stored; codes already stored keep working. `0` or less means no cap. |
 | `EXCLUDED_ITEM_ATTRIBUTES` | `[]` | Item-data attributes ignored when deciding whether two items are the same. It applies to **every** item, not just one kind. `[repair-cost]` makes anvil-combined items trade as their plain equivalents, so a combined enchanted book also gets the plain book's [short sign name](/docs/reference/chestshop#potions-and-enchanted-books); buyers can then receive a book that costs more levels to apply. While a container holds both versions, the purchase preview is refused rather than show one and hand over the other. |
 
 ## Admin shops & naming
@@ -143,7 +143,25 @@ also resolves as a vanilla material name. Check the log before adding or editing
 alias value that starts with the text on a sign takes precedence over the vanilla or custom item of
 that name, so an edit can change what existing signs trade.
 
-After a server update that changes the data version, ChestShop reads the registry once at
+### Stored item codes after a server update
+
+The codes on shop signs (`#4aB`) point to items stored in `plugins/ChestShop/items.db`. When a server
+update changes the data version, ChestShop updates the stored items at the next start. The first start
+with this version of ChestShop also does this once. Expect that start to take longer: about 35 seconds
+for 38,000 items on our test machine.
+
+- ChestShop first copies the file to `items-before-<data version>.db` in the same folder, so leave
+  free disk space for a second copy. If the copy fails, nothing is updated, the log says so, and it
+  is tried again at the next start.
+- An item that cannot be read in full is logged and left as it is.
+- Signs keep working. If an item had several codes, the oldest one is now used for `/find` and sales.
+  A shop registered under another code moves to it when its chunk next loads.
+- To go back, stop the server, install the previous ChestShop version, put the copy in place of
+  `items.db`, and remove the `item-order` line from the `version` file so the update runs again later.
+  Signs with a code stored since the copy was made stop working.
+- Delete the copy once you no longer need it.
+
+After such an update, ChestShop reads the registry once at
 startup (until that is done, shop registry updates from signs are paused and shop discovery waits), then re-reads the item
 line of each registered shop sign as its chunk loads, a few signs per tick. A shop whose sign now
 resolves to a different item than the one in the registry is logged (the first 50) and counted.

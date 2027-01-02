@@ -333,6 +333,15 @@ Treasury and Business so a sale can pay a player or a firm.
   creation and the click-to-fill sign call it; a recorded sale, `CustomItemResolver.registerString`
   and the legacy `ItemDatabase` call are not budgeted. Shop creation stores the code only after every
   other check has passed (`ShopCreation.getPendingItem`).
+- **One item, one code (PAR-674).** A code is the row id of the item's stored text in `items.db`, and
+  an item finds its code by that exact text. `StableItemRepresenter` therefore sorts the two parts
+  Paper returns in a changing order: the components and every `hidden_components` list. At startup
+  `ItemCodeService.migrateIfNeeded` rewrites the stored texts when the server's data version has
+  advanced, and once for stores written before the order was fixed (`item-order` in the `version`
+  file). It copies `items.db` to `items-before-<data version>.db` first, and rewrites nothing if that
+  fails. A row that cannot be read in full is left as it was, because Bukkit would otherwise return
+  the item without the unreadable part. If several rows hold the same item, the oldest id is its
+  code; the others still resolve on signs.
 - **Sign shorthands:** `ShorthandItemCodec` gives plain potions and single-enchant books
   a readable sign name (`Bk Sharpness V`, `Spl Healing II`) in place of a `#code`.
   `ItemServiceImpl` consults it after custom resolvers and configured aliases in `parse`,
@@ -340,9 +349,10 @@ Treasury and Business so a sale can pay a player or a firm.
   precedence over shorthands. The unlimited-width name remains the market `item_key` and
   wildcard match target. Creation permissions use `ItemCodeService` directly so aliases
   and shorthands cannot hide item-specific denials.
-  `ShopItemAuditService` (ADT-265) re-reads registered shop signs after a data-version change
+  `ShopItemAuditService` (ADT-265) re-reads registered shop signs after the stored items are updated
   (`ItemCodeService.migrateIfNeeded` returns true) and reports rows whose resolved
-  `MarketService.itemKeyOf` differs from the stored key, without changing them: sign lines are
+  `MarketService.itemKeyOf` is a different item than the stored key (another code for the same item
+  is not reported), without changing them: sign lines are
   read on the main thread in loaded chunks, parsing and keying run off it, and the pass ends after
   30 minutes. Until its registry snapshot is read, `MarketService.holdShopWrites` pauses sign-built registry
   upserts and `MarketResyncServiceImpl` pauses discovery; every path out of the audit's snapshot

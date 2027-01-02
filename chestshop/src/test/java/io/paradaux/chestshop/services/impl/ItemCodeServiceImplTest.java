@@ -20,7 +20,6 @@ import io.paradaux.chestshop.utils.encoding.Base62;
 import java.io.File;
 import java.nio.file.Path;
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import org.bukkit.Material;
@@ -43,7 +42,7 @@ class ItemCodeServiceImplTest extends ServerTest {
 
     /** In-memory stand-in for the MyBatis mapper: an auto-increment id ↔ blob store. */
     private static final class FakeMapper implements ItemCodeMapper {
-        final Map<Integer, String> rows = new HashMap<>();
+        final Map<Integer, String> rows = new java.util.TreeMap<>();
         int seq = 0;
 
         @Override
@@ -77,6 +76,11 @@ class ItemCodeServiceImplTest extends ServerTest {
         @Override
         public void updateBlob(int id, String blob) {
             rows.put(id, blob);
+        }
+
+        @Override
+        public void updateBlobs(List<Item> changed) {
+            changed.forEach(row -> rows.put(row.getId(), row.getBase64ItemCode()));
         }
 
         @Override
@@ -389,7 +393,7 @@ class ItemCodeServiceImplTest extends ServerTest {
 
         org.bukkit.configuration.file.YamlConfiguration cfg = new org.bukkit.configuration.file.YamlConfiguration();
         cfg.set("blob-encoding", 1); // skip the blob migration
-        cfg.set("metadata-version", -5); // below the current (-1) so the re-serialiser runs
+        cfg.set("metadata-version", -5); // below the current one so the re-serialiser runs
         cfg.save(new File(dataFolder, "version"));
 
         assertThat(service.migrateIfNeeded()).isTrue();
@@ -449,7 +453,8 @@ class ItemCodeServiceImplTest extends ServerTest {
     }
 
     @Test
-    void migrateBlobEncoding_leavesAlreadyPlainRowsUntouched() {
+    void migrateBlobEncoding_leavesAlreadyPlainRowsUntouched() throws Exception {
+        writeVersion(dataVersion(), 1, 0); // only the blob migration is due
         String plain = ItemCodeServiceImpl.encodeBlob("==: org.bukkit.inventory.ItemStack\ntype: STONE\n");
         mapper.rows.put(1, plain);
         service.migrateIfNeeded();
@@ -531,13 +536,11 @@ class ItemCodeServiceImplTest extends ServerTest {
 
     @Test
     void migrateIfNeeded_skipsBlobMigration_whenAlreadyAtPlainEncoding() {
-        // Pre-write a version file at the plain blob-encoding + current metadata version.
-        int metaVersion = new ItemStack(Material.STONE).serialize().containsKey("v")
-                ? (int) new ItemStack(Material.STONE).serialize().get("v")
-                : -1;
+        // Pre-write a version file at the plain blob-encoding, the current metadata version and the sorted order.
         org.bukkit.configuration.file.YamlConfiguration cfg = new org.bukkit.configuration.file.YamlConfiguration();
         cfg.set("blob-encoding", 1);
-        cfg.set("metadata-version", metaVersion);
+        cfg.set("metadata-version", dataVersion());
+        cfg.set("item-order", 1);
         try {
             cfg.save(new File(dataFolder, "version"));
         } catch (Exception e) {
@@ -556,30 +559,216 @@ class ItemCodeServiceImplTest extends ServerTest {
 
     /** Replace the service's per-thread {@code yamls} so we can force a StackOverflowError / non-round-trip. */
     private static void setYaml(ItemCodeServiceImpl svc, org.yaml.snakeyaml.Yaml y) throws Exception {
-        java.lang.reflect.Field f = ItemCodeServiceImpl.class.getDeclaredField("yamls");
-        f.setAccessible(true);
-        f.set(svc, ThreadLocal.withInitial(() -> y));
+        for (String name : List.of("yamls", "strictYamls")) {
+            java.lang.reflect.Field f = ItemCodeServiceImpl.class.getDeclaredField(name);
+            f.setAccessible(true);
+            f.set(svc, ThreadLocal.withInitial(() -> y));
+        }
+    }
+
+    private static int dataVersion() {
+        return org.bukkit.Bukkit.getUnsafe().getDataVersion();
+    }
+
+    private void writeVersion(int metadataVersion, int itemOrder, int blobEncoding) throws Exception {
+        org.bukkit.configuration.file.YamlConfiguration cfg = new org.bukkit.configuration.file.YamlConfiguration();
+        cfg.set("blob-encoding", blobEncoding);
+        cfg.set("metadata-version", metadataVersion);
+        cfg.set("item-order", itemOrder);
+        cfg.save(new File(dataFolder, "version"));
+    }
+
+    private static String yamlOf(String blob) {
+        return new String(java.util.Base64.getDecoder().decode(blob), java.nio.charset.StandardCharsets.UTF_8);
+    }
+
+    /** Stores a named diamond, then puts its row back to how a server of an older data version wrote it. */
+    private String storeAsWrittenByAnOlderServer(String name) {
+        ItemStack named = new ItemStack(Material.DIAMOND);
+        ItemMeta meta = named.getItemMeta();
+        meta.setDisplayName(name);
+        named.setItemMeta(meta);
+        String code = service.getOrCreateItemCode(named);
+        int id = Base62.decode(code);
+        String current = yamlOf(mapper.rows.get(id));
+        String older = current.replace("DataVersion: " + dataVersion(), "DataVersion: " + (dataVersion() - 1));
+        assertThat(older).isNotEqualTo(current);
+        mapper.rows.put(id, ItemCodeServiceImpl.encodeBlob(older));
+        return code;
+    }
+
+    private static ItemStack named(String name) {
+        ItemStack item = new ItemStack(Material.DIAMOND);
+        ItemMeta meta = item.getItemMeta();
+        meta.setDisplayName(name);
+        item.setItemMeta(meta);
+        return item;
+    }
+
+    private ItemCodeServiceImpl afterRestart() {
+        return new ItemCodeServiceImpl(mapper, new MaterialServiceImpl(TestConfigs.defaults()), dataFolder);
     }
 
     @Test
-    void migrateIfNeeded_reserialisesWhenDataVersionAdvances() {
-        // MockBukkit's ItemStack.serialize() omits the data-version "v", pinning
-        // currentMetadataVersion() to -1 so the re-serialiser never runs with a non-negative
-        // previous version. Mock ItemStack construction so the synthetic STONE probe reports v=5:
-        // a known older version (0) is upgraded and the new version recorded.
-        writeVersion(1, 0); // blob migration done; metadata-version 0 (>-1) and below the mocked 5
-        mapper.rows.put(1, ItemCodeServiceImpl.encodeBlob("not: [valid: yaml")); // no "\nv: 5\n"
-        mapper.rows.put(2, ItemCodeServiceImpl.encodeBlob("x\nv: 5\n")); // already at v5
-        try (org.mockito.MockedConstruction<ItemStack> mc =
-                org.mockito.Mockito.mockConstruction(ItemStack.class, (m, ctx) -> {
-                    when(m.serialize()).thenReturn(java.util.Map.of("v", 5));
-                    when(m.getItemMeta()).thenReturn(null);
-                })) {
-            service.migrateIfNeeded(); // must not throw
+    void migrateIfNeeded_letsAnItemStoredByAnOlderServerFindItsCodeAgain() throws Exception {
+        String code = storeAsWrittenByAnOlderServer("Elixir");
+        writeVersion(dataVersion() - 1, 1, 1);
+        ItemCodeServiceImpl restarted = afterRestart();
+        assertThat(restarted.findItemCode(named("Elixir"))).isNull();
+
+        assertThat(restarted.migrateIfNeeded()).isTrue();
+
+        assertThat(restarted.findItemCode(named("Elixir"))).isEqualTo(code);
+        assertThat(readVersion().getInt("metadata-version")).isEqualTo(dataVersion());
+        assertThat(restarted.migrateIfNeeded()).isFalse();
+    }
+
+    @Test
+    void migrateIfNeeded_rewritesEveryRowOnce_whenTheyWereStoredWithoutAFixedOrder() throws Exception {
+        String code = service.getOrCreateItemCode(named("Elixir"));
+        // The same item at the current data version, in another order.
+        String sorted = yamlOf(mapper.rows.get(1));
+        String version = "DataVersion: " + dataVersion() + "\n";
+        mapper.rows.put(1, ItemCodeServiceImpl.encodeBlob(version + sorted.replace(version, "")));
+        writeVersion(dataVersion(), 0, 1);
+        ItemCodeServiceImpl restarted = afterRestart();
+        assertThat(restarted.findItemCode(named("Elixir"))).isNull();
+
+        assertThat(restarted.migrateIfNeeded()).isTrue();
+
+        assertThat(restarted.findItemCode(named("Elixir"))).isEqualTo(code);
+        assertThat(readVersion().getInt("item-order")).isEqualTo(1);
+        assertThat(restarted.migrateIfNeeded()).isFalse();
+    }
+
+    @Test
+    void migrateIfNeeded_keepsANewerRecordedVersion_whenOnlyTheOrderIsMissing() throws Exception {
+        writeVersion(dataVersion() + 1, 0, 1);
+
+        assertThat(service.migrateIfNeeded()).isTrue();
+
+        assertThat(readVersion().getInt("metadata-version")).isEqualTo(dataVersion() + 1);
+    }
+
+    @Test
+    void migrateIfNeeded_leavesRowsAlreadyAtTheNewVersionAlone() throws Exception {
+        service.getOrCreateItemCode(named("Current"));
+        storeAsWrittenByAnOlderServer("Older");
+        writeVersion(dataVersion() - 1, 1, 1);
+        ItemCodeMapper spy = org.mockito.Mockito.spy(mapper);
+
+        new ItemCodeServiceImpl(spy, new MaterialServiceImpl(TestConfigs.defaults()), dataFolder).migrateIfNeeded();
+
+        verify(spy).updateBlobs(org.mockito.ArgumentMatchers.argThat(rows -> rows.size() == 1));
+    }
+
+    @Test
+    void migrateIfNeeded_writesMoreRowsThanOneBatchHolds() throws Exception {
+        for (int i = 0; i < 501; i++) {
+            storeAsWrittenByAnOlderServer("Item " + i);
         }
-        org.bukkit.configuration.file.YamlConfiguration after =
-                org.bukkit.configuration.file.YamlConfiguration.loadConfiguration(new File(dataFolder, "version"));
-        assertThat(after.getInt("metadata-version")).isEqualTo(5);
+        writeVersion(dataVersion() - 1, 1, 1);
+
+        service.migrateIfNeeded();
+
+        assertThat(mapper.rows.values())
+                .allSatisfy(blob -> assertThat(yamlOf(blob)).contains("DataVersion: " + dataVersion()));
+    }
+
+    @Test
+    void anItemWithSeveralCodes_isNamedByTheOldest_andTheOthersStillResolve() throws Exception {
+        String first = storeAsWrittenByAnOlderServer("Elixir");
+        // The older text was never found, so the server stored the item again.
+        String second = afterRestart().getOrCreateItemCode(named("Elixir"));
+        assertThat(second).isNotEqualTo(first);
+        writeVersion(dataVersion() - 1, 1, 1);
+        ItemCodeServiceImpl restarted = afterRestart();
+
+        restarted.migrateIfNeeded();
+
+        assertThat(restarted.findItemCode(named("Elixir"))).isEqualTo(first);
+        assertThat(restarted.findItemCode(restarted.getFromCode(second))).isEqualTo(first);
+        assertThat(restarted.getFromCode(second).isSimilar(named("Elixir"))).isTrue();
+    }
+
+    /** Item data this server cannot read, such as a song of a plugin that did not load. */
+    public static final class Unreadable implements org.bukkit.configuration.serialization.ConfigurationSerializable {
+        public static Unreadable deserialize(Map<String, Object> ignored) {
+            throw new IllegalStateException("unknown song");
+        }
+
+        @Override
+        public Map<String, Object> serialize() {
+            return Map.of();
+        }
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(
+            strings = {
+                // the whole item, and a part that Bukkit would drop without an error
+                "==: Unreadable\n",
+                "==: org.bukkit.inventory.ItemStack\nv: 1\ntype: STONE\nmeta: {==: Unreadable}\n",
+            })
+    void migrateIfNeeded_leavesAnItemItCannotReadInFullAsItWas(String yaml) throws Exception {
+        org.bukkit.configuration.serialization.ConfigurationSerialization.registerClass(Unreadable.class, "Unreadable");
+        try {
+            String stored = ItemCodeServiceImpl.encodeBlob(yaml);
+            mapper.rows.put(1, stored);
+            mapper.seq = 1;
+            String code = storeAsWrittenByAnOlderServer("Elixir");
+            writeVersion(dataVersion() - 1, 0, 1);
+
+            service.migrateIfNeeded();
+
+            assertThat(mapper.rows.get(1)).isEqualTo(stored);
+            assertThat(afterRestart().findItemCode(named("Elixir"))).isEqualTo(code);
+        } finally {
+            org.bukkit.configuration.serialization.ConfigurationSerialization.unregisterClass("Unreadable");
+        }
+    }
+
+    private File backup() {
+        return new File(dataFolder, "items-before-" + dataVersion() + ".db");
+    }
+
+    @Test
+    void migrateIfNeeded_copiesTheStoreBeforeRewritingIt() throws Exception {
+        java.nio.file.Files.writeString(dataDir.resolve("items.db"), "as it was");
+        writeVersion(dataVersion() - 1, 1, 1);
+
+        service.migrateIfNeeded();
+
+        assertThat(backup()).hasContent("as it was");
+        assertThat(dataFolder.list()).containsExactlyInAnyOrder("items.db", backup().getName(), "version");
+    }
+
+    @Test
+    void migrateIfNeeded_keepsTheCopyOfAnEarlierAttempt() throws Exception {
+        java.nio.file.Files.writeString(dataDir.resolve("items.db"), "partly rewritten");
+        java.nio.file.Files.writeString(backup().toPath(), "as it was");
+        writeVersion(dataVersion() - 1, 1, 1);
+
+        service.migrateIfNeeded();
+
+        assertThat(backup()).hasContent("as it was");
+        assertThat(readVersion().getInt("metadata-version")).isEqualTo(dataVersion());
+    }
+
+    @Test
+    void migrateIfNeeded_rewritesNothing_whenTheStoreCannotBeCopied() throws Exception {
+        storeAsWrittenByAnOlderServer("Elixir");
+        Map<Integer, String> before = Map.copyOf(mapper.rows);
+        java.nio.file.Files.writeString(dataDir.resolve("items.db"), "as it was");
+        // A folder that is not empty is in the way of the copy.
+        java.nio.file.Files.createDirectories(dataDir.resolve(backup().getName() + ".part/in-the-way"));
+        writeVersion(dataVersion() - 1, 1, 1);
+
+        assertThat(service.migrateIfNeeded()).isTrue();
+
+        assertThat(mapper.rows).isEqualTo(before);
+        assertThat(backup()).doesNotExist();
+        assertThat(readVersion().getInt("metadata-version")).isEqualTo(dataVersion() - 1); // tried again next start
     }
 
     @Test

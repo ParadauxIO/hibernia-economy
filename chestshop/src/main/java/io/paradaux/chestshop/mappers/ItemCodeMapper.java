@@ -1,14 +1,13 @@
 package io.paradaux.chestshop.mappers;
 
 import io.paradaux.chestshop.model.Item;
+import java.util.List;
 import org.apache.ibatis.annotations.Insert;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Options;
 import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Select;
 import org.apache.ibatis.annotations.Update;
-
-import java.util.List;
 
 /**
  * MyBatis mapper for the {@code items} table ({@code items.db}) — the auto-increment id
@@ -35,8 +34,11 @@ public interface ItemCodeMapper {
 
     // ---- Queries ---------------------------------------------------------------
 
-    /** The id of an existing row whose blob equals {@code blob}, or {@code null}. */
-    @Select("SELECT id FROM items WHERE code = #{blob} LIMIT 1")
+    /**
+     * The id of the row whose blob equals {@code blob}, or {@code null}. Several rows can hold the same
+     * item (PAR-674); the oldest one is the item's code, so that all of them lead to one.
+     */
+    @Select("SELECT id FROM items WHERE code = #{blob} ORDER BY id LIMIT 1")
     Integer findIdByBlob(@Param("blob") String blob);
 
     /** Inserts a new blob; the generated id is set back onto {@code item}. */
@@ -48,9 +50,19 @@ public interface ItemCodeMapper {
     @Select("SELECT code FROM items WHERE id = #{id}")
     String findBlobById(@Param("id") int id);
 
-    /** Replaces the blob stored under {@code id} (used by the metadata re-serialiser). */
+    /** Replaces the blob stored under {@code id} (used by the blob encoding migration). */
     @Update("UPDATE items SET code = #{blob} WHERE id = #{id}")
     void updateBlob(@Param("id") int id, @Param("blob") String blob);
+
+    /** Replaces the blobs of many existing rows in one commit, which is far faster than one commit each. */
+    @Insert("""
+            <script>
+            INSERT INTO items(id, code) VALUES
+            <foreach collection="rows" item="row" separator=",">(#{row.id}, #{row.base64ItemCode})</foreach>
+            ON CONFLICT(id) DO UPDATE SET code = excluded.code
+            </script>
+            """)
+    void updateBlobs(@Param("rows") List<Item> rows);
 
     /** Every stored id, ascending — the metadata migration fetches/updates each blob by id. */
     @Select("SELECT id FROM items ORDER BY id")

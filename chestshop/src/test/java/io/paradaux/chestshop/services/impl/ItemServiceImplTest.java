@@ -78,6 +78,11 @@ class ItemServiceImplTest extends ServerTest {
         }
 
         @Override
+        public void updateBlobs(List<Item> changed) {
+            changed.forEach(row -> rows.put(row.getId(), row.getBase64ItemCode()));
+        }
+
+        @Override
         public List<Integer> findAllIds() {
             return new ArrayList<>(rows.keySet());
         }

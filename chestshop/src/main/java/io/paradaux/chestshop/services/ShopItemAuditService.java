@@ -1,9 +1,10 @@
 package io.paradaux.chestshop.services;
 
 /**
- * After a server data-version change, re-reads the item of each active shop sign and reports the
- * shops whose sign now resolves to a different item than the one registered (ADT-265). Shops are
- * only reported, never deactivated or changed.
+ * After the stored items are updated (see {@link ItemCodeService#migrateIfNeeded}), re-reads the item
+ * of each active shop sign and reports the shops whose sign now resolves to a different item than the
+ * one registered (ADT-265). Another code for the same item is not a difference. Shops are only
+ * reported, never deactivated or changed.
  *
  * <p>The registry is read once on a worker thread, before shop discovery rewrites any row. Sign
  * lines are then read on the main thread in small per-tick batches, only in loaded chunks (a chunk
