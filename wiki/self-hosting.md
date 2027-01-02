@@ -173,7 +173,8 @@ your money supply is how far below zero they are.
 Nothing else needs seeding:
 
 - **Players** get a personal account on first join, paid the configured
-  starting balance once. Players who have never joined can't be looked up by
+  starting balance once. Someone who has played on the server before and already has
+  an account is not paid it, even at zero. Players who have never joined can't be looked up by
   name.
 - **Other government accounts** (departments, a central bank) are created in
   game with `/government account create <name>`. Fund one with

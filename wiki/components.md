@@ -235,6 +235,7 @@ These are relationship reads, not permission or Treasury account-status checks.
 A proprietor can own several firms, so filtering Treasury accounts by owner is not
 a substitute for firm lookup. None of these reads creates an account; use
 `resolveOrCreatePersonal` only when creation and starting-balance funding are intended.
+It funds only an account it creates; an existing account is never funded, even at zero.
 Within a compatible API major version, the default `getAccountIds` implementation
 throws `UnsupportedOperationException`
 rather than silently reporting an incomplete list. No migration is needed.
