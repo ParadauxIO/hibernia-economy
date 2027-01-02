@@ -184,11 +184,16 @@ Nothing else needs seeding:
 
 ## Coming from another economy plugin
 
-There is no built-in importer for balances. You can:
+From EssentialsX, follow [Importing balances](importing-balances.md) **before**
+Treasury and EssentialsX ever run together. Started in the wrong order,
+EssentialsX overwrites the balances in its own files.
+
+There is no importer for other plugins. You can:
 
 - Set balances by hand once players have joined: `/eco set <player> <amount>`, then the same command with `confirm` on the end
   from the console, scripted over RCON for many players. Each one is an `Eco`
   transfer with a full audit trail.
+- Add a source to [`ops/economy-import`](../ops/economy-import/README.md#adding-another-source).
 - Write a provider for Treasury's `IngestApi` (in the `treasury-api` jar) and
   run it with `/treasury admin ingest <source>`. The command finds a
   registered provider for that source; none ship with this repository.

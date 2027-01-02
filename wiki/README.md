@@ -12,6 +12,8 @@ the code.
 
 - **[Self-hosting](self-hosting.md)** — stand up your own economy: database, plugins, first start, how money enters the ledger, REST API and Explorer.
 
+- **[Importing balances](importing-balances.md)** — move player balances from EssentialsX to Treasury in one maintenance window, without losing them.
+
 - **[Release feature flags](feature-flags.md)** — guard incomplete mechanics and Explorer features, manage rollout and disable safely.
 
 - **[Firm access rollout](firm-access-rollout.md)** — the staged rollout of granular firm permissions and the three flags that control it.
