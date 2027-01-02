@@ -2,7 +2,6 @@ package io.paradaux.treasury.services.impl;
 
 import static io.paradaux.treasury.services.impl.DiscordWebhooks.escapeJson;
 import static io.paradaux.treasury.services.impl.DiscordWebhooks.field;
-import static io.paradaux.treasury.services.impl.DiscordWebhooks.formatMoney;
 
 import com.google.inject.Inject;
 import io.paradaux.common.Http;
@@ -63,7 +62,7 @@ public class FineWebhookServiceImpl implements FineWebhookService {
 
         String target = targetLabel(fine);
         String account = accountLabel(fine.getGovAccountId());
-        String amount = formatMoney(fine.getAmount());
+        String amount = accountService.formatAmount(fine.getAmount());
         String actorName = issued ? actorLabel(fine.getIssuedBy()) : actorLabel(fine.getRevokedBy());
 
         StringBuilder fields = new StringBuilder();

@@ -6,11 +6,13 @@ import com.google.inject.name.Named;
 import io.paradaux.chestshop.model.FoundShop;
 import java.io.File;
 import java.io.IOException;
+import java.math.BigDecimal;
 import java.math.BigInteger;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Function;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.minimessage.MiniMessage;
 import org.bukkit.Material;
@@ -24,14 +26,18 @@ import org.bukkit.inventory.ItemStack;
 public final class FindPresentation {
     private YamlConfiguration settings = new YamlConfiguration();
     private final File folder;
+    private final Function<BigDecimal, String> money;
 
     public FindPresentation() {
         folder = null;
+        money = BigDecimal::toPlainString;
     }
 
+    /** Amounts use the economy's own format, so they match the rest of the server. */
     @Inject
-    public FindPresentation(@Named("dataFolder") File folder) {
+    public FindPresentation(@Named("dataFolder") File folder, EconomyService economy) {
         this.folder = folder;
+        this.money = economy::format;
         reload();
     }
 
@@ -107,11 +113,12 @@ public final class FindPresentation {
 
     public Component title(FoundShop shop, ShopDisplayService displays) {
         return render(
-                settings.getString(prefix(shop) + ".display-name", "<aqua>%owner%</aqua>"), new Values(shop, displays));
+                settings.getString(prefix(shop) + ".display-name", "<aqua>%owner%</aqua>"),
+                new Values(shop, displays, money));
     }
 
     public List<Component> lore(FoundShop shop, ShopDisplayService displays) {
-        Values values = new Values(shop, displays);
+        Values values = new Values(shop, displays, money);
         return loreTemplates(shop).stream().map(line -> render(line, values)).toList();
     }
 
@@ -134,7 +141,7 @@ public final class FindPresentation {
 
     public Component details(FoundShop shop, ShopDisplayService displays) {
         String name = settings.getString(prefix(shop) + ".display-name", "<aqua>%owner%</aqua>");
-        return render(name + "\n" + String.join("\n", loreTemplates(shop)), new Values(shop, displays));
+        return render(name + "\n" + String.join("\n", loreTemplates(shop)), new Values(shop, displays, money));
     }
 
     /**
@@ -179,11 +186,13 @@ public final class FindPresentation {
     private static final class Values {
         private final FoundShop shop;
         private final ShopDisplayService displays;
+        private final Function<BigDecimal, String> money;
         private final Map<String, String> escaped = new HashMap<>();
 
-        Values(FoundShop shop, ShopDisplayService displays) {
+        Values(FoundShop shop, ShopDisplayService displays, Function<BigDecimal, String> money) {
             this.shop = shop;
             this.displays = displays;
+            this.money = money;
         }
 
         String escaped(String key) {
@@ -207,9 +216,7 @@ public final class FindPresentation {
                 case "account-balance" ->
                     shop.unlimitedFunds()
                             ? "Unlimited"
-                            : shop.accountBalance() == null
-                                    ? "Unknown"
-                                    : String.format(java.util.Locale.ROOT, "$%.2f", shop.accountBalance());
+                            : shop.accountBalance() == null ? "Unknown" : money.apply(shop.accountBalance());
                 case "affordable-batches" -> {
                     BigInteger batches = shop.affordableBatches();
                     yield batches == null ? unbounded() : batches.toString();
@@ -231,13 +238,13 @@ public final class FindPresentation {
             };
         }
 
+        private String price(Double value) {
+            return value == null ? "—" : money.apply(BigDecimal.valueOf(value));
+        }
+
         private String unbounded() {
             return shop.unlimitedAffordableBatches() ? "Unlimited" : "Unknown";
         }
-    }
-
-    private static String price(Double value) {
-        return value == null ? "—" : String.format(java.util.Locale.ROOT, "$%.2f", value);
     }
 
     private static YamlConfiguration load(File file) {

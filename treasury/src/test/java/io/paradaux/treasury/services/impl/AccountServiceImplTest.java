@@ -684,6 +684,25 @@ class AccountServiceImplTest {
     }
 
     @Test
+    void formatAmount_canPutTheSymbolAfterTheAmount() throws Exception {
+        EconomyConfiguration config = TestConfigs.economy();
+        java.lang.reflect.Field format = EconomyConfiguration.class.getDeclaredField("economyFormat");
+        format.setAccessible(true);
+        format.set(config, "#,##0.00'kr'");
+        var krunas = new AccountServiceImpl(
+                accountMapper,
+                membershipMapper,
+                redirectCache,
+                new PersonalAccountCache(),
+                config,
+                TestConfigs.commandLimits(),
+                FeatureFlagApi.DISABLED);
+
+        assertThat(krunas.formatAmount(new BigDecimal("1234.5"))).isEqualTo("1,234.50kr");
+        assertThat(krunas.formatAmount(new BigDecimal("-0.5"))).isEqualTo("-0.50kr");
+    }
+
+    @Test
     void currencyNames_areReadFromConfig() {
         assertThat(svc.getCurrencyNameSingular()).isEqualTo("Dollar");
         assertThat(svc.getCurrencyNamePlural()).isEqualTo("Dollars");

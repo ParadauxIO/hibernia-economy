@@ -18,6 +18,7 @@ import io.paradaux.treasury.model.economy.TransferRequest;
 import io.paradaux.treasury.model.tax.TaxCollection;
 import io.paradaux.treasury.model.tax.TaxCycleType;
 import io.paradaux.treasury.model.tax.TaxResult;
+import io.paradaux.treasury.services.AccountService;
 import io.paradaux.treasury.services.EconomyNotifier;
 import io.paradaux.treasury.services.LedgerService;
 import io.paradaux.treasury.services.TaxCycleRegistry;
@@ -53,6 +54,9 @@ class TaxApiImplTest {
     AccountMapper accounts;
 
     @Mock
+    AccountService accountService;
+
+    @Mock
     TaxCycleRegistry registry;
 
     @Mock
@@ -60,7 +64,15 @@ class TaxApiImplTest {
 
     private TaxApiImpl api(SourceIncomeTaxConfiguration sit, TaxCycleConfiguration cycles) {
         return new TaxApiImpl(
-                ledger, accounts, TestConfigs.government(), cycles, sit, registry, notifier, key -> false);
+                ledger,
+                accounts,
+                accountService,
+                TestConfigs.government(),
+                cycles,
+                sit,
+                registry,
+                notifier,
+                key -> false);
     }
 
     private TaxApiImpl api() {
@@ -271,6 +283,7 @@ class TaxApiImplTest {
         when(accounts.findPersonalAccountId(player)).thenReturn(12);
         when(accounts.findActiveGovernmentAccountByName("IncomeTax")).thenReturn(account(55));
         when(ledger.transferChecked(any())).thenReturn(created(1L));
+        when(accountService.formatAmount(new BigDecimal("100.00"))).thenReturn("100.00kr");
         TaxApiImpl api = api(
                 SourceIncomeTaxConfiguration.forTesting(
                         true, new BigDecimal("0.10"), "IncomeTax", Map.of("Realty", new BigDecimal("0.0001"))),
@@ -282,6 +295,7 @@ class TaxApiImplTest {
         TransferRequest req = capturedTransfer();
         assertThat(req.fromAccountId()).isEqualTo(12);
         assertThat(req.toAccountId()).isEqualTo(55);
+        assertThat(req.message()).isEqualTo("Income tax on deposit from Jobs (100.00kr)");
         verify(registry).recordCollected(55, "source-income-tax", new BigDecimal("10.00"));
     }
 

@@ -142,6 +142,22 @@ describe('formatMoney', () => {
     expect(formatMoney(150n, { currency: '£' })).toBe('£1.50');
   });
 
+  it('puts the currency after the amount when the symbol says so', () => {
+    const currency = '{amount}kr';
+    expect(formatMoney(123450n, { currency })).toBe('1,234.50kr');
+    expect(formatMoney(-123450n, { currency })).toBe('−1,234.50kr');
+    expect(formatMoney(100n, { currency, sign: 'always' })).toBe('+1.00kr');
+    expect(formatMoney(99999n, { currency, compact: true })).toBe('999.99kr');
+    // A no-break space keeps the unit letter apart from the currency.
+    expect(formatMoney(-125_000_000n, { currency, compact: true })).toBe('−1.25M\u00a0kr');
+  });
+
+  it('follows a template exactly when it has its own spacing or a prefix', () => {
+    expect(formatMoney(125_000_000n, { currency: '{amount} kr', compact: true })).toBe('1.25M kr');
+    expect(formatMoney(150n, { currency: '€{amount}' })).toBe('€1.50');
+    expect(formatMoney(150n, { currency: 'kr' })).toBe('kr1.50');
+  });
+
   it('shows an em dash for malformed strings', () => {
     expect(formatMoney('abc')).toBe('—');
   });

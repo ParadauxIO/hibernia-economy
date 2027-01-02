@@ -46,6 +46,9 @@ rate-limit:
 # is single-holder via the rate-limit Redis lease; with no Redis it runs in
 # single-process mode. Disable it entirely with WEBHOOK_ENABLED=false.
 treasury:
+  # Shown before amounts in Discord messages. Put {amount} where the number goes to
+  # show it after instead: "{amount}kr" gives 1,234.50kr.
+  currency-symbol: ${TREASURY_CURRENCY_SYMBOL:$}
   apps:
     # Optional Discord webhook told when a developer app's addresses change.
     staff-discord-webhook: ${APPS_STAFF_DISCORD_WEBHOOK:}

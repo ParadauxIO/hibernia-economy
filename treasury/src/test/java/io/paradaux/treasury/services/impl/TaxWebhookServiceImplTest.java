@@ -2,11 +2,15 @@ package io.paradaux.treasury.services.impl;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 import com.sun.net.httpserver.HttpServer;
 import io.paradaux.treasury.internal.model.config.DiscordWebhookConfiguration;
 import io.paradaux.treasury.internal.model.tax.TaxCycleReport;
 import io.paradaux.treasury.model.tax.TaxCycleType;
+import io.paradaux.treasury.services.AccountService;
 import io.paradaux.treasury.testsupport.TestConfigs;
 import java.io.IOException;
 import java.math.BigDecimal;
@@ -23,6 +27,7 @@ import org.junit.jupiter.api.Test;
 
 class TaxWebhookServiceImplTest {
 
+    private final AccountService accountService = mock(AccountService.class);
     private HttpServer server;
     private final AtomicReference<String> lastPayload = new AtomicReference<>();
     private final AtomicInteger callCount = new AtomicInteger();
@@ -40,6 +45,7 @@ class TaxWebhookServiceImplTest {
             exchange.close();
         });
         server.start();
+        when(accountService.formatAmount(any())).thenAnswer(call -> call.getArgument(0) + "kr");
     }
 
     @AfterEach
@@ -50,7 +56,7 @@ class TaxWebhookServiceImplTest {
     @Test
     void sendCycleReport_disabled_skipsHttpCall() {
         DiscordWebhookConfiguration cfg = TestConfigs.discordWebhook(false, hookUrl());
-        TaxWebhookServiceImpl svc = new TaxWebhookServiceImpl(cfg);
+        TaxWebhookServiceImpl svc = new TaxWebhookServiceImpl(cfg, accountService);
 
         svc.sendCycleReport(scheduledReport());
 
@@ -60,7 +66,7 @@ class TaxWebhookServiceImplTest {
     @Test
     void sendCycleReport_enabledButBlankUrl_skipsHttpCall() {
         DiscordWebhookConfiguration cfg = TestConfigs.discordWebhook(true, "");
-        TaxWebhookServiceImpl svc = new TaxWebhookServiceImpl(cfg);
+        TaxWebhookServiceImpl svc = new TaxWebhookServiceImpl(cfg, accountService);
 
         svc.sendCycleReport(scheduledReport());
 
@@ -70,7 +76,7 @@ class TaxWebhookServiceImplTest {
     @Test
     void sendCycleReport_scheduled_postsGreenEmbedWithCounts() {
         DiscordWebhookConfiguration cfg = TestConfigs.discordWebhook(true, hookUrl());
-        TaxWebhookServiceImpl svc = new TaxWebhookServiceImpl(cfg);
+        TaxWebhookServiceImpl svc = new TaxWebhookServiceImpl(cfg, accountService);
 
         svc.sendCycleReport(scheduledReport());
 
@@ -79,7 +85,7 @@ class TaxWebhookServiceImplTest {
         assertThat(body).contains("\"color\":5763719"); // green for scheduled
         assertThat(body).contains("WEEKLY Tax Cycle Complete");
         assertThat(body).contains("Total Collected");
-        assertThat(body).contains("$300.00");
+        assertThat(body).contains("300.00kr").contains("**DCGovernment**: +250.00kr");
         assertThat(body).contains("DCGovernment");
         assertThat(body).contains("balance-tax");
         assertThat(body).contains("3 collected");
@@ -90,7 +96,7 @@ class TaxWebhookServiceImplTest {
     @Test
     void sendCycleReport_manual_postsOrangeEmbedWithTriggeredBy() {
         DiscordWebhookConfiguration cfg = TestConfigs.discordWebhook(true, hookUrl());
-        TaxWebhookServiceImpl svc = new TaxWebhookServiceImpl(cfg);
+        TaxWebhookServiceImpl svc = new TaxWebhookServiceImpl(cfg, accountService);
 
         svc.sendCycleReport(manualReport("rian"));
 
@@ -103,7 +109,7 @@ class TaxWebhookServiceImplTest {
     @Test
     void sendCycleReport_escapesQuotesAndBackslashesInTriggeredBy() {
         DiscordWebhookConfiguration cfg = TestConfigs.discordWebhook(true, hookUrl());
-        TaxWebhookServiceImpl svc = new TaxWebhookServiceImpl(cfg);
+        TaxWebhookServiceImpl svc = new TaxWebhookServiceImpl(cfg, accountService);
 
         svc.sendCycleReport(manualReport("evil\"name\\with\nnewline"));
 
@@ -114,7 +120,7 @@ class TaxWebhookServiceImplTest {
     @Test
     void sendCycleReport_emptyMaps_renderAsDash() {
         DiscordWebhookConfiguration cfg = TestConfigs.discordWebhook(true, hookUrl());
-        TaxWebhookServiceImpl svc = new TaxWebhookServiceImpl(cfg);
+        TaxWebhookServiceImpl svc = new TaxWebhookServiceImpl(cfg, accountService);
 
         TaxCycleReport empty = new TaxCycleReport(
                 TaxCycleType.MONTHLY,
@@ -139,7 +145,7 @@ class TaxWebhookServiceImplTest {
     void sendCycleReport_serverError_doesNotThrow() {
         responseStatus = 500;
         DiscordWebhookConfiguration cfg = TestConfigs.discordWebhook(true, hookUrl());
-        TaxWebhookServiceImpl svc = new TaxWebhookServiceImpl(cfg);
+        TaxWebhookServiceImpl svc = new TaxWebhookServiceImpl(cfg, accountService);
 
         // Should not propagate
         svc.sendCycleReport(scheduledReport());
@@ -152,7 +158,7 @@ class TaxWebhookServiceImplTest {
         // No server listening — HttpClient throws IOException, the service must swallow it.
         DiscordWebhookConfiguration cfg =
                 TestConfigs.discordWebhook(true, "http://127.0.0.1:1/never-listens"); // port 1 reliably refused
-        TaxWebhookServiceImpl svc = new TaxWebhookServiceImpl(cfg);
+        TaxWebhookServiceImpl svc = new TaxWebhookServiceImpl(cfg, accountService);
 
         assertThatCode(() -> svc.sendCycleReport(scheduledReport())).doesNotThrowAnyException();
     }

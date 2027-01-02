@@ -2,12 +2,12 @@ package io.paradaux.treasury.services.impl;
 
 import static io.paradaux.treasury.services.impl.DiscordWebhooks.escapeJson;
 import static io.paradaux.treasury.services.impl.DiscordWebhooks.field;
-import static io.paradaux.treasury.services.impl.DiscordWebhooks.formatMoney;
 
 import com.google.inject.Inject;
 import io.paradaux.common.Http;
 import io.paradaux.treasury.internal.model.config.DiscordWebhookConfiguration;
 import io.paradaux.treasury.internal.model.tax.TaxCycleReport;
+import io.paradaux.treasury.services.AccountService;
 import io.paradaux.treasury.services.TaxWebhookService;
 import java.math.BigDecimal;
 import java.net.http.HttpClient;
@@ -28,11 +28,13 @@ public class TaxWebhookServiceImpl implements TaxWebhookService {
     private static final int COLOR_MANUAL = 0xE67E22; // orange
 
     private final DiscordWebhookConfiguration config;
+    private final AccountService accountService;
     private final HttpClient httpClient;
 
     @Inject
-    public TaxWebhookServiceImpl(DiscordWebhookConfiguration config) {
+    public TaxWebhookServiceImpl(DiscordWebhookConfiguration config, AccountService accountService) {
         this.config = config;
+        this.accountService = accountService;
         this.httpClient = Http.client();
     }
 
@@ -65,7 +67,7 @@ public class TaxWebhookServiceImpl implements TaxWebhookService {
         StringBuilder fields = new StringBuilder();
 
         // Total collected
-        fields.append(field("💰 Total Collected", formatMoney(report.totalCollected()), false));
+        fields.append(field("💰 Total Collected", accountService.formatAmount(report.totalCollected()), false));
         fields.append(",");
 
         // By destination account
@@ -93,12 +95,15 @@ public class TaxWebhookServiceImpl implements TaxWebhookService {
                 + "}]}";
     }
 
-    private static String buildMapLines(Map<String, BigDecimal> map) {
+    private String buildMapLines(Map<String, BigDecimal> map) {
         if (map == null || map.isEmpty()) return "—";
         StringBuilder sb = new StringBuilder();
         for (Map.Entry<String, BigDecimal> entry : map.entrySet()) {
             if (!sb.isEmpty()) sb.append("\n");
-            sb.append("**").append(entry.getKey()).append("**: +").append(formatMoney(entry.getValue()));
+            sb.append("**")
+                    .append(entry.getKey())
+                    .append("**: +")
+                    .append(accountService.formatAmount(entry.getValue()));
         }
         return sb.toString();
     }

@@ -1,4 +1,5 @@
 import { CURRENCY_SYMBOL } from '@/lib/currency';
+import { withCurrency } from '@/lib/money';
 
 // Shop sign prices for display. A unit price is a quote (it can be a fraction
 // of a cent, e.g. 16.00 for 64 items), never summed, so a number is fine here;
@@ -24,5 +25,5 @@ export function priceToCents(value: string | null | undefined): string | null {
 }
 
 export function formatShopPrice(price: number | null, currency: string = CURRENCY_SYMBOL): string {
-  return price === null ? 'Unavailable' : currency + price.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 4 });
+  return price === null ? 'Unavailable' : withCurrency(currency, price.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 4 }));
 }

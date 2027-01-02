@@ -1,15 +1,12 @@
 package io.paradaux.treasury.services.impl;
 
-import lombok.extern.slf4j.Slf4j;
-
-import java.math.BigDecimal;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
-import java.text.DecimalFormat;
 import java.time.Duration;
+import lombok.extern.slf4j.Slf4j;
 
 /**
  * Shared helpers for posting Discord webhook embeds — the small HTTP/JSON
@@ -58,11 +55,6 @@ final class DiscordWebhooks {
         return "{\"name\":\"" + escapeJson(name) + "\","
                 + "\"value\":\"" + escapeJson(v) + "\","
                 + "\"inline\":" + inline + "}";
-    }
-
-    static String formatMoney(BigDecimal amount) {
-        if (amount == null) return "$0.00";
-        return new DecimalFormat("$#,##0.00").format(amount);
     }
 
     static String escapeJson(String s) {

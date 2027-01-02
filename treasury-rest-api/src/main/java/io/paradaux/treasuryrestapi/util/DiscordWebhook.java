@@ -32,6 +32,8 @@ public final class DiscordWebhook {
     // /api/webhooks/<id>/<token>, optionally version-pinned (/api/v10/webhooks/…).
     private static final Pattern PATH = Pattern.compile("^/api(/v\\d+)?/webhooks/\\d+/.+");
 
+    private static final String AMOUNT_SLOT = "{amount}";
+
     private static final int COLOR_CREDIT = 0x2ECC71; // green
     private static final int COLOR_DEBIT = 0xE74C3C; // red
 
@@ -45,13 +47,13 @@ public final class DiscordWebhook {
                 && PATH.matcher(path).matches();
     }
 
-    /** Builds the Discord embed payload for a due delivery. */
-    public static Payload toPayload(DueDelivery d) {
+    /** Builds the Discord embed payload for a due delivery. {@code currency} is as in {@link #money}. */
+    public static Payload toPayload(DueDelivery d, String currency) {
         BigDecimal amount = d.getAmount() != null ? d.getAmount() : BigDecimal.ZERO;
         boolean credit = amount.signum() >= 0;
 
         List<Field> fields = new ArrayList<>();
-        fields.add(new Field("Amount", money(amount), true));
+        fields.add(new Field("Amount", money(amount, currency), true));
         fields.add(new Field("Account", "#" + d.getAccountId(), true));
         fields.add(new Field("Transaction", "#" + d.getTxnId(), true));
         if (d.getCounterpartyAccountId() != null) {
@@ -101,12 +103,16 @@ public final class DiscordWebhook {
         return new Message(content.toString(), new AllowedMentions(List.of()));
     }
 
-    /** Signed, grouped money string: {@code +$1,234.56} / {@code -$500.00}. */
-    private static String money(BigDecimal amount) {
+    /**
+     * Signed, grouped money string: {@code +$1,234.56} / {@code -$500.00}. The currency goes
+     * before the number unless it says where: <code>{amount}kr</code> gives {@code +1,234.56kr}.
+     */
+    private static String money(BigDecimal amount, String currency) {
         // DecimalFormat is not thread-safe; build a fresh instance per call rather
         // than sharing a static one across webhook-delivery threads.
         String sign = amount.signum() < 0 ? "-" : "+";
-        return sign + "$" + new DecimalFormat("#,##0.00").format(amount.abs());
+        String number = new DecimalFormat("#,##0.00").format(amount.abs());
+        return sign + (currency.contains(AMOUNT_SLOT) ? currency.replace(AMOUNT_SLOT, number) : currency + number);
     }
 
     /**

@@ -6,17 +6,27 @@ import static org.mockito.Mockito.*;
 import io.paradaux.chestshop.model.FoundShop;
 import io.paradaux.chestshop.support.ServerTest;
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import org.bukkit.World;
 import org.bukkit.entity.Player;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 class FindPresentationTest extends ServerTest {
     @TempDir
     Path root;
+
+    private final EconomyService economy = mock(EconomyService.class);
+
+    @BeforeEach
+    void formatMoneyAsTheServerDoes() {
+        when(economy.format(any(BigDecimal.class)))
+                .thenAnswer(call -> call.getArgument(0, BigDecimal.class).setScale(2, RoundingMode.HALF_EVEN) + "kr");
+    }
 
     @Test
     void importsLegacyPresentationOnceAndHonorsSubsequentNativeChanges() throws Exception {
@@ -25,7 +35,7 @@ class FindPresentationTest extends ServerTest {
         Files.writeString(
                 root.resolve("ChestShopDatabase/settings.yml"),
                 "shop-preview-scale: 0.85\nshop-preview-default-visibility: false\nshop-icon-left-click-command: 'compass transit <x> <y> <z>'\nshop-template-both:\n  material: ENDER_CHEST\n  display-name: '%owner%'\n  lore: ['Quantity %quantity% Capacity %capacity%']\n");
-        var presentation = new FindPresentation(root.resolve("ChestShop").toFile());
+        var presentation = new FindPresentation(root.resolve("ChestShop").toFile(), economy);
         assertThat(presentation.previewScale()).isEqualTo(0.85f);
         assertThat(presentation.defaultVisible()).isFalse();
         assertThat(presentation.command(shop(), true)).isEqualTo("compass transit -3 64 8");
@@ -64,14 +74,14 @@ class FindPresentationTest extends ServerTest {
                     config,
                     "shop-template-both:\n  material: " + material
                             + "\nshop-icon-left-click-command: \"one\\ntwo\"\nshop-icon-right-click-command: \"one\\rtwo\"\n");
-            var presentation = new FindPresentation(root.toFile());
+            var presentation = new FindPresentation(root.toFile(), economy);
             assertThat(presentation.icon(shop())).isNull();
             presentation.navigate(player, shop(), true);
             presentation.navigate(player, shop(), false);
         }
         verify(player, never()).performCommand(anyString());
         Files.writeString(config, "shop-icon-left-click-command: '/find <x>'\nshop-icon-right-click-command: ''\n");
-        var presentation = new FindPresentation(root.toFile());
+        var presentation = new FindPresentation(root.toFile(), economy);
         presentation.navigate(player, shop(), true);
         presentation.navigate(player, shop(), false);
         verify(player).performCommand("find -3");
@@ -82,12 +92,12 @@ class FindPresentationTest extends ServerTest {
         Files.createDirectories(root.resolve("ChestShop"));
         Path file = root.resolve("ChestShop/find.yml");
         Files.writeString(file, "shop-preview-scale: 2\n");
-        var presentation = new FindPresentation(file.getParent().toFile());
+        var presentation = new FindPresentation(file.getParent().toFile(), economy);
         Files.writeString(file, "shop-preview-scale: [unterminated");
         assertThat(presentation.reload()).isFalse(); // logs the error and reports it instead of throwing
         assertThat(presentation.previewScale()).isEqualTo(2f);
         assertThat(Files.readString(file)).isEqualTo("shop-preview-scale: [unterminated");
-        assertThat(new FindPresentation(file.getParent().toFile()).previewScale())
+        assertThat(new FindPresentation(file.getParent().toFile(), economy).previewScale())
                 .isEqualTo(0.5f); // defaults when there is nothing earlier to keep
     }
 
@@ -95,7 +105,7 @@ class FindPresentationTest extends ServerTest {
     void invalidScaleFallsBackToSaneDefault() throws Exception {
         Files.createDirectories(root.resolve("ChestShop"));
         Files.writeString(root.resolve("ChestShop/find.yml"), "shop-preview-scale: -1\n");
-        assertThat(new FindPresentation(root.resolve("ChestShop").toFile()).previewScale())
+        assertThat(new FindPresentation(root.resolve("ChestShop").toFile(), economy).previewScale())
                 .isEqualTo(0.5f);
     }
 
@@ -105,7 +115,7 @@ class FindPresentationTest extends ServerTest {
         Path config = root.resolve("ChestShop/find.yml");
         String yaml = "shop-template-both:\n  lore: ['Custom capacity %capacity%']\n";
         Files.writeString(config, yaml);
-        var presentation = new FindPresentation(config.getParent().toFile());
+        var presentation = new FindPresentation(config.getParent().toFile(), economy);
         var displays = mock(ShopDisplayService.class);
         var shop = funded(new BigDecimal("31.99"), new BigDecimal("16.00"), false);
         String lore = String.join(
@@ -113,10 +123,27 @@ class FindPresentationTest extends ServerTest {
                 presentation.lore(shop, displays).stream()
                         .map(PlainTextComponentSerializer.plainText()::serialize)
                         .toList());
-        assertThat(lore).contains("Custom capacity 27", "Account balance: $31.99", "Affordable batches: 1 | Items: 16");
+        assertThat(lore)
+                .contains("Custom capacity 27", "Account balance: 31.99kr", "Affordable batches: 1 | Items: 16");
         assertThat(PlainTextComponentSerializer.plainText().serialize(presentation.details(shop, displays)))
                 .contains(lore);
         assertThat(Files.readString(config)).isEqualTo(yaml);
+    }
+
+    @Test
+    void pricesUseTheServersCurrencyFormat() throws Exception {
+        Files.writeString(
+                root.resolve("find.yml"),
+                "shop-template-both:\n  lore: ['%buy-price% %buy-price-unit% %sell-price% %sell-price-unit%']\n");
+        var presentation = new FindPresentation(root.toFile(), economy);
+        var shop = funded(BigDecimal.TEN, new BigDecimal("8"), false);
+        BigDecimal buy = shop.buyPrice().setScale(2);
+        BigDecimal unitBuy = shop.buyPrice().divide(BigDecimal.valueOf(shop.batchQty()), 2, RoundingMode.HALF_EVEN);
+        assertThat(PlainTextComponentSerializer.plainText()
+                        .serialize(presentation
+                                .lore(shop, mock(ShopDisplayService.class))
+                                .getFirst()))
+                .isEqualTo(buy + "kr " + unitBuy + "kr 8.00kr 0.50kr");
     }
 
     @Test
@@ -125,13 +152,13 @@ class FindPresentationTest extends ServerTest {
         Files.writeString(
                 root.resolve("ChestShop/find.yml"),
                 "shop-template-both:\n  lore: ['Funds %account-balance%; batches %affordable-batches%; items %affordable-items%']\n");
-        var presentation = new FindPresentation(root.resolve("ChestShop").toFile());
+        var presentation = new FindPresentation(root.resolve("ChestShop").toFile(), economy);
         assertThat(presentation.lore(
                         funded(new BigDecimal("32"), new BigDecimal("16"), false), mock(ShopDisplayService.class)))
                 .singleElement()
                 .satisfies(line -> assertThat(
                                 PlainTextComponentSerializer.plainText().serialize(line))
-                        .isEqualTo("Funds $32.00; batches 2; items 32"));
+                        .isEqualTo("Funds 32.00kr; batches 2; items 32"));
     }
 
     @Test
@@ -143,7 +170,7 @@ class FindPresentationTest extends ServerTest {
                 .contains("Account balance: Unlimited", "Affordable batches: Unlimited");
         assertThat(PlainTextComponentSerializer.plainText()
                         .serialize(presentation.details(funded(BigDecimal.ZERO, BigDecimal.ZERO, false), displays)))
-                .contains("Account balance: $0.00", "Affordable batches: Unlimited");
+                .contains("Account balance: 0", "Affordable batches: Unlimited");
         assertThat(PlainTextComponentSerializer.plainText()
                         .serialize(presentation.details(funded(null, BigDecimal.ZERO, false), displays)))
                 .contains("Account balance: Unknown", "Affordable batches: Unlimited");
@@ -161,7 +188,7 @@ class FindPresentationTest extends ServerTest {
         Files.writeString(
                 root.resolve("ChestShop/find.yml"),
                 "shop-template-both:\n  lore:\n    - \"<hover:show_text:'%owner% in %region-name%'>Hover</hover>\"\n    - 'Region %region-name%'\n    - '%region-name% at %x%'\n");
-        var presentation = new FindPresentation(root.resolve("ChestShop").toFile());
+        var presentation = new FindPresentation(root.resolve("ChestShop").toFile(), economy);
         var displays = mock(ShopDisplayService.class);
         when(displays.format(anyString(), anyString(), anyInt(), anyInt(), anyInt()))
                 .thenReturn("<b>Spawn");

@@ -94,7 +94,10 @@ edit them with the server stopped.
 
 - `database.*`: host, port, database name, username and password. Treasury
   refuses to start while the password is still `CHANGE_ME` or `password`.
-- `economy.format`, `economy.currency-name`: your currency.
+- `economy.format`, `economy.currency-name`: your currency. For a symbol after
+  the amount, quote it in the pattern: `"#,##0.00'kr'"` gives 1,234.50kr. Set the
+  same symbol for the REST API (`TREASURY_CURRENCY_SYMBOL`) and the Explorer
+  (`CURRENCY_SYMBOL`), written there as `{amount}kr`.
 - `economy.starting-balance`: what each new player is given (default 10000;
   0 gives nothing).
 - `government.*`: the names of the three accounts Treasury creates at startup

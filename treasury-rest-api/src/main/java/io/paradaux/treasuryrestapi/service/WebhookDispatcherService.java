@@ -90,6 +90,9 @@ public class WebhookDispatcherService {
     @Value("${treasury.webhook.enabled:true}")
     private boolean enabled;
 
+    @Value("${treasury.currency-symbol:$}")
+    private String currencySymbol;
+
     @Value("${treasury.webhook.settlement-lag-seconds:3}")
     private int lagSeconds;
 
@@ -458,7 +461,7 @@ public class WebhookDispatcherService {
                                                     d.getMandateId(),
                                                     d.getCollectionId()))
                             : discord
-                                    ? objectMapper.writeValueAsBytes(DiscordWebhook.toPayload(d))
+                                    ? objectMapper.writeValueAsBytes(DiscordWebhook.toPayload(d, currencySymbol))
                                     : objectMapper.writeValueAsBytes(toEvent(d));
 
             HttpRequest.Builder builder = HttpRequest.newBuilder(uri)

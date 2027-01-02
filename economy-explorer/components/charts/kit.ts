@@ -4,7 +4,7 @@
 // so each chart bug has a unit test here.
 
 import { compactMagnitude, formatNum, formatPct, MINUS } from '@democracycraft/design-system/format';
-import { formatMoney, tryParseMoney, type Cents } from '@/lib/money';
+import { formatMoney, tryParseMoney, withCurrency, type Cents } from '@/lib/money';
 
 /** Chart coordinate (dollars, a double) to cents for display. Coordinates are already lossy; this only rounds. */
 export function coordToCents(value: number): Cents {
@@ -56,7 +56,11 @@ export function toNumber(value: unknown): number | null {
  */
 export function formatTick(value: number, format: ValueFormat, currency: string): string {
   switch (format) {
-    case 'money': return formatMoney(coordToCents(value), { currency, compact: true }).replace(/\.0+(?=[KMBT]?$)/, '');
+    case 'money': {
+      const cents = coordToCents(value);
+      const amount = formatMoney(cents, { currency: false, sign: 'never', compact: true }).replace(/\.0+(?=[KMBT]?$)/, '');
+      return `${cents < 0n ? MINUS : ''}${withCurrency(currency, amount)}`;
+    }
     case 'count': return formatNum(value, { compact: true });
     case 'number': return Math.abs(value) >= 1000 ? `${value < 0 ? MINUS : ''}${compactMagnitude(Math.abs(value))}` : formatNum(value, { decimals: Number.isInteger(value) ? 0 : 2 });
     case 'percent': return formatPct(value, { decimals: 0 });
@@ -181,7 +185,7 @@ export function logTicks(maxValue: number): { ticks: number[]; values: number[] 
 
 /* ───────────── sizes ───────────── */
 
-const CHAR_EM: Record<string, number> = { ',': 0.3, '.': 0.3, ' ': 0.3, '−': 0.62, '-': 0.4, '+': 0.62, '%': 0.85 };
+const CHAR_EM: Record<string, number> = { ',': 0.3, '.': 0.3, ' ': 0.3, '\u00a0': 0.3, '−': 0.62, '-': 0.4, '+': 0.62, '%': 0.85 };
 
 /** Width estimate for a label in tabular figures (server side, and the canvas fallback). */
 export function estimateTextWidth(text: string, fontPx = 12): number {

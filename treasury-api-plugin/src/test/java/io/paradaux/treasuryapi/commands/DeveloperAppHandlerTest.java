@@ -7,6 +7,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import io.paradaux.hibernia.framework.i18n.Message;
+import io.paradaux.treasury.api.TreasuryApi;
 import io.paradaux.treasuryapi.TreasuryAPI;
 import io.paradaux.treasuryapi.model.apps.Decision;
 import io.paradaux.treasuryapi.model.apps.PendingGrant;
@@ -40,6 +41,7 @@ class DeveloperAppHandlerTest {
     private final UUID uuid = UUID.randomUUID();
     private final DeveloperGrantService grants = mock(DeveloperGrantService.class);
     private final PendingGrantCache cache = new PendingGrantCache();
+    private final TreasuryApi treasury = mock(TreasuryApi.class);
     private final Player player = mock(Player.class);
     private DeveloperAppHandler handler;
 
@@ -50,7 +52,7 @@ class DeveloperAppHandlerTest {
         when(plugin.getDataFolder()).thenReturn(folder.toFile());
         when(plugin.getLogger()).thenReturn(Logger.getLogger("test"));
         when(player.getUniqueId()).thenReturn(uuid);
-        handler = new DeveloperAppHandler(grants, cache, new Message(plugin));
+        handler = new DeveloperAppHandler(grants, cache, new Message(plugin), treasury);
     }
 
     private List<Component> sent() {
@@ -83,12 +85,14 @@ class DeveloperAppHandlerTest {
         grant.setDailyLimit(new BigDecimal("2500.5"));
         when(grants.available(uuid)).thenReturn(true);
         when(grants.pending(uuid)).thenReturn(List.of(grant));
+        when(treasury.formatAmount(new BigDecimal("100"))).thenReturn("100.00kr");
+        when(treasury.formatAmount(new BigDecimal("2500.5"))).thenReturn("2,500.50kr");
 
         handler.doList(player);
 
         Component entry = sent().get(1);
         assertThat(text(entry))
-                .contains(SHOWN, "<red>Owner", "<bold>Acct {app} (#7)", "$100.00", "$2,500.50", "when you revoke it");
+                .contains(SHOWN, "<red>Owner", "<bold>Acct {app} (#7)", "100.00kr", "2,500.50kr", "when you revoke it");
         assertThat(commands(entry))
                 .hasSize(2)
                 .anyMatch(c -> c.contains("/treasuryapi apps confirm " + ID))

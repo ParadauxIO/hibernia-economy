@@ -421,6 +421,14 @@ describe('chip text', () => {
     expect(text(filter)).toBe(expected);
   });
 
+  it.each([
+    [f('balance', 'gt', '10000'), 'Balance > 10k\u00a0kr'],
+    [f('balance', 'lt', '10250.5'), 'Balance < 10,250.50kr'],
+    [f('balance', 'eq', '-250'), 'Balance = −250kr'],
+  ])('%j reads %s when the currency follows the amount', (filter, expected) => {
+    expect(filterText(filter, t, { currency: '{amount}kr' })).toBe(expected);
+  });
+
   it('splits label and value for styling', () => {
     expect(describeFilter(f('balance', 'gt', '10000'), t)).toEqual({ label: 'Balance', sep: ' ', value: '> $10k' });
   });
@@ -434,11 +442,12 @@ describe('typed money input', () => {
   it.each([
     ['1000', 100000n], ['1,000', 100000n], ['$1,000.50', 100050n], ['£10k', 1000000n], ['1.5m', 150000000n],
     ['2b', 200000000000n], ['-250', -25000n], ['−250', -25000n], ['1.25k', 125000n], ['0.05', 5n], ['  42  ', 4200n],
+    ['1,000.50kr', 100050n], ['10kkr', 1000000n], ['10k kr', 1000000n], ['-250 KR', -25000n],
   ])('%s is %s cents', (input, cents) => {
     expect(parseMoneyInput(input)).toBe(cents);
   });
 
-  it.each(['', 'abc', '1e6', '0.001', '1.234567k', '1..2', '.5', '1.', '--1', '$', '1kk', '99999999999999999999', 'NaN', 'Infinity', '0x10'])('rejects %j', (input) => {
+  it.each(['', 'abc', '1e6', '0.001', '1.234567k', '1..2', '.5', '1.', '--1', '$', 'kr', 'kr5', '1kk', '99999999999999999999', 'NaN', 'Infinity', '0x10'])('rejects %j', (input) => {
     expect(parseMoneyInput(input)).toBeNull();
   });
 

@@ -27,6 +27,8 @@ describe('ticks fall on nice numbers', () => {
   it('formats money ticks compactly without trailing zeros', () => {
     expect([0, 40_000, 1_250_000, -157_000_000, 999e9].map((v) => formatTick(v, 'money', '$'))).toEqual(['$0', '$40K', '$1.25M', '−$157M', '$999B']);
     expect(formatTick(-50_000_000, 'money', '£')).toBe('−£50M');
+    expect([0, 500, 40_000, 1_250_000, -157_000_000].map((v) => formatTick(v, 'money', '{amount}kr')))
+      .toEqual(['0kr', '500kr', '40K\u00a0kr', '1.25M\u00a0kr', '−157M\u00a0kr']);
     expect(formatTick(1500, 'count', '$')).toBe('1.5K');
   });
 
