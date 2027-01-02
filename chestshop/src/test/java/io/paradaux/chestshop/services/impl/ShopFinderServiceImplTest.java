@@ -262,7 +262,7 @@ class ShopFinderServiceImplTest extends ServerTest {
         String text = net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer.plainText()
                 .serialize(new io.paradaux.chestshop.services.FindPresentation()
                         .details(shop, mock(io.paradaux.chestshop.services.ShopDisplayService.class)));
-        assertThat(text).contains("Account balance: $31.99", "Affordable batches: 1 | Items: 16");
+        assertThat(text).contains("Account balance: 31.99", "Affordable batches: 1 | Items: 16");
     }
 
     @Test

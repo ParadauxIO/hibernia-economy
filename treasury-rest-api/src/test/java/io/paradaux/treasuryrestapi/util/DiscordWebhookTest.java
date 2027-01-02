@@ -43,7 +43,7 @@ class DiscordWebhookTest {
     @Test
     void buildsCreditEmbed() {
         DueDelivery d = delivery(new BigDecimal("1234.50"), "Payment from Alice to Bob", "wages", "TREASURY");
-        DiscordWebhook.Payload p = DiscordWebhook.toPayload(d);
+        DiscordWebhook.Payload p = DiscordWebhook.toPayload(d, "$");
 
         assertThat(p.username()).isEqualTo("Treasury");
         assertThat(p.embeds()).hasSize(1);
@@ -62,9 +62,25 @@ class DiscordWebhookTest {
     }
 
     @Test
+    void amountFollowsTheCurrencyWhenItSaysWhereTheNumberGoes() {
+        assertThat(amountField("1234.50", "{amount}kr")).isEqualTo("+1,234.50kr");
+        assertThat(amountField("-500.00", "{amount}kr")).isEqualTo("-500.00kr");
+        assertThat(amountField("-500.00", "£")).isEqualTo("-£500.00");
+    }
+
+    private static String amountField(String amount, String currency) {
+        DueDelivery d = delivery(new BigDecimal(amount), null, null, null);
+        return DiscordWebhook.toPayload(d, currency).embeds().get(0).fields().stream()
+                .filter(f -> f.name().equals("Amount"))
+                .findFirst()
+                .orElseThrow()
+                .value();
+    }
+
+    @Test
     void buildsDebitEmbedWithNegativeSign() {
         DueDelivery d = delivery(new BigDecimal("-500.00"), null, null, null);
-        DiscordWebhook.Embed e = DiscordWebhook.toPayload(d).embeds().get(0);
+        DiscordWebhook.Embed e = DiscordWebhook.toPayload(d, "$").embeds().get(0);
         assertThat(e.title()).isEqualTo("💸 Debit");
         assertThat(e.color()).isEqualTo(0xE74C3C);
         assertThat(e.fields())
@@ -81,7 +97,7 @@ class DiscordWebhookTest {
         d.setCounterpartyAccountId(77L);
         d.setCounterpartyAccountType("BUSINESS");
         d.setCounterpartyDisplayName("Acme Corporate Account");
-        DiscordWebhook.Embed e = DiscordWebhook.toPayload(d).embeds().get(0);
+        DiscordWebhook.Embed e = DiscordWebhook.toPayload(d, "$").embeds().get(0);
         assertThat(e.fields())
                 .anyMatch(f ->
                         f.name().equals("Counterparty") && f.value().equals("#77 Acme Corporate Account (BUSINESS)"));
@@ -90,7 +106,7 @@ class DiscordWebhookTest {
     @Test
     void omitsCounterpartyWhenAbsent() {
         DueDelivery d = delivery(new BigDecimal("5.00"), null, null, null);
-        DiscordWebhook.Embed e = DiscordWebhook.toPayload(d).embeds().get(0);
+        DiscordWebhook.Embed e = DiscordWebhook.toPayload(d, "$").embeds().get(0);
         assertThat(e.fields()).noneMatch(f -> f.name().equals("Counterparty"));
     }
 
@@ -100,7 +116,7 @@ class DiscordWebhookTest {
                 new BigDecimal("1.00"), "[pay](https://example.org) <@123>", "[memo](https://example.org)", "SYS_*");
         d.setCounterpartyAccountId(9L);
         d.setCounterpartyDisplayName("[acct](https://example.org)");
-        DiscordWebhook.Embed e = DiscordWebhook.toPayload(d).embeds().get(0);
+        DiscordWebhook.Embed e = DiscordWebhook.toPayload(d, "$").embeds().get(0);
         assertThat(e.description()).isEqualTo("\\[pay\\]\\(https\\://example.org\\) \\<\\@123\\>");
         assertThat(e.fields())
                 .anyMatch(f -> f.name().equals("Memo") && f.value().equals("\\[memo\\]\\(https\\://example.org\\)"));
@@ -114,7 +130,7 @@ class DiscordWebhookTest {
         DueDelivery d = delivery(new BigDecimal("1.00"), "hi @everyone", null, null);
         String json = tools.jackson.databind.json.JsonMapper.builder()
                 .build()
-                .writeValueAsString(DiscordWebhook.toPayload(d));
+                .writeValueAsString(DiscordWebhook.toPayload(d, "$"));
         assertThat(json).contains("\"allowed_mentions\":{\"parse\":[]}");
     }
 

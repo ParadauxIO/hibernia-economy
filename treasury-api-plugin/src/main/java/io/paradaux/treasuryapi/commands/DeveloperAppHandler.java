@@ -3,6 +3,7 @@ package io.paradaux.treasuryapi.commands;
 import com.google.inject.Inject;
 import com.google.inject.Singleton;
 import io.paradaux.hibernia.framework.i18n.Message;
+import io.paradaux.treasury.api.TreasuryApi;
 import io.paradaux.treasuryapi.model.apps.Decision;
 import io.paradaux.treasuryapi.model.apps.PendingGrant;
 import io.paradaux.treasuryapi.services.DeveloperGrantService;
@@ -26,12 +27,15 @@ public class DeveloperAppHandler {
     private final DeveloperGrantService grants;
     private final PendingGrantCache cache;
     private final Message message;
+    private final TreasuryApi treasury;
 
     @Inject
-    public DeveloperAppHandler(DeveloperGrantService grants, PendingGrantCache cache, Message message) {
+    public DeveloperAppHandler(
+            DeveloperGrantService grants, PendingGrantCache cache, Message message, TreasuryApi treasury) {
         this.grants = grants;
         this.cache = cache;
         this.message = message;
+        this.treasury = treasury;
     }
 
     public void doList(Player sender) {
@@ -108,9 +112,7 @@ public class DeveloperAppHandler {
     }
 
     private String money(BigDecimal amount) {
-        return amount == null
-                ? message.format("treasuryapi.apps.no-limit")
-                : String.format(java.util.Locale.ROOT, "$%,.2f", amount);
+        return amount == null ? message.format("treasuryapi.apps.no-limit") : treasury.formatAmount(amount);
     }
 
     private String expiry(PendingGrant grant) {

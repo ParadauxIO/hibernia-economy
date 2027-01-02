@@ -55,6 +55,7 @@ class FineWebhookServiceImplTest {
         accountService = Mockito.mock(AccountService.class);
         playerDirectory = Mockito.mock(PlayerDirectoryService.class);
 
+        lenient().when(accountService.formatAmount(new BigDecimal("250.00"))).thenReturn("250.00kr");
         Account gov = Mockito.mock(Account.class);
         lenient().when(gov.getDisplayName()).thenReturn("DCGovernment");
         lenient().when(accountService.getAccountById(50)).thenReturn(gov);
@@ -113,7 +114,7 @@ class FineWebhookServiceImplTest {
         assertThat(body).contains("\"color\":15548997"); // 0xED4245 red
         assertThat(body).contains("Fine Issued");
         assertThat(body).contains("Offender");
-        assertThat(body).contains("$250.00");
+        assertThat(body).contains("250.00kr");
         assertThat(body).contains("DCGovernment");
         assertThat(body).contains("OfficerRian");
         assertThat(body).contains("speeding");

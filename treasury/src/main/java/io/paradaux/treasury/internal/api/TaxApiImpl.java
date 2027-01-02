@@ -15,6 +15,7 @@ import io.paradaux.treasury.model.economy.TransferRequest;
 import io.paradaux.treasury.model.tax.TaxCollection;
 import io.paradaux.treasury.model.tax.TaxCycleType;
 import io.paradaux.treasury.model.tax.TaxResult;
+import io.paradaux.treasury.services.AccountService;
 import io.paradaux.treasury.services.EconomyNotifier;
 import io.paradaux.treasury.services.LedgerService;
 import io.paradaux.treasury.services.TaxCycleRegistry;
@@ -41,6 +42,7 @@ public class TaxApiImpl implements TaxApi {
 
     private final LedgerService ledgerService;
     private final AccountMapper accountMapper;
+    private final AccountService accountService;
     private final GovernmentConfiguration govConfig;
     private final TaxCycleConfiguration cycleConfig;
     private final SourceIncomeTaxConfiguration sourceIncomeTaxConfig;
@@ -60,6 +62,7 @@ public class TaxApiImpl implements TaxApi {
     public TaxApiImpl(
             LedgerService ledgerService,
             AccountMapper accountMapper,
+            AccountService accountService,
             GovernmentConfiguration govConfig,
             TaxCycleConfiguration cycleConfig,
             SourceIncomeTaxConfiguration sourceIncomeTaxConfig,
@@ -68,6 +71,7 @@ public class TaxApiImpl implements TaxApi {
             FeatureFlagApi flags) {
         this.ledgerService = ledgerService;
         this.accountMapper = accountMapper;
+        this.accountService = accountService;
         this.govConfig = govConfig;
         this.cycleConfig = cycleConfig;
         this.sourceIncomeTaxConfig = sourceIncomeTaxConfig;
@@ -274,7 +278,7 @@ public class TaxApiImpl implements TaxApi {
                 destinationId,
                 taxAmount,
                 "source-income-tax",
-                "Income tax on deposit from " + pluginName + " ($" + depositAmount + ")",
+                "Income tax on deposit from " + pluginName + " (" + accountService.formatAmount(depositAmount) + ")",
                 TreasuryConstants.VIRTUAL_TREASURY_INITIATOR,
                 "treasury",
                 null);
