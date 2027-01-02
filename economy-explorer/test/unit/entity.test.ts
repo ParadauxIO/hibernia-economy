@@ -47,6 +47,7 @@ describe('shop prices', () => {
 
   it('formats with the given currency', () => {
     expect(formatShopPrice(0.0025, '£')).toBe('£0.0025');
+    expect(formatShopPrice(1234.5, '{amount}kr')).toBe('1,234.50kr');
   });
 });
 

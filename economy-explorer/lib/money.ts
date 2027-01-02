@@ -114,7 +114,7 @@ export interface FormatMoneyOptions {
    * `exceptZero`: `+` on positives, nothing on zero. `never`: magnitude only.
    */
   sign?: 'auto' | 'always' | 'exceptZero' | 'never';
-  /** `false` omits the symbol; a string overrides the tenant symbol. */
+  /** `false` omits the symbol; a string overrides the tenant symbol (see lib/currency for its format). */
   currency?: boolean | string;
 }
 
@@ -127,6 +127,22 @@ const COMPACT_UNITS = [
   { suffix: 'M', cents: 10n ** 8n, digits: 2 },
   { suffix: 'K', cents: 10n ** 5n, digits: 1 },
 ] as const;
+
+const AMOUNT_SLOT = '{amount}';
+
+/**
+ * Put a formatted, unsigned amount into the tenant's currency symbol: `$1.50`,
+ * or `1.50kr` when the symbol says where the amount goes (`{amount}kr`).
+ */
+export function withCurrency(symbol: string, amount: string): string {
+  const at = symbol.indexOf(AMOUNT_SLOT);
+  if (at < 0) return symbol + amount;
+  const before = symbol.slice(0, at);
+  const after = symbol.slice(at + AMOUNT_SLOT.length);
+  // "1.25M kr", not "1.25Mkr". The space must not break: chart labels wrap at ordinary ones.
+  const gap = /\p{L}$/u.test(amount) && /^\p{L}/u.test(after) ? '\u00a0' : '';
+  return before + amount + gap + after;
+}
 
 function group(digits: string): string {
   return digits.replace(/\B(?=(\d{3})+(?!\d))/g, ',');
@@ -173,5 +189,5 @@ export function formatMoney(value: Cents | string, options: FormatMoneyOptions =
     if (cents < 0n) prefix = MINUS;
     else if (mode === 'always' || (mode === 'exceptZero' && cents > 0n)) prefix = '+';
   }
-  return `${prefix}${symbol}${body}`;
+  return prefix + withCurrency(symbol, body);
 }
