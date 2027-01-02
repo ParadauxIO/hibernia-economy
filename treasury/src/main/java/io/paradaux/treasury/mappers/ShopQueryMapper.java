@@ -55,6 +55,12 @@ public interface ShopQueryMapper {
     /**
      * Active, owner-visible shops for an item — exact or fuzzy (substring) match on
      * {@code itemKey}, plus exact matches on any {@code equivalentKeys}.
+     *
+     * <p>The column's collation ignores letter case, but the code after {@code #} is
+     * base 62, where case tells two items apart: {@code Potion#9FC} and
+     * {@code Potion#9fC} are unrelated drinks (PAR-673). A key with a code must
+     * therefore also match byte for byte. The plain comparison stays next to it
+     * because only that one can use {@code idx_shop_item}.
      */
     @Select("""
             <script>
@@ -64,12 +70,21 @@ public interface ShopQueryMapper {
             WHERE s.active = 1 AND s.visible = 1
               AND (
               <choose>
-                <when test="fuzzy">s.item_key LIKE CONCAT('%', #{itemKey}, '%')</when>
-                <otherwise>s.item_key = #{itemKey}</otherwise>
+                <when test="fuzzy">
+                  (s.item_key LIKE CONCAT('%', #{itemKey}, '%')
+                   AND (#{itemKey} NOT LIKE '%#%'
+                        OR s.item_key COLLATE utf8mb4_bin LIKE CONCAT('%', #{itemKey}, '%')))
+                </when>
+                <otherwise>
+                  (s.item_key = #{itemKey}
+                   AND (s.item_key NOT LIKE '%#%' OR s.item_key COLLATE utf8mb4_bin = #{itemKey}))
+                </otherwise>
               </choose>
               <if test="equivalentKeys != null and !equivalentKeys.isEmpty()">
-                OR s.item_key IN
+                OR (s.item_key IN
                 <foreach item="key" collection="equivalentKeys" open="(" separator="," close=")">#{key}</foreach>
+                    AND (s.item_key NOT LIKE '%#%' OR s.item_key COLLATE utf8mb4_bin IN
+                <foreach item="key" collection="equivalentKeys" open="(" separator="," close=")">#{key}</foreach>))
               </if>
               )
               <if test="world != null">AND s.world = #{world}</if>
@@ -130,13 +145,16 @@ public interface ShopQueryMapper {
             """)
     List<ShopLocation> activeShopLocations(@Param("world") String world);
 
-    /** Distinct active item keys containing the substring (case-insensitive), for tab-complete. */
+    /**
+     * Distinct active item keys containing the substring (case-insensitive), for tab-complete.
+     * Distinct byte for byte: two codes that differ only by case are two items (PAR-673).
+     */
     @Select("""
-            SELECT DISTINCT s.item_key
+            SELECT DISTINCT s.item_key COLLATE utf8mb4_bin AS item_key
             FROM chestshop_shop s
             WHERE s.active = 1 AND s.visible = 1
               AND s.item_key LIKE CONCAT('%', #{substring}, '%')
-            ORDER BY s.item_key ASC
+            ORDER BY item_key ASC
             LIMIT #{limit}
             """)
     List<String> matchingItemKeys(@Param("substring") String substring, @Param("limit") int limit);

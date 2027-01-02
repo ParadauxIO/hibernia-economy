@@ -15,7 +15,8 @@ import lombok.ToString;
  * with it on it matches {@code item_key LIKE %itemKey%} (the legacy "include
  * similar items" behaviour — a substring match on the code, not semantic).
  * {@link #equivalentItemKeys} are further codes for the same item, always matched
- * exactly, in either mode. Only
+ * exactly, in either mode. Letter case counts in a key that carries a {@code #} code,
+ * because the code is base 62; it is ignored in any other key. Only
  * {@code active = 1 AND visible = 1} rows are returned. Build with
  * {@code ShopSearchQuery.builder()}.
  */

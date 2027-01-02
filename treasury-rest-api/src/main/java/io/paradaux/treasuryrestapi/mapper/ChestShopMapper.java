@@ -30,6 +30,9 @@ import org.apache.ibatis.annotations.Select;
  * an inline {@code INTERVAL ? DAY} so the value binds as a plain parameter
  * (portable across drivers) and the query plan stays stable.
  *
+ * <p>A filter on {@code item_key} is followed by {@link #SAME_CODE}, because the
+ * column's collation ignores letter case and item codes do not.
+ *
  * <p>Nullable filter params use the {@code (#{p} IS NULL OR col = #{p})} idiom so
  * one prepared statement serves every filter combination.
  */
@@ -42,6 +45,18 @@ public interface ChestShopMapper {
      * runs on one background thread, not on a request thread.
      */
     int ITEM_VARIANTS_TIMEOUT_SECONDS = 120;
+
+    /**
+     * Narrows {@code item_key = #{itemKey}} to the very item asked for. The code after
+     * {@code #} is base 62, so {@code Potion#9FC} and {@code Potion#9fC} are different
+     * items that the {@code utf8mb4_unicode_ci} comparison treats as one (PAR-673). A key
+     * without a code is a readable name or a custom id, and keeps ignoring case. Used next
+     * to the plain comparison, never instead of it: only that one can use the indexes.
+     */
+    String SAME_CODE = """
+              AND (#{itemKey} IS NULL OR #{itemKey} NOT LIKE '%#%'
+                   OR item_key COLLATE utf8mb4_bin = #{itemKey})
+            """;
 
     // ── live shop directory (chestshop_shop) ────────────────────────────────────
 
@@ -63,6 +78,7 @@ public interface ChestShopMapper {
             LEFT JOIN economy_players fp ON fp.player_uuid_bin = s.shop_owner_uuid_bin
             WHERE s.active = 1
               AND (#{itemKey}  IS NULL OR s.item_key = #{itemKey})
+            """ + SAME_CODE + """
               AND (#{material} IS NULL OR s.material = #{material})
               AND (#{firmId}   IS NULL OR s.shop_firm_id = #{firmId})
               AND (#{buyable} = 0 OR s.buy_price IS NOT NULL)
@@ -91,6 +107,7 @@ public interface ChestShopMapper {
             FROM chestshop_shop s
             WHERE s.active = 1
               AND (#{itemKey}  IS NULL OR s.item_key = #{itemKey})
+            """ + SAME_CODE + """
               AND (#{material} IS NULL OR s.material = #{material})
               AND (#{firmId}   IS NULL OR s.shop_firm_id = #{firmId})
               AND (#{buyable} = 0 OR s.buy_price IS NOT NULL)
@@ -118,6 +135,10 @@ public interface ChestShopMapper {
      * the result in memory and derives every search and page of the directory, and
      * the market totals, from it (ADT-237), so no request reaches this scan.
      *
+     * <p>{@code item_key} is grouped byte for byte, so that the service can tell codes
+     * that differ only by case apart (PAR-673). It merges the spellings of a key that
+     * has no code.
+     *
      * <p>The sort keys are computed outside the grouping, once per group, and the
      * grouping is given room to stay in memory: the server's default limit for an
      * in-memory temporary table is below what the groups need, and on disk the same
@@ -135,7 +156,7 @@ public interface ChestShopMapper {
                          COALESCE(SUM(quantity), 0)       AS total_quantity,
                          COALESCE(SUM(total_price), 0.00) AS total_volume
                   FROM chestshop_sale
-                  GROUP BY item_key, material, item_name, item_custom
+                  GROUP BY item_key COLLATE utf8mb4_bin, material, item_name, item_custom
                   ORDER BY NULL) v
             """)
     @Options(timeout = ITEM_VARIANTS_TIMEOUT_SECONDS)
@@ -156,7 +177,7 @@ public interface ChestShopMapper {
                    COUNT(*) AS all_time_trades
             FROM chestshop_sale
             WHERE item_key = #{itemKey}
-            """)
+            """ + SAME_CODE)
     ChestShopItemAllTimeRow itemAllTime(@Param("itemKey") String itemKey);
 
     /** Trade totals for one item since {@code since}; zeros when there are none. */
@@ -166,11 +187,11 @@ public interface ChestShopMapper {
                    COALESCE(SUM(total_price), 0.00) AS total_volume
             FROM chestshop_sale
             WHERE item_key = #{itemKey} AND occurred_at >= #{since}
-            """)
+            """ + SAME_CODE)
     ChestShopItemWindowRow itemWindow(@Param("itemKey") String itemKey, @Param("since") LocalDateTime since);
 
     /** Count of active live shops trading this item (used for the 404 check). */
-    @Select("SELECT COUNT(*) FROM chestshop_shop WHERE item_key = #{itemKey} AND active = 1")
+    @Select("SELECT COUNT(*) FROM chestshop_shop WHERE item_key = #{itemKey} AND active = 1\n" + SAME_CODE)
     long countActiveShopsForItem(@Param("itemKey") String itemKey);
 
     @Select("""
@@ -181,6 +202,7 @@ public interface ChestShopMapper {
                    CASE WHEN SUM(quantity) > 0 THEN SUM(total_price) / SUM(quantity) ELSE 0 END AS avg_unit_price
             FROM chestshop_sale
             WHERE item_key = #{itemKey} AND occurred_at >= #{since}
+            """ + SAME_CODE + """
             GROUP BY DATE(occurred_at)
             ORDER BY day ASC
             """)

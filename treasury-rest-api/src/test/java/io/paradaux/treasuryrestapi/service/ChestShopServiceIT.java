@@ -490,6 +490,92 @@ class ChestShopServiceIT extends EmbeddedDbIT {
         assertThat(d.avgUnitPrice()).isEqualTo("0");
     }
 
+    /** Codes are base 62, so two that differ only by letter case are two items (PAR-673). */
+    @Test
+    void codesThatDifferOnlyByCase_areReportedAsSeparateItems() {
+        potionShop(1, "Potion#9FC", "Fireball Elixir", "9.00");
+        potionShop(2, "Potion#9fC", "Pot Invis Ext", "1.50");
+        potionShop(3, "Potion#9fC", "Pot Invis Ext", "2.00");
+        potionSale("Potion#9FC", "Fireball Elixir", 1, "9.00");
+        potionSale("Potion#9fC", "Pot Invis Ext", 2, "3.00");
+        potionSale("Potion#9fC", "Pot Invis Ext", 4, "6.00");
+
+        ChestShopShopsResponse shops = service.listShops("Potion#9FC", null, null, false, false, null, 1, 50);
+        assertThat(shops.totalItems()).isEqualTo(1);
+        assertThat(shops.items()).extracting(ChestShopShopResponse::itemName).containsExactly("Fireball Elixir");
+
+        ChestShopItemDetailResponse fireball = service.getItem("Potion#9FC", 30);
+        assertThat(fireball.itemName()).isEqualTo("Fireball Elixir");
+        assertThat(fireball.tradeCount()).isEqualTo(1);
+        assertThat(fireball.totalVolume()).isEqualTo("9.00");
+        assertThat(fireball.activeShopCount()).isEqualTo(1);
+        assertThat(fireball.cheapestShops())
+                .extracting(ChestShopShopResponse::buyPrice)
+                .containsExactly("9.00");
+        assertThat(fireball.priceByDay())
+                .singleElement()
+                .satisfies(day -> assertThat(day.sales()).isEqualTo(1));
+
+        ChestShopItemDetailResponse invisibility = service.getItem("Potion#9fC", 30);
+        assertThat(invisibility.itemName()).isEqualTo("Pot Invis Ext");
+        assertThat(invisibility.tradeCount()).isEqualTo(2);
+        assertThat(invisibility.totalVolume()).isEqualTo("9.00");
+        assertThat(invisibility.activeShopCount()).isEqualTo(2);
+
+        // A spelling no item has is unknown, not the nearest one.
+        ApiException ex = catchThrowableOfType(ApiException.class, () -> service.getItem("Potion#9fc", 30));
+        assertThat(ex.getErrorCode()).isEqualTo("ITEM_NOT_FOUND");
+    }
+
+    @Test
+    void keyWithoutACode_ignoresCase() {
+        potionShop(1, "Long Invis", "Long Invis", "9.00");
+        potionSale("Long Invis", "Long Invis", 1, "9.00");
+
+        assertThat(service.listShops("long invis", null, null, false, false, null, 1, 50)
+                        .totalItems())
+                .isEqualTo(1);
+        ChestShopItemDetailResponse d = service.getItem("long invis", 30);
+        assertThat(d.tradeCount()).isEqualTo(1);
+        assertThat(d.activeShopCount()).isEqualTo(1);
+    }
+
+    private void potionShop(int x, String itemKey, String itemName, String buyPrice) {
+        insertShop(
+                "world",
+                x,
+                64,
+                x,
+                false,
+                "PERSONAL",
+                null,
+                SELLER,
+                "POTION",
+                itemKey,
+                itemName,
+                buyPrice,
+                null,
+                1,
+                10,
+                true);
+    }
+
+    private void potionSale(String itemKey, String itemName, int quantity, String total) {
+        insertSale(
+                "BUY",
+                CUST,
+                "PERSONAL",
+                null,
+                SELLER,
+                false,
+                "POTION",
+                itemKey,
+                itemName,
+                quantity,
+                total,
+                now().minusDays(1));
+    }
+
     @Test
     void getItem_unknownItem_is404() {
         ApiException ex = catchThrowableOfType(ApiException.class, () -> service.getItem("minecraft:nope", 30));

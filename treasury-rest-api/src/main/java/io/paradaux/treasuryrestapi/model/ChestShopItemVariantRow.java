@@ -8,8 +8,8 @@ import lombok.NoArgsConstructor;
 
 /**
  * Sales of one item under one label: {@code chestshop_sale} grouped by
- * {@code (item_key, material, item_name, item_custom)}. The item directory sums
- * these per item in memory.
+ * {@code (item_key, material, item_name, item_custom)}, with {@code item_key} taken
+ * byte for byte. The item directory sums these per item in memory.
  *
  * <p>The {@code *Weight} fields are {@code WEIGHT_STRING} of the text columns,
  * their sort keys under the column collation: two values the collation treats as
