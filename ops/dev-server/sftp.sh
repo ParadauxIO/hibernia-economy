@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Run rclone with one source's Infisical SFTP credentials and no config file.
 set -euo pipefail
-SOURCE="${1:?Usage: sftp.sh democracycraft|statecraft <rclone arguments...>}"
-case "$SOURCE" in democracycraft|statecraft) ;; *) echo 'Unknown SFTP source' >&2; exit 2 ;; esac
+SOURCE="${1:?Usage: sftp.sh democracycraft|statecraft|businesscraft <rclone arguments...>}"
+case "$SOURCE" in democracycraft|statecraft|businesscraft) ;; *) echo 'Unknown SFTP source' >&2; exit 2 ;; esac
 if [[ ${STAGING_SECRET_SCOPE:-} != "$SOURCE" ]]; then
   exec python3 "$(dirname "$(readlink -f "$0")")/infisical_secrets.py" "$SOURCE" -- bash "$0" "$@"
 fi

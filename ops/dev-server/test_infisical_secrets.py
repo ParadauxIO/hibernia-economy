@@ -71,6 +71,17 @@ class InfisicalSecrets(unittest.TestCase):
                 secrets.load('democracycraft', self.config)
 
 
+    def test_every_sftp_source_is_wired_the_same_way(self):
+        here = Path(__file__).parent
+        example = json.loads((here / 'infisical.example.json').read_text())['scopes']
+        self.assertEqual(example.keys(), secrets.KEYS.keys())
+        script = (here / 'sftp.sh').read_text()
+        for source in ('democracycraft', 'statecraft', 'businesscraft'):
+            self.assertEqual(example[source][0]['path'], f'/hibernia-economy/staging/sftp/{source}')
+            self.assertEqual(example[source][0]['keys'].keys(), secrets.KEYS[source])
+            self.assertRegex(script, rf'case "\$SOURCE" in [a-z|]*\b{source}\b')
+
+
 class HostStartup(unittest.TestCase):
     def test_generated_startup_script_contains_no_database_passwords(self):
         import shutil

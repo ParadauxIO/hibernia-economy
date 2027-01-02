@@ -15,10 +15,11 @@ The host uses the existing `economy` project
 | --- | --- | --- |
 | DemocracyCraft SFTP | `/hibernia-economy/staging/sftp/democracycraft` | `SFTP_HOST`, `SFTP_PORT`, `SFTP_USER`, `SFTP_PASS` |
 | StateCraft SFTP | `/hibernia-economy/staging/sftp/statecraft` | Same SFTP keys |
+| BusinessCraft SFTP | `/hibernia-economy/staging/sftp/businesscraft` | Same SFTP keys |
 | Host runtime | `/hibernia-economy/staging/server` | `SANDBOX_DB_PASSWORD`, `VOTIFIER_DEFAULT`, `VOTIFIER_MCSL`, `REALTY_QUERY_SECRET`, `DISCORDSRV_STAGING_TOKEN` |
 | Shared with Kubernetes | `/development/economy-dev-server` | `DB_PASSWORD` → `ECONOMY_DEV_DB_PASSWORD`, `JWT_SECRET` → `TREASURY_API_JWT`, `TREASURY_ADMIN_TOKEN` |
 
-The two SFTP folders contain production access credentials despite their use by
+The three SFTP folders contain production access credentials despite their use by
 staging tooling. Folder selection limits injection; project membership remains
 the access-control boundary. No new shared copy of the cluster secrets is made.
 
@@ -65,6 +66,7 @@ without interpolated secret values.
 # SFTP commands fetch only the selected source's credentials.
 bash ops/dev-server/sftp.sh democracycraft lsf remote:/ --max-depth 1
 bash ops/dev-server/sftp.sh statecraft lsf remote:/ --max-depth 1
+bash ops/dev-server/sftp.sh businesscraft lsf remote:/ --max-depth 1
 
 # The installed clone.sh and start-local.sh invoke the loader automatically.
 cd "$HOME/democracycraft-clone"
