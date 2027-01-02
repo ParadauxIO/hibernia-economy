@@ -14,10 +14,11 @@ migration base ref).
 | Job | What it runs | When |
 |---|---|---|
 | `JVM` | `./gradlew build --parallel --continue -Pci=true` — every project's `check` plus `assemble`, including Error Prone/NullAway, Spotless, ArchUnit and the coverage ratchets — against one **MariaDB 10.11** service with a database per suite. Full-history checkout so Spotless can ratchet against `origin/main`. Publishes JUnit results as a check. | always |
+| `JVM on MariaDB 11.8` | The same workflow running only the `test` tasks of the four database-backed projects (Treasury, Business, TreasuryAPI, the REST API) against **MariaDB 11.8**. Newer versions change defaults: 11.6 turned on `innodb_snapshot_isolation`, which made concurrent transfers fail. | always |
 | `Coverage comment` | Comments Treasury's and Business's JaCoCo coverage on the PR. Advisory: the line + branch ratchets are `jacocoTestCoverageVerification` in their builds and already ran in `JVM`. | PRs |
 | `Mutation testing` | PIT (`:common`, `:treasury`, `:business`, `:treasury-api-plugin`, `:chestshop` `pitest`), each module failing under its `mutationThreshold`. PR and push runs are incremental and the nightly run analyses every mutant (below). Reports are uploaded as `pitest-reports`. | as `Integration`; nightly always in full |
 | `REST API contract` | `oasdiff breaking` between the base branch's and this PR's `treasury-rest-api/openapi/openapi.json`; fails on breaking changes unless the PR has the `api-breaking-change` label. | PRs |
-| `Explorer` | `explorer-check.yml`: typecheck, lint, a report-only `knip` step for unused files, exports and dependencies (`economy-explorer/knip.json`; it never fails the run), vitest with coverage thresholds (MariaDB 10.11), then the Playwright e2e suite including the axe accessibility scan, split across four runners (below). Flaky tests (pass only on retry) fail the run. | always; e2e only if the PR touches `economy-explorer/**` or the migrations |
+| `Explorer` | `explorer-check.yml`: typecheck, lint, a report-only `knip` step for unused files, exports and dependencies (`economy-explorer/knip.json`; it never fails the run), vitest with coverage thresholds (all of this once on MariaDB 10.11 and once on 11.8), then the Playwright e2e suite including the axe accessibility scan, split across four runners (below). Flaky tests (pass only on retry) fail the run. | always; e2e only if the PR touches `economy-explorer/**` or the migrations |
 | `Migrations` | The migration guard, the upgrade test, money invariants and the kysely schema-drift check (below). | always |
 | `Integration (live server)` | `ops/integration/run.sh`: a real Paper server with this commit's plugins, the REST API and a migrated MariaDB, driven by the suite in `integration-tests/`, split across up to 16 runners (below). | always, except PRs that touch none of the plugins, REST API, `common`, migrations, build files or the suite |
 | `ci-gate` | Fails if any job above failed or was cancelled; skipped jobs are fine. | always |
@@ -121,9 +122,10 @@ restored rather than re-run. The **configuration cache** is not enabled: the
 
 ### Database-backed tests in CI
 
-The `JVM` job starts a **MariaDB 10.11 service** (production's major) and points
-each suite at its own database, which makes the harness skip MariaDB4j (whose
-bundled binary needs system libs the runner image doesn't ship):
+The `JVM` job starts a **MariaDB 10.11 service** and `JVM on MariaDB 11.8` an
+**11.8** one, the two majors in production. Each points every suite at its own
+database, which makes the harness skip MariaDB4j (whose bundled binary needs
+system libs the runner image doesn't ship):
 
 | Suite | Variables |
 |---|---|
@@ -133,6 +135,14 @@ bundled binary needs system libs the runner image doesn't ship):
 | `treasury-rest-api` | `TREASURY_REST_TEST_JDBC_URL`, `TREASURY_REST_TEST_DB_USER`, `TREASURY_REST_TEST_DB_PASS` |
 
 The same variables let you run the suites against any local MariaDB.
+
+Gradle counts these addresses and `TEST_MARIADB_VERSION` (which CI reads from the
+server) as inputs of every test task, so cached results are only reused for the
+same database. If you swap the server behind an address you have already tested,
+set `TEST_MARIADB_VERSION` too or add `--rerun`.
+
+The 11.8 job reads the Gradle cache but never saves to it, so it always runs its
+tests.
 
 ### Migration safety
 

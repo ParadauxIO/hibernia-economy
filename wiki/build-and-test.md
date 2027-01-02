@@ -171,6 +171,7 @@ Things worth knowing if you touch it:
     `BUSINESS_TEST_JDBC_URL`, `TREASURYAPI_TEST_JDBC_URL` and
     `TREASURY_REST_TEST_JDBC_URL` (plus `_DB_USER` / `_DB_PASS`), bypassing
     MariaDB4j (whose bundled binary needs system libs CI runners don't ship).
+    A second job repeats these suites on **MariaDB 11.8**.
     Set the same variables to run against a local MariaDB.
 
 > **Heads-up (Windows):** MariaDB4j can be flaky under heavy local build load —
