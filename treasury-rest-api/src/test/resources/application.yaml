@@ -14,6 +14,7 @@ spring:
     password: ${DB_PASSWORD:password}
     driver-class-name: org.mariadb.jdbc.Driver
     hikari:
+      connection-init-sql: "/*M!110602 SET SESSION innodb_snapshot_isolation = OFF */"
       # Production MariaDB has TLS disabled; retain the pre-4.0 connection mode.
       data-source-properties:
         sslMode: disable

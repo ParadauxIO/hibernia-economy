@@ -5,6 +5,7 @@ import ch.vorburger.mariadb4j.DBConfiguration;
 import ch.vorburger.mariadb4j.DBConfigurationBuilder;
 import com.zaxxer.hikari.HikariConfig;
 import com.zaxxer.hikari.HikariDataSource;
+import io.paradaux.common.DataSourceProvider;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
@@ -120,6 +121,7 @@ final class DatabaseHandle implements AutoCloseable {
         cfg.setPassword(pass);
         cfg.setMaximumPoolSize(POOL_SIZE);
         cfg.setPoolName(poolName + "-tests");
+        cfg.setConnectionInitSql(DataSourceProvider.CONNECTION_INIT_SQL); // as the plugins connect
         return new HikariDataSource(cfg);
     }
 
