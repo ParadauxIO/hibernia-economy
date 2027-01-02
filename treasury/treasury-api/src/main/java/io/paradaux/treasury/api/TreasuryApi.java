@@ -126,7 +126,8 @@ public interface TreasuryApi {
 
     /**
      * Returns the PERSONAL account for the given player, creating and funding it
-     * with the configured starting balance if it does not yet exist.
+     * with the configured starting balance if it does not yet exist. An account that
+     * already exists is returned as it is and never funded, even at a zero balance.
      */
     Account resolveOrCreatePersonal(UUID playerUuid);
 

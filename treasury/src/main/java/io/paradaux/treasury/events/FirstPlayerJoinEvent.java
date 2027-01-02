@@ -31,11 +31,13 @@ public class FirstPlayerJoinEvent implements Listener {
             return;
         }
         UUID uuid = player.getUniqueId();
-        // Creates PERSONAL account if missing and funds it with the configured starting balance.
+        // Read on the main thread: still false throughout a new player's first join event.
+        boolean firstJoin = !player.hasPlayedBefore();
+        // Creates PERSONAL account if missing and pays new players the configured starting balance.
         // Dispatched async to avoid blocking the main thread with DB operations on join.
         Bukkit.getScheduler().runTaskAsynchronously(plugin, () -> {
             try {
-                ledgerService.resolveOrCreatePersonal(uuid);
+                ledgerService.onboardPlayer(uuid, firstJoin);
             } catch (RuntimeException e) {
                 plugin.getLogger()
                         .log(java.util.logging.Level.WARNING, "Could not create the personal account for " + uuid, e);

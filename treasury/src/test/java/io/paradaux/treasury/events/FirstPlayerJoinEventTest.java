@@ -44,7 +44,7 @@ class FirstPlayerJoinEventTest {
         Logger logger = Logger.getAnonymousLogger();
         when(player.getUniqueId()).thenReturn(uuid);
         when(plugin.getLogger()).thenReturn(logger);
-        doThrow(new IllegalStateException("db down")).when(ledgerService).resolveOrCreatePersonal(uuid);
+        doThrow(new IllegalStateException("db down")).when(ledgerService).onboardPlayer(uuid, true);
 
         try (MockedStatic<Bukkit> bukkit = mockStatic(Bukkit.class)) {
             bukkit.when(Bukkit::getScheduler).thenReturn(scheduler);
@@ -54,6 +54,23 @@ class FirstPlayerJoinEventTest {
             verify(scheduler).runTaskAsynchronously(any(), task.capture());
             assertThatCode(() -> task.getValue().run()).doesNotThrowAnyException();
         }
-        verify(ledgerService).resolveOrCreatePersonal(uuid);
+        verify(ledgerService).onboardPlayer(uuid, true);
+    }
+
+    @Test
+    void returningPlayerIsNotReportedAsAFirstJoin() {
+        UUID uuid = UUID.randomUUID();
+        when(player.getUniqueId()).thenReturn(uuid);
+        when(player.hasPlayedBefore()).thenReturn(true);
+
+        try (MockedStatic<Bukkit> bukkit = mockStatic(Bukkit.class)) {
+            bukkit.when(Bukkit::getScheduler).thenReturn(scheduler);
+            new FirstPlayerJoinEvent(plugin, ledgerService).onJoin(new PlayerJoinEvent(player, Component.empty()));
+
+            ArgumentCaptor<Runnable> task = ArgumentCaptor.forClass(Runnable.class);
+            verify(scheduler).runTaskAsynchronously(any(), task.capture());
+            task.getValue().run();
+        }
+        verify(ledgerService).onboardPlayer(uuid, false);
     }
 }

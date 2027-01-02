@@ -94,26 +94,36 @@ public class LedgerServiceImpl implements LedgerService {
     @Override
     @Transactional
     public Account resolveOrCreatePersonal(UUID playerUuid) {
-        Integer existingId = accountMapper.findPersonalAccountId(playerUuid);
-        if (existingId != null) {
-            AccountBalance ab = accountMapper.readBalance(existingId);
-            if (ab != null && ab.getBalance() != null && ab.getBalance().signum() > 0) {
-                // Funded account — already onboarded. Fast path for the hot Vault/
-                // ChestShop callers.
-                personalAccountCache.put(playerUuid, existingId);
-                return accountMapper.findById(existingId);
-            }
-            if (ab == null) {
-                accountMapper.seedBalance(existingId);
-            }
-            // Zero balance: the account may have been created by another path
-            // (salary/Vault/ChestShop) that seeded only the balance row, not the
-            // starting balance — previously this returned early and the new player
-            // permanently lost their starting balance. Fall through to the seed;
-            // the dedup key below makes it a no-op if it was already applied (or
-            // the player legitimately spent down to zero).
-        }
+        Account existing = findExistingPersonal(playerUuid);
+        // An existing account is never funded here, whatever its balance. Imported accounts hold no
+        // starting-balance key, so a zero balance says nothing about whether the player is new.
+        return existing != null ? existing : createFundedPersonal(playerUuid);
+    }
 
+    @Override
+    @Transactional
+    public Account onboardPlayer(UUID playerUuid, boolean firstJoin) {
+        Account existing = findExistingPersonal(playerUuid);
+        if (existing == null) return createFundedPersonal(playerUuid);
+        // A salary or /pay can create the account before the player ever joins; they are still owed
+        // their starting balance on that first join. The dedup key belongs to the player, so an account
+        // moved to them from another player is checked for the starting balance it already received.
+        if (firstJoin && !hasReceivedStartingBalance(existing)) grantStartingBalance(playerUuid, existing);
+        return existing;
+    }
+
+    /** The player's PERSONAL account with its balance row in place, or {@code null} if there is none. */
+    private @Nullable Account findExistingPersonal(UUID playerUuid) {
+        Integer existingId = accountMapper.findPersonalAccountId(playerUuid);
+        if (existingId == null) return null;
+        if (accountMapper.readBalance(existingId) == null) {
+            accountMapper.seedBalance(existingId);
+        }
+        personalAccountCache.put(playerUuid, existingId);
+        return accountMapper.findById(existingId);
+    }
+
+    private Account createFundedPersonal(UUID playerUuid) {
         int newPersonalId = accountService.getOrCreatePersonalAccountId(playerUuid);
         Account personal = accountMapper.findById(newPersonalId);
         if (personal == null) {
@@ -123,11 +133,22 @@ public class LedgerServiceImpl implements LedgerService {
             personal = accountMapper.lockAccountFlagsForShare(newPersonalId);
         }
 
+        grantStartingBalance(playerUuid, personal);
+        return personal;
+    }
+
+    private boolean hasReceivedStartingBalance(Account personal) {
+        Account startingGov = getOrCreateGovernmentAccount(govConfig.getStartingBalancesAccount());
+        return ledgerMapper.hasReceivedFrom(personal.getAccountId(), startingGov.getAccountId());
+    }
+
+    /** Pays the configured starting balance. The dedup key limits it to once per player. */
+    private void grantStartingBalance(UUID playerUuid, Account personal) {
         BigDecimal startingBalance = economyConfig.getStartingBalance();
         if (startingBalance == null || startingBalance.signum() <= 0) {
             // Nothing to grant. A transfer request rejects a non-positive amount, so building
-            // one would make every resolve of a zero-balance account throw.
-            return personal;
+            // one would throw and leave the player without an account.
+            return;
         }
         Account startingGov = getOrCreateGovernmentAccount(govConfig.getStartingBalancesAccount());
         byte[] dedup = Idempotency.sha256("starting-balance:" + playerUuid);
@@ -141,8 +162,6 @@ public class LedgerServiceImpl implements LedgerService {
                 TreasuryConstants.TREASURY_PLUGIN_NAME,
                 dedup);
         transfer(seedReq);
-
-        return personal;
     }
 
     // ---- Core transfer (double-entry) ----
@@ -450,7 +469,7 @@ public class LedgerServiceImpl implements LedgerService {
             if (accountMapper.isPersonalAccountOwnedBy(cached, playerUuid)) return cached;
             personalAccountCache.invalidate(playerUuid);
         }
-        // Miss: resolve (creating + seeding starting balance if needed).
+        // Miss: resolve (creating and funding the account if there is none).
         // resolveOrCreatePersonal caches the id only when it reads an existing,
         // committed account — never a freshly created (possibly-rolled-back) one.
         return resolveOrCreatePersonal(playerUuid).getAccountId();

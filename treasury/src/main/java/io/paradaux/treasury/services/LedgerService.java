@@ -24,9 +24,20 @@ public interface LedgerService {
 
     /**
      * Returns the PERSONAL account for the given player, creating and funding it
-     * with the configured starting balance if it does not yet exist.
+     * with the configured starting balance if it does not yet exist. An account that
+     * already exists is returned as it is and never funded, even at a zero balance.
      */
     Account resolveOrCreatePersonal(UUID playerUuid);
+
+    /**
+     * Gives a joining player their PERSONAL account and, at most once, the starting balance.
+     * It is paid when this call creates the account, or when the account already exists and
+     * {@code firstJoin} is true and the account has not received one, for example under a
+     * previous owner. A returning player's existing account is left unchanged.
+     *
+     * @param firstJoin whether the player has never played on this server before
+     */
+    Account onboardPlayer(UUID playerUuid, boolean firstJoin);
 
     // ---- Transfers ----
 

@@ -88,6 +88,23 @@ public interface LedgerMapper {
         return row.getId();
     }
 
+    /**
+     * Whether {@code accountId} has ever been paid from {@code sourceAccountId}. STRAIGHT_JOIN
+     * starts from the receiving account, because the source can hold tens of thousands of postings.
+     */
+    @Select("""
+      SELECT EXISTS (
+        SELECT 1
+          FROM ledger_postings received
+          STRAIGHT_JOIN ledger_postings paid
+                     ON paid.txn_id = received.txn_id
+                    AND paid.account_id = #{sourceAccountId}
+         WHERE received.account_id = #{accountId}
+           AND received.amount > 0
+      )
+      """)
+    boolean hasReceivedFrom(@Param("accountId") int accountId, @Param("sourceAccountId") int sourceAccountId);
+
     /** Records the tax classification of a txn; settlement_time is copied from the txn row. */
     @Insert("""
       INSERT INTO ledger_txn_tax (txn_id, tax_kind, bracket_key, settlement_time)

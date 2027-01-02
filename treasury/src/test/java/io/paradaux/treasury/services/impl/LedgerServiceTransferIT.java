@@ -946,7 +946,7 @@ class LedgerServiceTransferIT extends IntegrationTestBase {
     // ---------- authorizer-required edge ----------
 
     @Test
-    void resolveOrCreatePersonal_existingAccountWithMissingBalanceRow_reSeedsAndFunds() throws Exception {
+    void resolveOrCreatePersonal_existingAccountWithMissingBalanceRow_reSeedsWithoutFunding() throws Exception {
         UUID player = UUID.randomUUID();
         // Insert PERSONAL account without seeding balance (simulates a partial install).
         Account a = Account.builder()
@@ -963,8 +963,10 @@ class LedgerServiceTransferIT extends IntegrationTestBase {
 
         ledgerService.resolveOrCreatePersonal(player);
 
-        // After the call, the player should have been seeded + funded with the starting balance.
-        assertThat(accountService.getBalanceByOwnerUuid(player)).isEqualByComparingTo("10000.00");
+        // The balance row is restored, but an account that already existed is never funded.
+        assertThat(accountMapper.readBalance(accountMapper.findPersonalAccountId(player)))
+                .isNotNull();
+        assertThat(accountService.getBalanceByOwnerUuid(player)).isEqualByComparingTo("0.00");
     }
 
     @Test
