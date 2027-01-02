@@ -27,6 +27,19 @@
         }
       }
     ],
+    "businesscraft": [
+      {
+        "project_id": "REPLACE_WITH_PROJECT_ID",
+        "environment": "dev",
+        "path": "/hibernia-economy/staging/sftp/businesscraft",
+        "keys": {
+          "SFTP_HOST": "SFTP_HOST",
+          "SFTP_PORT": "SFTP_PORT",
+          "SFTP_USER": "SFTP_USER",
+          "SFTP_PASS": "SFTP_PASS"
+        }
+      }
+    ],
     "staging": [
       {
         "project_id": "REPLACE_WITH_PROJECT_ID",

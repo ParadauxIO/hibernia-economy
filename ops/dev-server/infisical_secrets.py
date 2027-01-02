@@ -10,6 +10,7 @@ import subprocess
 KEYS = {
     "democracycraft": {"SFTP_HOST", "SFTP_PORT", "SFTP_USER", "SFTP_PASS"},
     "statecraft": {"SFTP_HOST", "SFTP_PORT", "SFTP_USER", "SFTP_PASS"},
+    "businesscraft": {"SFTP_HOST", "SFTP_PORT", "SFTP_USER", "SFTP_PASS"},
     "staging": {"SANDBOX_DB_PASSWORD", "ECONOMY_DEV_DB_PASSWORD", "TREASURY_API_JWT",
                 "TREASURY_ADMIN_TOKEN", "VOTIFIER_DEFAULT", "VOTIFIER_MCSL",
                 "REALTY_QUERY_SECRET", "DISCORDSRV_STAGING_TOKEN"},

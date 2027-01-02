@@ -72,6 +72,8 @@ jobs:
         run: node --test ops/integration/disposable-db.test.mjs
       - name: Check Treasury Wrapped seeding script
         run: node --test ops/wrapped/test/*.test.mjs
+      - name: Check the economy importer against Treasury's source
+        run: node --test ops/economy-import/test/contract.test.mjs
       # Database-backed cases skip themselves without MARIADB_HOME.
       - name: Check dev-server, backfill and plugin-staging tooling
         run: |
@@ -459,6 +461,18 @@ jobs:
           DB_USERNAME: root
           DB_PASSWORD: ci
         run: node --test --test-concurrency=1 ops/wrapped/test/integration.test.mjs ops/wrapped/test/firm-integration.test.mjs
+
+      # The importer commits, so its test removes its own rows afterwards and
+      # refuses a database that has players in it.
+      - name: Economy importer, and its SQL against the migrated schema
+        env:
+          IMPORT_TEST_DB: '1'
+          DB_HOST: 127.0.0.1
+          DB_PORT: '3306'
+          DB_NAME: economy_upgrade
+          DB_USERNAME: root
+          DB_PASSWORD: ci
+        run: node --test ops/economy-import/test/*.test.mjs
 
       - name: Upload regenerated types
         if: failure()
