@@ -17,6 +17,7 @@ import org.jetbrains.annotations.Nullable;
  * <ul>
  *   <li>MariaDB driver, UTF-8 connection charset.</li>
  *   <li>{@code autoCommit = false} — MyBatis / explicit transactions own commits.</li>
+ *   <li>{@link #CONNECTION_INIT_SQL} — the same locking behaviour on every MariaDB version.</li>
  * </ul>
  *
  * <p>This class is framework-free (no Paper/Guice/Spring) and depends only on HikariCP,
@@ -24,6 +25,16 @@ import org.jetbrains.annotations.Nullable;
  * {@code compileOnly} so it is not forced onto the Spring REST API's classpath.
  */
 public final class DataSourceProvider implements AutoCloseable {
+
+    /**
+     * Keeps {@code innodb_snapshot_isolation} off. MariaDB 11.6.2 turned it on by default, which
+     * makes a REPEATABLE READ transaction fail with error 1020 ("Record has changed since last
+     * read") when it locks a row that another transaction changed after its snapshot. The ledger's
+     * concurrent transfers lock rows that way on purpose. Older servers skip the comment.
+     *
+     * <p>The REST API ({@code application.yaml}) and the Explorer ({@code lib/db.ts}) set the same.
+     */
+    public static final String CONNECTION_INIT_SQL = "/*M!110602 SET SESSION innodb_snapshot_isolation = OFF */";
 
     private final HikariDataSource ds;
 
@@ -64,6 +75,7 @@ public final class DataSourceProvider implements AutoCloseable {
         cfg.setPoolName(b.poolName);
         cfg.setDriverClassName("org.mariadb.jdbc.Driver");
         cfg.setAutoCommit(false); // Let MyBatis/transactions manage commits
+        cfg.setConnectionInitSql(CONNECTION_INIT_SQL);
 
         // Only override Hikari's own defaults when the caller supplied a value.
         if (b.connectionTimeoutMs >= 0) cfg.setConnectionTimeout(b.connectionTimeoutMs);

@@ -25,7 +25,8 @@ Every default in the shipped configs is DemocracyCraft's. Read
 Versions:
 
 - **Paper 26.3** and **Java 25**.
-- **MariaDB 10.6 or later**; CI tests on 10.11. MySQL is not supported: the
+- **MariaDB 10.6 or later**; CI tests on 10.11, and the plugin and REST API suites
+  also passed on 11.8 (2027-01-02). MySQL is not supported: the
   migrations use MariaDB-only syntax such as `CREATE OR REPLACE TRIGGER`.
 - **Node.js** for the Explorer if you run it outside Docker. CI builds with
   Node 22; the Docker image uses Node 26.

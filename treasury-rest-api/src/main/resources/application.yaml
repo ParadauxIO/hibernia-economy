@@ -8,6 +8,9 @@ spring:
     password: ${DB_PASSWORD:password}
     driver-class-name: org.mariadb.jdbc.Driver
     hikari:
+      # MariaDB 11.6.2+ makes concurrent transfers fail with error 1020 unless this is
+      # off. Same as DataSourceProvider in :common; older servers skip the comment.
+      connection-init-sql: "/*M!110602 SET SESSION innodb_snapshot_isolation = OFF */"
       # Production MariaDB has TLS disabled; retain the pre-4.0 connection mode.
       data-source-properties:
         sslMode: disable

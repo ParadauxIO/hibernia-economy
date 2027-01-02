@@ -30,6 +30,10 @@ const pool = createPool({
 const STMT_TIMEOUT_S = Number(process.env.DB_STMT_TIMEOUT_S ?? 15);
 pool.on('connection', (conn) => {
   conn.query(`SET SESSION max_statement_time = ${STMT_TIMEOUT_S}`, () => {});
+  // MariaDB 11.6.2+ turns this on by default, and a transaction then fails with error
+  // 1020 when it locks a row that changed after its snapshot. The plugins and REST API
+  // switch it off too (DataSourceProvider). Older servers skip the comment.
+  conn.query('/*M!110602 SET SESSION innodb_snapshot_isolation = OFF */', () => {});
 });
 
 // mysql2's pool is structurally compatible with kysely's MysqlPool at runtime;

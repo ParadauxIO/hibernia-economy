@@ -70,6 +70,7 @@ dependencies {
     // shouldn't inherit a database stack. The DB-backed consumers (treasury, business,
     // treasury-api-plugin) already declare these at test scope.
     compileOnly(libs.mariadb4j)
+    compileOnly(project(":common"))
     compileOnly(libs.hikaricp)
     compileOnly(libs.flyway.core)
     // FixedSeedInCi (jqwik lifecycle hook); consumers with property tests declare jqwik.
