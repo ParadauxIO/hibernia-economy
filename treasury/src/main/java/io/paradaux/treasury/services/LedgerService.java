@@ -32,7 +32,8 @@ public interface LedgerService {
     /**
      * Gives a joining player their PERSONAL account and, at most once, the starting balance.
      * It is paid when this call creates the account, or when the account already exists and
-     * {@code firstJoin} is true. A returning player's existing account is left unchanged.
+     * {@code firstJoin} is true and the account has not received one, for example under a
+     * previous owner. A returning player's existing account is left unchanged.
      *
      * @param firstJoin whether the player has never played on this server before
      */

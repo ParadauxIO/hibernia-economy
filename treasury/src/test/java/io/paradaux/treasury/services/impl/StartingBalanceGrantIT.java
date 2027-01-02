@@ -87,6 +87,23 @@ class StartingBalanceGrantIT extends IntegrationTestBase {
     }
 
     @Test
+    void newOwnerOfAnAccountThatWasAlreadyFunded_isNotPaidOnTheirFirstJoin() throws Exception {
+        int account = ledger.onboardPlayer(player, true).getAccountId();
+        UUID newOwner = UUID.randomUUID();
+        try (var connection = dataSource.getConnection();
+                var move = connection.prepareStatement(
+                        "UPDATE accounts SET owner_uuid_bin = UNHEX(?) WHERE account_id = ?")) {
+            move.setString(1, newOwner.toString().replace("-", ""));
+            move.setInt(2, account);
+            assertThat(move.executeUpdate()).isEqualTo(1);
+        }
+
+        assertThat(ledger.onboardPlayer(newOwner, true).getAccountId()).isEqualTo(account);
+
+        assertBalance(account, "10000.00");
+    }
+
+    @Test
     void returningPlayerWithNoAccount_getsAFundedOne() {
         // The account creation failed on the first join, so the next join has to do it.
         assertBalance(ledger.onboardPlayer(player, false).getAccountId(), "10000.00");

@@ -106,8 +106,9 @@ public class LedgerServiceImpl implements LedgerService {
         Account existing = findExistingPersonal(playerUuid);
         if (existing == null) return createFundedPersonal(playerUuid);
         // A salary or /pay can create the account before the player ever joins; they are still owed
-        // their starting balance on that first join.
-        if (firstJoin) grantStartingBalance(playerUuid, existing);
+        // their starting balance on that first join. The dedup key belongs to the player, so an account
+        // moved to them from another player is checked for the starting balance it already received.
+        if (firstJoin && !hasReceivedStartingBalance(existing)) grantStartingBalance(playerUuid, existing);
         return existing;
     }
 
@@ -134,6 +135,11 @@ public class LedgerServiceImpl implements LedgerService {
 
         grantStartingBalance(playerUuid, personal);
         return personal;
+    }
+
+    private boolean hasReceivedStartingBalance(Account personal) {
+        Account startingGov = getOrCreateGovernmentAccount(govConfig.getStartingBalancesAccount());
+        return ledgerMapper.hasReceivedFrom(personal.getAccountId(), startingGov.getAccountId());
     }
 
     /** Pays the configured starting balance. The dedup key limits it to once per player. */
